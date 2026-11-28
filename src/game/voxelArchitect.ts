@@ -1,3 +1,4 @@
+import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { canDecorateForChristmas } from "./christmasDecorations";
 import { hangChristmasTrim } from "./designs/christmasTrim";
 import { seatBeachProps } from "./beachProps";
@@ -65,7 +66,8 @@ export function buildDesignVoxels(
   const design = getDesign(def.id);
   if (!design) throw new Error(`Missing civilization design: ${def.id}`);
   const [designX, designZ] = design.footprints[Math.max(0,Math.min(lv - 1,design.footprints.length-1))];
-  const c = makeCtx(def.id, lv, variant, designX, designZ, connMask);
+  const count = styleCount(def.id);
+  const c = makeCtx(def.id, lv, ((variant | 0) % count + count) % count, designX, designZ, connMask);
   c.parcelEdges = appearance.edges;
   c.worldSculpted = appearance.worldSculpted;
   const { shoreHeight, shoreSeaLevel } = appearance;
@@ -94,7 +96,7 @@ export function buildDesignVoxels(
       design.build(c);
       if (VEHICLE_ROADS.has(def.id)) paintRoadStage(c);
     };
-    if (def.category === "christmas") buildOriginal();
+    if (def.category === "christmas" || def.id === COURTYARD_VILLA_ID) buildOriginal();
     else if (production && signature) {
       signature(c, production.ink, appearance.eraActivity === "active");
     } else if (rome && spec && (era === "rome-forum" || era === "rome-aqueduct")) {
@@ -256,7 +258,8 @@ export function getOrBuildElementAsset(
   const clampedLv = Math.max(1, Math.min(getMaxElementLevel(elementId), level | 0));
   const styles = styleCount(elementId), clampedVar = ((variant | 0) % styles + styles) % styles;
   const era = normalizeEra(appearance.era);
-  const themed = Boolean(currentProductionArt(era)) || (era === "rome-forum" && currentRomeArt() && romanPilot.has(elementId));
+  const themed = elementId !== COURTYARD_VILLA_ID &&
+    (Boolean(currentProductionArt(era)) || (era === "rome-forum" && currentRomeArt() && romanPilot.has(elementId)));
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
   const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
   if (def && (appearance.shoreHeight || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {

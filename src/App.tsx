@@ -2977,7 +2977,7 @@ export const App: React.FC = () => {
             onUpgrade={()=>gameState.mode==="god"?handleGodMutateSelected(selected.id,{level:selected.level+1}):handleUpgradeSelected(selected.id)}
             onLevelDown={()=>handleGodMutateSelected(selected.id,{level:Math.max(1,selected.level-1)})}
             onMove={()=>{setInspectorDetailOpen(false);setBrush(b=>({...b,kind:"move",movingElementId:selected.id,defId:undefined}));}}
-            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={()=>handleGodMutateSelected(selected.id,{variant:(selected.variant+1)%styleCount(selected.defId)})}
+            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? (selected.variant + 1) % styleCount(selected.defId)})}
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:selected.variant+1})}

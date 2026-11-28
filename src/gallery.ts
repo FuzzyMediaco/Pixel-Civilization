@@ -17,7 +17,7 @@
  *   water    1 = draw ocean under cells (boats, docks)
  */
 import * as THREE from "three";
-import { ELEMENT_BY_ID, getMaxElementLevel, getStandardFootprintForLevel } from "./game/catalog";
+import { ELEMENT_BY_ID, getMaxElementLevel, getStandardFootprintForLevel, styleCount } from "./game/catalog";
 import { loadEraArt } from "./game/eraArtLoader";
 import { ERA_LABELS, eraElementSpec, eraLevelName, normalizeEra } from "./game/eraStyles";
 import type { ParcelAppearance } from "./game/parcelGeometry";
@@ -124,19 +124,20 @@ async function main() {
   const rows: CellSpec[][] = [];
   for (const id of ids) {
     const maxLevel = getMaxElementLevel(id);
+    const variants = styleCount(id);
     const levels = Array.from({ length: maxLevel }, (_, i) => i + 1);
     if (mode === "variants") {
       const requested = Number(params.get("lv") ?? 3);
       if (!Number.isInteger(requested)) throw new Error("Gallery level must be an integer.");
       const lv = Math.max(1, Math.min(maxLevel, requested));
-      rows.push([0, 1, 2, 3].map((variant) => ({ id, lv, variant })));
+      rows.push(Array.from({length: variants}, (_, variant) => ({ id, lv, variant })));
     } else if (mode === "full") {
-      for (let variant = 0; variant < 4; variant++) {
+      for (let variant = 0; variant < variants; variant++) {
         rows.push(levels.map((lv) => ({ id, lv, variant })));
       }
     } else if (mode === "levels") {
       const variant = Number(params.get("variant") ?? 0);
-      if (!Number.isInteger(variant) || variant < 0 || variant > 3) throw new Error("Gallery variant must be 0 to 3.");
+      if (!Number.isInteger(variant) || variant < 0 || variant >= variants) throw new Error("Choose a variant from 0 to " + (variants - 1) + ".");
       rows.push(levels.map((lv) => ({ id, lv, variant })));
     } else throw new Error(`Unknown gallery mode: ${mode}`);
   }

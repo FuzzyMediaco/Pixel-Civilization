@@ -1,4 +1,4 @@
-import { ELEMENT_BY_ID, MAX_FOOTPRINT, STAGES, type GameMode } from "./catalog";
+import { ELEMENT_BY_ID, getElementFootprintLimit, STAGES, type GameMode } from "./catalog";
 import { enforceModeBalance, getCustomElementSpec, listCustomElements, registerCustomElement, type CustomElementSpec } from "./customElements";
 import { withinMap } from "./mapBounds";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
@@ -51,7 +51,7 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
     const el = record(entry);
     if (!el || typeof el.id !== "string" || placed.has(el.id) || typeof el.defId !== "string" ||
         !["gx", "gz", "spanX", "spanZ", "rotation", "level", "variant"].every(key => Number.isInteger(el[key])) ||
-        Number(el.spanX) < 1 || Number(el.spanZ) < 1 || Number(el.spanX) > MAX_FOOTPRINT || Number(el.spanZ) > MAX_FOOTPRINT ||
+        Number(el.spanX) < 1 || Number(el.spanZ) < 1 || Number(el.spanX) > getElementFootprintLimit(el.defId) || Number(el.spanZ) > getElementFootprintLimit(el.defId) ||
         !withinMap(Number(el.gx), Number(el.gz)) ||
         !withinMap(Number(el.gx) + Number(el.spanX) - 1, Number(el.gz) + Number(el.spanZ) - 1)) {
       throw Error("This world contains invalid building placements.");

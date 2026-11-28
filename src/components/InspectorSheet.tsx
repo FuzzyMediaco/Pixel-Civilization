@@ -1,3 +1,4 @@
+import { COURTYARD_VILLA_ID, VILLA_STYLES } from "../game/courtyardVilla";
 import { christmasActionLabel } from "../game/christmasDecorations";
 import { eraLevelName } from "../game/eraStyles";
 import { usePeriodNames } from "./PeriodPicker";
@@ -67,7 +68,7 @@ export function InspectorSheet({
   onMove: () => void;
   onRotate: () => void;
   onChristmas?: () => void;
-  onVariant: () => void;
+  onVariant: (variant?: number) => void;
   onMaintain: () => void;
   onDemolish: () => void;
   onRailOps: () => void;
@@ -170,11 +171,17 @@ export function InspectorSheet({
             {god && <IconButton aria-label="Level down" title="Level down" icon={<ArrowDown size={14} />} disabled={el.level <= 1} onClick={onLevelDown} />}
             <IconButton aria-label="Move" title="Move" icon={<Move size={14} />} onClick={onMove} />
             {!def.isNetwork && <IconButton aria-label="Rotate 90°" title="Rotate 90°" icon={<RotateCw size={14} />} onClick={onRotate} />}
-            <IconButton aria-label="Next visual style" title="Next visual style" icon={<Shuffle size={14} />} onClick={onVariant} />
+            <IconButton aria-label="Next visual style" title="Next visual style" icon={<Shuffle size={14} />} onClick={() => onVariant()} />
             <IconButton aria-label="Atlas & 3D guide" title="Atlas & 3D guide" icon={<BookOpen size={14} />} onClick={onFieldGuide} />
             <IconButton aria-label="Demolish" title="Demolish" variant="danger" icon={<Trash2 size={14} />} onClick={onDemolish} />
           </div>
 
+          {def.id === COURTYARD_VILLA_ID && (
+            <select className="ui-select" aria-label="Villa style" value={el.variant}
+              onChange={event => onVariant(Number(event.target.value))}>
+              {VILLA_STYLES.map((style, variant) => <option key={style} value={variant}>{style}</option>)}
+            </select>
+          )}
           {onChristmas && <Button small icon={<TreePine size={15} />} label={christmasActionLabel(el)} onClick={onChristmas} />}
           {!atMax && blocked && (
             <p className="ui-upgrade-note">

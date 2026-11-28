@@ -14,7 +14,7 @@ import { ELEMENT_BY_ID, ELEMENTS, CATEGORY_META, getElementLevelName, getStandar
 import { getGuidePartner, getNeighborPreview, getGuideVariant } from "../src/game/connectionPreview.ts";
 import { getGuideUsage } from "../src/game/guideUsage.ts";
 import { packVoxKey } from "../src/game/voxelCore.ts";
-import { handbookLayout, sheetSize } from "../src/game/handbookLayout.ts";
+import { handbookLayout } from "../src/game/handbookLayout.ts";
 import names from "../src/game/designStyles.json" with { type: "json" };
 const out = path.resolve(import.meta.dirname, "../public/handbook/catalog");
 const thumb = path.join(out, "thumbs");
@@ -99,8 +99,8 @@ function label(ctx, str, x, y, width, size, weight = "normal", limit = 2) {
 function sheets() {
   for (const row of rows) {
     if (only && !only.includes(row.id)) continue;
-    const { gap, left, top, cell } = handbookLayout,
-      columns = row.levels.length, sw = left + (cell + gap) * columns, sh = sheetSize.height + (cell + gap) * (row.styles.length - 4);
+    const { gap, left, top, cell, footer } = handbookLayout,
+      columns = row.levels.length, sw = left + (cell + gap) * columns, sh = top + (cell + gap) * row.styles.length + footer;
     const sheet = createCanvas(sw, sh);
     const ctx = sheet.getContext("2d");
     ctx.fillStyle = "#f8f6ed";

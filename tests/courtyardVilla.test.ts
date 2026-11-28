@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  ELEMENT_BY_ID, getMaxElementLevel, getStandardFootprintForLevel, styleCount,
+} from "../src/game/catalog";
+import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS, VILLA_STYLES } from "../src/game/courtyardVilla";
+import { elementLevelStats } from "../src/game/cityDynamics";
+import { hasAuthority } from "../src/game/cityEconomy";
+import "../src/game/designs/index";
+import { planConstruction, createInitialGameState, recomputeConnectivityAndMetrics, upgradeElementDirect, perCapitaDemandScale, type GameState, type PlacedElement } from "../src/game/simulation";
+import { buildDesignVoxels } from "../src/game/voxelArchitect";
+import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
+
+const def = ELEMENT_BY_ID[COURTYARD_VILLA_ID];
+
+function put(state: GameState, defId: string, gx: number, gz: number, level = 1): PlacedElement {
+  const [spanX, spanZ] = getStandardFootprintForLevel(ELEMENT_BY_ID[defId], level);
+  const site: PlacedElement = {
+    id: defId + "@" + gx + "," + gz, defId, gx, gz, spanX, spanZ, level, variant: 0,
+    rotation: 0, connected: false, disrepair: false, onFire: false, hasPoliceCover: false,
+    hasFireCover: false, nuisancePenalty: 0, maintTimerSec: 0, animKind: "place", animProgress: 0,
+  };
+  state.elements.push(site);
+  return site;
+}
+
+test("an existing Lv.5 villa expands through five playable tiers and survives world export", () => {
+  const state = createInitialGameState("god");
+  const villa = put(state, COURTYARD_VILLA_ID, -2, -3, 5);
+  villa.variant = 3;
+  for (let x = -8; x <= 8; x++) put(state, "roads", x, 0);
+  put(state, "house", 2, 1).rotation = 2;
+  assert.deepEqual([villa.spanX, villa.spanZ], [3, 3]);
+  for (let level = 6; level <= 10; level++) {
+    const prior = { ...villa };
+    assert.deepEqual(upgradeElementDirect(state, villa.id), { ok: true });
+    assert.equal(villa.variant, 3);
+    assert.equal(villa.level, level);
+    assert.deepEqual([villa.spanX, villa.spanZ], VILLA_FOOTPRINTS[level - 1]);
+    assert.ok(villa.gx <= prior.gx && villa.gz <= prior.gz);
+    assert.ok(villa.gx + villa.spanX >= prior.gx + prior.spanX && villa.gz + villa.spanZ >= prior.gz + prior.spanZ);
+    assert.ok(villa.connected);
+  }
+  assert.equal(getMaxElementLevel(villa.defId), 10);
+  assert.equal(upgradeElementDirect(state, villa.id).ok, false);
+  assert.equal(state.elements.filter(el => el.defId === "roads").length, 17);
+  villa.variant = 7;
+  const [roundTrip] = readWorldFile(serializeWorld("Estate", state));
+  assert.deepEqual(roundTrip.state.elements.find(el => el.id === villa.id), villa);
+  assert.equal(planConstruction(createInitialGameState("god"), def, 0, 0, 10, 1, true).spanX, 8);
+});
+
+test("a blocked estate upgrade leaves its neighbors, funds and placement intact", () => {
+  const state = createInitialGameState("god");
+  const villa = put(state, COURTYARD_VILLA_ID, 0, 0, 5);
+  for (let i = -1; i < 4; i++) {
+    put(state, "roads", i, -1);
+    put(state, "roads", i, 3);
+  }
+  for (let z = 0; z < 3; z++) {
+    put(state, "roads", -1, z);
+    put(state, "roads", 3, z);
+  }
+  const before = structuredClone(state.elements);
+  const funds = state.money;
+  assert.match(upgradeElementDirect(state, villa.id).reason!, /4×4/);
+  assert.equal(state.money, funds);
+  assert.deepEqual(state.elements, before);
+});
+
+test("the working estate provides housing, harvest, reachable jobs, parks and capped civic relief", () => {
+  const state = createInitialGameState("real");
+  state.highestStageReached = 8;
+  for (let x = -12; x < 16; x++) put(state, "roads", x, 0);
+  const villa = put(state, COURTYARD_VILLA_ID, -4, -8, 10);
+  put(state, "house", 3, 1).rotation = 2;
+  recomputeConnectivityAndMetrics(state);
+  assert.ok(villa.connected);
+  assert.ok(state.population > 10_000);
+  assert.ok(state.metrics.jobsAvailable >= 3600);
+  assert.ok(state.metrics.recreationSupply >= 1000);
+  assert.ok(state.metrics.foodSupply > 1000);
+  assert.equal(state.metrics.govSupply, 0);
+  assert.equal(hasAuthority(state), false);
+  assert.equal(state.diagnostics.find(item => item.id === "villa_happiness")?.deltaHappiness, 10);
+  const usualDemand = Math.ceil(Math.ceil(state.population / 5 * perCapitaDemandScale(state.highestStageReached)) * 1.5);
+  assert.ok(state.metrics.govDemand < usualDemand);
+  assert.ok(state.metrics.govDemand >= Math.floor(usualDemand * .65));
+  villa.onFire = true;
+  recomputeConnectivityAndMetrics(state);
+  assert.equal(state.metrics.jobsAvailable, 0);
+  assert.equal(state.metrics.foodSupply, 0);
+  assert.equal(state.metrics.recreationSupply, 0);
+  assert.ok(!state.diagnostics.some(item => item.id === "villa_happiness"));
+  // Same population basis elsewhere in town confirms civic relief is a real reduction.
+  const civic = elementLevelStats(def, 10);
+  assert.equal(civic.civicRelief, 540);
+
+});
+
+test("all eight estate styles build at every level and fit their own parcels", () => {
+  assert.equal(styleCount(def.id), 8);
+  const signatures = new Set<string>();
+  for (let variant = 0; variant < VILLA_STYLES.length; variant++) {
+    let lastGround = -1;
+    for (let level = 1; level <= 10; level++) {
+      const [spanX, spanZ] = getStandardFootprintForLevel(def, level);
+      const { v, hx, hz } = buildDesignVoxels(def, level, variant, spanX, spanZ, 0);
+      let highPoint = 0;
+      let signature = 0;
+      for (const [key, style] of v.v) {
+        const x = (key >>> 20) - 512, y = ((key >>> 10) & 1023) - 512, z = (key & 1023) - 512;
+        assert.ok(x >= -hx && x < hx && z >= -hz && z < hz);
+        highPoint = Math.max(highPoint, y);
+        signature = (signature + Math.imul(key, style + 1)) | 0;
+      }
+      assert.ok(v.size > 100 && v.size < 85_000);
+      if (level > 5) assert.ok(highPoint > lastGround, VILLA_STYLES[variant] + " Lv." + level + " height " + highPoint + " after " + lastGround);
+      lastGround = highPoint;
+      if (level === 10) signatures.add(String(signature));
+    }
+  }
+  assert.equal(signatures.size, VILLA_STYLES.length);
+});

@@ -1680,11 +1680,12 @@ button.ui-row:hover { border-color: var(--ui-green); }
 }
 .pc-atlas-variants {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .pc-atlas-variants button {
-  min-width: 40px;
-  min-height: 40px;
+  min-width: var(--ui-tap);
+  min-height: var(--ui-tap);
   border-radius: 10px;
   border: 1px solid rgba(25, 57, 47, 0.22);
   background: rgba(255, 255, 255, 0.85);
