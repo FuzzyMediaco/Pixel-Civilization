@@ -16,3 +16,11 @@ Live models, build ghosts and still illustrations share the same resting pose. R
 Use `bash scripts/gallery-server.sh` and `node scripts/shoot-gallery.mjs` with `mode=full`. Pass `motionSec=6.9&night=1` to inspect the same deterministic animation frame. The motion plate shows selected examples, and `tests/inventionMotion.test.ts` exercises the keyframes for all 755 combinations. The Atlas playback controls were tested in a browser at 390 × 844, 360 × 740 and 1440 × 900.
 
 - [Night animation sequence](motion-sequence.webp)
+
+A 31-parcel city fixture confirmed that all 31 entries change pose through the normal world renderer and hold their parked positions and visibility after the system switches to reduced motion. [City phone view](city-phone.webp)
+
+## Open pull request audit
+
+- [#58](https://github.com/FuzzyMediaco/Pixel-Civilization/pull/58) merged after reconciling the November 27 handoff and preserving progress from both branches.
+- [#3](https://github.com/FuzzyMediaco/Pixel-Civilization/pull/3) is a conflicting draft. The playable school campuses and farm networks shipped in [#4](https://github.com/FuzzyMediaco/Pixel-Civilization/pull/4). Current district synergies and eleven-level roads have their own game tests. Compare any proposed follow-up with `src/game/expansionCatalog.ts`, `farmNetworks.ts`, `districtSynergies.ts` and `roadStandards.ts` on main.
+- [#9](https://github.com/FuzzyMediaco/Pixel-Civilization/pull/9) is the paused Shared Islands preview. A separately approved release needs a conflict-free integration, D1 migration, Durable Object migration, and fresh two-account testing.
