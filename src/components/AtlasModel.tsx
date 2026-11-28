@@ -1,3 +1,4 @@
+import { stepParts } from "../game/partMotion";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { bakedEraSheet } from "../handbook/eraSheets";
@@ -7,6 +8,7 @@ import "../game/designs/index";
 import {
   getMaxElementLevel,
   type CivElementDef,
+  styleCount,
 } from "../game/catalog";
 import { buildDesignAsset, buildPlacedGroupFromAsset } from "../game/voxelArchitect";
 import { getHandbookFrame } from "../game/handbookLayout";
@@ -210,7 +212,9 @@ export function AtlasModel({
       },
       replay() {
         displaySeconds = 0;
+        partSeconds = 0;
         for (const part of model?.userData.rotorList ?? []) part.pivot.rotation[part.axis] = 0;
+        stepParts(model?.userData.rotorList ?? [], 0, 0, { reduced: true });
         draw = true;
       },
       light(dark) {
@@ -223,14 +227,15 @@ export function AtlasModel({
       },
     };
 
-    let previous = 0;
+    let previous = 0, partSeconds = 0;
     const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
     renderer.setAnimationLoop((now: number) => {
       if (typeof document !== "undefined" && document.hidden) return;
       const dt = Math.min(0.1, (now - previous) / 1000);
       previous = now;
       if (!reduced.matches && !pauseRef.current && model?.userData.rotorList?.length) {
-        for (const part of model.userData.rotorList) part.pivot.rotation[part.axis] += dt * part.speed;
+        partSeconds += dt;
+        stepParts(model.userData.rotorList, dt, partSeconds);
         draw = true;
       }
       if (!pauseRef.current && displayPose !== "idle" && displays.length) {
@@ -301,7 +306,7 @@ export function AtlasModel({
         <div
           className="pc-atlas-flat-fallback"
           style={{
-            ...getHandbookFrame(level, variant, Math.max(5, getMaxElementLevel(def.id))),
+            ...getHandbookFrame(level, variant, Math.max(5, getMaxElementLevel(def.id)), styleCount(def.id)),
             backgroundImage: "url(./handbook/catalog/" + def.id + ".webp)",
           }}
         />

@@ -25,6 +25,7 @@ import {
   getElementLevelName,
   getMaxElementLevel,
   getStandardFootprintForLevel,
+  styleCount,
 } from "../game/catalog";
 import { elementLevelStats, roadCapacity } from "../game/cityDynamics";
 import designStyles from "../game/designStyles.json";
@@ -300,7 +301,7 @@ export function UnifiedAtlas({
     if (patch.elementId && patch.elementId !== route.elementId) {
       const maxLv = getMaxElementLevel(patch.elementId);
       next.level = clampInt(patch.level, 1, maxLv, Math.min(3, maxLv));
-      next.variant = clampInt(patch.variant, 1, 4, 1);
+      next.variant = clampInt(patch.variant, 1, styleCount(patch.elementId), 1);
     }
     if (route.tab === "chapters" && next.tab === "atlas" && next.elementId) {
       next.returnChapter = activeChapter?.id; next.returnLesson = activeLesson?.id;
@@ -399,7 +400,7 @@ export function UnifiedAtlas({
     ? {...elementLevelStats(selectedDef,lv),roadCapacity:roadCapacity(selectedDef,lv)} : {};
   const beforeStats = statsAt(Math.max(1,level-1));
   const levelStats = Object.entries(statsAt(level)).filter(([key,value])=> key !== "level" && value !== 0 && Number.isFinite(value));
-  const variantZero = clampInt(route.variant, 1, 4, 1) - 1;
+  const variantZero = clampInt(route.variant, 1, selectedEntry ? styleCount(selectedEntry.id) : 4, 1) - 1;
   const styleNames = spec?.variants ?? (selectedEntry
     ? designStyles[selectedEntry.id as keyof typeof designStyles] ??
       BALANCED_EXPANSION_BY_ID[selectedEntry.id]?.styleNames ??

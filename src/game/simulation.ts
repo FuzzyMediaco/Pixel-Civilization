@@ -30,6 +30,7 @@ import {
   getMaxPlacementLevel,
   getElementUnlockStage,
   isRealModeChristmas,
+  styleCount,
 } from "./catalog";
 import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
@@ -519,8 +520,8 @@ export function isDomainCompatible(domain: CivElementDef["domain"], cellKind: Te
   }
 }
 
-export function randomVariant(): number {
-  return Math.floor(Math.random() * 4);
+export function randomVariant(defId?: string): number {
+  return Math.floor(Math.random() * (defId ? styleCount(defId) : 4));
 }
 
 let idCounter = 1;

@@ -29,6 +29,8 @@ export interface RotorSpec {
   speed: number;
   /** if true the rotor speed scales with wind (windmills/turbines) */
   wind?: boolean;
+  /** Keyframed travel and visibility (launches, falling trash, flicker). Speed may be 0 for no spin. */
+  path?: import("../partMotion").PathMotion;
 }
 
 /** Animated livestock kinds (see src/game/critterModels.ts). */

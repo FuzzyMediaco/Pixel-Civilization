@@ -1,4 +1,5 @@
 import { SKYLINE_ELEMENTS } from "./skylineCatalog";
+import { INVENTION_ELEMENTS } from "./inventionsCatalog";
 import { CHRISTMAS_ELEMENTS } from "./christmasCatalog";
 import {VEHICLE_ROADS,roadStageName} from "./roadStandards";
 import { EXPANSION_ELEMENTS } from "./expansionCatalog";
@@ -2565,6 +2566,7 @@ export const ELEMENTS: CivElementDef[] = [
   ...BALANCED_EXPANSION_ELEMENTS,
   ...CHRISTMAS_ELEMENTS,
   ...SKYLINE_ELEMENTS,
+  ...INVENTION_ELEMENTS,
 ];
 
 export const ELEMENT_BY_ID: Record<string, CivElementDef> = Object.fromEntries(
@@ -2585,6 +2587,13 @@ export const CRIME_UNLOCK_MIN_POP: number =
   STAGES[Math.max(0, Math.min(STAGES.length - 1, CRIME_UNLOCK_STAGE - 1))]?.minPop ?? 85_000;
 
 export const MAX_FOOTPRINT = 4;
+
+/** Elements with a fifth visual style. Everything else has four. */
+export const FIVE_STYLE_IDS: ReadonlySet<string> = new Set([...INVENTION_ELEMENTS.map(def => def.id), "spaceport"]);
+/** Number of visual styles an element offers. */
+export function styleCount(id: string): number {
+  return FIVE_STYLE_IDS.has(id) ? 5 : 4;
+}
 
 /** Local tile dimensions before the player rotates an element. Networks always tile one square. */
 export function getMaxElementLevel(id: string): number {

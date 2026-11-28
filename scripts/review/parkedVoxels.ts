@@ -6,7 +6,8 @@ import { packVoxKey, VOXEL_SIZE } from "../../src/game/voxelCore";
 /** Finish a fresh design context in-place, using the same pivot and pen placements as the static preview. */
 export function parkedVoxels(c: Ctx): Map<number, number> {
   const map = c.v.v;
-  for (const r of c.rotors)
+  // Parts hidden at rest (exhaust, a returning booster, flames) stay out of still pictures.
+  for (const r of c.rotors.filter((part) => part.path?.keys[0]?.[4] !== 0))
     for (const [k, s] of r.vox.v)
       map.set(
         packVoxKey(

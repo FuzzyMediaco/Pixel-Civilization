@@ -128,7 +128,7 @@ function placeSingle(
     spanZ: planned.spanZ,
     rotation: planned.rotation,
     level: planned.level,
-    variant: randomVariant(),
+    variant: randomVariant(def.id),
     connected: false,
     hasPoliceCover: false,
     hasFireCover: false,
