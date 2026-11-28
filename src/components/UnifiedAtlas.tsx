@@ -92,6 +92,7 @@ const STAT_LABELS: Record<string, string> = {
   education: "Education",
   recreation: "Recreation",
   government: "Gov",
+  civicRelief: "Civic demand relieved",
   happinessBonus: "Resident happiness",
   police: "Police",
   policeRadius: "Police radius",
@@ -195,7 +196,7 @@ function parseExternalRoute(route?: Partial<UnifiedAtlasRoute>): UnifiedAtlasRou
     elementId: validId,
     courseLesson: route?.courseLesson,
     level: clampInt(route?.level, 1, maxLv, validId ? Math.min(3, maxLv) : 3),
-    variant: clampInt(route?.variant, 1, 4, 1),
+    variant: clampInt(route?.variant, 1, styleCount(validId ?? ""), 1),
     section: route?.section || GUIDE_CHAPTERS[0]?.id || "quick_menus",
     lesson: route?.lesson,
     query: route?.query ?? "",
@@ -400,7 +401,7 @@ export function UnifiedAtlas({
     ? {...elementLevelStats(selectedDef,lv),roadCapacity:roadCapacity(selectedDef,lv)} : {};
   const beforeStats = statsAt(Math.max(1,level-1));
   const levelStats = Object.entries(statsAt(level)).filter(([key,value])=> key !== "level" && value !== 0 && Number.isFinite(value));
-  const variantZero = clampInt(route.variant, 1, selectedEntry ? styleCount(selectedEntry.id) : 4, 1) - 1;
+  const variantZero = clampInt(route.variant, 1, styleCount(selectedEntry?.id ?? ""), 1) - 1;
   const styleNames = spec?.variants ?? (selectedEntry
     ? designStyles[selectedEntry.id as keyof typeof designStyles] ??
       BALANCED_EXPANSION_BY_ID[selectedEntry.id]?.styleNames ??
@@ -765,18 +766,15 @@ export function UnifiedAtlas({
                       <span>{staticImage ? "Model illustration" : "Drag to orbit 360°"}</span>
                     </div>
                     <div className="pc-atlas-variants" role="group" aria-label="Visual style">
-                      {["A", "B", "C", "D"].map((letter, idx) => (
-                        <button
-                          key={letter}
-                          type="button"
-                          title={styleNames[idx]}
-                          aria-label={"Style " + letter + ": " + styleNames[idx]}
-                          aria-pressed={variantZero === idx}
-                          onClick={() => updateRoute({ variant: idx + 1 })}
-                        >
-                          {letter}
-                        </button>
-                      ))}
+                      {styleNames.map((style, idx) => {
+                        const letter = String.fromCharCode(65 + idx);
+                        return (
+                          <button key={style} type="button" title={style} aria-label={"Style " + letter + ": " + style}
+                            aria-pressed={variantZero === idx} onClick={() => updateRoute({ variant: idx + 1 })}>
+                            {letter}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

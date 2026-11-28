@@ -1,3 +1,4 @@
+import { COURTYARD_VILLA_ID, VILLA_LEVELS } from "./courtyardVilla";
 import { ELEMENT_BY_ID } from "./catalog";
 import { taxRateOf, transfer } from "./cityEconomy";
 import { rememberBuildingEdit } from "./constructionHistory";
@@ -282,7 +283,8 @@ export function applyPixWorldPlan(state: GameState, plan: PixWorldPlan): PixWorl
       skipped.push(`${def.name}: ${lock}`);
       continue;
     }
-    const level = isGod ? Math.max(1, Math.min(5, Math.round(p.level || 2))) : 1;
+    const max = def.id === COURTYARD_VILLA_ID ? VILLA_LEVELS.length : 5;
+    const level = isGod ? Math.max(1, Math.min(max, Math.round(p.level || 2))) : 1;
     const rot = ((Math.round(p.rot || 0) % 4) + 4) % 4;
     const spot = findNearbyValidSpot(state, def.id, p.gx, p.gz, level, rot);
     if (!spot) {

@@ -1,3 +1,5 @@
+import { COURTYARD_VILLA_ID } from "../game/courtyardVilla";
+import { elementLevelStats } from "../game/cityDynamics";
 import {VEHICLE_ROADS,roadWidth,standardRoadLanes,frontageWidth} from "../game/roadStandards";
 import {streetLaneFactor} from "../game/terrain";
 import {roadCapacity} from "../game/cityDynamics";
@@ -115,10 +117,18 @@ function buildSiteSpecificRows(
 
   // 1. Housing
   if (def.popBase) {
-    push("Housing capacity", n(def.popBase * out) + " residents");
+    const stats = elementLevelStats(def, lv);
+    push("Housing capacity", n(stats.population) + " residents");
     if (site.landValue !== undefined) push("Land value", site.landValue.toFixed(2));
-    if (def.power) push("Power draw", n(Math.abs(def.power) * draw));
-    if (def.water) push("Water draw", n(Math.abs(def.water) * draw));
+    if (def.power) push("Power draw", n(stats.powerDraw));
+    if (def.water) push("Water draw", n(stats.waterDraw));
+    if (def.id === COURTYARD_VILLA_ID) {
+      push("Estate jobs", n(stats.jobs));
+      push("Garden harvest", rate(a.yieldRate) + "/s");
+      push("Park capacity", n(stats.recreation));
+      push("Civic demand relief", "Up to " + n(stats.civicRelief));
+      push("Happiness bonus", "+" + n(stats.happinessBonus));
+    }
     if (a.jobs > 0) push("Staff", n(a.workers) + " / " + n(a.jobs));
     if (a.food > 0.05) push("Food stored", rate(a.food));
   }

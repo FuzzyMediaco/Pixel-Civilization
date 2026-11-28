@@ -12,7 +12,7 @@ export type LevelSpanTuple = [Footprint, Footprint, Footprint, Footprint, Footpr
 const fixed = (x: number, z: number): LevelSpanTuple => [[x, z], [x, z], [x, z], [x, z], [x, z]];
 
 /** Intrinsic tile dimensions without loading voxel artwork. Indexed by ID and level minus one. */
-export const ELEMENT_LEVEL_SPANS: Record<string, LevelSpanTuple> = {
+export const ELEMENT_LEVEL_SPANS: Record<string, readonly Footprint[]> = {
   ...Object.fromEntries(Object.entries(CAMPUS_FARM_ART).map(([id, art]) => [id, art.footprints])),
   ...Object.fromEntries(WEALTH_PROJECTS.map(p => [p.id, p.footprints])),
   ...Object.fromEntries(HISTORICAL_WONDERS.map(p => [p.id, p.footprints])),

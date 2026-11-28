@@ -1,5 +1,6 @@
 import type { ExpandedCivElement } from "./expansionSafetyMilitaryCommerce";
 import type { LevelSpanTuple } from "./levelSpans";
+import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS, VILLA_LEVELS, VILLA_STYLES } from "./courtyardVilla";
 
 const f11: LevelSpanTuple = [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1]];
 const f12: LevelSpanTuple = [[1, 1], [1, 1], [2, 1], [2, 2], [2, 2]];
@@ -39,7 +40,7 @@ export const BALANCED_EXPANSION_ELEMENTS: ExpandedCivElement[] = [
 
   // 2. hr_villas (+1)
   {
-    id: "courtyard_villa",
+    id: COURTYARD_VILLA_ID,
     name: "Courtyard Villa",
     category: "housing",
     stage: 8,
@@ -47,17 +48,21 @@ export const BALANCED_EXPANSION_ELEMENTS: ExpandedCivElement[] = [
     archetype: "villa_mansion",
     domain: "land",
     popBase: 185,
+    jobs: 48,
+    food: 18,
+    happinessBonus: 1,
     power: -5,
     water: -5,
     waste: -4,
     recreation: 14,
     income: 28,
     accentHex: "#e09f67",
-    description: "Sun-baked villa arranged around an open inner courtyard with tiled arcade walks, cypress trees and a fountain.",
-    footprints: f23,
-    levelNames: ["Patio Casa", "Arcade Villa", "Fountain Courtyard", "Terraced Hacienda", "Grand Palazzo Villa"],
-    styleNames: ["Tuscan Ochre", "Aegean White", "Moorish Sand", "Coastal Cedar"],
-    growth: "An L-shaped patio house wraps into a full cloistered courtyard estate crowned by pergolas and loggias.",
+    description: "A road-connected estate with homes, jobs, working gardens, public parkland and its own local administration.",
+    searchAliases: ["Villa Gamberaia", "estate", "terraced gardens", "water garden", "Marbella"],
+    footprints: VILLA_FOOTPRINTS,
+    levelNames: VILLA_LEVELS,
+    styleNames: VILLA_STYLES,
+    growth: "A courtyard retreat gains orchards, water gardens and a raised villa campus across ten levels. Reserve an 8×8 lot for the final estate.",
   },
 
   // 3. hr_towers (+1 of 2)

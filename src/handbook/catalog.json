@@ -25290,16 +25290,19 @@
     "isStarter": false,
     "stats": {
       "population": 185,
+      "jobs": 48,
       "power": -5,
       "water": -5,
       "waste": -4,
+      "food": 18,
       "recreation": 14,
+      "happinessBonus": 1,
       "income": 28
     },
-    "description": "Sun-baked villa arranged around an open inner courtyard with tiled arcade walks, cypress trees and a fountain.",
-    "usage": "Sun-baked villa arranged around an open inner courtyard with tiled arcade walks, cypress trees and a fountain.",
-    "growth": "An L-shaped patio house wraps into a full cloistered courtyard estate crowned by pergolas and loggias.",
-    "maxLevel": 5,
+    "description": "A road-connected estate with homes, jobs, working gardens, public parkland and its own local administration.",
+    "usage": "Connect the villa to a street and leave room for an 8×8 lot. The estate raises its own terraces as it grows. Garden harvests, jobs, park space and local administration serve the connected city.",
+    "growth": "Each upgrade raises and extends the gardens, with stepped paths and retaining walls. The final 8×8 estate spans a full neighborhood.",
+    "maxLevel": 10,
     "levels": [
       {
         "level": 1,
@@ -25345,24 +25348,85 @@
           3
         ],
         "legacy": false
+      },
+      {
+        "level": 6,
+        "name": "Kitchen Garden Estate",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      },
+      {
+        "level": 7,
+        "name": "Grand Water Gardens",
+        "dimensions": [
+          5,
+          5
+        ],
+        "legacy": false
+      },
+      {
+        "level": 8,
+        "name": "Hillside Villa",
+        "dimensions": [
+          6,
+          6
+        ],
+        "legacy": false
+      },
+      {
+        "level": 9,
+        "name": "Terraced Landmark",
+        "dimensions": [
+          7,
+          7
+        ],
+        "legacy": false
+      },
+      {
+        "level": 10,
+        "name": "Grand Villa Estate",
+        "dimensions": [
+          8,
+          8
+        ],
+        "legacy": false
       }
     ],
     "styles": [
       {
         "index": 0,
-        "name": "Tuscan Ochre"
+        "name": "Villa Gamberaia"
       },
       {
         "index": 1,
-        "name": "Aegean White"
+        "name": "Aegean Cloister"
       },
       {
         "index": 2,
-        "name": "Moorish Sand"
+        "name": "Starwater Riad"
       },
       {
         "index": 3,
-        "name": "Coastal Cedar"
+        "name": "Cedar Courtyard"
+      },
+      {
+        "index": 4,
+        "name": "Marbella Cascade"
+      },
+      {
+        "index": 5,
+        "name": "Orchard Conservatory"
+      },
+      {
+        "index": 6,
+        "name": "Lotus Ridge"
+      },
+      {
+        "index": 7,
+        "name": "Basalt Sky Garden"
       }
     ],
     "partner": {
