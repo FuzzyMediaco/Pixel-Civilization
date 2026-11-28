@@ -568,6 +568,8 @@ export class PixelWorldRenderer {
   private resolutionChangeAt = 0;
   private desktopPointer = window.matchMedia("(pointer: fine)");
 
+  private firstFrameAnnounced = false;
+
   constructor(canvas: HTMLCanvasElement, initialState: GameState, callbacks: WorldCallbacks) {
     this.canvas = canvas;
     this.gameState = initialState;
@@ -2890,6 +2892,11 @@ export class PixelWorldRenderer {
       this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? 0.15 : 0);
     }
     this.renderer.render(this.scene, this.camera);
+    if (!this.firstFrameAnnounced) {
+      // The opening screen waits for this before it dives into the island.
+      this.firstFrameAnnounced = true;
+      window.dispatchEvent(new Event("pixelciv:first-frame"));
+    }
     this.projectSelectionRing();
     this.scheduleNextFrame();
   }
