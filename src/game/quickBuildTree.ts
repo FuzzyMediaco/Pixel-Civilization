@@ -293,6 +293,12 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
           "trash_burning_plants",
         ],
       },
+      { id: "pw_tesla", label: "Tesla & Sky Science", iconDefId: "tesla_coil_tower",
+        elementIds: ["tesla_coil_tower", "wardenclyffe_tower", "niagara_ac_station", "tesla_turbine_hall", "weather_tower"] },
+      { id: "pw_waste_mega", label: "Mega Waste Works", iconDefId: "waste_energy_plant",
+        elementIds: ["mega_landfill", "waste_energy_plant", "plasma_gasifier", "recycling_megafactory", "biogas_digesters"] },
+      { id: "pw_waste_wild", label: "Dumps, Presses & Launchers", iconDefId: "orbital_trash_launcher",
+        elementIds: ["ocean_trash_barge", "orbital_trash_launcher", "trash_cube_press", "pneumatic_trash_hub", "junkyard_crusher"] },
       {
         id: "pw_water_supply",
         label: "Springs, Towers & Pumps",
@@ -469,7 +475,7 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
       },
       {
         id: "pm_readiness", label: "Recon & Readiness", iconDefId: "drone_swarm_base",
-        elementIds: ["drone_recon_base", "drone_swarm_base", "underground_missile_silo"],
+        elementIds: ["drone_recon_base", "drone_swarm_base", "underground_missile_silo", "teleforce_battery", "mech_assembly_yard"],
       },
       {
         id: "pm_marines_spec",
@@ -491,6 +497,9 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
     shortDesc: "Wonders, monuments & mega-projects",
     subcategories: [
       { id: "lm_modern", label: "Modern Wonders", iconDefId: "mega_skyscraper", elementIds: ["mega_skyscraper","supertree_grove","guggenheim_bilbao"] },
+      { id: "lm_whimsy", label: "Whimsical Wonders", iconDefId: "whale_aquarium", elementIds: ["whale_aquarium", "dino_museum", "treehouse_village", "flivver_aerodrome"] },
+      { id: "lm_fun_parks", label: "Thrill Parks", iconDefId: "corkscrew_coaster", elementIds: ["corkscrew_coaster", "splash_water_park", "balloon_port", "drive_in_theater", "floating_sky_garden"] },
+      { id: "lm_tesla_labs", label: "Tesla Labs & Gardens", iconDefId: "colorado_springs_lab", elementIds: ["oscillator_lab", "colorado_springs_lab", "teleautomaton_pond", "wireless_light_garden"] },
       {
         id: "lm_ancient",
         label: "Ancient Wonders",

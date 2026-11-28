@@ -1,3 +1,4 @@
+import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
 import { RenderLayout } from "./renderLayout";
 import { periodCar } from "./periodTransit";
@@ -2742,15 +2743,14 @@ export class PixelWorldRenderer {
         }
       }
 
-      const rotorList = grp.userData.rotorList as { pivot: THREE.Group; axis: "x" | "y" | "z"; speed: number; wind: boolean }[] | undefined;
+      const rotorList = grp.userData.rotorList as MovingPart[] | undefined;
       const animateEraDetail = this.appearanceEra === "original" ||
         (!this.reduceMotion?.matches && this.camera.position.distanceToSquared(grp.position) < 120 * 120);
       if (rotorList && animateEraDetail) {
         const windMul = 0.45 + (this.gameState.windSpeed ?? 1.0) * 0.75;
         const powered = el.connected && !el.disrepair && !el.onFire ? 1 : 0.15;
-        for (const r of rotorList) {
-          r.pivot.rotation[r.axis] += dt * r.speed * (r.wind ? windMul : 1) * powered;
-        }
+        // Keyframed parts run on the world clock, offset per parcel so neighbors don't move in lockstep.
+        stepParts(rotorList, dt, elapsed + ((el.gx * 7 + el.gz * 13) % 20), { windMul, power: powered, reduced: this.reduceMotion?.matches });
       }
 
       const previousY=grp.position.y, wasScaling=grp.scale.y!==1 || grp.scale.x!==1;

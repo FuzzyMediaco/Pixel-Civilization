@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import "../src/game/designs/index";
-import { ELEMENTS, getElementLevelName, getMaxElementLevel, getStandardFootprintForLevel } from "../src/game/catalog";
+import { ELEMENTS, getElementLevelName, getMaxElementLevel, getStandardFootprintForLevel, styleCount } from "../src/game/catalog";
 import { DESIGNS } from "../src/game/designs/registry";
 import {buildDesignVoxels} from "../src/game/voxelArchitect";
 import { PixelVox } from "../src/game/voxelCore";
@@ -36,7 +36,7 @@ for (const def of ELEMENTS) {
       const [sx, sz] = d.footprints[Math.min(level,d.footprints.length) - 1];
       assert.deepEqual(getStandardFootprintForLevel(def, level), [sx, sz]);
       assert.ok([sx, sz].every(n => Number.isInteger(n) && n >= 1 && n <= 4));
-      for (let v = 0; v < 4; v++) {
+      for (let v = 0; v < styleCount(def.id); v++) {
         const signature = (def.isNetwork ? [5, 15, 5 | 256 | 4096] : [0]).map(mask => {
           const c = buildDesignVoxels(def,level,v,sx,sz,mask);
           const parts = c.rotors.map(r => [r.pivot, r.axis, hashVoxels(r.vox)]);

@@ -1,3 +1,4 @@
+import { INVENTION_STYLES } from "./inventionsCatalog";
 import { SKYLINE_STYLES } from "./skylineCatalog";
 import { ELEMENT_BY_ID, getElementLevelName, getMaxElementLevel } from "./catalog";
 import { FEATURED_TYPES, PERIODS, productionPeriod, type ProductionEra } from "./periods";
@@ -122,7 +123,7 @@ export function eraElementSpec(id:string, era:unknown):RomeElementSpec | undefin
     name:signature.name,family,levels:signature.levels,variants:signature.variants,
     description:signature.description ?? period.description,activity,
     aliases:[signature.name,def.name,id.replaceAll("_"," "),...(signature.aliases ?? [])],
-  } : {name,family,levels,variants:SKYLINE_STYLES.get(id) ?? ART_VARIANTS[key],description:period.description,activity,aliases:[name,def.name,id.replaceAll("_"," ")]};
+  } : {name,family,levels,variants:SKYLINE_STYLES.get(id) ?? INVENTION_STYLES.get(id) ?? ART_VARIANTS[key],description:period.description,activity,aliases:[name,def.name,id.replaceAll("_"," ")]};
   productionSpecs.set(cacheKey,result);return result;
 }
 export function eraElementName(id:string, era:unknown): string {

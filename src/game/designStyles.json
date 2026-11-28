@@ -1023,7 +1023,8 @@
     "Terracotta",
     "White & teal",
     "Brick & evergreen",
-    "Slate & brass"
+    "Slate & brass",
+    "Chopstick Catch Tower"
   ],
   "skybridge_university": [
     "Terracotta",
@@ -1960,5 +1961,215 @@
     "Cantilever Secretariat",
     "Civic Sky Sail",
     "Prism Assembly"
+  ],
+  "tesla_coil_tower": [
+    "Copper Classic",
+    "Midnight Brass",
+    "Laboratory White",
+    "Steampunk Rivets",
+    "Neon Plasma"
+  ],
+  "wardenclyffe_tower": [
+    "Long Island Timber",
+    "Iron Lattice",
+    "Art Nouveau",
+    "Signal Red",
+    "Aurora Glass"
+  ],
+  "teleforce_battery": [
+    "Gunmetal",
+    "Desert Fort",
+    "Arctic Battery",
+    "Copper Dreadnought",
+    "Violet Ion"
+  ],
+  "niagara_ac_station": [
+    "Limestone",
+    "Red Brick",
+    "Granite",
+    "Beaux-Arts",
+    "Copper Patina"
+  ],
+  "tesla_turbine_hall": [
+    "Steel Shed",
+    "Victorian Iron",
+    "Clean Room",
+    "Rust Belt",
+    "Chrome Future"
+  ],
+  "oscillator_lab": [
+    "Brick Lab",
+    "Whitewash",
+    "Ironworks",
+    "Sandstone",
+    "Lab Green"
+  ],
+  "teleautomaton_pond": [
+    "Victorian Park",
+    "Garden Fair",
+    "Modern Plaza",
+    "Rose Garden",
+    "Night Lights"
+  ],
+  "wireless_light_garden": [
+    "Aurora",
+    "Sunset",
+    "Mint",
+    "Candy",
+    "Violet"
+  ],
+  "colorado_springs_lab": [
+    "Pine Barn",
+    "Red Barn",
+    "Gray Weatherboard",
+    "Stone Base",
+    "Night Storm"
+  ],
+  "flivver_aerodrome": [
+    "Barnstormer Red",
+    "Navy Blue",
+    "Silver Streak",
+    "Desert Tan",
+    "Racing Green"
+  ],
+  "floating_sky_garden": [
+    "Spring Meadow",
+    "Autumn Maple",
+    "Crystal Cave",
+    "Desert Mesa",
+    "Cherry Blossom"
+  ],
+  "mech_assembly_yard": [
+    "Hazard Yellow",
+    "Rescue Red",
+    "Ocean Blue",
+    "Jungle Green",
+    "Stealth Black"
+  ],
+  "corkscrew_coaster": [
+    "Classic Red",
+    "Wooden Woodie",
+    "Ocean Blue",
+    "Jungle Green",
+    "Midnight Purple"
+  ],
+  "balloon_port": [
+    "Sunrise Stripes",
+    "Rainbow",
+    "Ocean Waves",
+    "Candy Swirl",
+    "Royal Purple"
+  ],
+  "whale_aquarium": [
+    "Blue Whale",
+    "Orca",
+    "Humpback Gray",
+    "Coral Pink",
+    "Golden Narwhal"
+  ],
+  "treehouse_village": [
+    "Oak",
+    "Autumn Maple",
+    "Birch",
+    "Cherry Blossom",
+    "Redwood"
+  ],
+  "drive_in_theater": [
+    "Fifties Red",
+    "Desert Neon",
+    "Teal Diner",
+    "Sunset Orange",
+    "Space Age"
+  ],
+  "dino_museum": [
+    "Limestone",
+    "Red Sandstone",
+    "Modern Glass",
+    "Jungle Temple",
+    "Ice Age"
+  ],
+  "splash_water_park": [
+    "Tropical",
+    "Candy",
+    "Ocean",
+    "Jungle",
+    "Sunset"
+  ],
+  "weather_tower": [
+    "Lab White",
+    "Storm Gray",
+    "Sunshine Yellow",
+    "Sky Blue",
+    "Aurora"
+  ],
+  "ocean_trash_barge": [
+    "Rusty Red",
+    "Industrial Gray",
+    "Sun-Faded Blue",
+    "Hazard Yellow",
+    "Grimy Green"
+  ],
+  "orbital_trash_launcher": [
+    "Mission White",
+    "Hazard Orange",
+    "Lunar Gray",
+    "Retro Rocket",
+    "Nebula Violet"
+  ],
+  "mega_landfill": [
+    "Brown Heap",
+    "Capped Green",
+    "Desert Dump",
+    "Rainy Muck",
+    "Rainbow Junk"
+  ],
+  "waste_energy_plant": [
+    "Brick Works",
+    "Modern Steel",
+    "Ski Slope Roof",
+    "Rust Industrial",
+    "Clean Glass"
+  ],
+  "plasma_gasifier": [
+    "Violet Plasma",
+    "Cyan Plasma",
+    "Solar Gold",
+    "Emerald Arc",
+    "Crimson Core"
+  ],
+  "recycling_megafactory": [
+    "Recycle Green",
+    "Ocean Blue",
+    "Sunny Yellow",
+    "Warehouse Gray",
+    "Rainbow"
+  ],
+  "biogas_digesters": [
+    "Silver Eggs",
+    "Green Domes",
+    "Terracotta",
+    "White Tanks",
+    "Copper Eggs"
+  ],
+  "trash_cube_press": [
+    "Hazard Yellow",
+    "Machine Red",
+    "Steel Blue",
+    "Olive Drab",
+    "Chrome"
+  ],
+  "pneumatic_trash_hub": [
+    "Glass and Steel",
+    "Retro Copper",
+    "White Future",
+    "Industrial Orange",
+    "Night Blue"
+  ],
+  "junkyard_crusher": [
+    "Rust",
+    "Oil Black",
+    "Tow Truck Yellow",
+    "Faded Teal",
+    "Chrome Junk"
   ]
 }

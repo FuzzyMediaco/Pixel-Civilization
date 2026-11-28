@@ -115,6 +115,7 @@ import {
   getMaxElementLevel,
   getMaxPlacementLevel,
   getStandardFootprintForLevel,
+  styleCount,
 } from "./game/catalog";
 import {
   type CivilizationSaveSlot,
@@ -731,7 +732,7 @@ export const App: React.FC = () => {
           ? curBrush.variantMode
           : def.isNetwork
             ? pickAdjacentNetworkVariant(cur.elements, gx, gz, def)
-            : randomVariant();
+            : randomVariant(def.id);
       const charged = plan.cost;
 
       const placedId = makeElementId();
@@ -943,7 +944,7 @@ export const App: React.FC = () => {
       const { def, level: placeLevel, spanX, spanZ, rotation, overWater, replaceId } = plan;
       const chosenVariant = def.isNetwork
         ? pickAdjacentNetworkVariant(cur.elements, gx, gz, def)
-        : randomVariant();
+        : randomVariant(def.id);
       const charged = plan.cost;
       const placedId = makeElementId();
 
@@ -1034,7 +1035,7 @@ export const App: React.FC = () => {
             ? curBrush.variantMode
             : def.isNetwork
               ? pickAdjacentNetworkVariant(draft.elements, pt.gx, pt.gz, def)
-              : randomVariant();
+              : randomVariant(def.id);
         const charged = plan.cost;
         if (charged) transfer(draft, "treasury", "outside", charged, "Construction");
         const placed: PlacedElement = {
@@ -2950,7 +2951,7 @@ export const App: React.FC = () => {
           }
           onChristmas={decorateSelected}
           onVariant={() => {
-            if (selected) handleGodMutateSelected(selected.id, { variant: (selected.variant + 1) % 4 });
+            if (selected) handleGodMutateSelected(selected.id, { variant: (selected.variant + 1) % styleCount(selected.defId) });
           }}
           onMove={() => {
             if (selected) setBrush((b) => ({ ...b, kind: "move", movingElementId: selected.id, defId: undefined }));
@@ -2976,7 +2977,7 @@ export const App: React.FC = () => {
             onUpgrade={()=>gameState.mode==="god"?handleGodMutateSelected(selected.id,{level:selected.level+1}):handleUpgradeSelected(selected.id)}
             onLevelDown={()=>handleGodMutateSelected(selected.id,{level:Math.max(1,selected.level-1)})}
             onMove={()=>{setInspectorDetailOpen(false);setBrush(b=>({...b,kind:"move",movingElementId:selected.id,defId:undefined}));}}
-            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={()=>handleGodMutateSelected(selected.id,{variant:(selected.variant+1)%4})}
+            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={()=>handleGodMutateSelected(selected.id,{variant:(selected.variant+1)%styleCount(selected.defId)})}
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:selected.variant+1})}

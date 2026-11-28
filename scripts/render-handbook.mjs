@@ -100,7 +100,7 @@ function sheets() {
   for (const row of rows) {
     if (only && !only.includes(row.id)) continue;
     const { gap, left, top, cell } = handbookLayout,
-      columns = row.levels.length, sw = left + (cell + gap) * columns, sh = sheetSize.height;
+      columns = row.levels.length, sw = left + (cell + gap) * columns, sh = sheetSize.height + (cell + gap) * (row.styles.length - 4);
     const sheet = createCanvas(sw, sh);
     const ctx = sheet.getContext("2d");
     ctx.fillStyle = "#f8f6ed";
@@ -121,12 +121,12 @@ function sheets() {
       ctx.fillStyle = "#283a36";
       label(ctx, l.name, x, 75, cell - 4, 13, "bold");
     }
-    const modelRows = Array.from({ length: 4 }, (_, v) =>
+    const modelRows = Array.from({ length: row.styles.length }, (_, v) =>
       Array.from({ length: row.maxLevel }, (_, i) => faces(voxels(row.id, i + 1, v))),
     );
     const largest = Math.max(...modelRows.flat().map((m) => Math.max(m.maxU - m.minU, m.maxV - m.minV)));
     if (!Number.isFinite(largest) || largest <= 0) throw Error(row.id + " empty");
-    for (let v = 0; v < 4; v++) {
+    for (let v = 0; v < row.styles.length; v++) {
       const y = top + v * (cell + gap);
       ctx.fillStyle = "#40735c";
       ctx.font = "bold 15px Arial";

@@ -120,3 +120,14 @@ and **Restore purchases** must stay exactly as they are and reachable.
 - Art is baked from the game's own models by `scripts/opening/` (`bake-title.mjs`, `bake-island.mjs`,
   `dump-house.mjs`) into `public/opening/`. Re-bake after changing the elements they use.
 - `?noopening` skips it; automation skips it unless `?opening` is set. Reduced motion shows it without movement.
+
+## Moving parts (art)
+Design parts can spin (`addRotor` with `speed`) and/or follow a keyframed path (`path`, see `src/game/partMotion.ts`):
+`keys: [t, dx, dy, dz, show]` over a loop of `period` seconds. Use the helpers in `src/game/designs/packs/packKit.ts`
+(`part`, `flickerPath` for lightning or sparks, `travelPath` for falling or conveyed items, `loopPath` for vehicles,
+`hoverPath`). A part whose first key has `show: 0` (exhaust, a returning booster) is left out of still pictures.
+Reduced motion holds every part at rest.
+
+## Five-style elements
+The invention, wonder and waste packs (`src/game/inventionsCatalog.ts`) and the Spaceport offer five styles;
+everything else has four. Always use `styleCount(id)` instead of a literal 4.

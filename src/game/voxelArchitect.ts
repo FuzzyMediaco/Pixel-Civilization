@@ -9,7 +9,7 @@ import {CARRIAGEWAY_TAPER_START,corridorTransform} from "./roadCorridors";
 import {VEHICLE_ROADS} from "./roadStandards";
 import {paintRoadStage} from "./designs/roadStages";
 import * as THREE from "three";
-import { type CivElementDef, ELEMENT_BY_ID, getMaxElementLevel } from "./catalog";
+import { type CivElementDef, ELEMENT_BY_ID, getMaxElementLevel, styleCount } from "./catalog";
 import { applyParcelAppearance, type ParcelAppearance } from "./parcelGeometry";
 import { getDesign } from "./designs/registry";
 import type { DefenseArtMotion } from "./designs/militaryDisplayKit";
@@ -33,6 +33,7 @@ export interface BuiltRotor {
   axis: "x" | "y" | "z";
   speed: number;
   wind: boolean;
+  path?: import("./partMotion").PathMotion;
 }
 
 export interface BuiltVoxelAsset {
@@ -172,7 +173,7 @@ export function buildDesignAsset(
     const allowed = (def.id === "underground_missile_silo" && r.display?.kind === "hatch") ||
       (def.id === "drone_swarm_base" && r.display?.kind === "drone");
     const display = allowed && r.display ? { motion: r.display, unit } : undefined;
-    return { geo, pivot, axis: r.axis, speed: r.speed, wind: Boolean(r.wind), display };
+    return { geo, pivot, axis: r.axis, speed: r.speed, wind: Boolean(r.wind), display, path: r.path };
   });
   return {
     baseGeo,
@@ -253,7 +254,7 @@ export function getOrBuildElementAsset(
 ): BuiltVoxelAsset {
   const def = ELEMENT_BY_ID[elementId];
   const clampedLv = Math.max(1, Math.min(getMaxElementLevel(elementId), level | 0));
-  const clampedVar = ((variant | 0) % 4 + 4) % 4;
+  const styles = styleCount(elementId), clampedVar = ((variant | 0) % styles + styles) % styles;
   const era = normalizeEra(appearance.era);
   const themed = Boolean(currentProductionArt(era)) || (era === "rome-forum" && currentRomeArt() && romanPilot.has(elementId));
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
@@ -294,7 +295,7 @@ export function buildPlacedGroupFromAsset(
   group.add(baseMesh);
 
   if (asset.rotors && asset.rotors.length > 0) {
-    const list: { pivot: THREE.Group; axis: "x" | "y" | "z"; speed: number; wind: boolean }[] = [];
+    const list: import("./partMotion").MovingPart[] = [];
     const displayParts: DisplayPart[] = [];
     for (const r of asset.rotors) {
       const piv = new THREE.Group();
@@ -309,7 +310,8 @@ export function buildPlacedGroupFromAsset(
         if (r.display.motion.kind === "drone") rMesh.raycast = () => {};
         displayParts.push({ pivot:piv, home:piv.position.clone(), ...r.display });
       } else {
-        list.push({ pivot: piv, axis: r.axis, speed: r.speed, wind: r.wind });
+        list.push({ pivot: piv, axis: r.axis, speed: r.speed, wind: r.wind, path: r.path, unit: VOXEL_SIZE,
+          home: [piv.position.x, piv.position.y, piv.position.z] });
       }
     }
     group.userData.rotorList = list;

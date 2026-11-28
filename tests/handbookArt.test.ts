@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import "../src/game/designs/index";
-import { ELEMENTS, ELEMENT_BY_ID, getStandardFootprintForLevel, getElementLevelName, getMaxElementLevel } from "../src/game/catalog";
+import { ELEMENTS, ELEMENT_BY_ID, getStandardFootprintForLevel, getElementLevelName, getMaxElementLevel, styleCount } from "../src/game/catalog";
 import { findGuideElements, getGuidePartner, getGuideVariant, getNeighborPreview } from "../src/game/connectionPreview";
 import { DESIGNS } from "../src/game/designs/registry";
 import styleNames from "../src/game/designStyles.json";
@@ -38,8 +38,8 @@ test("handbook includes current metadata, images, and all five saved levels and 
       assert.equal(value, def[key === "population" ? "popBase" : (key as keyof typeof def)], row.id + " " + key);
     }
     assert.equal(row.partner.id, getGuidePartner(def.id));
-    assert.equal(row.styles.length, 4);
-    assert.equal(new Set(row.styles.map((style) => style.name)).size, 4);
+    assert.equal(row.styles.length, styleCount(row.id));
+    assert.equal(new Set(row.styles.map((style) => style.name)).size, styleCount(row.id));
     assert.deepEqual(
       row.styles.map((style) => style.name),
       styleNames[row.id as keyof typeof styleNames],
