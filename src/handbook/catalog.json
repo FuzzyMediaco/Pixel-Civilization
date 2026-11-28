@@ -5744,16 +5744,16 @@
     "name": "Aqueduct",
     "category": "water_util",
     "categoryName": "Water",
-    "cost": 420,
+    "cost": 140,
     "stage": 13,
     "domain": "any",
     "isStarter": false,
     "stats": {
-      "water": 190,
+      "water": 64,
       "recreation": 22
     },
-    "description": "Monumental arched stone water conduit carrying fresh mountain water.",
-    "usage": "Place the water intake beside replenished water. A fitting is visible even when a decorative basin supplies no water.",
+    "description": "Drag a raised stone channel from a mountain spring, lake or reservoir. It arches over roads, rails and rivers and adds fresh water for every flowing tile.",
+    "usage": "Choose Aqueduct and drag from a mountain spring, lake, river, well or reservoir. It stays level and arches over roads and rivers; each flowing tile adds water.",
     "growth": "Stacks tiers of arches (1 → 3) with a flowing channel on top, adding a water wheel and a nymphaeum fountain.",
     "maxLevel": 5,
     "levels": [

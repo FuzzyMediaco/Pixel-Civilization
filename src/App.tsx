@@ -1570,6 +1570,12 @@ export const App: React.FC = () => {
     setBulkSelectMode(false);
     setQuickBuild(null);
     if (!defId) {setBrush(idleBrush);return;}
+    if (defId === "aqueduct") {
+      // Aqueducts are traced like roads: drag from a spring, lake or reservoir and they arch over what they cross.
+      setBrush(idleBrush);setSelectedIds([]);setInspectorDetailOpen(false);setSheetState(null);
+      setWorksTool({ kind: "aqueduct", height: 3, style: 0, outlet: "auto", level: true });
+      return;
+    }
     setSelectedIds([]);
     setDeletedAnchor(null);
     setInspectorDetailOpen(false);
@@ -2757,7 +2763,7 @@ export const App: React.FC = () => {
       )}
       {pendingWorks&&worksPreview&&!isBridgeConfirm&&<div className="ui-placebar is-works" role="toolbar" aria-label="Confirm works">
         <span className="ui-icard-body"><span className="ui-icard-title">{worksToolLabel(pendingWorks.tool.kind)} · {worksPreview.points.length} tiles</span>
-          <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?("$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>
+          <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?(worksPreview.note?"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.note:"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>
         <Button label="Cancel" small onClick={()=>setPendingWorks(null)}/>
         <Button variant="primary" small label="Apply" disabled={!worksPreview.valid} onClick={()=>{const edit=pendingWorks;editCity(st=>{const p=applyInfrastructureStroke(st,edit.tool,edit.points);if(!p.valid)pushToast(st,"alert","Public works",p.reason);});setPendingWorks(null);}}/>
         {worksPreview.valid&&passagePreview.length>0&&<small>{passagePreview.join(" ")}</small>}
