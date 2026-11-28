@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "./ui-lib.mjs";
 
 const origin = process.argv[2] ?? "http://127.0.0.1:5376";
-const assets = ["opening/title.webp", "opening/island.webp", "opening/island.json", "opening/house.json"];
+const assets = ["opening/title.webp", "opening/island.webp", "opening/house-frames.webp"];
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const context = await browser.newContext();

@@ -29,3 +29,11 @@ This release fixes the loading screens for new players, returning signed-out pla
 4. The production target is the Cloudflare Worker `pixel-civilization` on pixelcivilization.app. The previous deployed version was `5651901d-e9ce-460c-a181-c7ba1d477788`. The PR records the released commit, active Worker version and verified edition. Compare the live `/offline-index.json` with the build and verify both title and island load in a fresh profile.
 
 Physical iOS Safari and Android device testing remain outside the browser-emulation coverage. If another opening fails, record the viewport, session state, online status and which of the title, island, form and map actually appeared.
+
+## Signed-in house and voxel exit · 2026-11-28
+
+A mobile viewport resize used to erase the loading house, and a long wait sent the fully built house back to level one. The house now builds once through five levels, holds its final pose, and keeps the current frame through resizing. The title, island and visible house break into colored voxel pieces over the first rendered game frame. Reduced motion goes directly to the island. [Motion preview](../docs/review/opening/voxel-exit-preview.webp)
+
+The house frames are baked by `scripts/opening/bake-house-frames.mjs`. The layout and small starter image are in `src/opening/`, and the animation sheet is at `public/opening/house-frames.webp`. Cache the sheet with the offline shell when changing the art. `src/opening/voxelExit.ts` samples the visible artwork for the flying pieces. The 3D renderer holds its first frame until the opening releases it, which keeps further GPU draws from starving the transition. Keep the timeout, reduced-motion path, and immediate disposal when the tab is hidden.
+
+After a production build, run `node scripts/review/voxel-exit.mjs` with the same Playwright settings as the player-entry test above. It reloads a signed-in profile and checks the first-frame handoff, missing art, viewport changes and reduced motion. The web release record is in [PR #71](https://github.com/FuzzyMediaco/Pixel-Civilization/pull/71).

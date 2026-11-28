@@ -30,7 +30,7 @@ export async function boot(opening: OpeningController, feedback: StartupFeedback
     const { openGame } = await import("./openGame");
     await openGame(root, () => {
       feedback.ready();
-      void opening.finish();
+      return opening.finish();
     });
   }
 
