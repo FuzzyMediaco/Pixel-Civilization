@@ -33,7 +33,7 @@ import {
 } from "./catalog";
 import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
-import { markInfrastructureChanged, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Infrastructure } from "./terrain";
+import { markInfrastructureChanged, migrateLegacyAqueducts, CONDUIT_WATER, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -1434,6 +1434,7 @@ function districtConnections(state:GameState,occupancy:Map<string,PlacedElement>
 
 export function recomputeConnectivityAndMetrics(state: GameState): void {
   refreshBeachTides(state);
+  migrateLegacyAqueducts(state);
   syncCatalogBridges(state);
   // Normalize old saves that predate protected sanctuaries.
   for (const site of state.elements) if (isSanctuary(site)) {site.onFire = false; site.disrepair = false;}
@@ -1510,6 +1511,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   // 4. Aggregate Supplies, Demands, Population & Happiness
   const m = createEmptyMetrics();
   m.waterSupply += Math.round(waterSystem.channelDelivery);
+  // Every flowing aqueduct tile adds fresh water to the city.
+  for (const run of waterSystem.runs.values()) if (run.flow > 0) m.waterSupply += CONDUIT_WATER;
   for (const water of waterUnderlays) {
     const feature = ELEMENT_BY_ID[water.defId];
     const scale = levelMultiplier("output", water.level);

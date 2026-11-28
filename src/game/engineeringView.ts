@@ -12,6 +12,7 @@ import {
   DIRECTIONS,
   bridgeGrade,
   conduitHeight,
+  conduitProfile,
   editedCell,
   getTerrainCell,
   hydraulics,
@@ -1125,6 +1126,7 @@ export class EngineeringView {
       last = plan.points.at(-1);
     const grade =
       tool?.kind === "bridge" && first && last ? bridgeGrade(state, plan.points, tool.height ?? 2) : undefined;
+    const ductHeights = tool?.kind === "aqueduct" ? conduitProfile(state, plan.points, tool) : [];
     for (const [n, p] of plan.points.entries()) {
       const c = getTerrainCell(state, p.gx, p.gz),
         x = p.gx * 4,
@@ -1132,8 +1134,10 @@ export class EngineeringView {
       const y = (c.depth ? c.waterLevel : c.elevation) + 0.06;
       blocks.box(x + 0.08, y, z + 0.08, 3.84, 0.035, 3.84, col);
       if (tool?.kind === "aqueduct") {
-        const h = conduitHeight(state, p, tool);
+        const h = ductHeights[n] ?? conduitHeight(state, p, tool);
         blocks.box(x + 1.61, h, z + 1.61, 0.78, 0.09, 0.78, col);
+        // Ghost the supports so the arch height reads before building.
+        blocks.box(x + 1.86, y, z + 1.86, 0.28, Math.max(0.05, h - y), 0.28, col);
         for (const [dx, dz] of DIRECTIONS) {
           const k = tileKey(p.gx + dx, p.gz + dz);
           if (!ports.has(k) && !state.infrastructure?.conduits[k]) continue;
