@@ -51,10 +51,11 @@ export function IslandMapFallback({ state, focus, buildingPulse, draw, following
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) throw new Error("The island map needs a 2D canvas context.");
     const terrain = document.createElement("canvas");
     let terrainKey = "";
     let frame = 0;
+    let firstPaint = true;
     let last = 0;
     const opening = data.current;
     const camera = opening.state.cameraView;
@@ -229,6 +230,10 @@ export function IslandMapFallback({ state, focus, buildingPulse, draw, following
           radiusPx,
           visible: x >= 0 && x <= w && y >= 0 && y <= h,
         });
+      }
+      if (firstPaint) {
+        firstPaint = false;
+        window.dispatchEvent(new Event("pixelciv:first-frame"));
       }
       frame = requestAnimationFrame(paint);
     };

@@ -1,0 +1,54 @@
+@import "./styles/interface.css";
+
+#startup-recovery {
+  position: fixed;
+  z-index: 9500;
+  inset-inline: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  animation: show-startup-recovery 0s 8s backwards;
+}
+#startup-recovery .startup-card {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap);
+  padding: 6px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  font: 600 var(--ui-t-sm)/1.4 var(--ui-font);
+  box-shadow: var(--ui-shadow);
+}
+#startup-recovery[hidden] { display: none; }
+#startup-recovery.startup-failed {
+  animation: none;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: url("/opening/island.webp") no-repeat center bottom / min(100%, 700px) auto,
+    linear-gradient(#bfe3f4, var(--ui-paper) 72%);
+}
+.startup-failed .startup-card {
+  flex-direction: column;
+  max-width: 30em;
+  text-align: center;
+}
+#startup-recovery p { margin: 0; }
+#startup-recovery a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-tap);
+  color: var(--ui-green);
+  font-weight: 700;
+  white-space: nowrap;
+}
+@keyframes show-startup-recovery {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}

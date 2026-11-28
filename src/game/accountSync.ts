@@ -10,14 +10,18 @@ import {
   isPlayerKey,
   readRecords,
   rememberPlayer,
+  activateEntryProfile,
   reopenSavedIsland,
   pendingSignout,
+  readPlayerItem,
   setPendingSignout,
   type Player,
   type SaveRecord,
 } from "./deviceSaves";
 
 import { fetchStoreAccess } from "./storeAccess";
+import { migrateLegacyTutorialProgress } from "./tutorialProgress";
+import { StartupIssue } from "../startupIssue";
 import { isGiftDesignKey } from "./giftDesignKeys.mjs";
 import type { IslandGiftTotal } from "./islandGifts.mjs";
 
@@ -188,12 +192,11 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
     who,
     signal,
   );
-  if (currentPlayer()?.id === who) {
-    giftInbox = { accountId: who, totals: islandGifts };
-    if (rewardVersion !== undefined) {
-      if (seenRewards?.account === who && seenRewards.version !== rewardVersion) void fetchStoreAccess();
-      seenRewards = { account:who, version:rewardVersion };
-    }
+  // The entry form can finish downloading before its verified profile becomes active.
+  giftInbox = { accountId: who, totals: islandGifts };
+  if (rewardVersion !== undefined) {
+    if (currentPlayer()?.id === who && seenRewards?.account === who && seenRewards.version !== rewardVersion) void fetchStoreAccess();
+    seenRewards = { account:who, version:rewardVersion };
   }
   const local = new Map((await readRecords(who)).map((r) => [r.key, r]));
   const cloud = new Map(
@@ -264,13 +267,11 @@ async function sync(who: string, download: boolean, signal?: AbortSignal) {
     update({ busy: false });
   }
 }
+function sessionChanged(error: unknown) {
+  return error instanceof AccountError && ["unauthorized", "401", "account_changed"].includes(error.code);
+}
 function errorText(e: unknown) {
-  if (
-    e instanceof AccountError &&
-    (e.code === "unauthorized" ||
-      e.code === "401" ||
-      e.code === "account_changed")
-  )
+  if (sessionChanged(e))
     return "Sign in again to sync. Your local islands are available.";
   if (
     e instanceof TypeError ||
@@ -282,26 +283,35 @@ function errorText(e: unknown) {
     ? e.message
     : "Could not sync. Changes stay on this device.";
 }
-async function finishSignout() {
-  if (!cloudAvailable() || !navigator.onLine || currentPlayer()) return;
+/** False while an explicitly signed-out device still has a cookie awaiting revocation. */
+async function finishSignout(): Promise<boolean> {
+  if (!cloudAvailable() || !navigator.onLine || currentPlayer()) return true;
   const id = await pendingSignout();
-  if (!id) return;
+  if (!id) return true;
   try {
     await api("/logout", "POST", {}, id, AbortSignal.timeout(3000));
   } catch (e) {
-    if (
-      !(e instanceof AccountError) ||
-      !["account_changed", "unauthorized", "401"].includes(e.code)
-    )
-      return;
+    if (!sessionChanged(e)) return false;
   }
   await setPendingSignout(null);
+  return true;
 }
 export async function bootAccountSync(requireAccount = false): Promise<boolean> {
   const local = currentPlayer();
-  if (!cloudAvailable()) return !requireAccount;
-  await finishSignout();
-  if (!navigator.onLine) return !requireAccount || Boolean(local);
+  migrateLegacyTutorialProgress();
+  if (!cloudAvailable()) {
+    if (requireAccount) throw new StartupIssue("Allow this site to use device storage, then try again to open your islands.");
+    return true;
+  }
+  if (!(await finishSignout())) return !requireAccount;
+  function useDeviceCopy() {
+    const last = readPlayerItem("pixel_civ_last_mode") ?? "god";
+    const key = last.startsWith("slot-") ? "pixel_civ_slot_" + last.slice(5) : "pixel_civ_save_v1_" + last;
+    const saved = readPlayerItem(key);
+    if (currentPlayer() && saved && saved !== "null") return true;
+    throw new StartupIssue("Connect to the internet and try again to open your account and islands on this device.");
+  }
+  if (!navigator.onLine) return !requireAccount || useDeviceCopy();
 
   let user = local;
   if (requireAccount) {
@@ -309,15 +319,14 @@ export async function bootAccountSync(requireAccount = false): Promise<boolean> 
       ({ user } = await api<{ user: Player | null }>("/me", "GET", undefined, undefined, AbortSignal.timeout(4500)));
     } catch (error) {
       update({ message: errorText(error) });
-      return Boolean(local);
+      if (sessionChanged(error)) return false;
+      return useDeviceCopy();
     }
     if (!user) return false;
     if (local?.id !== user.id) {
-      // A browser may remember its cookie even after the device profile was cleared.
-      // Do not start the simulation in the old profile while opening the signed-in one.
-      await rememberPlayer(user);
-      reopenSavedIsland();
-      return false;
+      // A valid cookie can outlive the local profile selection. Select its cache before
+      // reconciling saves so a returning player goes straight into their own island.
+      await activateEntryProfile(user);
     }
   }
   if (user) {
@@ -325,6 +334,10 @@ export async function bootAccountSync(requireAccount = false): Promise<boolean> 
       await sync(user.id, true, AbortSignal.timeout(12000));
     } catch (error) {
       update({ message: errorText(error) });
+      if (requireAccount) {
+        if (sessionChanged(error)) return false;
+        return useDeviceCopy();
+      }
     }
   }
   return true;
@@ -364,6 +377,7 @@ export async function signIn(
   password: string,
   creating: boolean,
   includeGuest: boolean,
+  atEntry = false,
 ) {
   if (!cloudAvailable())
     throw Error("Open the hosted or installed game online to sign in.");
@@ -380,17 +394,22 @@ export async function signIn(
     await flushDevice();
     // Load existing account records before importing. A guest save never overwrites an account save.
     await sync(user.id, true);
-    if (includeGuest && !currentPlayer()) {
-      await copyGuestIslands(user.id);
+    if (includeGuest && !currentPlayer() && await copyGuestIslands(user.id)) {
       await sync(user.id, true);
     }
     await setPendingSignout(null);
+    if (atEntry) {
+      await activateEntryProfile(user);
+      switchInProgress = false;
+      freezeWrites(false);
+      return;
+    }
     await rememberPlayer(user);
     reopenSavedIsland();
   } catch (e) {
     switchInProgress = false;
     freezeWrites(false);
-    throw Error(errorText(e));
+    throw new StartupIssue("Your account was verified. Sign in again to finish opening your islands. " + errorText(e));
   }
 }
 export async function signOut() {
@@ -416,10 +435,7 @@ export async function signOut() {
     } catch (e) {
       if (e instanceof TypeError || e instanceof DOMException)
         await setPendingSignout(user.id);
-      else if (
-        !(e instanceof AccountError) ||
-        !["account_changed", "unauthorized", "401"].includes(e.code)
-      )
+      else if (!sessionChanged(e))
         throw e;
     }
     await rememberPlayer(null);

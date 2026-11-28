@@ -1,6 +1,6 @@
 /**
  * Bake the opening-screen title: solid island-slab letters with a skyline of real game elements.
- * From the repository root: LETTERS=public/opening/letters node --import tsx scripts/opening/bake-title.mjs /tmp/title.webp
+ * From the repository root: node --import tsx scripts/opening/bake-title.mjs public/opening/title.webp
  * Needs the export-only encoder: npm install --no-save --package-lock=false @napi-rs/canvas@1.1.1
  */
 import fs from "node:fs";
@@ -144,7 +144,7 @@ function render(only) {
   return { out, box: [bx0, by0, bx1, by1] };
 }
 const full = render();
-if (OUT) fs.writeFileSync(OUT, full.out.toBuffer("image/png"));
+if (OUT) fs.writeFileSync(OUT, OUT.endsWith(".webp") ? full.out.toBuffer("image/webp", 90) : full.out.toBuffer("image/png"));
 if (process.env.LETTERS) {
   const dir = process.env.LETTERS; fs.mkdirSync(dir, { recursive: true });
   const meta = { w: W, h: H, letters: [] };
