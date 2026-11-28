@@ -85,7 +85,7 @@ export function part(c: Ctx, pivot: V3, draw: (v: PixelVox) => void, motion: { p
 }
 /** Visible for a short window each loop (lightning, sparks, beams). */
 export function flickerPath(period: number, offset: number, on = 0.12): PathMotion {
-  return { period, offset, linear: true, keys: [[0, 0, 0, 0, 1], [on, 0, 0, 0, 0], [0.999, 0, 0, 0, 0]] };
+  return { period, offset, linear: true, hideAtRest: true, keys: [[0, 0, 0, 0, 1], [on, 0, 0, 0, 0], [0.999, 0, 0, 0, 0]] };
 }
 /** Travel from the rest pose by `to`, then vanish and start again (falling trash, conveyor items). */
 export function travelPath(period: number, offset: number, to: V3, linear = true, hideAt = 0.97): PathMotion {

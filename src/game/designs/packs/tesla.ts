@@ -70,7 +70,18 @@ export function wardenclyffeTower(c: Ctx) {
   // tower
   const tx = Math.max(-hx + 8, hx - 9), tz = Math.max(-hz + 8, -2);
   const H = [14, 22, 30, 36, 40][lv - 1];
-  lattice(v, tx, tz, 1, H, Math.min(7, 3 + lv), Math.max(2, lv - 1), wood, 4);
+  const base = Math.min(7, 3 + lv);
+  v.box(tx - base, 0, tz - base, tx + base + 1, 2, tz + base + 1, t.trim);
+  for (const x of [tx - base, tx + base]) for (const z of [tz - base, tz + base]) v.box(x - 1, 1, z - 1, x + 2, 4, z + 2, "stone");
+  if (lv >= 3) {
+    pave(v, -hx + 2, tz + 1, tx - base, tz + 4, "path2");
+    pave(v, -hx + 2, tz + 1, -hx + 5, lz - 9, "path2");
+    for (let x = -hx + 5; x < tx - base - 2; x += 4) {
+      v.box(x - 1, 1, tz - 4, x + 2, 3, tz - 1, "steelDark");
+      for (let y = 3; y < 7; y++) cylinder(v, x, tz - 3, y, y + 1, y % 2 ? 1.5 : 0.8, t.copper);
+    }
+  }
+  lattice(v, tx, tz, 2, H - 1, base, Math.max(2, lv - 1), wood, 4);
   if (lv >= 3) {
     const R = [0, 0, 7, 9.5, 11.5][lv - 1];
     for (let y = 0; y < 6; y++) { const r = R - y * y * (R / 30); ring(v, tx, tz, H + 1 + y, H + 2 + y, r, 0, y % 2 ? t.copper : "#e09455"); }
@@ -78,7 +89,14 @@ export function wardenclyffeTower(c: Ctx) {
     sphere(v, tx, H + 7, tz, 2, t.copper);
     // broadcasting arcs
     storm(c, [tx, H + 9, tz], [[tx + 9, H + 16, tz + 7], [tx - 10, H + 14, tz - 8], [tx + 2, H + 19, tz - 10]], t, 2.1);
-  } else line(v, [tx, H, tz], [tx, H + 6, tz], wood);
+  } else {
+    line(v, [tx, H, tz], [tx, H + 6, tz], wood);
+    part(c, [tx, H + 6, tz], (p) => {
+      line(p, [-2, 0, 0], [2, 0, 0], t.copper);
+      p.put(-2, 0, 0, t.glow2, 0.5);
+      p.put(2, 0, 0, t.glow2, 0.5);
+    }, { axis: "y", speed: 1.2 });
+  }
   if (lv >= 4) { pave(v, -hx + 2, lz + 1 < hz ? lz : lz - 1, hx - 2, hz, "path"); people(c, 5, -hx + 3, hx - 3, hz - 1); }
   if (lv >= 5) for (const [x, z] of [[-hx + 2, -hz + 2], [hx - 3, hz - 3]]) tree(v, x, 1, z, "round", 1.2, x);
 }
@@ -122,9 +140,14 @@ export function niagaraStation(c: Ctx) {
   const stone = style(c, ["limestone", "#a8553a", "granite", "marble", "#6f9a86"]);
   // river and falls on the right edge
   const rx = hx - 6;
+  const riverBank = c.variant === 3 ? "limestone" : stone;
   v.box(rx, 0, -hz, hx, 1, hz, "waterDeep");
   v.box(rx, 1, -hz, hx, 6 + lv * 2, -hz + 3, "stone");
   for (let x = rx; x < hx; x++) for (let y = 1; y < 6 + lv * 2; y++) v.put(x, y, -hz + 3, (x + y) % 3 ? "water" : "foam");
+  for (let z = -hz + 5; z < hz; z++) {
+    v.put(rx - 1, 1, z, riverBank);
+    v.put(rx + 1 + (z + hz) % 4, 0, z, (z + hz) % 5 ? "water" : "foam");
+  }
   for (let k = 0; k < 4; k++) part(c, [rx + 1 + k, 6 + lv * 2, -hz + 4], (p) => { for (let y = 0; y < 3; y++) p.put(0, -y, 0, "foam"); },
     { path: travelPath(1.1, k / 4, [0, -(4 + lv * 2), 1]) });
   // power house
@@ -144,6 +167,15 @@ export function niagaraStation(c: Ctx) {
     const tw = [x0 + 3, ...(lv >= 4 ? [Math.round((x0 + x1) / 2)] : []), x1 - 3];
     for (const x of tw) { lattice(v, x, tz, 1, 10 + lv * 2, 2, 1, "steel", 3); v.box(x - 4, 9 + lv * 2, tz, x + 5, 10 + lv * 2, tz + 1, "steel"); }
     line(v, [x0, 8 + lv * 2, tz], [x1, 8 + lv * 2, tz], "charcoal");
+  }
+  pave(v, x0 + 1, z1, x1 - 1, Math.min(hz, z1 + 5), "path");
+  if (lv >= 4) {
+    const bridge = Math.min(hz - 3, z1 + 6);
+    v.box(rx - 3, 1, bridge - 1, hx, 2, bridge + 2, "woodLight");
+    for (let x = rx - 3; x < hx; x++) for (const z of [bridge - 1, bridge + 1]) {
+      v.put(x, 3, z, riverBank);
+      if ((x - rx) % 3 === 0) v.put(x, 2, z, riverBank);
+    }
   }
   v.put(Math.round((x0 + x1) / 2), H - 2, z1, "warmGlow", 1);
   if (lv >= 4) people(c, 4, x0 + 1, x1 - 1, hz - 1);
@@ -179,11 +211,20 @@ export function oscillatorLab(c: Ctx) {
   meadow(c);
   const w = hx - 2, d = hz - 2, H = [5, 8, 10, 12, 14][lv - 1];
   const wall = style(c, ["#a8553a", "#f1ede4", "#5a5f66", "#d9b98a", "#7fa28a"]);
-  v.box(-w, 1, -d, w, H, d, wall); v.box(-w - 1, H, -d - 1, w + 1, H + 1, d + 1, t.trim);
+  v.box(-w, 1, -d, w, H - 1, d, wall);
+  v.box(-w - 1, H - 1, -d - 1, w + 1, H + 1, d + 1, t.trim);
   windows(c, -w, 2, -d, w, H - 1, d, { col: "glassDark", stepH: 3 });
   door(v, 0, 1, d, "woodDark", 2, 4);
   // oscillator piston: shakes up and down
   const pr = [1.5, 2, 2.5, 3, 3.5][lv - 1], ph = [4, 5, 6, 7, 8][lv - 1];
+  for (const x of [-w + 1, w - 2]) {
+    v.box(x - 1, 1, d - 3, x + 2, H + 1, d + 1, wall);
+    v.box(x - 1, H + 1, d - 3, x + 2, H + 2, d + 1, t.trim);
+  }
+  if (lv >= 3) for (const x of [-w + 2, w - 2]) {
+    v.box(x - 2, H + 1, -d + 2, x + 3, H + 2, d - 4, "steelDark");
+    for (let z = -d + 3; z < d - 4; z += 2) v.box(x - 1, H + 2, z, x + 2, H + 3, z + 1, t.glow2, 0.3);
+  }
   v.box(-Math.ceil(pr) - 1, H + 1, -Math.ceil(pr) - 1, Math.ceil(pr) + 2, H + 3, Math.ceil(pr) + 2, "steelDark");
   part(c, [0, H + 3, 0], (p) => {
     cylinder(p, 0, 0, 0, ph, pr, t.copper === "#c95ad9" ? "#c95ad9" : "brass");
@@ -211,11 +252,11 @@ export function radioBoatPond(c: Ctx) {
   const hull = style(c, ["#2f4f7a", "#c0392b", "#2c3e50", "#1e8449", "#6c3483"]);
   for (let b = 0; b < boats; b++) {
     const pts: [number, number, number][] = [];
-    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; pts.push([Math.round(Math.cos(a) * rx), 0, Math.round(Math.sin(a) * rz)]); }
+    for (let k = 0; k < 16; k++) { const a = (k / 16 + b / boats) * Math.PI * 2; pts.push([Math.round(Math.cos(a) * (rx - 2)), 0, Math.round(Math.sin(a) * rz)]); }
     part(c, [0, 1, cz], (p) => {
       p.box(-4, 0, -2, 3, 2, 2, hull); p.box(3, 0, -1, 5, 2, 1, hull);
       p.box(-3, 2, -1, 2, 3, 1, "#d8d2c0"); line(p, [-1, 3, 0], [-1, 8, 0], "brass"); p.put(-1, 9, 0, t.glow2, 2);
-    }, { path: loopPath(14 + b * 3, b / boats, pts) });
+    }, { path: loopPath(16, 0, pts) });
   }
   // control kiosk with radio mast
   const kz = hz - 3;
@@ -271,6 +312,10 @@ export function coloradoSpringsLab(c: Ctx) {
     sphere(v, 0, H + 4 + mast, 0, R, t.copper);
     const top: [number, number, number] = [0, H + 4 + mast, 0];
     storm(c, top, ([[hx - 2, H + mast - 6, hz - 4], [-hx + 2, H + mast - 3, -hz + 4], [4, top[1] + 9, 6], [-6, top[1] + 7, 3]] as [number, number, number][]).slice(0, lv), t, 1.3);
+  } else {
+    line(v, [0, H + 1, 0], [0, H + 7, 0], t.copper);
+    v.put(0, H + 8, 0, t.glow2, 0.5);
+    storm(c, [0, H + 8, 0], [[3, H + 11, -1]], t, 3.2);
   }
   for (let i = 0; i < lv; i++) tree(v, (i % 2 ? 1 : -1) * (hx - 2), 1, -hz + 2 + i * 4, "pine", 1, i);
   if (lv >= 4) { v.box(hx - 6, 1, -hz + 1, hx - 2, 4, -hz + 5, "woodLight"); c.smoke(hx - 4, 5, -hz + 3); }
@@ -280,6 +325,14 @@ export function flivverAerodrome(c: Ctx) {
   const v = c.v, lv = c.lv, hx = c.hx, hz = c.hz;
   meadow(c);
   const body = style(c, ["#d9534f", "#2f4f7a", "#c0c6cc", "#c9a56a", "#2e6b4f"]), wing = style(c, ["cream", "white", "#e8ecef", "#f4e4c1", "cream"]);
+  if (lv >= 2) {
+    const route = Math.min(4, hx - 3);
+    pave(v, -route, -hz + 2, route + 1, hz - 2, "asphalt");
+    for (let z = -hz + 3; z < hz - 3; z += 5) v.box(0, 0, z, 1, 1, z + 2, wing);
+    const apron = hz - 9;
+    pave(v, lv >= 3 ? -hx + 7 : 0, apron, hx - 6, apron + 3, "concrete");
+    if (lv >= 4) for (const x of [-route - 1, route + 1]) for (let z = -hz + 3; z < hz - 3; z += 5) v.put(x, 1, z, "warmGlow", 0.8);
+  }
   // hangar
   if (lv >= 2) {
     const hw = Math.min(hx - 2, 8 + lv), x0 = -hx + 1;
@@ -295,7 +348,7 @@ export function flivverAerodrome(c: Ctx) {
     part(c, [x, 2, z], (p) => {
       cylinder(p, 0, 0, 0, 9, 1.5, body); sphere(p, 0, 9, 0, 1.5, body);
       p.box(-6, 5, 0, 7, 6, 1, wing); p.box(-1, 1, -4, 2, 2, 5, wing);
-      p.put(0, 10, 0, "steelDark"); p.box(-3, 11, 0, 4, 12, 1, "woodDark"); p.put(0, 7, 2, "glass");
+      p.put(0, 10, 0, "steelDark"); p.put(0, 7, 2, "glass");
     }, { path: { period: 16, offset: i / 3, keys: [[0, 0, 0, 0, 1], [0.15, 0, 0, 0, 1], [0.3, 0, 14, 0, 1], [0.45, -6, 18, -6, 1], [0.6, 6, 18, -8, 1], [0.75, 0, 14, 0, 1], [0.9, 0, 0, 0, 1]] } });
     part(c, [x, 13, z], (p) => p.box(-3, 0, 0, 4, 1, 1, "steelLight"), { axis: "y", speed: 14, path: { period: 16, offset: i / 3, keys: [[0, 0, 0, 0, 1], [0.15, 0, 0, 0, 1], [0.3, 0, 14, 0, 1], [0.45, -6, 18, -6, 1], [0.6, 6, 18, -8, 1], [0.75, 0, 14, 0, 1], [0.9, 0, 0, 0, 1]] } });
   });

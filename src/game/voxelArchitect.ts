@@ -15,6 +15,7 @@ import { applyParcelAppearance, type ParcelAppearance } from "./parcelGeometry";
 import { getDesign } from "./designs/registry";
 import type { DefenseArtMotion } from "./designs/militaryDisplayKit";
 import type { DisplayPart } from "./defenseDisplay";
+import { stepParts, type MovingPart, type PathMotion } from "./partMotion";
 import { type SmokeKind, makeCtx } from "./designs/kit";
 import { type BuiltCritterPen, buildCritterPens, buildCritterPreview } from "./critterModels";
 import {
@@ -34,7 +35,8 @@ export interface BuiltRotor {
   axis: "x" | "y" | "z";
   speed: number;
   wind: boolean;
-  path?: import("./partMotion").PathMotion;
+  path?: PathMotion;
+  unit: number;
 }
 
 export interface BuiltVoxelAsset {
@@ -175,7 +177,7 @@ export function buildDesignAsset(
     const allowed = (def.id === "underground_missile_silo" && r.display?.kind === "hatch") ||
       (def.id === "drone_swarm_base" && r.display?.kind === "drone");
     const display = allowed && r.display ? { motion: r.display, unit } : undefined;
-    return { geo, pivot, axis: r.axis, speed: r.speed, wind: Boolean(r.wind), display, path: r.path };
+    return { geo, pivot, axis: r.axis, speed: r.speed, wind: Boolean(r.wind), display, path: r.path, unit };
   });
   return {
     baseGeo,
@@ -298,7 +300,7 @@ export function buildPlacedGroupFromAsset(
   group.add(baseMesh);
 
   if (asset.rotors && asset.rotors.length > 0) {
-    const list: import("./partMotion").MovingPart[] = [];
+    const list: MovingPart[] = [];
     const displayParts: DisplayPart[] = [];
     for (const r of asset.rotors) {
       const piv = new THREE.Group();
@@ -313,10 +315,11 @@ export function buildPlacedGroupFromAsset(
         if (r.display.motion.kind === "drone") rMesh.raycast = () => {};
         displayParts.push({ pivot:piv, home:piv.position.clone(), ...r.display });
       } else {
-        list.push({ pivot: piv, axis: r.axis, speed: r.speed, wind: r.wind, path: r.path, unit: VOXEL_SIZE,
+        list.push({ pivot: piv, axis: r.axis, speed: r.speed, wind: r.wind, path: r.path, unit: r.unit,
           home: [piv.position.x, piv.position.y, piv.position.z] });
       }
     }
+    stepParts(list, 0, 0, { reduced: true });
     group.userData.rotorList = list;
     if (displayParts.length) group.userData.defenseDisplay = { parts: displayParts, roof: asset.topY };
   }
@@ -333,6 +336,22 @@ export function buildPlacedGroupFromAsset(
   group.userData.bobOnWater = Boolean(asset.bobOnWater);
   group.userData.topY = asset.topY;
   return group;
+}
+
+/** Frame the visible model. Hidden launch stages and effects can be far outside the parcel. */
+export function visibleModelBounds(model: THREE.Object3D): THREE.Box3 {
+  const bounds = new THREE.Box3();
+  const part = new THREE.Box3();
+  model.updateWorldMatrix(true, true);
+  model.traverseVisible((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const geometry = node.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (geometry.boundingBox && !geometry.boundingBox.isEmpty()) {
+      bounds.union(part.copy(geometry.boundingBox).applyMatrix4(node.matrixWorld));
+    }
+  });
+  return bounds;
 }
 
 /** Joined lots and previews belong to one placed group. Shared catalog meshes stay cached. */

@@ -2,21 +2,25 @@
 import type { Ctx } from "../../src/game/designs/kit";
 import { buildCritterPens, critterModel, CRITTER_UNIT, restingCritters } from "../../src/game/critterModels";
 import { packVoxKey, VOXEL_SIZE } from "../../src/game/voxelCore";
+import { restingPath } from "../../src/game/partMotion";
 
 /** Finish a fresh design context in-place, using the same pivot and pen placements as the static preview. */
 export function parkedVoxels(c: Ctx): Map<number, number> {
   const map = c.v.v;
   // Parts hidden at rest (exhaust, a returning booster, flames) stay out of still pictures.
-  for (const r of c.rotors.filter((part) => part.path?.keys[0]?.[4] !== 0))
+  for (const r of c.rotors) {
+    const { offset, show } = restingPath(r.path);
+    if (!show) continue;
     for (const [k, s] of r.vox.v)
       map.set(
         packVoxKey(
-          ((k >>> 20) & 1023) - 512 + Math.round(r.pivot[0]),
-          ((k >>> 10) & 1023) - 512 + Math.round(r.pivot[1]),
-          (k & 1023) - 512 + Math.round(r.pivot[2]),
+          ((k >>> 20) & 1023) - 512 + Math.round(r.pivot[0] + offset[0]),
+          ((k >>> 10) & 1023) - 512 + Math.round(r.pivot[1] + offset[1]),
+          (k & 1023) - 512 + Math.round(r.pivot[2] + offset[2]),
         ),
         s,
       );
+  }
   // Plate cells use design voxels. Project the game's half-voxel resting poses into that grid.
   for (const [index, pen] of buildCritterPens(c.critterPens, VOXEL_SIZE, 0, 1).entries()) {
     const animal = critterModel(pen.kind, pen.coat).restVoxels;

@@ -61,6 +61,16 @@ export function orbitalTrashLauncher(c: Ctx) {
   const topZ = z0 - (2 * hz - 12), topY = 2 + H;
   // loader building with trash going in
   v.box(-hx + 2, 1, hz - 10, -4, 8, hz - 2, s.a); v.box(-hx + 2, 8, hz - 10, -4, 9, hz - 2, s.b);
+  if (lv >= 2) {
+    const edge = -hx + 4;
+    for (let x = edge; x < -5; x += 3) v.box(x, 4, hz - 2, x + 2, 7, hz - 1, "glassDark");
+    v.clear(-8, 1, hz - 9, -4, 5, hz - 3);
+    for (let x = -9; x <= -2; x++) v.put(x, 0, z0 + 2, x % 2 ? "busYellow" : "asphaltDark");
+    for (let z = z0, end = -hz + 6; z >= end; z -= 4) {
+      v.put(5, 1, z, "steelDark");
+      v.put(5, 2, z, "#7ff0ff", 0.7);
+    }
+  }
   trashPile(v, -hx + 6, hz - 14, 1, 3, 3);
   // capsule fired up the rail and into the sky, with a glow trail
   const capsule = (p: PixelVox) => { p.box(-1, 0, -2, 2, 2, 2, s.a); p.put(0, 2, 0, "#7ff0ff", 2); p.box(-1, 0, 2, 2, 2, 3, "#ff9a3c", 2); };
@@ -107,9 +117,19 @@ export function wasteEnergyPlant(c: Ctx) {
   v.box(-w, 1, -d, w - 6, H, d, s.wall);
   // sloped roof (the ski-slope style ramps down to the ground)
   if (c.variant === 2) for (let x = -w; x < w - 6; x++) { const y = Math.round(H + (x + w) * 0.4); v.box(x, H, -d, x + 1, Math.min(y, H + 12), d, x % 3 ? "grass" : "white"); }
-  else v.box(-w - 1, H, -d - 1, w - 5, H + 1, d + 1, s.roof);
+  else {
+    v.box(-w - 1, H, -d - 1, w - 5, H + 1, d + 1, s.roof);
+    for (let z = -d + 2; z + 2 < d; z += 6) {
+      v.box(-w + 1, H + 1, z, w - 7, H + 3, z + 1, s.roof);
+      v.box(-w + 2, H + 1, z + 1, w - 8, H + 3, z + 2, "glassDark");
+      v.box(-w + 1, H + 3, z - 1, w - 7, H + 4, z + 2, s.roof);
+    }
+  }
   // glowing furnace windows
-  for (let x = -w + 2; x < w - 7; x += 3) part(c, [x, 2, d], (p) => { p.box(0, 0, 0, 2, 3, 1, "#ff6a2c", 2.5); }, { path: flickerPath(1.6, (x + w) / (2 * w), 0.7) });
+  for (let x = -w + 2; x < w - 7; x += 3) {
+    v.box(x, 2, d, x + 2, 5, d + 1, "#8c4636", 0.4);
+    part(c, [x, 2, d + 1], (p) => { p.box(0, 0, 0, 2, 3, 1, "#ff6a2c", 2); }, { path: flickerPath(1.6, (x + w) / (2 * w), 0.7) });
+  }
   // stacks
   const stacks = lv >= 4 ? 2 : 1;
   for (let k = 0; k < stacks; k++) { const sx = w - 3 - k * 6, sh = H + 10 + lv * 4; cylinder(v, sx, -d + 3, 1, sh, 1.8, s.stack); ring(v, sx, -d + 3, sh - 3, sh - 2, 2.3, 1.5, "white"); c.smoke(sx, sh + 1, -d + 3, lv >= 3 ? "steam" : "smoke"); }
@@ -155,8 +175,19 @@ export function recyclingMegafactory(c: Ctx) {
   const lines = [1, 2, 2, 3, 3][lv - 1], cols = ["#2f6fb0", "#3fb26b", "#f2b632", "#d9443a", "white"];
   for (let k = 0; k < lines; k++) {
     const z = -hz + 4 + d + 2 + k * 4, len = 2 * w - 6;
-    for (let x = -w; x < -w + len; x++) { v.box(x, 3, z, x + 1, 4, z + 2, "steelDark"); if (x % 5 === 0) v.box(x, 1, z, x + 1, 3, z + 1, "steel"); }
+    for (let x = -w; x < -w + len; x++) {
+      v.box(x, 3, z, x + 1, 4, z + 2, x % 2 ? "steelDark" : "steel");
+      v.put(x, 4, z - 1, cols[k]);
+      v.put(x, 4, z + 2, cols[k]);
+      if (x % 5 === 0) v.box(x, 1, z, x + 1, 3, z + 1, "steel");
+    }
     for (let i = 0; i < 5; i++) part(c, [-w, 4, z], (p) => p.box(0, 0, 0, 1, 1, 2, cols[(i + k) % 5]), { path: travelPath(5, i / 5, [len, 0, 0]) });
+    if (lv >= 3) v.box(w - 6, 1, z - 1, w - 3, 4, z + 3, cols[k]);
+  }
+  if (lv >= 4) {
+    const apron = Math.min(hz - 4, -hz + 9 + d + lines * 4);
+    v.box(-w, 0, apron, w, 1, apron + 4, "asphalt");
+    for (let x = -w; x < w - 1; x += 4) v.box(x, 0, apron + 1, x + 2, 1, apron + 2, "busYellow");
   }
   // bale stacks
   const stacks = 1 + lv;
@@ -170,11 +201,15 @@ export function biogasDigesters(c: Ctx) {
   meadow(c);
   const egg = style(c, ["#c9ced3", "#6bb34a", "#c2744a", "#f2f2ee", "#c8743a"]), band = style(c, ["#5a5f66", "#2e5d2e", "#8a4b2a", "#9aa3ab", "#8a4b2a"]);
   const n = [1, 2, 3, 4, 5][lv - 1], H = [8, 10, 12, 13, 14][lv - 1];
+  const manifold = -Math.min(8, hz - 3);
+  v.box(-hx + 2, 0, manifold - 1, hx - 2, 1, 4, "concrete2");
+  if (lv >= 2) line(v, [-hx + 3, 4, manifold], [hx - 3, 4, manifold], band, 0, 1);
   for (let i = 0; i < n; i++) {
-    const x = Math.round(-hx + 5 + ((2 * hx - 10) * (i + 0.5)) / n), z = -2;
+    const x = Math.round(-hx + 4 + ((2 * hx - 8) * (i + 0.5)) / n), z = lv >= 4 && i % 2 ? 1 : -3;
     blob(v, x, Math.round(H / 2) + 1, z, 3.5, H / 2, 3.5, (bx, by) => (by % 4 === 0 ? band : egg));
     v.box(x - 1, H + 1, z - 1, x + 2, H + 3, z + 2, band);
-    if (i) line(v, [x - 6, 4, z], [x - 3, 4, z], "steelDark", 0, 0);
+    if (lv >= 2) line(v, [x, 4, manifold], [x, 4, z - 3], "steelDark");
+    for (let y = 2; y <= H; y += 2) v.box(x - 1, y, z + 3, x + 2, y + 1, z + 4, "steelLight");
   }
   // gas holder dome breathes up and down
   if (lv >= 2) { cylinder(v, hx - 4, hz - 6, 1, 3, 3.5, "concreteDark"); part(c, [hx - 4, 3, hz - 6], (p) => { blob(p, 0, 0, 0, 3.5, 3, 3.5, "#e8e4d8"); }, { path: { period: 10, keys: [[0, 0, 0, 0, 1], [0.5, 0, 2, 0, 1]] } }); }
@@ -198,8 +233,15 @@ export function trashCubePress(c: Ctx) {
   part(c, [0, PH - 1, 0], (p) => { p.box(-pw, 0, -3, pw, 2, 3, "steelDark"); line(p, [0, 2, 0], [0, 3, 0], "chrome", 0, 1); }, { path: { period: 2.6, keys: [[0, 0, 0, 0, 1], [0.35, 0, 0, 0, 1], [0.45, 0, -(PH - 5), 0, 1], [0.6, 0, -(PH - 5), 0, 1], [0.95, 0, 0, 0, 1]] } });
   part(c, [0, 2, 0], (p) => { for (let x = -pw + 1; x < pw - 1; x++) for (let z = -2; z < 2; z++) for (let y = 0; y < 3; y++) p.put(x, y, z, junk(x, y, z)); }, { path: { period: 2.6, keys: [[0, 0, 0, 0, 1], [0.45, 0, 0, 0, 0], [0.95, 0, 0, 0, 1]] } });
   // cube stacks get taller with each level
+  for (const x of [-pw - 2, pw + 1]) for (let z = -4; z < 4; z++) v.put(x, PH + 2, z, z % 2 ? "busYellow" : "steelDark");
   const stacks = 2 + lv * 2;
-  for (let i = 0; i < stacks; i++) { const x = -hx + 3 + (i % 4) * 4, z = (i < 4 ? hz - 4 : -hz + 3) - (i >= 8 ? 4 : 0), h = 1 + ((i * 7) % (lv + 2)); for (let y = 0; y < h; y++) v.box(x, 1 + y * 3, z, x + 3, 4 + y * 3, z + 3, TRASH[(i + y * 2) % TRASH.length]); }
+  for (let i = 0; i < stacks; i++) {
+    const x = -hx + 3 + (i % 4) * 4, z = (i < 4 ? hz - 5 : -hz + 3) + (i >= 8 ? 4 : 0), h = 1 + (i % (lv + 1));
+    for (let y = 0; y < h; y++) {
+      v.box(x, 1 + y * 3, z, x + 3, 4 + y * 3, z + 3, TRASH[(i + y * 2) % TRASH.length]);
+      v.box(x, 2 + y * 3, z + 1, x + 3, 3 + y * 3, z + 2, "steelDark");
+    }
+  }
   // conveyor feeding the press
   for (let x = pw + 3; x < hx - 1; x++) { v.box(x, 3, -1, x + 1, 4, 2, "steelDark"); if (x % 4 === 0) v.box(x, 1, 0, x + 1, 3, 1, "steel"); }
   for (let k = 0; k < 4; k++) part(c, [hx - 2, 4, 0], (p) => bits(p, 2), { path: travelPath(4, k / 4, [-(hx - pw - 5), 0, 0]) });
@@ -218,11 +260,15 @@ export function pneumaticTrashHub(c: Ctx) {
   for (let t = 0; t < tubes; t++) {
     const [dx, dz] = dirs[t], ex = dx * (hx - 1), ez = dz * (hz - 1), ty = 3 + (t % 3) * 2;
     const sx = dx * Math.max(3, R - 2), sz = dz * Math.max(3, R - 2);
-    line(v, [ex, ty, ez], [sx, ty, sz], "glass", 0.3, 1);
+    line(v, [ex, ty - 1, ez], [sx, ty - 1, sz], "steelDark", 0, 0);
+    line(v, [ex - dz, ty + 1, ez + dx], [sx - dz, ty + 1, sz + dx], "glass", 0.4);
+    line(v, [ex + dz, ty + 1, ez - dx], [sx + dz, ty + 1, sz - dx], "glass", 0.4);
     v.box(ex - 1, 1, ez - 1, ex + 2, ty, ez + 2, frame);
     for (let k = 0; k < 2; k++) part(c, [ex, ty, ez], (p) => p.box(0, 0, 0, 1, 1, 1, ["#f2b632", "#3fb26b", "#d9443a"][(t + k) % 3], 1), { path: travelPath(1.8, (t * 0.27 + k * 0.5) % 1, [sx - ex, 0, sz - ez]) });
   }
   // suction fan on top
+  ring(v, 0, 0, H + 2, H + 3, 4.5, 3.6, frame);
+  if (lv >= 3) for (const side of [-1, 1]) v.box(side * (R - 5) - 1, H + 2, -1, side * (R - 5) + 1, H + 4, 2, "#5ab6d6", 0.4);
   part(c, [0, H + 2, 0], (p) => { p.box(-3, 0, 0, 4, 1, 1, "steelDark"); p.box(0, 0, -3, 1, 1, 4, "steelDark"); }, { axis: "y", speed: 6 });
   if (lv >= 3) truck(v, -hx + 3, 1, hz - 2, "x", "#5ab6d6", "white");
   people(c, Math.min(3, lv), -hx + 2, hx - 2, hz - 1);

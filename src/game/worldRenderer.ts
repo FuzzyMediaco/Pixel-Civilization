@@ -3990,6 +3990,7 @@ export class PixelWorldRenderer {
     for (const h of placedHits) {
       let cur: THREE.Object3D | null = h.object;
       while (cur) {
+        if (!cur.visible) break;
         if (cur.userData?.elementId) {
           const elId = cur.userData.elementId as string;
           if (this.selectionFilter !== "all") {
