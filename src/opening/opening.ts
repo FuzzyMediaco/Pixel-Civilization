@@ -3,22 +3,21 @@
  *  - the complete voxel title lands over a baked island,
  *  - the Modernist house grows on the island's empty lot while the game loads,
  *  - new players: showAccount() lifts the title and sinks the island so the real sign-in card sits between them,
- *  - everyone else: finish() lifts the title away and dives into the island as the game's first frame appears.
+ *  - once the game's first frame is drawn, the title and island scatter into voxels.
  * Skip it explicitly with ?noopening.
  */
 import "./opening.css";
+import { startVoxelExit, warmVoxelSource } from "./voxelExit";
 
-type Level = { pal: string[]; vox: number[] };
-type Voxel = { x: number; y: number; z: number; c: string[]; hex: string };
-type Item = Voxel & { kind: number; d: number; from?: string[] };
-type Meta = { w: number; h: number; s: number; ox: number; oy: number };
+import houseFrames from "./houseFrames.json";
+import firstHouseURL from "./houseFirst.webp?inline";
 
 export interface OpeningController {
   /** Move the scene aside so the account card (rendered by React into .player-entry) takes the middle. */
   showAccount(): void;
   /** Keep the scene in place while an authenticated island opens. */
   showGame(): void;
-  /** Hide the scene once the game has drawn its first frame. Resolves when the overlay is gone. */
+  /** Reveal the game's first frame through the artwork. Resolves when the overlay is gone. */
   finish(): Promise<void>;
   /** Remove the overlay immediately, including when startup needs to show recovery controls. */
   dispose(): void;
@@ -31,7 +30,7 @@ export function startOpening(): OpeningController {
   if (typeof document === "undefined") return NOOP;
   const q = new URLSearchParams(location.search);
   if (q.has("noopening")) return NOOP;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
 
   const root = document.createElement("div");
   root.id = "pc-opening";
@@ -46,82 +45,53 @@ export function startOpening(): OpeningController {
   const title = root.querySelector<HTMLDivElement>(".op-title")!;
   const islandImg = root.querySelector<HTMLImageElement>(".op-island > img")!;
   const cv = root.querySelector<HTMLCanvasElement>(".op-island > canvas")!;
-  const ctx = cv.getContext("2d")!;
+  const ctx = cv.getContext("2d");
   const started = performance.now();
-  let gone = false, authShown = false, openingGame = false, raf = 0;
+  let gone = false, authShown = false, openingGame = false;
   let finishing: Promise<void> | undefined;
   let resolveFinish: (() => void) | undefined;
-  let accountTimer = 0, exitTimer = 0;
-  const requests = new AbortController();
+  let cancelExit: (() => void) | null = null;
+  let accountTimer = 0, exitTimer = 0, exitFrame = 0;
 
-  // ---------- house loader (2:1 isometric, same camera and shading as the baked island)
-  const HW = 1, HH = .5, VH = 1.12;
-  const proj = (x: number, y: number, z: number) => [(x - z) * HW, (x + z) * HH - y * VH];
-  const shade = (hex: string, f: number) => { const n = parseInt(hex.slice(1), 16); return `rgb(${Math.min(255, (n >> 16) * f | 0)},${Math.min(255, (n >> 8 & 255) * f | 0)},${Math.min(255, (n & 255) * f | 0)})`; };
-  const key = (x: number, y: number, z: number) => ((x + 128) << 16) | ((y + 128) << 8) | (z + 128);
-  let levels: Map<number, Voxel>[] = [], meta: Meta | null = null;
-  const prep = (L: Level) => { const m = new Map<number, Voxel>(); const sh = L.pal.map(h => [shade(h, 1.04), shade(h, .84), shade(h, .68)]);
-    for (let i = 0; i < L.vox.length; i += 4) m.set(key(L.vox[i], L.vox[i + 1], L.vox[i + 2]), { x: L.vox[i], y: L.vox[i + 1], z: L.vox[i + 2], c: sh[L.vox[i + 3]], hex: L.pal[L.vox[i + 3]] });
-    return m; };
-  function cube(x: number, y: number, z: number, k: number, dy: number, c: string[]) {
-    const o = (1 - k) / 2, x0 = x + o, y0 = y + o + dy, z0 = z + o, x1 = x0 + k, y1 = y0 + k, z1 = z0 + k;
-    const a = proj(x0, y1, z0), b = proj(x1, y1, z0), cc = proj(x1, y1, z1), d = proj(x0, y1, z1), e = proj(x1, y0, z0), f = proj(x1, y0, z1), g = proj(x0, y0, z1);
-    const poly = (col: string, p: number[][]) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]); ctx.closePath(); ctx.fill(); };
-    poly(c[0], [a, b, cc, d]); poly(c[1], [b, e, f, cc]); poly(c[2], [d, cc, f, g]);
+  // The house canvas uses the island's coordinates at half resolution. CSS scales both layers
+  // together, so resizing (including a mobile address bar) never clears the current frame.
+  cv.width = Math.ceil(houseFrames.islandWidth / 2);
+  cv.height = Math.ceil(houseFrames.islandHeight / 2);
+  ctx?.setTransform(cv.width / houseFrames.islandWidth, 0, 0, cv.height / houseFrames.islandHeight, 0, 0);
+  const atlas = new Image();
+  atlas.decoding = "async";
+  atlas.fetchPriority = "low";
+  let atlasReady = false, houseFrame = -1, houseTimer = 0, houseRAF = 0;
+  const lastHouseFrame = houseFrames.upgrades * houseFrames.steps;
+
+  function paintHouse(image: HTMLImageElement, frame: number) {
+    if (!ctx || gone || finishing || frame <= houseFrame) return;
+    const { x, y, width, height, cellWidth, cellHeight, columns } = houseFrames;
+    const left = frame % columns * cellWidth, top = Math.floor(frame / columns) * cellHeight;
+    ctx.clearRect(x, y, width, height);
+    ctx.drawImage(image, left, top, cellWidth, cellHeight, x, y, width, height);
+    houseFrame = frame;
   }
-  const HOLD = [1, 1, 1, 1.1, 1.4], GROW = 1.5, RESET = 2, SPEED = .45;
-  let cur = 0, phase: "off" | "hold" | "morph" = "off", t0 = 0, morph = GROW, plan: Item[] = [];
-  const ease = (t: number) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  const backOut = (t: number) => 1 + 2.9 * Math.pow(t - 1, 3) + 1.9 * Math.pow(t - 1, 2);
-  const clamp = (t: number) => t < 0 ? 0 : t > 1 ? 1 : t;
-  const hash = (x: number, y: number, z: number) => { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
-  const depth = (p: Voxel, q: Voxel) => (p.x + p.y + p.z) - (q.x + q.y + q.z);
-  function makePlan(A: Map<number, Voxel>, B: Map<number, Voxel>, reset: boolean) {
-    const items: Item[] = []; let ya = 0, yb = 0, r = 1;
-    for (const v of A.values()) { ya = Math.max(ya, v.y); r = Math.max(r, Math.hypot(v.x, v.z)); }
-    for (const v of B.values()) yb = Math.max(yb, v.y);
-    for (const [k, a] of A) { const b = B.get(k);
-      if (!b) items.push({ ...a, kind: 0, d: reset ? (.6 * (1 - a.y / (ya + 1)) + .4 * (Math.hypot(a.x, a.z) / r)) * .42 + hash(a.x, a.y, a.z) * .08 : (1 - a.y / (ya + 1)) * .28 + hash(a.x, a.y, a.z) * .12 });
-      else items.push({ ...b, kind: a.hex === b.hex ? 2 : 3, from: a.c, d: (reset ? .42 : .3) + (b.y / (yb + 1)) * .3 + hash(a.x, a.y, a.z) * .1 }); }
-    for (const [k, b] of B) if (!A.has(k)) items.push({ ...b, kind: 1, d: (reset ? .45 : .28) + (b.y / (yb + 1)) * (reset ? .2 : .42) + hash(b.x, b.y, b.z) * .12 });
-    return items.sort(depth);
+  function stopHouse() {
+    clearTimeout(houseTimer);
+    cancelAnimationFrame(houseRAF);
+    houseTimer = houseRAF = 0;
   }
-  const sorted = new WeakMap<Map<number, Voxel>, Voxel[]>();
-  function frame(now: number) {
-    if (gone || !meta || !levels.length || phase === "off") return;
-    const animate = !reduced && !authShown && !finishing;
-    if (animate) raf = requestAnimationFrame(frame);
-    const W = cv.width, H = cv.height;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
-    let el = (now - t0) / 1000 / SPEED;
-    if (animate && phase === "hold" && el > HOLD[cur]) { const nxt = (cur + 1) % 5; plan = makePlan(levels[cur], levels[nxt], nxt === 0); morph = nxt === 0 ? RESET : GROW; phase = "morph"; t0 = now; cur = nxt; el = 0; }
-    if (phase === "morph" && el > morph) { phase = "hold"; t0 = now; }
-    const k = W / meta.w, sc = meta.s * k;
-    ctx.setTransform(sc, 0, 0, sc, meta.ox * k, meta.oy * k);
-    if (phase === "hold") { let arr = sorted.get(levels[cur]); if (!arr) { arr = [...levels[cur].values()].sort(depth); sorted.set(levels[cur], arr); } for (const v of arr) cube(v.x, v.y, v.z, 1.01, 0, v.c); return; }
-    const p = clamp(el / morph);
-    for (const it of plan) {
-      if (it.kind === 2) { cube(it.x, it.y, it.z, 1.01, 0, it.c); continue; }
-      const lt = clamp((p - it.d) / (morph === RESET ? .38 : .32));
-      if (it.kind === 0) { if (lt < 1) cube(it.x, it.y, it.z, Math.max(.02, 1 - ease(lt)), -lt * 1.2, it.c); }
-      else if (it.kind === 1) { if (lt > 0) cube(it.x, it.y, it.z, Math.min(1.12, backOut(lt)), (1 - clamp(lt * 1.4)) * 5, it.c); }
-      else cube(it.x, it.y, it.z, 1 + Math.sin(Math.PI * lt) * .18, 0, lt > .5 ? it.c : it.from!);
-    }
+  function resumeHouse() {
+    if (!atlasReady || houseFrame === lastHouseFrame || gone || finishing || motion.matches ||
+        (authShown && !openingGame) || houseTimer || houseRAF) return;
+    // Model changes happen only on painted frames. A slow device or suspended tab can never
+    // skip half a build. A finished level holds its pixels for free, including the final house.
+    const hold = houseFrame % houseFrames.steps === 0 ? 420 : 45;
+    houseTimer = window.setTimeout(() => {
+      houseTimer = 0;
+      houseRAF = requestAnimationFrame(() => {
+        houseRAF = 0;
+        paintHouse(atlas, houseFrame + 1);
+        resumeHouse();
+      });
+    }, hold);
   }
-  function settleHouse() {
-    cancelAnimationFrame(raf);
-    if (!levels.length) return;
-    phase = "hold";
-    t0 = performance.now();
-    frame(t0);
-  }
-  const resize = () => {
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    cv.width = Math.round(cv.clientWidth * dpr);
-    cv.height = Math.round(cv.clientHeight * dpr);
-    if (reduced || authShown) settleHouse();
-  };
-  addEventListener("resize", resize);
 
   // ---------- drifting voxel clouds
   root.querySelectorAll<HTMLCanvasElement>(".op-cloud").forEach((c, i) => {
@@ -143,47 +113,65 @@ export function startOpening(): OpeningController {
   // until its single voxel image is decoded, even if the network or an optional animation fails.
   function loadImage(img: HTMLImageElement, name: string) {
     img.src = BASE + name;
-    return img.decode().then(() => { if (!gone) img.classList.add("ready"); }).catch(() => {});
+    return img.decode().then(() => {
+      if (gone || finishing) return;
+      img.classList.add("ready");
+      if (!motion.matches) warmVoxelSource(img);
+    }).catch(() => {});
   }
   const titleReady = loadImage(title.querySelector("img")!, "title.webp");
   const islandReady = loadImage(islandImg, "island.webp");
   const artReady = Promise.all([titleReady, islandReady]);
-  const json = <T,>(name: string) => fetch(BASE + name, { signal: requests.signal }).then(r => {
-    if (!r.ok) throw Error(name);
-    return r.json() as Promise<T>;
-  });
   if (ctx) {
-    void Promise.all([json<Level[]>("house.json"), json<Meta>("island.json"), islandReady]).then(([house, m]) => {
-      if (gone || finishing || !islandImg.naturalWidth || house.length !== HOLD.length) return;
-      meta = m;
-      levels = house.map(prep);
-      resize();
-      if (reduced || authShown) return;
-      plan = makePlan(new Map(), levels[0], false);
-      phase = "morph";
-      t0 = performance.now();
-      raf = requestAnimationFrame(frame);
-    }).catch(() => {}); // The house is optional; the baked city and entry form work without it.
+    // The tiny first frame ships with the opening itself. A slow or missing optional atlas
+    // leaves the original starter house on the lot. Reduced motion never requests the atlas.
+    const first = new Image();
+    first.src = firstHouseURL;
+    void Promise.all([first.decode(), islandReady]).then(() => {
+      if (islandImg.naturalWidth) paintHouse(first, 0);
+    }).catch(() => {});
+    motion.addEventListener("change", updateHouseMotion);
+    updateHouseMotion();
+  }
+
+  function updateHouseMotion() {
+    if (gone || finishing) return;
+    if (motion.matches) { stopHouse(); return; }
+    if (atlas.src) { resumeHouse(); return; }
+    atlas.src = BASE + "house-frames.webp";
+    void Promise.all([atlas.decode(), islandReady]).then(() => {
+      if (gone || finishing || !islandImg.naturalWidth) return;
+      atlasReady = true;
+      paintHouse(atlas, 0);
+      resumeHouse();
+    }).catch(() => {});
   }
 
   function dispose() {
     if (gone) return;
     gone = true;
-    requests.abort();
-    cancelAnimationFrame(raf);
+    stopHouse();
+    motion.removeEventListener("change", updateHouseMotion);
+    atlas.removeAttribute("src");
     clearTimeout(accountTimer);
     clearTimeout(exitTimer);
-    removeEventListener("resize", resize);
+    cancelAnimationFrame(exitFrame);
+    cancelExit?.();
+    document.removeEventListener("visibilitychange", finishIfHidden);
     document.body.classList.remove("pc-opening-auth", "pc-opening-ready");
     root.remove();
     resolveFinish?.();
+  }
+
+  function finishIfHidden() {
+    if (document.hidden) dispose();
   }
 
   return {
     showAccount() {
       if (gone || finishing || openingGame || authShown) return;
       authShown = true;
-      settleHouse();
+      stopHouse();
       document.body.classList.add("pc-opening-auth");
       const show = () => {
         if (gone || finishing || openingGame) return;
@@ -192,7 +180,7 @@ export function startOpening(): OpeningController {
       };
       // Give a normal first visit a brief view of the complete art. Late or broken artwork
       // must never hold up an available form. Reduced motion skips the presentation delay.
-      if (reduced) { show(); return; }
+      if (motion.matches) { show(); return; }
       accountTimer = window.setTimeout(show, Math.max(0, started + 1400 - performance.now()));
       void artReady.then(() => {
         if (gone || finishing || openingGame || root.classList.contains("auth")) return;
@@ -203,6 +191,7 @@ export function startOpening(): OpeningController {
     showGame() {
       if (gone || finishing || openingGame) return;
       openingGame = true;
+      resumeHouse();
       clearTimeout(accountTimer);
       document.body.classList.remove("pc-opening-auth", "pc-opening-ready");
       root.classList.add("game");
@@ -210,12 +199,23 @@ export function startOpening(): OpeningController {
     },
     finish() {
       if (finishing) return finishing;
-      if (gone || reduced) { dispose(); return Promise.resolve(); }
+      if (gone || document.hidden || motion.matches) {
+        dispose();
+        return Promise.resolve();
+      }
       finishing = new Promise<void>(resolve => { resolveFinish = resolve; });
       clearTimeout(accountTimer);
-      cancelAnimationFrame(raf);
-      root.classList.add("leave");
-      exitTimer = window.setTimeout(dispose, 300);
+      stopHouse();
+      document.addEventListener("visibilitychange", finishIfHidden);
+      // Let the browser present the first game draw while the frozen opening still covers it.
+      // A stalled compositor or background tab must still release the overlay.
+      exitTimer = window.setTimeout(dispose, 1250);
+      exitFrame = requestAnimationFrame(() => {
+        cancelExit = startVoxelExit(root, dispose);
+        if (!cancelExit) root.classList.add("leave");
+        clearTimeout(exitTimer);
+        exitTimer = window.setTimeout(dispose, cancelExit ? 1250 : 180);
+      });
       return finishing;
     },
     dispose,

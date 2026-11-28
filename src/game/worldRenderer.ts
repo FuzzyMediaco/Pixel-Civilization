@@ -1,3 +1,4 @@
+import { IslandFirstFrame } from "./firstFrame";
 import { RenderLayout } from "./renderLayout";
 import { periodCar } from "./periodTransit";
 import { eraElementSpec, type EraKey } from "./eraStyles";
@@ -2892,12 +2893,22 @@ export class PixelWorldRenderer {
       this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? 0.15 : 0);
     }
     this.renderer.render(this.scene, this.camera);
-    if (!this.firstFrameAnnounced) {
-      // The opening screen waits for this before it dives into the island.
-      this.firstFrameAnnounced = true;
-      window.dispatchEvent(new Event("pixelciv:first-frame"));
-    }
     this.projectSelectionRing();
+    if (!this.firstFrameAnnounced) {
+      this.firstFrameAnnounced = true;
+      const first = new IslandFirstFrame();
+      window.dispatchEvent(first);
+      // Another expensive 3D draw competes with the reveal on phones and software GPUs.
+      // Keep this real frame visible and resume from the current state when the overlay leaves.
+      if (first.reveal) {
+        const resume = () => {
+          this.frameAt = performance.now();
+          this.scheduleNextFrame();
+        };
+        void first.reveal.then(resume, resume);
+        return;
+      }
+    }
     this.scheduleNextFrame();
   }
 

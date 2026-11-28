@@ -1,0 +1,13 @@
+{
+  "islandWidth": 1280,
+  "islandHeight": 855,
+  "x": 481,
+  "y": 196,
+  "width": 393,
+  "height": 324,
+  "cellWidth": 197,
+  "cellHeight": 162,
+  "columns": 7,
+  "steps": 12,
+  "upgrades": 4
+}
