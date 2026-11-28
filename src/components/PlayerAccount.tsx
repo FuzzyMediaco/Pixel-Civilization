@@ -18,6 +18,8 @@ import {
 import {
   currentPlayer,
   deviceIssue,
+  hasGuestData,
+  hasUsedAccount,
   freezeWrites,
   listRecovery,
   onDeviceChange,
@@ -26,13 +28,26 @@ import {
 } from "../game/deviceSaves";
 
 import { IslandGiftPanel } from "./IslandGiftPanel";
+import { StartupIssue } from "../startupIssue";
 
-export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boolean; entry?: boolean }) {
+function watchConnection(update: () => void) {
+  window.addEventListener("online", update);
+  window.addEventListener("offline", update);
+  return () => {
+    window.removeEventListener("online", update);
+    window.removeEventListener("offline", update);
+  };
+}
+
+export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
+  saveNow: () => boolean; entry?: boolean; onEntryReady?: () => void | Promise<void>;
+}) {
   const progress = useRef<HTMLDialogElement>(null);
   const user = currentPlayer();
   const sync = useSyncExternalStore(watchSync, syncState);
   const device = useSyncExternalStore(onDeviceChange, deviceIssue);
-  const [create, setCreate] = useState(entry && !user),
+  const online = useSyncExternalStore(watchConnection, () => navigator.onLine, () => true);
+  const [create, setCreate] = useState(entry && !hasUsedAccount()),
     [email, setEmail] = useState(user?.email ?? ""),
     [pass, setPass] = useState("");
   const [importGuest, setImportGuest] = useState(true),
@@ -62,6 +77,7 @@ export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boole
         throw Error("Save your island to this device before switching.");
       await action();
     } catch (e) {
+      if (e instanceof StartupIssue) setCreate(false);
       setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
       setBusy(false);
@@ -81,7 +97,10 @@ export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boole
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void act(() => signIn(email, pass, create, importGuest));
+        void act(async () => {
+          await signIn(email, pass, create, importGuest, !!onEntryReady);
+          await onEntryReady?.();
+        });
       }}
       className="player-auth"
     >
@@ -94,7 +113,7 @@ export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boole
         >
           Sign in
         </button>
-        {!user && (
+        {(entry || !user) && (
           <button
             type="button"
             className="ui-btn"
@@ -131,7 +150,7 @@ export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boole
         />
       </label>
       {create && <small>Use at least eight characters.</small>}
-      {!user && (
+      {hasGuestData() && (
         <label className="player-checkbox">
           <input
             type="checkbox"
@@ -145,7 +164,7 @@ export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boole
       <button
         type="submit"
         className="ui-btn is-primary"
-        disabled={busy || !cloudAvailable()}
+        disabled={busy || !cloudAvailable() || !online}
       >
         {busy
           ? "Connecting…"
@@ -153,6 +172,7 @@ export function PlayerAccount({ saveNow, entry = false }: { saveNow: () => boole
             ? entry ? "Create account and play" : "Create account & sync"
             : entry ? "Sign in and play" : "Sign in & sync"}
       </button>
+      {!online && <p role="status">Connect to the internet to sign in or create an account.</p>}
     </form>
   );
   return (

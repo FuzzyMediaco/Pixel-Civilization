@@ -1,10 +1,10 @@
 /**
  * Opening screen. It is the first thing main.tsx starts, before the game bundle loads:
- *  - the voxel title drops in letter by letter over a baked island,
+ *  - the complete voxel title lands over a baked island,
  *  - the Modernist house grows on the island's empty lot while the game loads,
  *  - new players: showAccount() lifts the title and sinks the island so the real sign-in card sits between them,
  *  - everyone else: finish() lifts the title away and dives into the island as the game's first frame appears.
- * Skip it with ?noopening (automation also skips it unless ?opening is set).
+ * Skip it explicitly with ?noopening.
  */
 import "./opening.css";
 
@@ -12,40 +12,47 @@ type Level = { pal: string[]; vox: number[] };
 type Voxel = { x: number; y: number; z: number; c: string[]; hex: string };
 type Item = Voxel & { kind: number; d: number; from?: string[] };
 type Meta = { w: number; h: number; s: number; ox: number; oy: number };
-type Letters = { w: number; h: number; letters: { x: number; y: number; w: number; h: number }[] };
 
 export interface OpeningController {
   /** Move the scene aside so the account card (rendered by React into .player-entry) takes the middle. */
   showAccount(): void;
+  /** Keep the scene in place while an authenticated island opens. */
+  showGame(): void;
   /** Hide the scene once the game has drawn its first frame. Resolves when the overlay is gone. */
   finish(): Promise<void>;
+  /** Remove the overlay immediately, including when startup needs to show recovery controls. */
+  dispose(): void;
 }
 
 const BASE = (import.meta.env.BASE_URL || "/") + "opening/";
-const NOOP: OpeningController = { showAccount() {}, finish: () => Promise.resolve() };
+const NOOP: OpeningController = { showAccount() {}, showGame() {}, finish: () => Promise.resolve(), dispose() {} };
 
 export function startOpening(): OpeningController {
   if (typeof document === "undefined") return NOOP;
   const q = new URLSearchParams(location.search);
-  if (q.has("noopening") || (navigator.webdriver && !q.has("opening"))) return NOOP;
+  if (q.has("noopening")) return NOOP;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const root = document.createElement("div");
   root.id = "pc-opening";
   root.innerHTML = `
     <div class="op-sky"><canvas class="op-cloud"></canvas><canvas class="op-cloud"></canvas><canvas class="op-cloud"></canvas>
-      <div class="op-title" role="img" aria-label="Pixel Civilization"></div></div>
-    <div class="op-island"><img alt="" decoding="async"><canvas aria-hidden="true"></canvas></div>
-    <p class="op-status" role="status">Opening Pixel Civilization…</p>`;
+      <div class="op-title" role="img" aria-label="Pixel Civilization">
+        <img alt="" width="1833" height="691"><span aria-hidden="true">Pixel<br>Civilization</span>
+      </div>
+      <p class="op-status" role="status">Opening Pixel Civilization…</p></div>
+    <div class="op-island"><img alt="" width="1280" height="855"><canvas aria-hidden="true"></canvas></div>`;
   document.body.appendChild(root);
   const title = root.querySelector<HTMLDivElement>(".op-title")!;
   const islandImg = root.querySelector<HTMLImageElement>(".op-island > img")!;
   const cv = root.querySelector<HTMLCanvasElement>(".op-island > canvas")!;
   const ctx = cv.getContext("2d")!;
   const started = performance.now();
-  let lettersDoneAt = Infinity, gone = false, raf = 0;
-  const timers: number[] = [];
-  const at = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
+  let gone = false, authShown = false, openingGame = false, raf = 0;
+  let finishing: Promise<void> | undefined;
+  let resolveFinish: (() => void) | undefined;
+  let accountTimer = 0, exitTimer = 0;
+  const requests = new AbortController();
 
   // ---------- house loader (2:1 isometric, same camera and shading as the baked island)
   const HW = 1, HH = .5, VH = 1.12;
@@ -81,13 +88,13 @@ export function startOpening(): OpeningController {
   }
   const sorted = new WeakMap<Map<number, Voxel>, Voxel[]>();
   function frame(now: number) {
-    if (gone) return;
-    raf = requestAnimationFrame(frame);
+    if (gone || !meta || !levels.length || phase === "off") return;
+    const animate = !reduced && !authShown && !finishing;
+    if (animate) raf = requestAnimationFrame(frame);
     const W = cv.width, H = cv.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
-    if (phase === "off" || !meta || !levels.length) return;
-    const el = (now - t0) / 1000 / SPEED;
-    if (phase === "hold" && el > HOLD[cur]) { const nxt = (cur + 1) % 5; plan = makePlan(levels[cur], levels[nxt], nxt === 0); morph = nxt === 0 ? RESET : GROW; phase = "morph"; t0 = now; cur = nxt; return; }
+    let el = (now - t0) / 1000 / SPEED;
+    if (animate && phase === "hold" && el > HOLD[cur]) { const nxt = (cur + 1) % 5; plan = makePlan(levels[cur], levels[nxt], nxt === 0); morph = nxt === 0 ? RESET : GROW; phase = "morph"; t0 = now; cur = nxt; el = 0; }
     if (phase === "morph" && el > morph) { phase = "hold"; t0 = now; }
     const k = W / meta.w, sc = meta.s * k;
     ctx.setTransform(sc, 0, 0, sc, meta.ox * k, meta.oy * k);
@@ -101,13 +108,26 @@ export function startOpening(): OpeningController {
       else cube(it.x, it.y, it.z, 1 + Math.sin(Math.PI * lt) * .18, 0, lt > .5 ? it.c : it.from!);
     }
   }
-  function startHouse() { if (!levels.length || phase !== "off") return; cur = 0; plan = makePlan(new Map(), levels[0], false); morph = GROW; phase = "morph"; t0 = performance.now(); }
-  const resize = () => { const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); };
+  function settleHouse() {
+    cancelAnimationFrame(raf);
+    if (!levels.length) return;
+    phase = "hold";
+    t0 = performance.now();
+    frame(t0);
+  }
+  const resize = () => {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(cv.clientWidth * dpr);
+    cv.height = Math.round(cv.clientHeight * dpr);
+    if (reduced || authShown) settleHouse();
+  };
   addEventListener("resize", resize);
 
   // ---------- drifting voxel clouds
   root.querySelectorAll<HTMLCanvasElement>(".op-cloud").forEach((c, i) => {
-    const g = c.getContext("2d")!, s = 6, cells: number[][] = []; let r = [9, 5, 13][i];
+    const g = c.getContext("2d");
+    if (!g) return;
+    const s = 6, cells: number[][] = []; let r = [9, 5, 13][i];
     const R = () => (r = (r * 16807) % 2147483647) / 2147483647;
     for (let x = 0; x < 9; x++) for (let z = 0; z < 5; z++) { const h = Math.max(0, Math.round(2.6 - Math.abs(x - 4) * .5 - Math.abs(z - 2) * .6 + R() * 1.2)); for (let y = 0; y < h; y++) cells.push([x, y, z]); }
     cells.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
@@ -119,45 +139,85 @@ export function startOpening(): OpeningController {
     Object.assign(c.style, { top: [8, 70, 62][i] + "%", width: c.width / (i === 1 ? 1.6 : 1.2) + "px", animationDuration: dur + "s", animationDelay: -dur * (.2 + i * .3) + "s" });
   });
 
-  // ---------- assets, then the sequence
-  const json = <T,>(name: string) => fetch(BASE + name).then(r => { if (!r.ok) throw Error(name); return r.json() as Promise<T>; });
-  const islandReady = new Promise<void>(res => { islandImg.onload = () => res(); islandImg.onerror = () => res(); islandImg.src = BASE + "island.webp"; });
-  Promise.all([json<Letters>("letters/letters.json"), json<Level[]>("house.json"), json<Meta>("island.json"), islandReady]).then(([L, house, m]) => {
-    if (gone) return;
-    meta = m; levels = house.map(prep);
-    title.style.aspectRatio = L.w + " / " + L.h;
-    const imgs = L.letters.map((l, i) => { const im = new Image(); im.alt = ""; im.decoding = "async"; im.src = BASE + "letters/l" + i + ".webp";
-      Object.assign(im.style, { left: l.x / L.w * 100 + "%", top: l.y / L.h * 100 + "%", width: l.w / L.w * 100 + "%" }); title.appendChild(im); return im; });
-    resize(); raf = requestAnimationFrame(frame);
-    const step = reduced ? 0 : 70, lead = reduced ? 0 : 320;
-    at(60, () => root.classList.add("show"));
-    imgs.forEach((im, i) => at(lead + i * step + (i >= 5 && !reduced ? 160 : 0), () => im.classList.add("in")));
-    lettersDoneAt = performance.now() + lead + imgs.length * step + 160 + (reduced ? 0 : 700);
-    at(reduced ? 0 : 1500, startHouse);
-  }).catch(() => { lettersDoneAt = 0; root.classList.add("show"); });
+  // Each picture can appear independently. The complete, readable text title stays on screen
+  // until its single voxel image is decoded, even if the network or an optional animation fails.
+  function loadImage(img: HTMLImageElement, name: string) {
+    img.src = BASE + name;
+    return img.decode().then(() => { if (!gone) img.classList.add("ready"); }).catch(() => {});
+  }
+  const titleReady = loadImage(title.querySelector("img")!, "title.webp");
+  const islandReady = loadImage(islandImg, "island.webp");
+  const artReady = Promise.all([titleReady, islandReady]);
+  const json = <T,>(name: string) => fetch(BASE + name, { signal: requests.signal }).then(r => {
+    if (!r.ok) throw Error(name);
+    return r.json() as Promise<T>;
+  });
+  if (ctx) {
+    void Promise.all([json<Level[]>("house.json"), json<Meta>("island.json"), islandReady]).then(([house, m]) => {
+      if (gone || finishing || !islandImg.naturalWidth || house.length !== HOLD.length) return;
+      meta = m;
+      levels = house.map(prep);
+      resize();
+      if (reduced || authShown) return;
+      plan = makePlan(new Map(), levels[0], false);
+      phase = "morph";
+      t0 = performance.now();
+      raf = requestAnimationFrame(frame);
+    }).catch(() => {}); // The house is optional; the baked city and entry form work without it.
+  }
 
-  let authShown = false;
+  function dispose() {
+    if (gone) return;
+    gone = true;
+    requests.abort();
+    cancelAnimationFrame(raf);
+    clearTimeout(accountTimer);
+    clearTimeout(exitTimer);
+    removeEventListener("resize", resize);
+    document.body.classList.remove("pc-opening-auth", "pc-opening-ready");
+    root.remove();
+    resolveFinish?.();
+  }
+
   return {
     showAccount() {
-      if (gone || authShown) return;
+      if (gone || finishing || openingGame || authShown) return;
       authShown = true;
+      settleHouse();
       document.body.classList.add("pc-opening-auth");
-      const go = () => { root.classList.add("auth"); document.body.classList.add("pc-opening-ready"); };
-      const wait = Math.max(0, Math.min(lettersDoneAt, started + 4000) - performance.now());
-      wait ? at(wait, go) : go();
-    },
-    finish() {
-      if (gone) return Promise.resolve();
-      return new Promise<void>(resolve => {
-        const leave = () => {
-          root.classList.add("leave");
-          document.body.classList.remove("pc-opening-auth", "pc-opening-ready");
-          window.setTimeout(() => { gone = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); removeEventListener("resize", resize); root.remove(); resolve(); }, reduced ? 50 : 750);
-        };
-        // Never hold a returning player back: if the letters are still landing, land them now.
-        if (performance.now() < lettersDoneAt) { root.classList.add("fast"); title.querySelectorAll("img").forEach(im => im.classList.add("in")); window.setTimeout(leave, 320); }
-        else leave();
+      const show = () => {
+        if (gone || finishing || openingGame) return;
+        root.classList.add("auth");
+        document.body.classList.add("pc-opening-ready");
+      };
+      // Give a normal first visit a brief view of the complete art. Late or broken artwork
+      // must never hold up an available form. Reduced motion skips the presentation delay.
+      if (reduced) { show(); return; }
+      accountTimer = window.setTimeout(show, Math.max(0, started + 1400 - performance.now()));
+      void artReady.then(() => {
+        if (gone || finishing || openingGame || root.classList.contains("auth")) return;
+        clearTimeout(accountTimer);
+        accountTimer = window.setTimeout(show, Math.max(0, started + 450 - performance.now()));
       });
     },
+    showGame() {
+      if (gone || finishing || openingGame) return;
+      openingGame = true;
+      clearTimeout(accountTimer);
+      document.body.classList.remove("pc-opening-auth", "pc-opening-ready");
+      root.classList.add("game");
+      root.querySelector(".op-status")!.textContent = "Opening your island…";
+    },
+    finish() {
+      if (finishing) return finishing;
+      if (gone || reduced) { dispose(); return Promise.resolve(); }
+      finishing = new Promise<void>(resolve => { resolveFinish = resolve; });
+      clearTimeout(accountTimer);
+      cancelAnimationFrame(raf);
+      root.classList.add("leave");
+      exitTimer = window.setTimeout(dispose, 300);
+      return finishing;
+    },
+    dispose,
   };
 }

@@ -1555,9 +1555,9 @@ export const App: React.FC = () => {
 
   // New players start in the tutorial by default; returning players resume an unfinished one.
   useEffect(() => {
-    if (new URLSearchParams(location.search).has("notutorial") || /(^|[#&])world=/.test(location.hash)) return;
-    const p = loadTutorialProgress();
     const cur = stateRef.current;
+    if (cur.exampleWorldId || new URLSearchParams(location.search).has("notutorial")) return;
+    const p = loadTutorialProgress();
     if (!shouldAutoStartTutorial(p, cur.elements.length, cur.mode)) return;
     const mode = p?.mode && p.mode === cur.mode ? p.mode : cur.mode;
     const at = p && p.mode === mode ? p.stepIndex : 0;

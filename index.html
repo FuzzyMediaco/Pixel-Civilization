@@ -23,7 +23,7 @@
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="preload" as="image" href="/opening/island.webp" />
-    <link rel="preload" as="fetch" href="/opening/letters/letters.json" crossorigin />
+    <link rel="preload" as="image" href="/opening/title.webp" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
@@ -45,6 +45,12 @@
   </head>
   <body>
     <div id="root"></div>
+    <aside id="startup-recovery" aria-label="Game loading">
+      <div class="startup-card">
+        <p role="status">Still opening Pixel Civilization…</p>
+        <a href="">Reload game</a>
+      </div>
+    </aside>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
