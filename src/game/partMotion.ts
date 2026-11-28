@@ -13,6 +13,8 @@ export interface PathMotion {
   keys: PathKey[];
   /** Interpolate at constant speed instead of easing (falling or conveyor motion). */
   linear?: boolean;
+  /** Transient effects and alternate frames can be omitted from the still pose. */
+  hideAtRest?: boolean;
 }
 
 export interface MovingPart {
@@ -28,17 +30,29 @@ export interface MovingPart {
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
+export function restingPath(path?: PathMotion): { offset: [number, number, number]; show: boolean } {
+  const first = path?.keys[0];
+  return {
+    offset: first ? [first[1], first[2], first[3]] : [0, 0, 0],
+    show: !path?.hideAtRest && (!first || first[4] >= 0.5),
+  };
+}
+
 /** Position offset (in voxels) and visibility of a path at a given time. */
 export function samplePath(path: PathMotion, seconds: number): { offset: [number, number, number]; show: boolean } {
   const keys = path.keys;
   if (!keys.length) return { offset: [0, 0, 0], show: true };
   let t = (seconds / Math.max(0.1, path.period) + (path.offset ?? 0)) % 1;
   if (t < 0) t += 1;
-  let a = keys[keys.length - 1], b = keys[0], span = 1 - a[0] + b[0], into = t >= a[0] ? t - a[0] : t + 1 - a[0];
-  for (let i = 0; i < keys.length - 1; i++) if (t >= keys[i][0] && t < keys[i + 1][0]) {
-    a = keys[i]; b = keys[i + 1]; span = b[0] - a[0]; into = t - a[0]; break;
+  let low = 0, high = keys.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (keys[mid][0] <= t) low = mid + 1;
+    else high = mid;
   }
-  if (t < keys[0][0]) { a = keys[keys.length - 1]; b = keys[0]; }
+  const a = keys[(low + keys.length - 1) % keys.length], b = keys[low % keys.length];
+  const span = b[0] - a[0] + (low === 0 || low === keys.length ? 1 : 0);
+  const into = t - a[0] + (low === 0 ? 1 : 0);
   const f = span > 0 ? Math.min(1, Math.max(0, into / span)) : 0, g = path.linear ? f : smooth(f);
   return { offset: [a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g, a[3] + (b[3] - a[3]) * g], show: a[4] >= 0.5 };
 }
@@ -47,10 +61,11 @@ export function samplePath(path: PathMotion, seconds: number): { offset: [number
 export function stepParts(parts: readonly MovingPart[], dt: number, seconds: number, opts: { windMul?: number; power?: number; reduced?: boolean } = {}) {
   for (const r of parts) {
     if (r.path && r.home && r.unit) {
-      const { offset, show } = opts.reduced ? { offset: [0, 0, 0] as [number, number, number], show: r.path.keys[0]?.[4] !== 0 } : samplePath(r.path, seconds);
+      const { offset, show } = opts.reduced ? restingPath(r.path) : samplePath(r.path, seconds);
       r.pivot.position.set(r.home[0] + offset[0] * r.unit, r.home[1] + offset[1] * r.unit, r.home[2] + offset[2] * r.unit);
       r.pivot.visible = show;
     }
-    if (r.speed && !opts.reduced) r.pivot.rotation[r.axis] += dt * r.speed * (r.wind ? opts.windMul ?? 1 : 1) * (opts.power ?? 1);
+    if (opts.reduced) r.pivot.rotation[r.axis] = 0;
+    else if (r.speed) r.pivot.rotation[r.axis] += dt * r.speed * (r.wind ? opts.windMul ?? 1 : 1) * (opts.power ?? 1);
   }
 }

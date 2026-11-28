@@ -1,4 +1,4 @@
-import { stepParts } from "../game/partMotion";
+import { stepParts, type MovingPart } from "../game/partMotion";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { bakedEraSheet } from "../handbook/eraSheets";
@@ -10,7 +10,7 @@ import {
   type CivElementDef,
   styleCount,
 } from "../game/catalog";
-import { buildDesignAsset, buildPlacedGroupFromAsset } from "../game/voxelArchitect";
+import { buildDesignAsset, buildPlacedGroupFromAsset, visibleModelBounds } from "../game/voxelArchitect";
 import { getHandbookFrame } from "../game/handbookLayout";
 import { atlasPlots } from "../handbook/modelPlots";
 import { eraElementName, type EraKey } from "../game/eraStyles";
@@ -124,6 +124,7 @@ export function AtlasModel({
     let displays: DefenseDisplay[] = [];
     let displayPose: DefensePose = "idle";
     let displaySeconds = 0;
+    let partSeconds = 0;
     let previousSelection = "";
     let nightMode = false;
     let draw = true;
@@ -162,9 +163,10 @@ export function AtlasModel({
         host.dataset.modelSelection=[key,d.id,lv,v+1,isJoined ? "joined" : "single"].join("/");
         clear();
         model = new THREE.Group();
-        const rotors = [];
+        const rotors: MovingPart[] = [];
         displays = [];
         displaySeconds = 0;
+        partSeconds = 0;
         displayPose = !running ? "idle" : d.id === "drone_swarm_base" ? "training" : "alert";
         for (const plot of atlasPlots(d,lv,v,key,isJoined,running)) {
           const [sx,sz] = plot.span;
@@ -179,11 +181,11 @@ export function AtlasModel({
         setHasMotion(rotors.length > 0 || displays.length > 0 && running);
         scene.add(model);
         for (const display of displays) poseDefenseDisplay(display, displayPose, 8, false);
-        const bounds = new THREE.Box3().setFromObject(model);
-        for (const display of displays) poseDefenseDisplay(display, "idle", 0, false);
+        const bounds = visibleModelBounds(model);
+        for (const display of displays) poseDefenseDisplay(display, displayPose, 0, reduced.matches);
         const center = bounds.getCenter(new THREE.Vector3());
         const size = bounds.getSize(new THREE.Vector3());
-        const selection = [d.id,lv,v,isJoined].join(":");
+        const selection = [d.id,lv,v,isJoined,key,running].join(":");
         if (previousSelection !== selection) radius = Math.max(
           1.2,
           Math.hypot(size.x, size.z) * 0.54,
@@ -213,8 +215,8 @@ export function AtlasModel({
       replay() {
         displaySeconds = 0;
         partSeconds = 0;
-        for (const part of model?.userData.rotorList ?? []) part.pivot.rotation[part.axis] = 0;
         stepParts(model?.userData.rotorList ?? [], 0, 0, { reduced: true });
+        for (const display of displays) poseDefenseDisplay(display, displayPose, 0, reduced.matches);
         draw = true;
       },
       light(dark) {
@@ -227,18 +229,25 @@ export function AtlasModel({
       },
     };
 
-    let previous = 0, partSeconds = 0;
+    let previous: number | undefined;
     const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+    let wasReduced = reduced.matches;
     renderer.setAnimationLoop((now: number) => {
       if (typeof document !== "undefined" && document.hidden) return;
-      const dt = Math.min(0.1, (now - previous) / 1000);
+      const dt = previous === undefined ? 0 : Math.min(0.1, (now - previous) / 1000);
       previous = now;
+      if (reduced.matches !== wasReduced) {
+        if (reduced.matches) {
+          viewer.current?.replay();
+        }
+        wasReduced = reduced.matches;
+      }
       if (!reduced.matches && !pauseRef.current && model?.userData.rotorList?.length) {
         partSeconds += dt;
         stepParts(model.userData.rotorList, dt, partSeconds);
         draw = true;
       }
-      if (!pauseRef.current && displayPose !== "idle" && displays.length) {
+      if (!reduced.matches && !pauseRef.current && displayPose !== "idle" && displays.length) {
         displaySeconds += dt;
         for (const display of displays) poseDefenseDisplay(display, displayPose, displayPose === "training" ? displaySeconds % 26 : displaySeconds, reduced.matches);
         draw = true;

@@ -125,8 +125,9 @@ and **Restore purchases** must stay exactly as they are and reachable.
 Design parts can spin (`addRotor` with `speed`) and/or follow a keyframed path (`path`, see `src/game/partMotion.ts`):
 `keys: [t, dx, dy, dz, show]` over a loop of `period` seconds. Use the helpers in `src/game/designs/packs/packKit.ts`
 (`part`, `flickerPath` for lightning or sparks, `travelPath` for falling or conveyed items, `loopPath` for vehicles,
-`hoverPath`). A part whose first key has `show: 0` (exhaust, a returning booster) is left out of still pictures.
-Reduced motion holds every part at rest.
+`hoverPath`). Still pictures and reduced motion use the first key's position. Set its visibility to 0
+or use `hideAtRest` to omit transient effects or alternate frames. Review deterministic animation poses
+in the dev gallery with `motionSec`, and use `reducedMotion=1` for the still pose.
 
 ## Five-style elements
 The invention, wonder and waste packs (`src/game/inventionsCatalog.ts`) and the Spaceport offer five styles;

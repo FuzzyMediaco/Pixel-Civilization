@@ -107,7 +107,18 @@ export function catchTowerSpaceport(c: Ctx) {
   for (let x = -hx; x < hx; x++) for (let z = -hz; z < hz; z++) v.put(x, 0, z, (x * 7 + z * 3) % 13 === 0 ? "sandDark" : "sand");
   const mx = lv >= 3 ? Math.min(hx - 9, 4) : 0, mz = lv >= 4 ? -Math.round(hz * 0.25) : 0;
   for (let x = mx - 12; x < mx + 12; x++) for (let z = mz - 12; z < mz + 12; z++) if (Math.abs(x) < hx && Math.abs(z) < hz) v.put(x, 0, z, (x + z) % 8 === 0 ? "concrete" : "concrete2");
-  for (let x = -hx; x < hx; x++) for (let z = hz - 4; z < hz - 1; z++) v.put(x, 0, z, z === hz - 3 && x % 4 < 2 ? "white" : "asphalt");
+  for (let x = -hx; x < hx; x++) for (let z = hz - 5; z < hz - 1; z++) v.put(x, 0, z, z === hz - 3 && (x + hx) % 6 < 3 ? "white" : "asphalt");
+  for (const x of [mx - 10, mx + 10]) {
+    for (let z = mz - 10; z <= mz + 10; z++) v.put(x, 0, z, (z + hz) % 4 < 2 ? "busYellow" : "asphaltDark");
+    for (const z of [mz - 10, mz + 10]) {
+      v.put(x, 1, z, TOWER);
+      v.put(x, 2, z, "#ff9a3c", 0.9);
+    }
+  }
+  if (lv >= 3) {
+    v.box(mx - 2, 0, mz + 10, mx + 3, 1, hz - 5, "concreteDark");
+    for (let z = mz + 11; z < hz - 5; z += 3) v.put(mx, 0, z, "white");
+  }
 
   if (lv === 1) {
     // prototype hop: a lone ship on a small stand that hops and lands every 20 seconds
@@ -153,8 +164,14 @@ export function catchTowerSpaceport(c: Ctx) {
   if (lv >= 4) {
     // tank farm and high bay
     const fx = -hx + 6, fz = hz - 12;
-    for (let i = 0; i < 3 + (lv - 4); i++) sphere(v, fx + i * 7, 5, fz, 4, "white");
-    for (let i = 0; i < 4; i++) v.box(fx - 3 + i * 4, 1, fz - 9, fx + i * 4, 4, fz - 2, "#e8ebee");
+    for (let i = 0; i < 3 + (lv - 4); i++) {
+      const x = fx + i * 7;
+      v.box(x - 2, 1, fz - 2, x + 3, 3, fz + 3, TOWER2);
+      sphere(v, x, 5, fz, 3.5, "white");
+      v.box(x - 1, 8, fz - 1, x + 2, 10, fz + 2, SS2);
+      line(v, [x, 2, fz - 7], [x, 2, fz - 3], i % 2 ? "#cf7554" : "#6da1b7");
+    }
+    v.box(fx - 2, 1, fz - 8, fx + 19, 3, fz - 6, TOWER2);
     const bx = hx - 13, bz = -hz + 2;
     v.box(bx, 1, bz, bx + 11, 28 + lv * 2, bz + 10, "#c9ced3"); v.box(bx, 28 + lv * 2, bz, bx + 11, 30 + lv * 2, bz + 10, "#9aa3ab");
     for (let y = 2; y < 26; y += 6) v.box(bx + 1, y, bz + 10, bx + 10, y + 1, bz + 11, "#9aa3ab");

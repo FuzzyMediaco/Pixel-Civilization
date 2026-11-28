@@ -8,6 +8,7 @@
  *   mode     levels (rows=element, cols=all playable levels, variant=`variant`)
  *            variants (rows=element, cols=V0..3 at level=`lv`)
  *            full (rows=element×variant, cols=all playable levels)
+ *   motionSec  render a deterministic snapshot of keyframed and spinning parts at these seconds
  *            bridge-runs (real joined spans, set=lengths, landmarks, rail or catalog; catalog uses id and optional variant)
  *   variant  0..3 (levels mode)       lv  desired level (variants mode, clamped per element)
  *   era      canonical appearance ID (default original); active=1 shows an operating facility
@@ -22,8 +23,9 @@ import { loadEraArt } from "./game/eraArtLoader";
 import { ERA_LABELS, eraElementSpec, eraLevelName, normalizeEra } from "./game/eraStyles";
 import type { ParcelAppearance } from "./game/parcelGeometry";
 import { atlasPlots } from "./handbook/modelPlots";
+import { stepParts, type MovingPart } from "./game/partMotion";
 import { DESIGNS } from "./game/designs/registry";
-import { buildPlacedGroupFromAsset, getOrBuildElementAsset } from "./game/voxelArchitect";
+import { buildPlacedGroupFromAsset, getOrBuildElementAsset, visibleModelBounds } from "./game/voxelArchitect";
 import { poseDefenseDisplay } from "./game/defenseDisplay";
 import { voxelNightUniform } from "./game/voxelCore";
 
@@ -112,6 +114,8 @@ async function main() {
   const poseSeconds = Number(params.get("poseSec") ?? 8);
   if (!Number.isFinite(poseSeconds) || poseSeconds < 0) throw new Error("Invalid poseSec");
   const reducedMotion = params.get("reducedMotion") === "1";
+  const motionSeconds = params.has("motionSec") ? Number(params.get("motionSec")) : undefined;
+  if (motionSeconds !== undefined && (!Number.isFinite(motionSeconds) || motionSeconds < 0)) throw new Error("Invalid motionSec");
   const mode = params.get("mode") ?? "levels";
   const cell = Number(params.get("cell") ?? 260);
   const night = params.get("night") === "1";
@@ -168,6 +172,7 @@ async function main() {
     const built = rows[r].map((spec) => {
       const def = ELEMENT_BY_ID[spec.id]!;
       const group = new THREE.Group();
+      const parts: MovingPart[] = [];
       const fp = getStandardFootprintForLevel(def, spec.lv);
       if (def.isNetwork && params.get("net") !== "atlas") {
         for (const [dx, dz, mask] of networkLayout()) {
@@ -182,12 +187,15 @@ async function main() {
           const asset = getOrBuildElementAsset(spec.id, spec.lv, spec.variant, ...plot.span, plot.mask, plot.appearance);
           const g = buildPlacedGroupFromAsset(asset);
           if (g.userData.defenseDisplay) poseDefenseDisplay(g.userData.defenseDisplay, defensePose, poseSeconds, reducedMotion);
+          parts.push(...(g.userData.rotorList ?? []));
           g.position.set(plot.x * tileM, 0, plot.z * tileM);
+          g.rotation.y = plot.rotation * Math.PI / 2;
           group.add(g);
           if (plots.length === 1) group.userData.asset = asset;
         }
       }
-      const box = new THREE.Box3().setFromObject(group);
+      const box = visibleModelBounds(group);
+      if (motionSeconds !== undefined && !reducedMotion) stepParts(parts, motionSeconds, motionSeconds);
       return { spec, def, group, fp, box };
     });
     let maxR = 4;
