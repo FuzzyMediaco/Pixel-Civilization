@@ -107,3 +107,16 @@ and **Restore purchases** must stay exactly as they are and reachable.
 5. Phone checks at 390×844 and 360×740, then desktop; reduced motion; keyboard focus.
 6. If it's a new feature, the tutorial teaches it.
 7. Before/after screenshots in the PR (`docs/review/ui-consistency/` shows the format).
+
+## Opening screen
+`src/opening/` runs before the game bundle loads (main.tsx starts it, then imports `boot.tsx`).
+- Sequence: the island rises in, the voxel title drops in letter by letter, and the Modernist house grows on
+  the island's empty lot while the game loads.
+- New players (the hosted site needs an account): the title rises, the island sinks and the real
+  `PlayerAccount` entry card appears between them.
+- Returning players: once the island draws its first frame (`pixelciv:first-frame`), the title lifts away and
+  the scene dives into the island. If the game is ready before the letters land, they land at once; nobody
+  waits on the animation.
+- Art is baked from the game's own models by `scripts/opening/` (`bake-title.mjs`, `bake-island.mjs`,
+  `dump-house.mjs`) into `public/opening/`. Re-bake after changing the elements they use.
+- `?noopening` skips it; automation skips it unless `?opening` is set. Reduced motion shows it without movement.
