@@ -1,57 +1,34 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
-import "../index.css";
-import "./game/designs/index";
-import { App } from "./App";
-import { PlayerAccount } from "./components/PlayerAccount";
-import { prepareOfflineShell } from "./offlineShell";
+import { startOpening, type OpeningController } from "./opening/opening";
+import { StartupIssue } from "./startupIssue";
+import "./startup.css";
 
-import {currentPlayer,openDeviceSaves} from "./game/deviceSaves";
-import {autosync, bootAccountSync} from "./game/accountSync";
-import { readExampleRoute } from "./game/activeIsland";
-import { preserveExistingDeviceModes } from "./game/islandLicenses";
-import { fetchStoreAccess } from "./game/storeAccess";
-import {hydrateCustomElements} from "./game/customElements";
+const feedback = document.getElementById("startup-recovery")!;
+const reload = feedback.querySelector("a")!;
+reload.href = location.href;
+reload.addEventListener("click", event => {
+  event.preventDefault();
+  location.reload();
+});
 
-const rootEl = document.getElementById("root");
-if (rootEl) {
-  const root = createRoot(rootEl);
-  const hosted = ["pixelcivilization.app", "pixel-civilization.fuzzymedia.workers.dev"].includes(location.hostname);
-  const needsAccount = hosted && !readExampleRoute(location.hash) && !navigator.userAgent.includes("PixelCivilizationOffline");
-  const readyToSave = () => true;
-  const renderAccount = () => root.render(
-    <main className="player-entry">
-      <div className="player-entry-card">
-        <h1>Pixel Civilization</h1>
-        <PlayerAccount entry saveNow={readyToSave} />
-      </div>
-    </main>,
-  );
+let opening: OpeningController | undefined;
+function failed(error: unknown) {
+  console.error("Pixel Civilization could not start.", error);
+  opening?.dispose();
+  feedback.querySelector("p")!.textContent = error instanceof StartupIssue
+    ? error.message
+    : "Pixel Civilization couldn’t open. Reload to try again.";
+  feedback.classList.add("startup-failed");
+  feedback.hidden = false;
+}
 
-  if (needsAccount) root.render(
-    <main className="player-entry"><p role="status">Opening Pixel Civilization…</p></main>,
-  );
-  void (async () => {
-    await openDeviceSaves();
-    if (!(await bootAccountSync(needsAccount))) {
-      renderAccount();
-      return;
-    }
-    preserveExistingDeviceModes();
-    if (currentPlayer()) await fetchStoreAccess();
-    else void fetchStoreAccess();
-    window.addEventListener("online",fetchStoreAccess);
-    window.addEventListener("focus",fetchStoreAccess);
-    hydrateCustomElements();
-    window.addEventListener("online", autosync);
-    document.addEventListener("visibilitychange", autosync);
-    window.setInterval(() => {
-      if (!document.hidden) void autosync();
-    }, 30000);
-    root.render(<React.StrictMode><App /></React.StrictMode>);
-  })().catch(() => {
-    if (needsAccount) renderAccount();
+async function start() {
+  opening = startOpening();
+  const { boot } = await import("./boot");
+  await boot(opening, {
+    ready: () => { feedback.hidden = true; },
+    loading: () => { feedback.hidden = false; },
+    failed,
   });
 }
 
-void prepareOfflineShell();
+void start().catch(failed);

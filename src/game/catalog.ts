@@ -1,4 +1,6 @@
+import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS, VILLA_LEVELS, VILLA_STYLES } from "./courtyardVilla";
 import { SKYLINE_ELEMENTS } from "./skylineCatalog";
+import { INVENTION_ELEMENTS } from "./inventionsCatalog";
 import { CHRISTMAS_ELEMENTS } from "./christmasCatalog";
 import {VEHICLE_ROADS,roadStageName} from "./roadStandards";
 import { EXPANSION_ELEMENTS } from "./expansionCatalog";
@@ -1206,15 +1208,15 @@ export const ELEMENTS: CivElementDef[] = [
     name: "Aqueduct",
     category: "water_util",
     stage: 13,
-    cost: 420,
+    cost: 140,
     archetype: "bridge_span",
     domain: "any",
-    water: 190,
+    water: 64,
     recreation: 22,
     baseSpan: [2, 1],
     maxSpan: [3, 1],
     accentHex: "#e8dfc8",
-    description: "Monumental arched stone water conduit carrying fresh mountain water.",
+    description: "Drag a raised stone channel from a mountain spring, lake or reservoir. It arches over roads, rails and rivers and adds fresh water for every flowing tile.",
   },
   {
     id: "desalination_plant",
@@ -2565,6 +2567,7 @@ export const ELEMENTS: CivElementDef[] = [
   ...BALANCED_EXPANSION_ELEMENTS,
   ...CHRISTMAS_ELEMENTS,
   ...SKYLINE_ELEMENTS,
+  ...INVENTION_ELEMENTS,
 ];
 
 export const ELEMENT_BY_ID: Record<string, CivElementDef> = Object.fromEntries(
@@ -2586,9 +2589,21 @@ export const CRIME_UNLOCK_MIN_POP: number =
 
 export const MAX_FOOTPRINT = 4;
 
+/** Elements in the invention pack and the Spaceport offer a fifth style. */
+export const FIVE_STYLE_IDS: ReadonlySet<string> = new Set([...INVENTION_ELEMENTS.map(def => def.id), "spaceport"]);
+/** Number of visual styles an element offers. */
+export function styleCount(id: string): number {
+  return id === COURTYARD_VILLA_ID ? VILLA_STYLES.length : FIVE_STYLE_IDS.has(id) ? 5 : 4;
+}
+
 /** Local tile dimensions before the player rotates an element. Networks always tile one square. */
 export function getMaxElementLevel(id: string): number {
+  if (id === COURTYARD_VILLA_ID) return VILLA_LEVELS.length;
   return VEHICLE_ROADS.has(id) ? 11 : id === "bus_stops" ? 3 : 5;
+}
+
+export function getElementFootprintLimit(id: string): number {
+  return id === COURTYARD_VILLA_ID ? Math.max(...VILLA_FOOTPRINTS.at(-1)!) : MAX_FOOTPRINT;
 }
 
 export function isRealModeChristmas(def: CivElementDef, mode: GameMode): boolean {
@@ -2608,15 +2623,20 @@ export function getStandardFootprintForLevel(
   level: number,
 ): [number, number] {
   if (def.isNetwork) return [1, 1];
-  const index = Math.max(0, Math.min(4, (level | 0) - 1));
-  const [x, z] = ELEMENT_LEVEL_SPANS[def.id]?.[index] ?? def.baseSpan ?? [1, 1];
+  const levels = ELEMENT_LEVEL_SPANS[def.id];
+  const index = Math.max(0, Math.min((levels?.length ?? 1) - 1, (level | 0) - 1));
+  const [x, z] = levels?.[index] ?? def.baseSpan ?? [1, 1];
+  const limit = getElementFootprintLimit(def.id);
   return [
-    Math.max(1, Math.min(MAX_FOOTPRINT, x | 0)),
-    Math.max(1, Math.min(MAX_FOOTPRINT, z | 0)),
+    Math.max(1, Math.min(limit, x | 0)),
+    Math.max(1, Math.min(limit, z | 0)),
   ];
 }
 
 export function getUpgradeCost(def: CivElementDef, currentLevel: number): number {
+  if (def.id === COURTYARD_VILLA_ID && currentLevel >= 5) {
+    return Math.round(def.cost * 2.1 ** 4 * 1.55 ** (currentLevel - 4));
+  }
   return Math.round(def.cost * Math.pow(VEHICLE_ROADS.has(def.id)?1.55:2.1, currentLevel));
 }
 

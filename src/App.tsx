@@ -105,7 +105,8 @@ import {
 } from "./game/autoCivilization";
 import { hydrateCustomElements } from "./game/customElements";
 import { applyPixWorldPlan, type PixWorldApplyResult, type PixWorldPlan } from "./game/pixWorldActions";
-import { MODE_TUTORIAL_LABELS, TUTORIAL_FLOWS, type TutorialEventKind } from "./game/tutorialFlows";
+import { MODE_TUTORIAL_LABELS, TUTORIAL_FLOWS, placementEvents, type TutorialEventKind } from "./game/tutorialFlows";
+import { loadTutorialProgress, saveTutorialProgress, shouldAutoStartTutorial } from "./game/tutorialProgress";
 import {
   type CivElementDef,
   ELEMENT_BY_ID,
@@ -114,6 +115,7 @@ import {
   getMaxElementLevel,
   getMaxPlacementLevel,
   getStandardFootprintForLevel,
+  styleCount,
 } from "./game/catalog";
 import {
   type CivilizationSaveSlot,
@@ -521,16 +523,27 @@ export const App: React.FC = () => {
   useEffect(() => () => clearTutorialTimer(), [clearTutorialTimer]);
 
   const stopTutorial = useCallback((showCompleteToast = false, completedMode?: GameMode) => {
+    const cur = tutorialStateRef.current;
+    if (cur) saveTutorialProgress({ mode: cur.mode, stepIndex: cur.stepIndex, status: showCompleteToast ? "done" : "paused" });
     clearTutorialTimer();
     setTutorialState(null);
     if (showCompleteToast && completedMode) {
       showToast({
         id: "tutorial-done",
         title: `${MODE_TUTORIAL_LABELS[completedMode]} tutorial complete`,
-        subtitle: "All menus are now unlocked. Replay anytime in Settings.",
+        subtitle: "All menus are unlocked. Replay it anytime from More → Tutorial.",
         tone: "gold",
       });
     }
+  }, [clearTutorialTimer, showToast]);
+
+  /** Leave the tutorial without losing your place: every menu unlocks, More → Tutorial resumes. */
+  const pauseTutorial = useCallback(() => {
+    const cur = tutorialStateRef.current;
+    if (cur) saveTutorialProgress({ mode: cur.mode, stepIndex: cur.stepIndex, status: "paused" });
+    clearTutorialTimer();
+    setTutorialState(null);
+    showToast({ id: "tutorial-paused", title: "Tutorial paused", subtitle: "All menus are unlocked. Resume anytime from More → Tutorial.", tone: "normal" });
   }, [clearTutorialTimer, showToast]);
 
   const advanceTutorial = useCallback(() => {
@@ -540,11 +553,12 @@ export const App: React.FC = () => {
       const steps = TUTORIAL_FLOWS[cur.mode];
       if (cur.stepIndex + 1 >= steps.length) {
         const finishedMode = cur.mode;
+        saveTutorialProgress({ mode: finishedMode, stepIndex: steps.length - 1, status: "done" });
         window.setTimeout(() => {
           showToast({
             id: "tutorial-done",
             title: `${MODE_TUTORIAL_LABELS[finishedMode]} tutorial complete`,
-            subtitle: "All menus are now unlocked. Replay anytime in Settings.",
+            subtitle: "All menus are unlocked. Replay it anytime from More → Tutorial.",
             tone: "gold",
           });
         }, 0);
@@ -567,10 +581,11 @@ export const App: React.FC = () => {
       setTutorialState((latest) => {
         if (!latest || latest.mode !== cur.mode || latest.stepIndex !== cur.stepIndex) return latest;
         if (latest.stepIndex + 1 >= steps.length) {
+          saveTutorialProgress({ mode: latest.mode, stepIndex: latest.stepIndex, status: "done" });
           showToast({
             id: "tutorial-done",
             title: `${MODE_TUTORIAL_LABELS[latest.mode]} tutorial complete`,
-            subtitle: "All menus are now unlocked. Replay anytime in Settings.",
+            subtitle: "All menus are unlocked. Replay it anytime from More → Tutorial.",
             tone: "gold",
           });
           return null;
@@ -603,6 +618,7 @@ export const App: React.FC = () => {
     else if (next === "layers") notifyTutorial("open_layers");
     else if (next === "city") notifyTutorial("open_city");
     else if (next === "more") notifyTutorial("open_more");
+    else if (next === "sculpt") notifyTutorial("open_sculpt");
   },[notifyTutorial]);
   const openWorks=useCallback(()=>{openSheet("sculpt");},[openSheet]);
   const openSettings=useCallback(()=>{openSheet("more");setMorePage("settings");},[openSheet]);
@@ -716,7 +732,7 @@ export const App: React.FC = () => {
           ? curBrush.variantMode
           : def.isNetwork
             ? pickAdjacentNetworkVariant(cur.elements, gx, gz, def)
-            : randomVariant();
+            : randomVariant(def.id);
       const charged = plan.cost;
 
       const placedId = makeElementId();
@@ -760,7 +776,7 @@ export const App: React.FC = () => {
 
       recordPlacementHabit(def, gx, gz);
       setPlaceStats(prev=>prev&&prev.defId===brushDef.id?{defId:brushDef.id,count:prev.count+1,spent:prev.spent+charged}:{defId:brushDef.id,count:1,spent:charged});
-      notifyTutorial("place_item");
+      for (const ev of placementEvents(def)) notifyTutorial(ev);
 
       const beh = cursorBehaviorRef.current;
       if (beh === "select" || (beh === "auto" && !def.isNetwork)) {
@@ -928,7 +944,7 @@ export const App: React.FC = () => {
       const { def, level: placeLevel, spanX, spanZ, rotation, overWater, replaceId } = plan;
       const chosenVariant = def.isNetwork
         ? pickAdjacentNetworkVariant(cur.elements, gx, gz, def)
-        : randomVariant();
+        : randomVariant(def.id);
       const charged = plan.cost;
       const placedId = makeElementId();
 
@@ -968,7 +984,7 @@ export const App: React.FC = () => {
       });
 
       recordPlacementHabit(def, gx, gz);
-      notifyTutorial("place_item");
+      for (const ev of placementEvents(def)) notifyTutorial(ev);
       setQuickBuild(null);
       selectAfterPlacement(placedId);
     },
@@ -1019,7 +1035,7 @@ export const App: React.FC = () => {
             ? curBrush.variantMode
             : def.isNetwork
               ? pickAdjacentNetworkVariant(draft.elements, pt.gx, pt.gz, def)
-              : randomVariant();
+              : randomVariant(def.id);
         const charged = plan.cost;
         if (charged) transfer(draft, "treasury", "outside", charged, "Construction");
         const placed: PlacedElement = {
@@ -1082,7 +1098,7 @@ export const App: React.FC = () => {
         ? { defId: brushDef.id, count: prev.count + placedCount, spent: prev.spent + totalSpent }
         : { defId: brushDef.id, count: placedCount, spent: totalSpent },
     );
-    notifyTutorial("place_item");
+    for (const ev of placementEvents(brushDef)) notifyTutorial(ev);
     if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
   }, [commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast]);
   const confirmRoadStrokeRef = useRef(handleConfirmRoadStroke);
@@ -1509,7 +1525,7 @@ export const App: React.FC = () => {
     return true;
   };
 
-  const handleStartTutorial = (mode: GameMode) => {
+  const handleStartTutorial = (mode: GameMode, stepIndex = 0) => {
     clearTutorialTimer();
     if (stateRef.current.mode !== mode) {
       if (!handleSwitchMode(mode)) return;
@@ -1520,8 +1536,34 @@ export const App: React.FC = () => {
     }
     setSheetState(null);
     setActiveHeatmap("none");
-    setTutorialState({ mode, stepIndex: 0, completed: false });
+    const steps = TUTORIAL_FLOWS[mode];
+    const at = Math.max(0, Math.min(steps.length - 1, stepIndex));
+    setTutorialState({ mode, stepIndex: at, completed: false });
+    saveTutorialProgress({ mode, stepIndex: at, status: "active" });
   };
+
+  /** More → Tutorial: pick up exactly where the player left off, or start fresh after finishing. */
+  const handleResumeTutorial = () => {
+    const mode = stateRef.current.mode;
+    const p = loadTutorialProgress();
+    handleStartTutorial(mode, p && p.mode === mode && p.status !== "done" ? p.stepIndex : 0);
+  };
+
+  // Keep the saved step in sync while a tutorial runs.
+  useEffect(() => {
+    if (tutorialState) saveTutorialProgress({ mode: tutorialState.mode, stepIndex: tutorialState.stepIndex, status: "active" });
+  }, [tutorialState?.mode, tutorialState?.stepIndex]);
+
+  // New players start in the tutorial by default; returning players resume an unfinished one.
+  useEffect(() => {
+    const cur = stateRef.current;
+    if (cur.exampleWorldId || new URLSearchParams(location.search).has("notutorial")) return;
+    const p = loadTutorialProgress();
+    if (!shouldAutoStartTutorial(p, cur.elements.length, cur.mode)) return;
+    const mode = p?.mode && p.mode === cur.mode ? p.mode : cur.mode;
+    const at = p && p.mode === mode ? p.stepIndex : 0;
+    setTutorialState({ mode, stepIndex: Math.min(at, TUTORIAL_FLOWS[mode].length - 1), completed: false });
+  }, []);
 
   const handleSelectBrushDef = (defId: string | null) => {
     setWorksTool(null);
@@ -1529,6 +1571,12 @@ export const App: React.FC = () => {
     setBulkSelectMode(false);
     setQuickBuild(null);
     if (!defId) {setBrush(idleBrush);return;}
+    if (defId === "aqueduct") {
+      // Aqueducts are traced like roads: drag from a spring, lake or reservoir and they arch over what they cross.
+      setBrush(idleBrush);setSelectedIds([]);setInspectorDetailOpen(false);setSheetState(null);
+      setWorksTool({ kind: "aqueduct", height: 3, style: 0, outlet: "auto", level: true });
+      return;
+    }
     setSelectedIds([]);
     setDeletedAnchor(null);
     setInspectorDetailOpen(false);
@@ -2292,7 +2340,7 @@ export const App: React.FC = () => {
   }, []);
   const hideChrome = hardHideChrome;
   const issues=alertIssues(gameState);
-  const showAlert=!hideChrome&&!ringOpen&&!quickDrawerOpen&&!sheet&&issues.length>0;
+  const showAlert=!hideChrome&&!tutorialState&&!ringOpen&&!quickDrawerOpen&&!sheet&&issues.length>0;
   const repairNotice = uiToasts.find(toast => toast.id === "maintenance");
   const gameToasts:UiToast[]=gameState.toasts.map(t=>({id:t.id,title:t.title,subtitle:t.subtitle,tone:t.kind==="stage"?"gold":t.kind==="raid"||t.kind==="alert"?"alert":"normal"}));
   const layerName=LAYERS.find(l=>l.id===activeHeatmap)?.label;
@@ -2547,6 +2595,7 @@ export const App: React.FC = () => {
           state={gameState}
           speed={simSpeed}
           hiddenForRing={ringOpen}
+          tutorialLimited={!!activeTutorialStep && !activeTutorialStep.visibleNav.includes("more")}
           onStat={(s) => {
             setQuickDrawerOpen(false);
             onHudStat(s);
@@ -2599,7 +2648,7 @@ export const App: React.FC = () => {
           completedStep={tutorialState.completed}
           belowHud={showHud && !ringOpen}
           onNext={advanceTutorial}
-          onExit={() => stopTutorial(false)}
+          onExit={pauseTutorial}
         />
       )}
       {showAlert&&<AlertPill issues={issues} onOpen={()=>openCity("issues")}/>}
@@ -2715,7 +2764,7 @@ export const App: React.FC = () => {
       )}
       {pendingWorks&&worksPreview&&!isBridgeConfirm&&<div className="ui-placebar is-works" role="toolbar" aria-label="Confirm works">
         <span className="ui-icard-body"><span className="ui-icard-title">{worksToolLabel(pendingWorks.tool.kind)} · {worksPreview.points.length} tiles</span>
-          <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?("$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>
+          <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?(worksPreview.note?"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.note:"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>
         <Button label="Cancel" small onClick={()=>setPendingWorks(null)}/>
         <Button variant="primary" small label="Apply" disabled={!worksPreview.valid} onClick={()=>{const edit=pendingWorks;editCity(st=>{const p=applyInfrastructureStroke(st,edit.tool,edit.points);if(!p.valid)pushToast(st,"alert","Public works",p.reason);});setPendingWorks(null);}}/>
         {worksPreview.valid&&passagePreview.length>0&&<small>{passagePreview.join(" ")}</small>}
@@ -2902,7 +2951,7 @@ export const App: React.FC = () => {
           }
           onChristmas={decorateSelected}
           onVariant={() => {
-            if (selected) handleGodMutateSelected(selected.id, { variant: (selected.variant + 1) % 4 });
+            if (selected) handleGodMutateSelected(selected.id, { variant: (selected.variant + 1) % styleCount(selected.defId) });
           }}
           onMove={() => {
             if (selected) setBrush((b) => ({ ...b, kind: "move", movingElementId: selected.id, defId: undefined }));
@@ -2928,7 +2977,7 @@ export const App: React.FC = () => {
             onUpgrade={()=>gameState.mode==="god"?handleGodMutateSelected(selected.id,{level:selected.level+1}):handleUpgradeSelected(selected.id)}
             onLevelDown={()=>handleGodMutateSelected(selected.id,{level:Math.max(1,selected.level-1)})}
             onMove={()=>{setInspectorDetailOpen(false);setBrush(b=>({...b,kind:"move",movingElementId:selected.id,defId:undefined}));}}
-            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={()=>handleGodMutateSelected(selected.id,{variant:(selected.variant+1)%4})}
+            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? (selected.variant + 1) % styleCount(selected.defId)})}
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:selected.variant+1})}
@@ -3005,7 +3054,7 @@ export const App: React.FC = () => {
             onOpenPixBuilder={()=>{trackDrawerAction("pix_advise",0.5);openPixStudio();}}
             onChangeMode={m=>{trackDrawerAction("game_mode",0.5);stopTutorial(false);if(handleSwitchMode(m))openSheet(null);}} onCopyIsland={()=>{stopTutorial(false);copyIsland();}}
             onReset={()=>setConfirmResetOpen(true)}
-            tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial}
+            tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onResumeTutorial={handleResumeTutorial}
             view={<ViewEnvPanel activeTab={viewEnvTab} state={gameState} cameraMode={cameraMode} autoSpin={autoSpin} attackSeverity={attackSeverity}
               onChangeTab={setViewEnvTab} onChangeCameraMode={m=>{setCameraMode(m);rendererRef.current?.setCameraMode(m);}}
               onSpinLeft={()=>rendererRef.current?.rotateCameraBy(-Math.PI/4)} onSpinRight={()=>rendererRef.current?.rotateCameraBy(Math.PI/4)}

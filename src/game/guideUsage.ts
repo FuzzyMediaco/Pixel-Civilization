@@ -34,6 +34,8 @@ const instructions: Record<JoinKind, string> = {
   skywalk: "Align two towers side by side to join their occupied floors with an enclosed walkway.",
 };
 const specific: Record<string, string> = {
+  aqueduct:
+    "Choose Aqueduct and drag from a mountain spring, lake, river, well or reservoir. It stays level and arches over roads and rivers; each flowing tile adds water.",
   hydro_electric_power_plants:
     "Span a river or supplied channel with a drop in water level. Open ocean has no usable head.",
   deserts: "Place desert to paint buildable sandy ground. Add tumbleweed or a house directly on the dry surface.",
@@ -69,5 +71,8 @@ const specific: Record<string, string> = {
 };
 
 export function getGuideUsage(id: string, kind: JoinKind | undefined, fallback: string): string {
+  if (id === "courtyard_villa") {
+    return "Connect the villa to a street and leave room for an 8×8 lot. The estate raises its own terraces as it grows. Garden harvests, jobs, park space and local administration serve the connected city.";
+  }
   return specific[id] ?? (kind && instructions[kind]) ?? fallback;
 }

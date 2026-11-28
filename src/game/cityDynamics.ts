@@ -1,3 +1,4 @@
+import { COURTYARD_VILLA_ID, villaCivicRelief, villaLevel, villaOutput } from "./courtyardVilla";
 import {standardRoadLanes} from "./roadStandards";
 /**
  * City dynamics: spatial fields and systemic simulation layered on top of the core metrics.
@@ -478,6 +479,7 @@ export interface ElementLevelStats {
   education: number;
   recreation: number;
   government: number;
+  civicRelief: number;
   happinessBonus: number;
   police: number;
   military: number;
@@ -510,9 +512,14 @@ export const CROP_SITE_IDS: ReadonlySet<string> = new Set([
 export const isRetailFoodSite = (def: CivElementDef) =>
   def.id === "grocery_store" || def.id === "growers_exchange" || def.id === "bakery_coop" || def.id === "malls" || def.archetype === "restaurant_bar";
 
+export function elementOutput(id: string, level: number): number {
+  return id === COURTYARD_VILLA_ID ? villaOutput(level) : levelMultiplier("output", level);
+}
+
 export function elementLevelStats(def: CivElementDef, level: number): ElementLevelStats {
-  const out = levelMultiplier("output", level);
-  const draw = levelMultiplier("draw", level);
+  const estate = def.id === COURTYARD_VILLA_ID;
+  const out = elementOutput(def.id, level);
+  const draw = estate && level > 5 ? Math.round(out * .75) : levelMultiplier("draw", level);
   const pos = (v?: number) => Math.max(0, v ?? 0);
   const neg = (v?: number) => Math.max(0, -(v ?? 0));
   const isRetail = isRetailFoodSite(def);
@@ -522,7 +529,7 @@ export function elementLevelStats(def: CivElementDef, level: number): ElementLev
       ? pos(def.food ?? 24) * levelMultiplier("retail", level)
       : pos(def.food) * out;
   return {
-    level: Math.min(5, Math.max(1, Math.floor(level) || 1)),
+    level: estate ? villaLevel(level) : scaledLevel(level),
     population: pos(def.popBase) * out,
     jobs: pos(def.jobs) * out,
     power: pos(def.power) * out,
@@ -534,7 +541,8 @@ export function elementLevelStats(def: CivElementDef, level: number): ElementLev
     education: pos(def.education) * out,
     recreation: pos(def.recreation) * out,
     government: pos(def.government) * out,
-    happinessBonus: def.happinessBonus ? def.happinessBonus + scaledLevel(level) - 1 : 0,
+    civicRelief: estate ? villaCivicRelief(level) : 0,
+    happinessBonus: def.happinessBonus ? def.happinessBonus + (estate ? villaLevel(level) : scaledLevel(level)) - 1 : 0,
     police: pos(def.police) * out,
     military: pos(def.military) * out,
     income: pos(def.income) * out,

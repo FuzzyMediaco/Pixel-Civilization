@@ -34,7 +34,7 @@ export function ExpansionDetails({ s, el }: { s: GameState; el: PlacedElement })
         <strong>{farm ? "Farm complex" : "Campus details"}</strong>
         {art && (
           <span className="ui-card-sub">
-            {art.levels[Math.min(4, el.level - 1)]} · {art.styles[el.variant % 4]}
+            {art.levels[Math.min(4, el.level - 1)]} · {art.styles[el.variant % art.styles.length]}
           </span>
         )}
       </div>

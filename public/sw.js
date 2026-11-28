@@ -8,9 +8,10 @@ const PAGES = new Map([
   ["/downloads", "/downloads.html"], ["/downloads.html", "/downloads.html"],
 ]);
 const OPTIONAL_ART = [ /* optional art */ ];
+const OPENING_ART = [ /* opening art */ ];
 const ICONS = ["/site.webmanifest", "/favicon.ico", "/favicon-32.png", "/pwa-192x192.png", "/pwa-512x512.png", "/apple-touch-icon.png"];
 const SHELL = [
-  ...new Set(PAGES.values()), "/ui/typography.css", "/ui/dm-sans-latin.woff2", ...ICONS,
+  ...new Set(PAGES.values()), "/ui/typography.css", "/ui/dm-sans-latin.woff2", ...ICONS, ...OPENING_ART,
   /* compiled files */
 ];
 
@@ -61,7 +62,7 @@ self.addEventListener("fetch", event => {
     })());
     return;
   }
-  if (!ICONS.includes(url.pathname) && !["/handbook/", "/assets/", "/ui/"].some(prefix => url.pathname.startsWith(prefix))) return;
+  if (!ICONS.includes(url.pathname) && !OPENING_ART.includes(url.pathname) && !["/handbook/", "/assets/", "/ui/"].some(prefix => url.pathname.startsWith(prefix))) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const hit = await cache.match(request);

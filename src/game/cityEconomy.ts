@@ -8,7 +8,7 @@ import type { getParcelEffectSummary } from "./parcelEdges";
 import { ELEMENT_BY_ID, STAGES, getMaxElementLevel, getUpgradeCost, isRealModeChristmas, type CivElementDef } from "./catalog";
 import type { CityMetrics, GameState, PlacedElement } from "./simulation";
 import { hydraulics } from "./terrain";
-import { CROP_SITE_IDS, isRetailFoodSite } from "./cityDynamics";
+import { CROP_SITE_IDS, elementOutput, isRetailFoodSite } from "./cityDynamics";
 import { levelMultiplier } from "./levelScaling";
 import { PROJECT_BY_ID } from "./wealthProjects";
 
@@ -438,13 +438,13 @@ export function evaluateEconomy(
   const group = (el:PlacedElement)=>ownGroup(farmDistrict.farms.get(el.id)?.owner.get(el.id)??el);
   const homes = live.filter((el) => ELEMENT_BY_ID[el.defId]?.popBase),
     regions = new Map<string, number>();
-  const weighted = sum(homes.map((x) => (ELEMENT_BY_ID[x.defId].popBase ?? 0) * levelMultiplier("output", x.level)));
+  const weighted = sum(homes.map((x) => (ELEMENT_BY_ID[x.defId].popBase ?? 0) * elementOutput(x.defId, x.level)));
   for (const h of homes) {
     const key = group(h);
     regions.set(
       key,
       (regions.get(key) ?? 0) +
-        (s.population * (ELEMENT_BY_ID[h.defId].popBase ?? 0) * levelMultiplier("output", h.level)) / Math.max(1, weighted),
+        (s.population * (ELEMENT_BY_ID[h.defId].popBase ?? 0) * elementOutput(h.defId, h.level)) / Math.max(1, weighted),
     );
   }
   const water = hydraulics(s).services,
@@ -505,7 +505,7 @@ export function evaluateEconomy(
     if (!d || d.isNetwork || (d.passiveNature && !crops.has(d.id))) continue;
     const a = siteOf(s, el),
       g = group(el),
-      scale = levelMultiplier("output", el.level);
+      scale = elementOutput(el.defId, el.level);
     a.group = g;
     a.bulkStorage=bulkStorage.has(el.id);
     if(d.id==="irrigation_pond" && !report.farms.get(el.id)?.live){a.irrigationIn=0;a.irrigationOut=0;}
@@ -633,7 +633,7 @@ export function evaluateEconomy(
     a.yieldRate *= a.jobs ? 0.42 + (0.58 * a.workers) / Math.max(1, a.jobs) : 1;
     a.attendees = Math.min(
       residents,
-      (ELEMENT_BY_ID[el.defId].education ?? ELEMENT_BY_ID[el.defId].recreation ?? 0) * levelMultiplier("output", el.level),
+      (ELEMENT_BY_ID[el.defId].education ?? ELEMENT_BY_ID[el.defId].recreation ?? 0) * elementOutput(el.defId, el.level),
     );
     r.harvest += a.yieldRate;
     if (residents > 0) accessibleHarvest += a.yieldRate;
@@ -724,7 +724,7 @@ export function advanceEconomy(s: GameState, dt: number) {
   const live = s.elements.filter(operational);
   const homes = live.filter((x) => ELEMENT_BY_ID[x.defId]?.popBase);
   const groups = new Map<string, { people: number; suppliers: PlacedElement[]; shops: PlacedElement[] }>();
-  const homeWeight = sum(homes.map((x) => ELEMENT_BY_ID[x.defId].popBase! * levelMultiplier("output", x.level)));
+  const homeWeight = sum(homes.map((x) => ELEMENT_BY_ID[x.defId].popBase! * elementOutput(x.defId, x.level)));
   const getGroup = (id: string) => {
     let g = groups.get(id);
     if (!g) {
@@ -741,7 +741,7 @@ export function advanceEconomy(s: GameState, dt: number) {
     const d = ELEMENT_BY_ID[el.defId],
       g = getGroup(a.group);
     workers += a.workers;
-    if (d.popBase) g.people += (s.population * d.popBase * levelMultiplier("output", el.level)) / Math.max(1, homeWeight);
+    if (d.popBase) g.people += (s.population * d.popBase * elementOutput(el.defId, el.level)) / Math.max(1, homeWeight);
     if(d.id==="irrigation_pond"){
       a.cistern=Math.max(0,Math.min(pondCisternCapacity(el.level),(a.cistern??0)+((a.irrigationIn??0)-(a.irrigationOut??0))*t));
     }

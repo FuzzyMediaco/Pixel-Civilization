@@ -60,7 +60,7 @@ export function renderIsometricVoxelThumb(def: CivElementDef, level = 2, variant
       if (corridor) add(buildCorridorVoxels(plot.def.id,plot.level,plot.variant,plot.mask,plot.appearance)!.v,[0,0,0],.5);
       else {
         add(ctxData.v.v,[0,0,0]);
-        for (const rotor of ctxData.rotors) add(rotor.vox.v,rotor.pivot);
+        for (const rotor of ctxData.rotors) if (rotor.path?.keys[0]?.[4] !== 0) add(rotor.vox.v,rotor.pivot);
       }
     }
     const map = angle === 0 ? source : new Map(Array.from(source, ([k, style]) => {

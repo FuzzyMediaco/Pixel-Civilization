@@ -1,10 +1,10 @@
 import type { CivElementDef } from "./catalog";
-import type { LevelSpanTuple } from "./levelSpans";
+import type { Footprint, LevelSpanTuple } from "./levelSpans";
 
 export interface ExpandedCivElement extends CivElementDef {
-  footprints: LevelSpanTuple;
-  levelNames: [string, string, string, string, string];
-  styleNames: [string, string, string, string];
+  footprints: readonly Footprint[];
+  levelNames: readonly string[];
+  styleNames: readonly string[];
   growth: string;
 }
 

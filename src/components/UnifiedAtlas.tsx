@@ -25,6 +25,7 @@ import {
   getElementLevelName,
   getMaxElementLevel,
   getStandardFootprintForLevel,
+  styleCount,
 } from "../game/catalog";
 import { elementLevelStats, roadCapacity } from "../game/cityDynamics";
 import designStyles from "../game/designStyles.json";
@@ -91,6 +92,7 @@ const STAT_LABELS: Record<string, string> = {
   education: "Education",
   recreation: "Recreation",
   government: "Gov",
+  civicRelief: "Civic demand relieved",
   happinessBonus: "Resident happiness",
   police: "Police",
   policeRadius: "Police radius",
@@ -194,7 +196,7 @@ function parseExternalRoute(route?: Partial<UnifiedAtlasRoute>): UnifiedAtlasRou
     elementId: validId,
     courseLesson: route?.courseLesson,
     level: clampInt(route?.level, 1, maxLv, validId ? Math.min(3, maxLv) : 3),
-    variant: clampInt(route?.variant, 1, 4, 1),
+    variant: clampInt(route?.variant, 1, styleCount(validId ?? ""), 1),
     section: route?.section || GUIDE_CHAPTERS[0]?.id || "quick_menus",
     lesson: route?.lesson,
     query: route?.query ?? "",
@@ -300,7 +302,7 @@ export function UnifiedAtlas({
     if (patch.elementId && patch.elementId !== route.elementId) {
       const maxLv = getMaxElementLevel(patch.elementId);
       next.level = clampInt(patch.level, 1, maxLv, Math.min(3, maxLv));
-      next.variant = clampInt(patch.variant, 1, 4, 1);
+      next.variant = clampInt(patch.variant, 1, styleCount(patch.elementId), 1);
     }
     if (route.tab === "chapters" && next.tab === "atlas" && next.elementId) {
       next.returnChapter = activeChapter?.id; next.returnLesson = activeLesson?.id;
@@ -399,7 +401,7 @@ export function UnifiedAtlas({
     ? {...elementLevelStats(selectedDef,lv),roadCapacity:roadCapacity(selectedDef,lv)} : {};
   const beforeStats = statsAt(Math.max(1,level-1));
   const levelStats = Object.entries(statsAt(level)).filter(([key,value])=> key !== "level" && value !== 0 && Number.isFinite(value));
-  const variantZero = clampInt(route.variant, 1, 4, 1) - 1;
+  const variantZero = clampInt(route.variant, 1, styleCount(selectedEntry?.id ?? ""), 1) - 1;
   const styleNames = spec?.variants ?? (selectedEntry
     ? designStyles[selectedEntry.id as keyof typeof designStyles] ??
       BALANCED_EXPANSION_BY_ID[selectedEntry.id]?.styleNames ??
@@ -764,18 +766,15 @@ export function UnifiedAtlas({
                       <span>{staticImage ? "Model illustration" : "Drag to orbit 360°"}</span>
                     </div>
                     <div className="pc-atlas-variants" role="group" aria-label="Visual style">
-                      {["A", "B", "C", "D"].map((letter, idx) => (
-                        <button
-                          key={letter}
-                          type="button"
-                          title={styleNames[idx]}
-                          aria-label={"Style " + letter + ": " + styleNames[idx]}
-                          aria-pressed={variantZero === idx}
-                          onClick={() => updateRoute({ variant: idx + 1 })}
-                        >
-                          {letter}
-                        </button>
-                      ))}
+                      {styleNames.map((style, idx) => {
+                        const letter = String.fromCharCode(65 + idx);
+                        return (
+                          <button key={style} type="button" title={style} aria-label={"Style " + letter + ": " + style}
+                            aria-pressed={variantZero === idx} onClick={() => updateRoute({ variant: idx + 1 })}>
+                            {letter}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

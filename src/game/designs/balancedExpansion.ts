@@ -136,66 +136,6 @@ defineDesigns({
     }
   }),
 
-  // 2. courtyard_villa — Sunlit walled Mediterranean villa around an inner fountain courtyard
-  courtyard_villa: entry("courtyard_villa", (c) => {
-    const { v, lv, hx, hz } = c;
-    const s = c.variant % 4;
-    const walls = ["sandDark", "white", "sand", "cream"];
-    const roofs = ["terracotta", "blue", "sandDark", "woodDark"];
-    const trim = ["cream", "sky", "gold", "wood"][s];
-    const wall = walls[s];
-    const roof = roofs[s];
-
-    const x0 = -hx + 2;
-    const x1 = hx - 2;
-    const z0 = -hz + 2;
-    const z1 = hz - 2;
-    const hMain = 5 + Math.min(3, lv) * 3;
-    const wingW = Math.max(4, Math.floor((x1 - x0) * 0.28));
-    const backD = Math.max(5, Math.floor((z1 - z0) * 0.34));
-
-    // North main wing
-    footing(c, x0, z0, x1, z0 + backD, "stone");
-    v.box(x0, 1, z0, x1, hMain, z0 + backD, wall);
-    v.clear(x0 + 1, 1, z0 + 1, x1 - 1, hMain - 1, z0 + backD - 1);
-    hip(v, x0 - 1, hMain, z0 - 1, x1 + 1, z0 + backD + 1, roof, trim, 4);
-    windows(c, x0, 2, z0, x1, hMain, z0 + backD, { stepH: 3, stepV: 4, h: 2, emit: 0.4 });
-
-    // East & West flanking cloister wings
-    const sideH = Math.max(5, hMain - 3);
-    footing(c, x0, z0 + backD, x0 + wingW, z1, "stone");
-    footing(c, x1 - wingW, z0 + backD, x1, z1, "stone");
-    v.box(x0, 1, z0 + backD, x0 + wingW, sideH, z1 - 1, wall);
-    v.box(x1 - wingW, 1, z0 + backD, x1, sideH, z1 - 1, wall);
-    hip(v, x0 - 1, sideH, z0 + backD, x0 + wingW + 1, z1, roof, trim, 3);
-    hip(v, x1 - wingW - 1, sideH, z0 + backD, x1 + 1, z1, roof, trim, 3);
-
-    // Front garden entry wall with arched gate
-    if (lv >= 2) {
-      v.box(x0 + wingW, 1, z1 - 1, x1 - wingW, 4, z1 - 1, wall);
-      archway(v, 0, 1, z1 - 2, z1, 4, 3, trim);
-    }
-
-    // Inner tiled courtyard with fountain & cypress trees
-    const cx0 = x0 + wingW + 1;
-    const cx1 = x1 - wingW - 1;
-    const cz0 = z0 + backD + 1;
-    const cz1 = z1 - 2;
-    if (cx1 > cx0 + 2 && cz1 > cz0 + 2) {
-      pave(v, cx0, cz0, cx1, cz1, "path");
-      fountain(v, 0, 1, Math.floor((cz0 + cz1) / 2), Math.min(3, Math.floor((cx1 - cx0) / 3)), trim);
-      if (lv >= 3) {
-        tree(v, cx0 + 1, 1, cz0 + 1, "cypress", 1.1, c.v.seed);
-        tree(v, cx1 - 1, 1, cz0 + 1, "cypress", 1.1, c.v.seed + 5);
-      }
-      if (lv >= 4) {
-        // Timber pergola over inner courtyard edge
-        colonnade(v, cx0 + 1, cx1 - 1, cz0, 1, 5, "x", 3, trim, trim);
-        v.box(cx0, 5, cz0, cx1, 5, cz0 + 1, "wood");
-      }
-    }
-  }),
-
   mixed_use_midrise: entry("mixed_use_midrise", buildMixedUseMidrise),
   penthouse_tower: entry("penthouse_tower", buildPenthouseTower),
 

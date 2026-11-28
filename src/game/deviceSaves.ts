@@ -33,6 +33,7 @@ export const isPlayerKey = (key: string) => {
 let db: IDBDatabase | undefined, boot: Promise<void> | undefined;
 let player: Player | null = null,
   frozen = false,
+  usedAccount = false,
   issue = "";
 const cache = new Map<string, SaveRecord>();
 const pending = new Set<Promise<void>>();
@@ -46,6 +47,8 @@ const tabId = () => (sessionId ??= revisionId());
 let sessionId: string | undefined;
 let profileChanges: BroadcastChannel | undefined;
 export const currentPlayer = () => player;
+export const hasUsedAccount = () => usedAccount;
+export const hasGuestData = () => !player && cache.size > 0;
 export const scope = () => player?.id ?? GUEST;
 export const deviceReady = () => !!db;
 export const deviceIssue = () => issue || [...errors.values()][0] || "";
@@ -184,8 +187,14 @@ export function openDeviceSaves(): Promise<void> {
         (await request(
           db.transaction("meta").objectStore("meta").get("player"),
         )) ?? null;
-      for (const row of await collect<SaveRecord>("saves", scope()))
+      const rows = await collect<SaveRecord>("saves", scope());
+      for (const row of rows)
         cache.set(row.key, row);
+      usedAccount = !!player || !!(await request(db.transaction("meta").objectStore("meta").get("usedAccount")));
+      if (!usedAccount) {
+        // Older signed-out devices already have their account islands alongside the guest rows.
+        usedAccount = (await request(db.transaction("saves").objectStore("saves").count())) > rows.length;
+      }
     } catch {
       db?.close();
       db = undefined;
@@ -344,22 +353,39 @@ export const freezeWrites = (value: boolean) => {
 };
 export const readRecords = (who: string) => collect<SaveRecord>("saves", who);
 export const listRecovery = () => collect<Recovery>("backups", scope());
-export function reopenSavedIsland() {
+function clearIslandRoute() {
   const u = new URL(location.href);
   const hash = new URLSearchParams(u.hash.slice(1));
+  if (!["world", "mode", "view"].some(k => hash.has(k))) return;
   for (const k of ["world", "mode", "view"]) hash.delete(k);
   u.hash = hash.toString();
-  history.replaceState(null, "", u);
+  history.replaceState(history.state, "", u);
+}
+export function reopenSavedIsland() {
+  clearIslandRoute();
   location.reload();
 }
 export async function rememberPlayer(next: Player | null) {
   const tx = db!.transaction("meta", "readwrite");
   tx.objectStore("meta").put(next, "player");
+  tx.objectStore("meta").put(true, "usedAccount");
   await complete(tx);
   profileChanges?.postMessage("changed");
 }
+
+/** Select the cache at startup or the entry form, before an island can write to the old profile. */
+export async function activateEntryProfile(next: Player) {
+  const rows = await readRecords(next.id);
+  await rememberPlayer(next);
+  player = next;
+  usedAccount = true;
+  cache.clear();
+  for (const row of rows) cache.set(row.key, row);
+  clearIslandRoute();
+}
 export async function copyGuestIslands(to: string) {
   const guest = await readRecords(GUEST);
+  if (!guest.length) return false;
   const tx = db!.transaction(["saves", "backups"], "readwrite"),
     done = complete(tx),
     store = tx.objectStore("saves");
@@ -378,6 +404,7 @@ export async function copyGuestIslands(to: string) {
     };
   }
   await done;
+  return true;
 }
 /** Compare local revisions inside the transaction, since another tab can edit while the network is in flight. */
 export async function acceptCloud(

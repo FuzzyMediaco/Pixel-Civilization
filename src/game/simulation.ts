@@ -1,3 +1,4 @@
+import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { newIslandId } from "./islandGifts.mjs";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
 import { railFreightBonus, railServedSites } from "./railOperations";
@@ -24,16 +25,16 @@ import {
   type GameMode,
   STAGES,
   getStandardFootprintForLevel,
-  MAX_FOOTPRINT,
   getUpgradeCost,
   getMaxElementLevel,
   getMaxPlacementLevel,
   getElementUnlockStage,
   isRealModeChristmas,
+  styleCount,
 } from "./catalog";
 import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
-import { markInfrastructureChanged, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Infrastructure } from "./terrain";
+import { markInfrastructureChanged, migrateLegacyAqueducts, CONDUIT_WATER, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -52,6 +53,7 @@ import {
   sampleFieldAvg,
   synergyMultiplier,
   elementLevelStats,
+  elementOutput,
   steadyPowerOutputFactor,
   AVERAGE_RUSH_FACTOR,
   rushHourFactor,
@@ -519,8 +521,8 @@ export function isDomainCompatible(domain: CivElementDef["domain"], cellKind: Te
   }
 }
 
-export function randomVariant(): number {
-  return Math.floor(Math.random() * 4);
+export function randomVariant(defId?: string): number {
+  return Math.floor(Math.random() * (defId ? styleCount(defId) : 4));
 }
 
 let idCounter = 1;
@@ -1067,9 +1069,10 @@ export function resizeElementForLevel(
   if (!def.isNetwork) {
     const [stdX, stdZ] = getStandardFootprintForLevel(def, nextLevel);
     const rotSwap = el.rotation % 2 === 1;
-    const wantX = Math.min(MAX_FOOTPRINT, rotSwap ? stdZ : stdX);
-    const wantZ = Math.min(MAX_FOOTPRINT, rotSwap ? stdX : stdZ);
+    const wantX = rotSwap ? stdZ : stdX;
+    const wantZ = rotSwap ? stdX : stdZ;
     const ignore = new Set([el.id]);
+    const occupancy = buildOccupancyMap(state.elements, ignore);
     let fitted = false;
     const tryDims: [number, number][] = [[wantX, wantZ]];
     if (wantX !== wantZ) tryDims.push([wantZ, wantX]);
@@ -1078,6 +1081,8 @@ export function resizeElementForLevel(
       const cands: [number, number, number][] = [];
       for (let ox = -(tx - 1); ox <= el.spanX - 1; ox++) {
         for (let oz = -(tz - 1); oz <= el.spanZ - 1; oz++) {
+          if (el.defId === COURTYARD_VILLA_ID && nextLevel > el.level &&
+              (ox > 0 || oz > 0 || ox + tx < el.spanX || oz + tz < el.spanZ)) continue;
           const cx = el.gx + ox + tx / 2 - (el.gx + el.spanX / 2);
           const cz = el.gz + oz + tz / 2 - (el.gz + el.spanZ / 2);
           cands.push([ox, oz, cx * cx + cz * cz]);
@@ -1085,7 +1090,7 @@ export function resizeElementForLevel(
       }
       cands.sort((p, q) => p[2] - q[2]);
       for (const [ox, oz] of cands) {
-        if (checkPlacementValid(state, def, el.gx + ox, el.gz + oz, tx, tz, ignore).valid) {
+        if (checkPlacementValid(state, def, el.gx + ox, el.gz + oz, tx, tz, ignore, occupancy).valid) {
           const regrade = isBeachParcel(el.defId) && (ox !== 0 || oz !== 0 || tx !== el.spanX || tz !== el.spanZ);
           el.gx += ox;
           el.gz += oz;
@@ -1434,6 +1439,7 @@ function districtConnections(state:GameState,occupancy:Map<string,PlacedElement>
 
 export function recomputeConnectivityAndMetrics(state: GameState): void {
   refreshBeachTides(state);
+  migrateLegacyAqueducts(state);
   syncCatalogBridges(state);
   // Normalize old saves that predate protected sanctuaries.
   for (const site of state.elements) if (isSanctuary(site)) {site.onFire = false; site.disrepair = false;}
@@ -1510,6 +1516,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   // 4. Aggregate Supplies, Demands, Population & Happiness
   const m = createEmptyMetrics();
   m.waterSupply += Math.round(waterSystem.channelDelivery);
+  // Every flowing aqueduct tile adds fresh water to the city.
+  for (const run of waterSystem.runs.values()) if (run.flow > 0) m.waterSupply += CONDUIT_WATER;
   for (const water of waterUnderlays) {
     const feature = ELEMENT_BY_ID[water.defId];
     const scale = levelMultiplier("output", water.level);
@@ -1518,6 +1526,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   }
   let baseHousingPop = 0;
   let museumHappiness = 0;
+  let estateHappiness = 0;
+  let estateCivicRelief = 0;
   let policePoints = 0;
   let uncoveredBuildings = 0;
   let coverableBuildings = 0;
@@ -1631,8 +1641,10 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       m.recreationSupply += Math.round(lv.recreation * (wild ? 0.25 : 1) * serviceHealth * (districts.bonuses.recreationMultiplier.get(el.id)??1) * (el.defId==="middle_school"?1.16:el.defId==="elementary_school"?1.1:1));
     }
     if (lv.happinessBonus && !el.disrepair) {
-      museumHappiness = Math.max(museumHappiness, lv.happinessBonus);
+      if (def.id === COURTYARD_VILLA_ID) estateHappiness = Math.max(estateHappiness, lv.happinessBonus);
+      else museumHappiness = Math.max(museumHappiness, lv.happinessBonus);
     }
+    estateCivicRelief += lv.civicRelief * serviceHealth;
     if (def.government) {
       m.govSupply += Math.round(lv.government * serviceHealth);
     }
@@ -1695,7 +1707,10 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   m.foodDemand = Math.ceil(citizenUnits * (state.mode==="survival"?1.6:1.4));
   m.educationDemand = Math.ceil(citizenUnits * 1.3);
   m.recreationDemand = Math.ceil(citizenUnits * 1.2);
-  m.govDemand = state.highestStageReached >= 3 ? Math.ceil(citizenUnits * 1.5 * (1-community.civicRelief)) : 0;
+  const civicDemand = citizenUnits * 1.5 * (1 - community.civicRelief);
+  // Estate services take on neighborhood administration without authorizing emergency services.
+  const civicRelief = Math.min(civicDemand * .35, estateCivicRelief);
+  m.govDemand = state.highestStageReached >= 3 ? Math.ceil(civicDemand - civicRelief) : 0;
 
   m.educationSupply=effective(state,"schools",m.educationSupply);
   m.wasteCapacity=effective(state,"waste",m.wasteCapacity);
@@ -2033,6 +2048,12 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     if (mood) diags.push({ id: "tax", severity: mood < 0 ? "warning" : "info", title: `Tax rate ${rate}%`,
       detail: mood < 0 ? "Taxes above 15% make residents unhappy and more likely to leave." : "Low taxes keep residents content.",
       fixHint: "Raise taxes for revenue or lower them for happiness (15% is neutral).", deltaHappiness: mood });
+  }
+  if (estateHappiness && m.connectedHouses > 0) {
+    happiness += estateHappiness;
+    diags.push({ id: "villa_happiness", severity: "good", title: "Villa gardens",
+      detail: "Public walks and estate gardens lift residents’ happiness.",
+      fixHint: "Keep the villa connected and in good repair.", deltaHappiness: estateHappiness });
   }
   if (museumHappiness && m.connectedHouses > 0) {
     happiness += museumHappiness;
@@ -2800,7 +2821,7 @@ function stepActiveAttack(state: GameState, dtSec: number): boolean {
                 buildingPool.splice(buildingPool.indexOf(targetEl), 1);
                 atk.buildingsDestroyed += 1;
                 if (tDef?.popBase) {
-                  const lost = Math.min(exposed(), tDef.popBase * levelMultiplier("output", targetEl.level));
+                  const lost = Math.min(exposed(), tDef.popBase * elementOutput(tDef.id, targetEl.level));
                   atk.casualties += lost;
                   state.growthPool = Math.max(-state.population, state.growthPool - lost);
                 } else if (state.population > 0) {

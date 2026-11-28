@@ -5744,16 +5744,16 @@
     "name": "Aqueduct",
     "category": "water_util",
     "categoryName": "Water",
-    "cost": 420,
+    "cost": 140,
     "stage": 13,
     "domain": "any",
     "isStarter": false,
     "stats": {
-      "water": 190,
+      "water": 64,
       "recreation": 22
     },
-    "description": "Monumental arched stone water conduit carrying fresh mountain water.",
-    "usage": "Place the water intake beside replenished water. A fitting is visible even when a decorative basin supplies no water.",
+    "description": "Drag a raised stone channel from a mountain spring, lake or reservoir. It arches over roads, rails and rivers and adds fresh water for every flowing tile.",
+    "usage": "Choose Aqueduct and drag from a mountain spring, lake, river, well or reservoir. It stays level and arches over roads and rivers; each flowing tile adds water.",
     "growth": "Stacks tiers of arches (1 → 3) with a flowing channel on top, adding a water wheel and a nymphaeum fountain.",
     "maxLevel": 5,
     "levels": [
@@ -15927,6 +15927,10 @@
       {
         "index": 3,
         "name": "Slate & brass"
+      },
+      {
+        "index": 4,
+        "name": "Chopstick Catch Tower"
       }
     ],
     "partner": {
@@ -25286,16 +25290,19 @@
     "isStarter": false,
     "stats": {
       "population": 185,
+      "jobs": 48,
       "power": -5,
       "water": -5,
       "waste": -4,
+      "food": 18,
       "recreation": 14,
+      "happinessBonus": 1,
       "income": 28
     },
-    "description": "Sun-baked villa arranged around an open inner courtyard with tiled arcade walks, cypress trees and a fountain.",
-    "usage": "Sun-baked villa arranged around an open inner courtyard with tiled arcade walks, cypress trees and a fountain.",
-    "growth": "An L-shaped patio house wraps into a full cloistered courtyard estate crowned by pergolas and loggias.",
-    "maxLevel": 5,
+    "description": "A road-connected estate with homes, jobs, working gardens, public parkland and its own local administration.",
+    "usage": "Connect the villa to a street and leave room for an 8×8 lot. The estate raises its own terraces as it grows. Garden harvests, jobs, park space and local administration serve the connected city.",
+    "growth": "Each upgrade raises and extends the gardens, with stepped paths and retaining walls. The final 8×8 estate spans a full neighborhood.",
+    "maxLevel": 10,
     "levels": [
       {
         "level": 1,
@@ -25341,24 +25348,85 @@
           3
         ],
         "legacy": false
+      },
+      {
+        "level": 6,
+        "name": "Kitchen Garden Estate",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      },
+      {
+        "level": 7,
+        "name": "Grand Water Gardens",
+        "dimensions": [
+          5,
+          5
+        ],
+        "legacy": false
+      },
+      {
+        "level": 8,
+        "name": "Hillside Villa",
+        "dimensions": [
+          6,
+          6
+        ],
+        "legacy": false
+      },
+      {
+        "level": 9,
+        "name": "Terraced Landmark",
+        "dimensions": [
+          7,
+          7
+        ],
+        "legacy": false
+      },
+      {
+        "level": 10,
+        "name": "Grand Villa Estate",
+        "dimensions": [
+          8,
+          8
+        ],
+        "legacy": false
       }
     ],
     "styles": [
       {
         "index": 0,
-        "name": "Tuscan Ochre"
+        "name": "Villa Gamberaia"
       },
       {
         "index": 1,
-        "name": "Aegean White"
+        "name": "Aegean Cloister"
       },
       {
         "index": 2,
-        "name": "Moorish Sand"
+        "name": "Starwater Riad"
       },
       {
         "index": 3,
-        "name": "Coastal Cedar"
+        "name": "Cedar Courtyard"
+      },
+      {
+        "index": 4,
+        "name": "Marbella Cascade"
+      },
+      {
+        "index": 5,
+        "name": "Orchard Conservatory"
+      },
+      {
+        "index": 6,
+        "name": "Lotus Ridge"
+      },
+      {
+        "index": 7,
+        "name": "Basalt Sky Garden"
       }
     ],
     "partner": {
@@ -30167,5 +30235,2838 @@
     },
     "image": "/handbook/catalog/levitating_civic_tower.webp",
     "thumbnail": "/handbook/catalog/thumbs/levitating_civic_tower.webp"
+  },
+  {
+    "id": "tesla_coil_tower",
+    "name": "Tesla Coil Tower",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 820,
+    "stage": 10,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 18,
+      "power": 330,
+      "nuisanceRadius": 3
+    },
+    "description": "A giant resonant coil generates power and throws crackling lightning into the ground rods around it.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A bench coil grows into a towering resonator ringed by ground rods, with more lightning arcs at every level.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Bench Coil",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Resonance Shed",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Spark Yard",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Lightning Works",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Storm Crown",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Copper Classic"
+      },
+      {
+        "index": 1,
+        "name": "Midnight Brass"
+      },
+      {
+        "index": 2,
+        "name": "Laboratory White"
+      },
+      {
+        "index": 3,
+        "name": "Steampunk Rivets"
+      },
+      {
+        "index": 4,
+        "name": "Neon Plasma"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/tesla_coil_tower.webp",
+    "thumbnail": "/handbook/catalog/thumbs/tesla_coil_tower.webp"
+  },
+  {
+    "id": "wardenclyffe_tower",
+    "name": "Wardenclyffe Tower",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 1180,
+    "stage": 12,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 22,
+      "power": 420,
+      "education": 40
+    },
+    "description": "Tesla's wireless world-power tower: a timber lattice crowned by a copper dome beside a brick laboratory.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A survey mast and brick lab raise a timber lattice that is crowned by a copper dome broadcasting power.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Survey Mast",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Brick Laboratory",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Timber Lattice",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Copper Dome",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "World Wireless Station",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Long Island Timber"
+      },
+      {
+        "index": 1,
+        "name": "Iron Lattice"
+      },
+      {
+        "index": 2,
+        "name": "Art Nouveau"
+      },
+      {
+        "index": 3,
+        "name": "Signal Red"
+      },
+      {
+        "index": 4,
+        "name": "Aurora Glass"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/wardenclyffe_tower.webp",
+    "thumbnail": "/handbook/catalog/thumbs/wardenclyffe_tower.webp"
+  },
+  {
+    "id": "teleforce_battery",
+    "name": "Teleforce Ray Battery",
+    "category": "police_military",
+    "categoryName": "Police & Military",
+    "cost": 1350,
+    "stage": 14,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 40,
+      "power": -45,
+      "military": 260
+    },
+    "description": "Tesla's particle-beam 'death ray': a vacuum-chamber cannon that guards the city and test-fires into the sky.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "Capacitor banks charge a domed turret whose barrel lengthens until twin cannons fire glowing beams.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Capacitor Pit",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Beam Bunker",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Turret Battery",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Twin Ray Fort",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Teleforce Citadel",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Gunmetal"
+      },
+      {
+        "index": 1,
+        "name": "Desert Fort"
+      },
+      {
+        "index": 2,
+        "name": "Arctic Battery"
+      },
+      {
+        "index": 3,
+        "name": "Copper Dreadnought"
+      },
+      {
+        "index": 4,
+        "name": "Violet Ion"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/teleforce_battery.webp",
+    "thumbnail": "/handbook/catalog/thumbs/teleforce_battery.webp"
+  },
+  {
+    "id": "niagara_ac_station",
+    "name": "Niagara AC Power House",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 760,
+    "stage": 9,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 34,
+      "power": 300,
+      "water": -4
+    },
+    "description": "The power house that proved alternating current: a stone hall over a roaring flume, sending power out on tall towers.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A wheel shed beside a cascade becomes a stone power hall with generators, a flume and transmission towers.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Water Wheel Shed",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Turbine Hall",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Romanesque Power House",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Three-Phase Works",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Niagara Grand Station",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Limestone"
+      },
+      {
+        "index": 1,
+        "name": "Red Brick"
+      },
+      {
+        "index": 2,
+        "name": "Granite"
+      },
+      {
+        "index": 3,
+        "name": "Beaux-Arts"
+      },
+      {
+        "index": 4,
+        "name": "Copper Patina"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/niagara_ac_station.webp",
+    "thumbnail": "/handbook/catalog/thumbs/niagara_ac_station.webp"
+  },
+  {
+    "id": "tesla_turbine_hall",
+    "name": "Bladeless Turbine Hall",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 940,
+    "stage": 11,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 26,
+      "power": 380,
+      "water": -6
+    },
+    "description": "Tesla's bladeless turbine scaled up: stacks of polished discs spin in steam inside an open hall.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "One spinning disc stack grows into a hall of twin rotors with steam pipes and a tall exhaust stack.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Test Rotor",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Disc Shed",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Turbine Hall",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Twin Disc Works",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Grand Rotor Hall",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Steel Shed"
+      },
+      {
+        "index": 1,
+        "name": "Victorian Iron"
+      },
+      {
+        "index": 2,
+        "name": "Clean Room"
+      },
+      {
+        "index": 3,
+        "name": "Rust Belt"
+      },
+      {
+        "index": 4,
+        "name": "Chrome Future"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/tesla_turbine_hall.webp",
+    "thumbnail": "/handbook/catalog/thumbs/tesla_turbine_hall.webp"
+  },
+  {
+    "id": "oscillator_lab",
+    "name": "Earthquake Oscillator Lab",
+    "category": "civic_parks",
+    "categoryName": "Civic & Parks",
+    "cost": 520,
+    "stage": 8,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 30,
+      "power": -8,
+      "education": 150,
+      "nuisanceRadius": 2
+    },
+    "description": "Tesla claimed his steam oscillator could shake a building. This lab's rattling piston boosts research and the neighbors' patience.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A workbench oscillator grows into a brick lab whose roof piston gets bigger and louder each level.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Workbench",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Brick Lab",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Piston Lab",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Resonance Works",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Seismic Institute",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Brick Lab"
+      },
+      {
+        "index": 1,
+        "name": "Whitewash"
+      },
+      {
+        "index": 2,
+        "name": "Ironworks"
+      },
+      {
+        "index": 3,
+        "name": "Sandstone"
+      },
+      {
+        "index": 4,
+        "name": "Lab Green"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/oscillator_lab.webp",
+    "thumbnail": "/handbook/catalog/thumbs/oscillator_lab.webp"
+  },
+  {
+    "id": "teleautomaton_pond",
+    "name": "Radio Boat Pond",
+    "category": "civic_parks",
+    "categoryName": "Civic & Parks",
+    "cost": 360,
+    "stage": 6,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "education": 30,
+      "recreation": 120
+    },
+    "description": "Tesla's radio-controlled boat zips around a park pond while crowds watch from the pier.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A small pond gains a control kiosk, radio mast, pier, crowds and a fleet of radio boats.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Model Pond",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Demo Basin",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Exhibition Pond",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Regatta Garden",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Wireless Marina",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Victorian Park"
+      },
+      {
+        "index": 1,
+        "name": "Garden Fair"
+      },
+      {
+        "index": 2,
+        "name": "Modern Plaza"
+      },
+      {
+        "index": 3,
+        "name": "Rose Garden"
+      },
+      {
+        "index": 4,
+        "name": "Night Lights"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/teleautomaton_pond.webp",
+    "thumbnail": "/handbook/catalog/thumbs/teleautomaton_pond.webp"
+  },
+  {
+    "id": "wireless_light_garden",
+    "name": "Wireless Light Garden",
+    "category": "civic_parks",
+    "categoryName": "Civic & Parks",
+    "cost": 410,
+    "stage": 7,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "power": -6,
+      "recreation": 140
+    },
+    "description": "Glass tube lamps glow with no wires around a fountain powered by a small coil.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A ring of glowing tubes gains a fountain coil, light arches and flower beds that shimmer at night.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Lamp Circle",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Fountain Court",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Neon Arches",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Glow Gardens",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Grand Light Garden",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Aurora"
+      },
+      {
+        "index": 1,
+        "name": "Sunset"
+      },
+      {
+        "index": 2,
+        "name": "Mint"
+      },
+      {
+        "index": 3,
+        "name": "Candy"
+      },
+      {
+        "index": 4,
+        "name": "Violet"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/wireless_light_garden.webp",
+    "thumbnail": "/handbook/catalog/thumbs/wireless_light_garden.webp"
+  },
+  {
+    "id": "colorado_springs_lab",
+    "name": "Colorado Springs Lab",
+    "category": "civic_parks",
+    "categoryName": "Civic & Parks",
+    "cost": 980,
+    "stage": 13,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 46,
+      "power": -20,
+      "education": 280
+    },
+    "description": "Tesla's mountain station: a timber barn with a tall mast and copper ball that makes man-made lightning.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A field hut becomes a barn with a sliding roof, then a tall mast whose copper ball throws lightning.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Field Hut",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Timber Barn",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mast Station",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Magnifier Lab",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Storm Observatory",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Pine Barn"
+      },
+      {
+        "index": 1,
+        "name": "Red Barn"
+      },
+      {
+        "index": 2,
+        "name": "Gray Weatherboard"
+      },
+      {
+        "index": 3,
+        "name": "Stone Base"
+      },
+      {
+        "index": 4,
+        "name": "Night Storm"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/colorado_springs_lab.webp",
+    "thumbnail": "/handbook/catalog/thumbs/colorado_springs_lab.webp"
+  },
+  {
+    "id": "flivver_aerodrome",
+    "name": "Flivver Aerodrome",
+    "category": "roads_transit",
+    "categoryName": "Roads & Transit",
+    "cost": 880,
+    "stage": 12,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 44,
+      "power": -10,
+      "recreation": 30,
+      "income": 70
+    },
+    "description": "Tesla's vertical-takeoff 'flivver' planes rise straight up from round pads, with no runway needed.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A single pad and windsock gain a curved hangar, more pads, a control tower and flivvers circling overhead.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Single Pad",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Hangar Field",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Twin Pads",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flivver Port",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Sky Harbor",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Barnstormer Red"
+      },
+      {
+        "index": 1,
+        "name": "Navy Blue"
+      },
+      {
+        "index": 2,
+        "name": "Silver Streak"
+      },
+      {
+        "index": 3,
+        "name": "Desert Tan"
+      },
+      {
+        "index": 4,
+        "name": "Racing Green"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/flivver_aerodrome.webp",
+    "thumbnail": "/handbook/catalog/thumbs/flivver_aerodrome.webp"
+  },
+  {
+    "id": "floating_sky_garden",
+    "name": "Floating Sky Garden",
+    "category": "civic_parks",
+    "categoryName": "Civic & Parks",
+    "cost": 1500,
+    "stage": 15,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 320,
+      "happinessBonus": 1
+    },
+    "description": "A meadow hovers above its lot, with a gazebo, trees and a waterfall pouring into the pond below.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A hovering rock grows a meadow, gazebo and waterfall, then a second island joined by a rope bridge.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Hovering Rock",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Meadow Isle",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Gazebo Isle",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Twin Isles",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Sky Archipelago",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Spring Meadow"
+      },
+      {
+        "index": 1,
+        "name": "Autumn Maple"
+      },
+      {
+        "index": 2,
+        "name": "Crystal Cave"
+      },
+      {
+        "index": 3,
+        "name": "Desert Mesa"
+      },
+      {
+        "index": 4,
+        "name": "Cherry Blossom"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/floating_sky_garden.webp",
+    "thumbnail": "/handbook/catalog/thumbs/floating_sky_garden.webp"
+  },
+  {
+    "id": "mech_assembly_yard",
+    "name": "Mech Assembly Yard",
+    "category": "police_military",
+    "categoryName": "Police & Military",
+    "cost": 1900,
+    "stage": 16,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 120,
+      "power": -30,
+      "military": 320
+    },
+    "description": "A giant robot is built inside a scaffold gantry with welding sparks. It steps out to defend the city.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A parts shop assembles legs, then a torso and arms, and finally a full mech with a glowing visor.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Parts Shop",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Leg Frame",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Torso Gantry",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Armed Mech",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Titan Hangar",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Hazard Yellow"
+      },
+      {
+        "index": 1,
+        "name": "Rescue Red"
+      },
+      {
+        "index": 2,
+        "name": "Ocean Blue"
+      },
+      {
+        "index": 3,
+        "name": "Jungle Green"
+      },
+      {
+        "index": 4,
+        "name": "Stealth Black"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/mech_assembly_yard.webp",
+    "thumbnail": "/handbook/catalog/thumbs/mech_assembly_yard.webp"
+  },
+  {
+    "id": "corkscrew_coaster",
+    "name": "Corkscrew Coaster Park",
+    "category": "commerce",
+    "categoryName": "Commerce",
+    "cost": 980,
+    "stage": 9,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 60,
+      "power": -12,
+      "recreation": 260,
+      "income": 120
+    },
+    "description": "A full roller coaster with a lift hill, a vertical loop, a station and a train that runs the track.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A kiddie coaster grows lift hills, a loop and a corkscrew, with a bigger station and longer trains.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Kiddie Coaster",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Wooden Hills",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Loop Coaster",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Corkscrew Park",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Thrill Kingdom",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic Red"
+      },
+      {
+        "index": 1,
+        "name": "Wooden Woodie"
+      },
+      {
+        "index": 2,
+        "name": "Ocean Blue"
+      },
+      {
+        "index": 3,
+        "name": "Jungle Green"
+      },
+      {
+        "index": 4,
+        "name": "Midnight Purple"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/corkscrew_coaster.webp",
+    "thumbnail": "/handbook/catalog/thumbs/corkscrew_coaster.webp"
+  },
+  {
+    "id": "balloon_port",
+    "name": "Hot Air Balloon Port",
+    "category": "commerce",
+    "categoryName": "Commerce",
+    "cost": 520,
+    "stage": 7,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 22,
+      "recreation": 140,
+      "income": 70
+    },
+    "description": "Striped hot-air balloons inflate and float above a launch meadow. Tourists come for the views.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "One balloon becomes a festival of drifting balloons, a ticket hut, crowds and a chase truck.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Single Balloon",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Launch Meadow",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Balloon Field",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Festival Grounds",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Balloon Fiesta",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Sunrise Stripes"
+      },
+      {
+        "index": 1,
+        "name": "Rainbow"
+      },
+      {
+        "index": 2,
+        "name": "Ocean Waves"
+      },
+      {
+        "index": 3,
+        "name": "Candy Swirl"
+      },
+      {
+        "index": 4,
+        "name": "Royal Purple"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/balloon_port.webp",
+    "thumbnail": "/handbook/catalog/thumbs/balloon_port.webp"
+  },
+  {
+    "id": "whale_aquarium",
+    "name": "Whale Aquarium",
+    "category": "landmarks",
+    "categoryName": "Landmarks",
+    "cost": 1450,
+    "stage": 12,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 48,
+      "power": -10,
+      "water": -12,
+      "education": 220,
+      "recreation": 260,
+      "income": 90
+    },
+    "description": "An aquarium shaped like a giant whale, with portholes along its side, a door in its mouth and a spout fountain.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A small fish house grows into a full whale building whose spout gets bigger at every level.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Fish House",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Baby Whale",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Blue Whale",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Spouting Whale",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Leviathan Aquarium",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Blue Whale"
+      },
+      {
+        "index": 1,
+        "name": "Orca"
+      },
+      {
+        "index": 2,
+        "name": "Humpback Gray"
+      },
+      {
+        "index": 3,
+        "name": "Coral Pink"
+      },
+      {
+        "index": 4,
+        "name": "Golden Narwhal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/whale_aquarium.webp",
+    "thumbnail": "/handbook/catalog/thumbs/whale_aquarium.webp"
+  },
+  {
+    "id": "treehouse_village",
+    "name": "Treehouse Village",
+    "category": "housing",
+    "categoryName": "Housing",
+    "cost": 520,
+    "stage": 6,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "population": 160,
+      "power": -5,
+      "water": -5,
+      "recreation": 40
+    },
+    "description": "Little homes perch on a giant tree's branches, joined by rope bridges and ladders.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A tree fort gains cabins on new branches, rope bridges and finally a giant canopy with a lookout.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Tree Fort",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Branch Cabins",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Rope Bridge Hamlet",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Canopy Village",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "World Tree",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Oak"
+      },
+      {
+        "index": 1,
+        "name": "Autumn Maple"
+      },
+      {
+        "index": 2,
+        "name": "Birch"
+      },
+      {
+        "index": 3,
+        "name": "Cherry Blossom"
+      },
+      {
+        "index": 4,
+        "name": "Redwood"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/treehouse_village.webp",
+    "thumbnail": "/handbook/catalog/thumbs/treehouse_village.webp"
+  },
+  {
+    "id": "drive_in_theater",
+    "name": "Drive-In Theater",
+    "category": "commerce",
+    "categoryName": "Commerce",
+    "cost": 420,
+    "stage": 6,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 20,
+      "power": -5,
+      "recreation": 120,
+      "income": 75
+    },
+    "description": "A giant outdoor movie screen plays to rows of parked cars beside a retro snack bar.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A projector on a lot gains a big screen, rows of cars, a neon snack bar and a second screen.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Projector Lot",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Single Screen",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Snack Bar Drive-In",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Twin Screens",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Starlight Drive-In",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Fifties Red"
+      },
+      {
+        "index": 1,
+        "name": "Desert Neon"
+      },
+      {
+        "index": 2,
+        "name": "Teal Diner"
+      },
+      {
+        "index": 3,
+        "name": "Sunset Orange"
+      },
+      {
+        "index": 4,
+        "name": "Space Age"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/drive_in_theater.webp",
+    "thumbnail": "/handbook/catalog/thumbs/drive_in_theater.webp"
+  },
+  {
+    "id": "dino_museum",
+    "name": "Dinosaur Museum",
+    "category": "landmarks",
+    "categoryName": "Landmarks",
+    "cost": 1100,
+    "stage": 10,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 40,
+      "power": -8,
+      "education": 260,
+      "recreation": 160,
+      "income": 60
+    },
+    "description": "A natural history museum with a giant long-necked dinosaur skeleton bursting up through its glass roof.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A fossil shed becomes a columned museum, and the skeleton grows until its neck rises through the roof.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Fossil Shed",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Bone Gallery",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Natural History Hall",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Skeleton Atrium",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Hall of Giants",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Limestone"
+      },
+      {
+        "index": 1,
+        "name": "Red Sandstone"
+      },
+      {
+        "index": 2,
+        "name": "Modern Glass"
+      },
+      {
+        "index": 3,
+        "name": "Jungle Temple"
+      },
+      {
+        "index": 4,
+        "name": "Ice Age"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/dino_museum.webp",
+    "thumbnail": "/handbook/catalog/thumbs/dino_museum.webp"
+  },
+  {
+    "id": "splash_water_park",
+    "name": "Splash Water Park",
+    "category": "civic_parks",
+    "categoryName": "Civic & Parks",
+    "cost": 640,
+    "stage": 8,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 26,
+      "power": -6,
+      "water": -20,
+      "recreation": 210,
+      "income": 40
+    },
+    "description": "Pools, a lazy river and a tower of twisting slides topped by a giant tipping splash bucket.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A splash pad grows pools, a slide tower, a lazy river and a giant tipping bucket.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Splash Pad",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Pool Deck",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Slide Tower",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Lazy River Park",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Mega Splash Resort",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Tropical"
+      },
+      {
+        "index": 1,
+        "name": "Candy"
+      },
+      {
+        "index": 2,
+        "name": "Ocean"
+      },
+      {
+        "index": 3,
+        "name": "Jungle"
+      },
+      {
+        "index": 4,
+        "name": "Sunset"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/splash_water_park.webp",
+    "thumbnail": "/handbook/catalog/thumbs/splash_water_park.webp"
+  },
+  {
+    "id": "weather_tower",
+    "name": "Weather Control Tower",
+    "category": "water_util",
+    "categoryName": "Water",
+    "cost": 860,
+    "stage": 14,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 14,
+      "power": -18,
+      "water": 180
+    },
+    "description": "A dish seeds clouds that rain gently on nearby farms, with a rainbow on sunny days.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A weather vane becomes a radar mast, then a cloud-seeding spire with rain and a rainbow.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Weather Vane",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Radar Mast",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Cloud Seeder",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Rain Tower",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Climate Spire",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Lab White"
+      },
+      {
+        "index": 1,
+        "name": "Storm Gray"
+      },
+      {
+        "index": 2,
+        "name": "Sunshine Yellow"
+      },
+      {
+        "index": 3,
+        "name": "Sky Blue"
+      },
+      {
+        "index": 4,
+        "name": "Aurora"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/weather_tower.webp",
+    "thumbnail": "/handbook/catalog/thumbs/weather_tower.webp"
+  },
+  {
+    "id": "ocean_trash_barge",
+    "name": "Ocean Dump Barge",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 360,
+    "stage": 7,
+    "domain": "coast_or_water",
+    "isStarter": false,
+    "stats": {
+      "jobs": 14,
+      "waste": 240,
+      "nuisanceRadius": 5
+    },
+    "description": "Cheap and dirty: a barge pier tips trash into the sea. It handles a lot of waste but upsets everyone nearby.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A chute on a pier becomes a conveyor-fed barge, then a fleet tipping trash into the waves.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Dump Chute",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Trash Pier",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Barge Dock",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Conveyor Barge",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Garbage Armada",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Rusty Red"
+      },
+      {
+        "index": 1,
+        "name": "Industrial Gray"
+      },
+      {
+        "index": 2,
+        "name": "Sun-Faded Blue"
+      },
+      {
+        "index": 3,
+        "name": "Hazard Yellow"
+      },
+      {
+        "index": 4,
+        "name": "Grimy Green"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/ocean_trash_barge.webp",
+    "thumbnail": "/handbook/catalog/thumbs/ocean_trash_barge.webp"
+  },
+  {
+    "id": "orbital_trash_launcher",
+    "name": "Orbital Trash Launcher",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 2600,
+    "stage": 17,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 60,
+      "power": -80,
+      "waste": 900
+    },
+    "description": "A mass-driver rail fires sealed trash capsules into space every few seconds. Out of sight, out of mind.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A short test rail becomes a tall mass driver with a capsule loader, flame trench and launch tower.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Test Rail",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Capsule Ramp",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mass Driver",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Orbital Cannon",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Star Dump",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Mission White"
+      },
+      {
+        "index": 1,
+        "name": "Hazard Orange"
+      },
+      {
+        "index": 2,
+        "name": "Lunar Gray"
+      },
+      {
+        "index": 3,
+        "name": "Retro Rocket"
+      },
+      {
+        "index": 4,
+        "name": "Nebula Violet"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/orbital_trash_launcher.webp",
+    "thumbnail": "/handbook/catalog/thumbs/orbital_trash_launcher.webp"
+  },
+  {
+    "id": "mega_landfill",
+    "name": "Mega Landfill Mountain",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 260,
+    "stage": 5,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 20,
+      "waste": 220,
+      "nuisanceRadius": 6
+    },
+    "description": "Terraced trash hills with bulldozers, dump trucks, circling gulls and a methane flare.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A pit becomes a terraced mountain of trash with roads, bulldozers, gulls and a methane flare.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Dump Pit",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Trash Mound",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Terraced Landfill",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Trash Mesa",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Garbage Mountain",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Brown Heap"
+      },
+      {
+        "index": 1,
+        "name": "Capped Green"
+      },
+      {
+        "index": 2,
+        "name": "Desert Dump"
+      },
+      {
+        "index": 3,
+        "name": "Rainy Muck"
+      },
+      {
+        "index": 4,
+        "name": "Rainbow Junk"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/mega_landfill.webp",
+    "thumbnail": "/handbook/catalog/thumbs/mega_landfill.webp"
+  },
+  {
+    "id": "waste_energy_plant",
+    "name": "Waste-to-Energy Plant",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 1300,
+    "stage": 12,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 50,
+      "power": 220,
+      "waste": 420,
+      "nuisanceRadius": 3
+    },
+    "description": "Trash burns in a glowing furnace hall, turning garbage into power under a tall stack.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A furnace shed grows into a hall with a glowing kiln, tall stack, trash bunker and conveyor.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Burn Barrel Shed",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Furnace House",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Incinerator Hall",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Twin Furnace Works",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Energy From Waste Campus",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Brick Works"
+      },
+      {
+        "index": 1,
+        "name": "Modern Steel"
+      },
+      {
+        "index": 2,
+        "name": "Ski Slope Roof"
+      },
+      {
+        "index": 3,
+        "name": "Rust Industrial"
+      },
+      {
+        "index": 4,
+        "name": "Clean Glass"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/waste_energy_plant.webp",
+    "thumbnail": "/handbook/catalog/thumbs/waste_energy_plant.webp"
+  },
+  {
+    "id": "plasma_gasifier",
+    "name": "Plasma Arc Gasifier",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 2100,
+    "stage": 16,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 44,
+      "power": 160,
+      "waste": 620
+    },
+    "description": "Plasma torches hotter than the sun turn trash into gas and glassy slag.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A test torch becomes a tower of glowing plasma chambers, gas tanks and slag glass piles.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Torch Rig",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Plasma Cell",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Gasifier Tower",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Twin Arc Plant",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Plasma Citadel",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Violet Plasma"
+      },
+      {
+        "index": 1,
+        "name": "Cyan Plasma"
+      },
+      {
+        "index": 2,
+        "name": "Solar Gold"
+      },
+      {
+        "index": 3,
+        "name": "Emerald Arc"
+      },
+      {
+        "index": 4,
+        "name": "Crimson Core"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/plasma_gasifier.webp",
+    "thumbnail": "/handbook/catalog/thumbs/plasma_gasifier.webp"
+  },
+  {
+    "id": "recycling_megafactory",
+    "name": "Recycling Megafactory",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 980,
+    "stage": 10,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 90,
+      "power": -14,
+      "waste": 360,
+      "income": 70
+    },
+    "description": "Conveyors carry colorful recyclables past sorting stations into towering bale stacks.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "Drop-off bins become a sorting hall with long conveyors, bale stacks, trucks and a rooftop garden.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Drop-Off Bins",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Sorting Shed",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Conveyor Hall",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Bale Yard",
+        "dimensions": [
+          4,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Circular Economy Plant",
+        "dimensions": [
+          4,
+          4
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Recycle Green"
+      },
+      {
+        "index": 1,
+        "name": "Ocean Blue"
+      },
+      {
+        "index": 2,
+        "name": "Sunny Yellow"
+      },
+      {
+        "index": 3,
+        "name": "Warehouse Gray"
+      },
+      {
+        "index": 4,
+        "name": "Rainbow"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/recycling_megafactory.webp",
+    "thumbnail": "/handbook/catalog/thumbs/recycling_megafactory.webp"
+  },
+  {
+    "id": "biogas_digesters",
+    "name": "Biogas Digester Domes",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 640,
+    "stage": 9,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 24,
+      "power": 120,
+      "waste": 200
+    },
+    "description": "Egg-shaped digesters turn food scraps and manure into gas, with a flare burning off the extra.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A compost tank becomes a row of egg-shaped digesters with gas domes, pipes and a flare.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Compost Tank",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Twin Digesters",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Egg Farm",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Gas Works",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Digester Park",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Silver Eggs"
+      },
+      {
+        "index": 1,
+        "name": "Green Domes"
+      },
+      {
+        "index": 2,
+        "name": "Terracotta"
+      },
+      {
+        "index": 3,
+        "name": "White Tanks"
+      },
+      {
+        "index": 4,
+        "name": "Copper Eggs"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/biogas_digesters.webp",
+    "thumbnail": "/handbook/catalog/thumbs/biogas_digesters.webp"
+  },
+  {
+    "id": "trash_cube_press",
+    "name": "Trash Cube Press",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 520,
+    "stage": 8,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 28,
+      "power": -10,
+      "waste": 260,
+      "nuisanceRadius": 2
+    },
+    "description": "A giant hydraulic press slams trash into neat cubes that are stacked in colorful towers.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A can crusher becomes a giant press whose cubes stack into a skyline of compacted trash.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Can Crusher",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Cube Press",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Twin Press",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Cube Yard",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Cube Skyline",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Hazard Yellow"
+      },
+      {
+        "index": 1,
+        "name": "Machine Red"
+      },
+      {
+        "index": 2,
+        "name": "Steel Blue"
+      },
+      {
+        "index": 3,
+        "name": "Olive Drab"
+      },
+      {
+        "index": 4,
+        "name": "Chrome"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/trash_cube_press.webp",
+    "thumbnail": "/handbook/catalog/thumbs/trash_cube_press.webp"
+  },
+  {
+    "id": "pneumatic_trash_hub",
+    "name": "Pneumatic Trash Tube Hub",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 1250,
+    "stage": 14,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 30,
+      "power": -22,
+      "waste": 380
+    },
+    "description": "Glass vacuum tubes whisk trash capsules from across the city into a central collection hub.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A tube inlet grows into a hub where more and more glass tubes loop in with capsules zooming through.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Inlet Kiosk",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Tube Station",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Suction Hall",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Tube Junction",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Vacuum Central",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Glass and Steel"
+      },
+      {
+        "index": 1,
+        "name": "Retro Copper"
+      },
+      {
+        "index": 2,
+        "name": "White Future"
+      },
+      {
+        "index": 3,
+        "name": "Industrial Orange"
+      },
+      {
+        "index": 4,
+        "name": "Night Blue"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/pneumatic_trash_hub.webp",
+    "thumbnail": "/handbook/catalog/thumbs/pneumatic_trash_hub.webp"
+  },
+  {
+    "id": "junkyard_crusher",
+    "name": "Junkyard Car Crusher",
+    "category": "power_waste",
+    "categoryName": "Power & Waste",
+    "cost": 340,
+    "stage": 6,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "jobs": 22,
+      "waste": 160,
+      "nuisanceRadius": 3,
+      "income": 30
+    },
+    "description": "A magnet crane swings old cars into a crusher beside towering scrap piles.",
+    "usage": "Rotate the building entrance toward a local street and connect that street to the rest of the town.",
+    "growth": "A scrap lot gains a crusher, a magnet crane swinging cars and taller piles of flattened wrecks.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Scrap Lot",
+        "dimensions": [
+          2,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Wrecking Yard",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Crusher Yard",
+        "dimensions": [
+          3,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Magnet Crane Yard",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Scrap Metal Empire",
+        "dimensions": [
+          3,
+          3
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Rust"
+      },
+      {
+        "index": 1,
+        "name": "Oil Black"
+      },
+      {
+        "index": 2,
+        "name": "Tow Truck Yellow"
+      },
+      {
+        "index": 3,
+        "name": "Faded Teal"
+      },
+      {
+        "index": 4,
+        "name": "Chrome Junk"
+      }
+    ],
+    "partner": {
+      "id": "roads",
+      "name": "Roads"
+    },
+    "image": "/handbook/catalog/junkyard_crusher.webp",
+    "thumbnail": "/handbook/catalog/thumbs/junkyard_crusher.webp"
   }
 ]

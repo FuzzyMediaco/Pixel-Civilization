@@ -1,0 +1,145 @@
+/* Baked voxel artwork. Keep the form and the readable title independent of image loading. */
+#pc-opening {
+  --op-ease: cubic-bezier(.2, .8, .2, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  overflow: hidden;
+  font-family: var(--ui-font, "DM Sans", system-ui, sans-serif);
+  color: var(--ui-ink, #19392f);
+}
+#pc-opening::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#bfe3f4, #dcf0f6 38%, #eef7f1 72%);
+}
+#pc-opening .op-sky {
+  position: absolute;
+  inset: 0 0 auto;
+  padding-top: max(15dvh, env(safe-area-inset-top));
+  display: grid;
+  justify-items: center;
+  z-index: 2;
+  pointer-events: none;
+  transition: transform .35s var(--op-ease);
+}
+#pc-opening .op-title {
+  position: relative;
+  width: min(92vw, 76vh, 820px);
+  aspect-ratio: 1833 / 691;
+  transform-origin: top center;
+  transition: transform .35s var(--op-ease);
+}
+#pc-opening .op-title img, #pc-opening .op-title span {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+#pc-opening .op-title span {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: clamp(1.2rem, 7vmin, 3.5rem);
+  line-height: .98;
+}
+#pc-opening .op-title img, #pc-opening .op-island img { visibility: hidden; }
+#pc-opening .op-title img.ready, #pc-opening .op-island img.ready { visibility: visible; }
+#pc-opening .op-title img.ready {
+  filter: drop-shadow(0 6px 5px rgba(30, 80, 110, .18));
+  animation: pc-op-land .3s ease-out;
+}
+#pc-opening .op-title img.ready + span { visibility: hidden; }
+@keyframes pc-op-land { from { transform: translateY(-5%); } to { transform: none; } }
+#pc-opening .op-status {
+  margin: 14px 0 0;
+  padding: 0 12px;
+  font-size: var(--ui-t-sm, 13px);
+  font-weight: 700;
+}
+#pc-opening .op-cloud { position: absolute; opacity: .95; animation: pc-op-drift linear infinite; }
+@keyframes pc-op-drift { from { transform: translateX(-80vw); } to { transform: translateX(80vw); } }
+#pc-opening .op-island {
+  position: absolute; left: 50%; bottom: -4dvh;
+  width: min(max(126vw, 490px), 1250px);
+  transform: translateX(-50%);
+  transition: transform .4s var(--op-ease);
+}
+#pc-opening .op-island::before {
+  content: ""; position: absolute; left: -100vw; right: -100vw; top: -14%; bottom: -80vh; z-index: -1;
+  background: linear-gradient(#a9dde8 0%, #6ccbde 12%, #6ccbde 100%);
+}
+#pc-opening .op-island > img { width: 100%; height: auto; display: block; }
+#pc-opening .op-island > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+#pc-opening.auth .op-sky { transform: translateY(-10dvh); }
+#pc-opening.auth .op-title { transform: scale(.85); }
+#pc-opening.auth .op-island { transform: translate(-50%, 11dvh); }
+#pc-opening.auth:not(.game) .op-status { visibility: hidden; }
+body.pc-opening-auth .player-entry {
+  position: fixed; inset: 0; z-index: 9100;
+  box-sizing: border-box;
+  background: transparent;
+  place-items: safe center;
+  padding-top: max(calc(6dvh + min(30vw, 150px)), env(safe-area-inset-top));
+  padding-bottom: max(9dvh, env(safe-area-inset-bottom), 16px);
+  overscroll-behavior: contain;
+}
+body.pc-opening-auth .player-entry-card {
+  width: min(100%, 400px);
+  visibility: hidden;
+}
+body.pc-opening-ready .player-entry-card {
+  visibility: visible;
+  animation: pc-op-card .2s ease-out;
+}
+body.pc-opening-auth .player-entry-card .player-account { box-shadow: var(--ui-shadow); }
+body.pc-opening-auth .player-entry-card h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes pc-op-card { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+#pc-opening.leave { opacity: 0; pointer-events: none; transition: opacity .16s ease; }
+#pc-opening.voxel-exit { pointer-events: none; }
+#pc-opening .op-voxel-exit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+/* The exit canvas takes over the original pixels at their current screen positions.
+   Fade the sky and sea behind the fragments so the live game shows between them. */
+#pc-opening.voxel-exit-painting .op-title img.ready,
+#pc-opening.voxel-exit-painting .op-island > img.ready,
+#pc-opening.voxel-exit-painting .op-island > canvas { visibility: hidden; }
+#pc-opening.voxel-exit-painting::before,
+#pc-opening.voxel-exit-painting .op-island::before,
+#pc-opening.voxel-exit-painting .op-cloud,
+#pc-opening.voxel-exit-painting .op-status {
+  opacity: 0;
+  transition: opacity .4s ease;
+}
+
+@media (min-aspect-ratio: 1/1) {
+  #pc-opening .op-sky { padding-top: max(5dvh, env(safe-area-inset-top)); }
+  #pc-opening .op-island { width: min(64vw, 94vh); bottom: -4dvh; }
+  #pc-opening .op-island::before { top: -3%; }
+  #pc-opening.auth .op-sky { transform: none; }
+  #pc-opening.auth .op-title { transform: scale(.63); }
+  #pc-opening.auth .op-island { transform: translate(-50%, 13dvh); }
+  body.pc-opening-auth .player-entry { padding-top: max(23dvh, env(safe-area-inset-top)); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 600px) {
+  #pc-opening.auth .op-sky { right: 57%; padding-top: max(9dvh, env(safe-area-inset-top)); }
+  #pc-opening.auth .op-title { width: 90%; transform: none; }
+  #pc-opening.auth .op-island { left: 20%; width: 64dvh; transform: translateX(-50%); }
+  body.pc-opening-auth .player-entry {
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-left: max(43vw, env(safe-area-inset-left));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pc-opening, #pc-opening *, body.pc-opening-ready .player-entry-card { animation: none !important; transition: none !important; }
+}

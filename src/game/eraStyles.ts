@@ -1,3 +1,5 @@
+import { INVENTION_STYLES } from "./inventionsCatalog";
+import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { SKYLINE_STYLES } from "./skylineCatalog";
 import { ELEMENT_BY_ID, getElementLevelName, getMaxElementLevel } from "./catalog";
 import { FEATURED_TYPES, PERIODS, productionPeriod, type ProductionEra } from "./periods";
@@ -99,7 +101,7 @@ const specs = new Map<string,RomeElementSpec>(Object.entries(entries).map(([id,[
 const productionSpecs = new Map<string,RomeElementSpec>();
 export function eraElementSpec(id:string, era:unknown):RomeElementSpec | undefined {
   const key=normalizeEra(era);
-  if(key==="original") return undefined;
+  if(key==="original" || id===COURTYARD_VILLA_ID) return undefined;
   if(key==="rome-forum") return specs.get(id);
   const signature=ERA_SIGNATURE_NAMES[key]?.[id];
   if(key==="rome-aqueduct" && !signature && specs.has(id)) return specs.get(id);
@@ -122,7 +124,7 @@ export function eraElementSpec(id:string, era:unknown):RomeElementSpec | undefin
     name:signature.name,family,levels:signature.levels,variants:signature.variants,
     description:signature.description ?? period.description,activity,
     aliases:[signature.name,def.name,id.replaceAll("_"," "),...(signature.aliases ?? [])],
-  } : {name,family,levels,variants:SKYLINE_STYLES.get(id) ?? ART_VARIANTS[key],description:period.description,activity,aliases:[name,def.name,id.replaceAll("_"," ")]};
+  } : {name,family,levels,variants:SKYLINE_STYLES.get(id) ?? INVENTION_STYLES.get(id) ?? ART_VARIANTS[key],description:period.description,activity,aliases:[name,def.name,id.replaceAll("_"," ")]};
   productionSpecs.set(cacheKey,result);return result;
 }
 export function eraElementName(id:string, era:unknown): string {

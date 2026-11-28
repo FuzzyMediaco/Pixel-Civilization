@@ -1,3 +1,5 @@
+import { stepParts, type MovingPart } from "./partMotion";
+import { IslandFirstFrame } from "./firstFrame";
 import { RenderLayout } from "./renderLayout";
 import { periodCar } from "./periodTransit";
 import { eraElementSpec, type EraKey } from "./eraStyles";
@@ -567,6 +569,8 @@ export class PixelWorldRenderer {
   private frameWindowCount = 0;
   private resolutionChangeAt = 0;
   private desktopPointer = window.matchMedia("(pointer: fine)");
+
+  private firstFrameAnnounced = false;
 
   constructor(canvas: HTMLCanvasElement, initialState: GameState, callbacks: WorldCallbacks) {
     this.canvas = canvas;
@@ -2739,15 +2743,14 @@ export class PixelWorldRenderer {
         }
       }
 
-      const rotorList = grp.userData.rotorList as { pivot: THREE.Group; axis: "x" | "y" | "z"; speed: number; wind: boolean }[] | undefined;
+      const rotorList = grp.userData.rotorList as MovingPart[] | undefined;
       const animateEraDetail = this.appearanceEra === "original" ||
         (!this.reduceMotion?.matches && this.camera.position.distanceToSquared(grp.position) < 120 * 120);
       if (rotorList && animateEraDetail) {
         const windMul = 0.45 + (this.gameState.windSpeed ?? 1.0) * 0.75;
         const powered = el.connected && !el.disrepair && !el.onFire ? 1 : 0.15;
-        for (const r of rotorList) {
-          r.pivot.rotation[r.axis] += dt * r.speed * (r.wind ? windMul : 1) * powered;
-        }
+        // Keyframed parts run on the world clock, offset per parcel so neighbors don't move in lockstep.
+        stepParts(rotorList, dt, elapsed + ((el.gx * 7 + el.gz * 13) % 20), { windMul, power: powered, reduced: this.reduceMotion?.matches });
       }
 
       const previousY=grp.position.y, wasScaling=grp.scale.y!==1 || grp.scale.x!==1;
@@ -2891,6 +2894,21 @@ export class PixelWorldRenderer {
     }
     this.renderer.render(this.scene, this.camera);
     this.projectSelectionRing();
+    if (!this.firstFrameAnnounced) {
+      this.firstFrameAnnounced = true;
+      const first = new IslandFirstFrame();
+      window.dispatchEvent(first);
+      // Another expensive 3D draw competes with the reveal on phones and software GPUs.
+      // Keep this real frame visible and resume from the current state when the overlay leaves.
+      if (first.reveal) {
+        const resume = () => {
+          this.frameAt = performance.now();
+          this.scheduleNextFrame();
+        };
+        void first.reveal.then(resume, resume);
+        return;
+      }
+    }
     this.scheduleNextFrame();
   }
 

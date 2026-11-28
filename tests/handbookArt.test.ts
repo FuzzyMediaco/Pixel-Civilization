@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import "../src/game/designs/index";
-import { ELEMENTS, ELEMENT_BY_ID, getStandardFootprintForLevel, getElementLevelName, getMaxElementLevel } from "../src/game/catalog";
+import { ELEMENTS, ELEMENT_BY_ID, getStandardFootprintForLevel, getElementLevelName, getMaxElementLevel, styleCount } from "../src/game/catalog";
 import { findGuideElements, getGuidePartner, getGuideVariant, getNeighborPreview } from "../src/game/connectionPreview";
 import { DESIGNS } from "../src/game/designs/registry";
 import styleNames from "../src/game/designStyles.json";
@@ -16,7 +16,7 @@ import { applyParcelAppearance } from "../src/game/parcelGeometry";
 import { packVoxKey } from "../src/game/voxelCore";
 import { getHandbookFrame, handbookLayout, sheetSize } from "../src/game/handbookLayout";
 
-test("handbook includes current metadata, images, and all five saved levels and four styles per element", () => {
+test("handbook includes current metadata, images, and each playable level and visual style", () => {
   assert.deepEqual(
     catalog.map((row) => row.id),
     ELEMENTS.map((def) => def.id),
@@ -38,8 +38,8 @@ test("handbook includes current metadata, images, and all five saved levels and 
       assert.equal(value, def[key === "population" ? "popBase" : (key as keyof typeof def)], row.id + " " + key);
     }
     assert.equal(row.partner.id, getGuidePartner(def.id));
-    assert.equal(row.styles.length, 4);
-    assert.equal(new Set(row.styles.map((style) => style.name)).size, 4);
+    assert.equal(row.styles.length, styleCount(row.id));
+    assert.equal(new Set(row.styles.map((style) => style.name)).size, styleCount(row.id));
     assert.deepEqual(
       row.styles.map((style) => style.name),
       styleNames[row.id as keyof typeof styleNames],
@@ -77,13 +77,14 @@ test("handbook includes current metadata, images, and all five saved levels and 
 
 test("the illustrated viewer can isolate every style and level from its own sheet", () => {
   const { left, top, gap, cell } = handbookLayout;
-  for (const columns of [5, 11]) for (let level = 1; level <= columns; level++)
-    for (let style = 0; style < 4; style++) {
-      const frame = getHandbookFrame(level, style, columns);
+  for (const [columns, rows] of [[5, 4], [11, 4], [10, 8]]) for (let level = 1; level <= columns; level++)
+    for (let style = 0; style < rows; style++) {
+      const frame = getHandbookFrame(level, style, columns, rows);
       const width = left + columns * (cell + gap);
+      const height = sheetSize.height + (rows - 4) * (cell + gap);
       const [x, y] = frame.backgroundPosition.split(" ").map(parseFloat);
       assert.equal(Math.round((x * (width - cell)) / 100), left + (level - 1) * (cell + gap));
-      assert.equal(Math.round((y * (sheetSize.height - cell)) / 100), top + style * (cell + gap));
+      assert.equal(Math.round((y * (height - cell)) / 100), top + style * (cell + gap));
     }
 });
 

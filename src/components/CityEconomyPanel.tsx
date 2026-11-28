@@ -1,3 +1,5 @@
+import { COURTYARD_VILLA_ID } from "../game/courtyardVilla";
+import { elementLevelStats } from "../game/cityDynamics";
 import {VEHICLE_ROADS,roadWidth,standardRoadLanes,frontageWidth} from "../game/roadStandards";
 import {streetLaneFactor} from "../game/terrain";
 import {roadCapacity} from "../game/cityDynamics";
@@ -115,10 +117,18 @@ function buildSiteSpecificRows(
 
   // 1. Housing
   if (def.popBase) {
-    push("Housing capacity", n(def.popBase * out) + " residents");
+    const stats = elementLevelStats(def, lv);
+    push("Housing capacity", n(stats.population) + " residents");
     if (site.landValue !== undefined) push("Land value", site.landValue.toFixed(2));
-    if (def.power) push("Power draw", n(Math.abs(def.power) * draw));
-    if (def.water) push("Water draw", n(Math.abs(def.water) * draw));
+    if (def.power) push("Power draw", n(stats.powerDraw));
+    if (def.water) push("Water draw", n(stats.waterDraw));
+    if (def.id === COURTYARD_VILLA_ID) {
+      push("Estate jobs", n(stats.jobs));
+      push("Garden harvest", rate(a.yieldRate) + "/s");
+      push("Park capacity", n(stats.recreation));
+      push("Civic demand relief", "Up to " + n(stats.civicRelief));
+      push("Happiness bonus", "+" + n(stats.happinessBonus));
+    }
     if (a.jobs > 0) push("Staff", n(a.workers) + " / " + n(a.jobs));
     if (a.food > 0.05) push("Food stored", rate(a.food));
   }
@@ -305,12 +315,14 @@ export function CityEconomyPanel({
   };
   return (
     <div className={tab === "population" || tab === "happiness" ? "ui-people-detail" : "island-content"}>
-      <nav className="island-actions" aria-label="City reports">
+      <nav className="ui-chiprow island-actions ui-econ-nav" aria-label="City reports">
         {(Object.keys(titles) as EconomyTab[])
           .filter((t) => t !== "controls" || s.mode === "god")
           .map((t) => (
             <button
               key={t}
+              type="button"
+              className="ui-chip"
               aria-pressed={t === tab}
               onClick={() => {
                 setTab(t);
@@ -526,7 +538,7 @@ export function CityEconomyPanel({
               {def.description && <p className="ui-site-desc">{def.description}</p>}
               {VEHICLE_ROADS.has(site.defId) ? (
                 <>
-                  <div className="ui-card-head" style={{marginBottom: 6}}>
+                  <div className="ui-card-head ui-mb-8">
                     <strong>Street operations</strong>
                   </div>
                   <Figures
@@ -544,7 +556,7 @@ export function CityEconomyPanel({
                       : "Traffic uses connected origin and destination gates."}
                   </p>
                   {widening && (
-                    <div className="ui-quick-links" style={{marginTop: 6}}>
+                    <div className="ui-quick-links ui-mt-8">
                       <button
                         type="button"
                         className="ui-btn is-small"
@@ -594,7 +606,7 @@ export function CityEconomyPanel({
                     <p key={x} className="ui-card-meta">{x}</p>
                   ))}
                   {!compactSite && (
-                    <div className="ui-quick-links" style={{marginTop: 8}}>
+                    <div className="ui-quick-links ui-mt-8">
                       <button
                         type="button"
                         className="ui-btn is-small is-primary"
@@ -722,7 +734,7 @@ export function CityEconomyPanel({
               />
             </label>
             <p className="ui-card-meta">Calculated · {rate(calc)}</p>
-            <div className="ui-quick-links" style={{marginTop: 6}}>
+            <div className="ui-quick-links ui-mt-8">
               <button type="button" className="ui-btn is-small" disabled={(local && !site) || value === ""} onClick={() => setControl(false)}>
                 Set once
               </button>
@@ -734,7 +746,7 @@ export function CityEconomyPanel({
           <div className="ui-panel-card">
             <details>
               <summary>Allocate total city wealth</summary>
-              <div className="ui-edge-grid" style={{marginTop: 8}}>
+              <div className="ui-edge-grid ui-mt-8">
                 <label className="ui-field">
                   <span>Total $</span>
                   <input type="number" value={allocation} onChange={(ev) => setAllocation(ev.target.value)} />
@@ -761,7 +773,7 @@ export function CityEconomyPanel({
                 </label>
               </div>
               <p className="ui-card-meta">Businesses receive {Math.max(0, 100 - Number(treasury) - Number(households))}%.</p>
-              <div className="ui-quick-links" style={{marginTop: 6}}>
+              <div className="ui-quick-links ui-mt-8">
                 {[false, true].map((hold) => (
                   <button
                     key={String(hold)}

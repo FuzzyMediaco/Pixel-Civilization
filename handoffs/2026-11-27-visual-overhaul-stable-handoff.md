@@ -1,5 +1,7 @@
 # Pixel Civilization visual overhaul handoff · November 27, 2026
 
+This is the historical November 27 checkpoint. Use the [current progress ledger](../docs/redesign/PROGRESS.md) and newer files in this directory for the active release and remaining work.
+
 Brigham asked for a clean pause after taking over Claude’s visual overhaul. Resume only on a new instruction. The scheduled continuation was paused. This file records the changes and evidence from this session. The [original November 27 handoff](../docs/handoff/CODEX-HANDOFF-2026-11-27.md) remains the source of truth for the full queue.
 
 ## What Brigham asked for
