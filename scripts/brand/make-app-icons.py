@@ -64,6 +64,10 @@ icon.convert("RGB").resize((180, 180), Image.LANCZOS).save("public/apple-touch-i
 for size in (192, 512):
     icon.convert("RGB").resize((size, size), Image.LANCZOS).save(f"public/pwa-{size}x{size}.png")
 maskable.convert("RGB").resize((512, 512), Image.LANCZOS).save("public/pwa-maskable-512x512.png")
+import shutil, os
+os.makedirs("public/icons", exist_ok=True)
+for a, b in [("pwa-192x192", "pc-blocks-192"), ("pwa-512x512", "pc-blocks-512"), ("pwa-maskable-512x512", "pc-blocks-maskable-512"), ("apple-touch-icon", "pc-blocks-180")]:
+    shutil.copy(f"public/{a}.png", f"public/icons/{b}.png")  # versioned names so installed apps pick up the new icon
 rounded(tab, 32).save("public/favicon-32.png")
 rounded(tab, 64).save("public/favicon.png")
 rounded(tab, 256).save("public/favicon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])

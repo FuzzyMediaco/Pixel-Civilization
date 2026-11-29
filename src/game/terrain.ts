@@ -5,6 +5,7 @@ import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, ty
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, transfer } from "./cityEconomy";
+import { brushDab } from "./brushEngine";
 import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
@@ -23,6 +24,8 @@ import {
   syncVoxelPatchWaterFromCell,
   syncTileCellFromVoxels,
   writeVoxelEditsToState,
+  sampleVoxelColumn,
+  type VoxelCoord,
   type VoxelTilePatch,
 } from "./voxelTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
@@ -111,6 +114,8 @@ export interface Infrastructure {
   storage: Record<string, number>;
   facilities?: Record<string, { pressure?: number; heldStorage?: number }>;
   undo: UndoStroke[];
+  /** Edits undone this session, newest last; cleared by any new edit. Not saved. */
+  redo?: UndoStroke[];
 }
 export interface InfrastructureTool {
   kind:
@@ -132,6 +137,9 @@ export interface InfrastructureTool {
     | "valley"
     | "canyon"
     | "mountain"
+    | "hill"
+    | "cliff"
+    | "terrace"
     | "aqueduct"
     | "bridge"
     | "street"
@@ -163,9 +171,11 @@ export interface InfrastructureTool {
   flow?: number;
   waterLevel?: number;
   gate?: "open" | "closed";
-  eraseLayer?: "terrain" | "deck" | "aqueduct" | "street";
+  eraseLayer?: "terrain" | "deck" | "aqueduct" | "street" | "works";
   /** Aqueduct traced from the Build menu: keep a level line with a gentle fall instead of a fixed rise per tile. */
   level?: boolean;
+  /** Painted live by the sculpt bar: applied dab by dab while dragging. */
+  live?: boolean;
 }
 interface Change {
   key: string;
@@ -325,13 +335,20 @@ export const TOOL_STAGES: Record<InfrastructureTool["kind"], number> = {
   valley: 6,
   canyon: 12,
   mountain: 12,
+  hill: 4,
+  cliff: 6,
+  terrace: 6,
   aqueduct: 6,
   bridge: 6,
   street: 2,
   interchange: 12,
   erase: 1,
 };
+/** Largest brush radius (0.25 m voxels, a 4 m "S" brush) for Raise, Lower and Smooth before Stage 4. */
+export const EARLY_BRUSH_RADIUS = 8;
 export function requiredToolStage(tool: InfrastructureTool): number {
+  // Small Raise, Lower and Smooth brushes are open from the start; larger ones unlock at Stage 4.
+  if ((tool.kind === "raise" || tool.kind === "lower" || tool.kind === "smooth") && (tool.voxelRadius ?? 0) <= EARLY_BRUSH_RADIUS) return 1;
   return Math.max(
     TOOL_STAGES[tool.kind],
     tool.shape === "suspension" && tool.kind === "bridge"
@@ -625,14 +642,16 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
             : tool.kind === "erase"
               ? 0
               : 3 + 2 * (tool.depth ?? 1);
-  const cost = buildingCharges(state) ? Math.ceil(points.length * base) : 0;
+  // Re-tracing an aqueduct you already own is free; only new tiles cost money.
+  const charged = tool.kind === "aqueduct" ? points.filter((p) => !state.infrastructure?.conduits[tileKey(p.gx, p.gz)]).length : points.length;
+  const cost = buildingCharges(state) ? Math.ceil(charged * base) : 0;
   return {
     valid: cost <= state.money,
     reason: cost > state.money ? "Insufficient treasury for this project." : "",
     cost,
     points,
     affected: [...affected],
-    note: tool.kind === "aqueduct" ? aqueductSourceNote(state, points) : undefined,
+    note: tool.kind === "aqueduct" ? aqueductSourceNote(state, points, tool) : undefined,
   };
 }
 export function editedCell(state: GameState, p: GridPoint, tool: InfrastructureTool): TerrainCell {
@@ -754,14 +773,16 @@ export function conduitProfile(state: GameState, points: GridPoint[], tool: Infr
     ground = (p: GridPoint) => Math.max(0, surfaceAt(state, p.gx, p.gz)),
     rise = tool.height ?? 3,
     first = points[0];
-  let start = ducts[tileKey(first.gx, first.gz)]?.height;
+  // A chosen height redraws a run at that height; Auto follows whatever the stroke starts on.
+  let start = tool.height === undefined ? ducts[tileKey(first.gx, first.gz)]?.height : undefined;
   if (start === undefined) {
     const joined = DIRECTIONS.map(([dx, dz]) => tileKey(first.gx + dx, first.gz + dz))
       .filter((k) => !inStroke.has(k) && ducts[k])
       .map((k) => ducts[k].height);
     const head = conduitSourceHead(state, first.gx, first.gz);
     if (joined.length) start = Math.max(...joined) - CONDUIT_GRADE;
-    else if (head > -Infinity) start = Math.max(ground(first) + 0.1, Math.min(ground(first) + rise, head - 0.05));
+    // Auto height sits just under the source's water; a chosen height is honoured (and flagged if it is too high).
+    else if (head > -Infinity) start = tool.height === undefined ? Math.max(ground(first) + 0.1, Math.min(ground(first) + rise, head - 0.05)) : ground(first) + rise;
     else start = ground(first) + rise;
   }
   const heights: number[] = [];
@@ -773,7 +794,7 @@ export function conduitProfile(state: GameState, points: GridPoint[], tool: Infr
   return heights;
 }
 /** Tell the player whether either end of a traced aqueduct can take in water. */
-function aqueductSourceNote(state: GameState, points: GridPoint[]): string {
+function aqueductSourceNote(state: GameState, points: GridPoint[], tool?: InfrastructureTool): string {
   const ducts = state.infrastructure?.conduits ?? {},
     inStroke = new Set(points.map((p) => tileKey(p.gx, p.gz))),
     occ = occupiedMap(state);
@@ -784,9 +805,11 @@ function aqueductSourceNote(state: GameState, points: GridPoint[]): string {
         el = occ.get(k);
       return (el && sourceIds.has(el.defId)) || (!inStroke.has(k) && Boolean(ducts[k]));
     });
-  return fed(points[0])
-    ? "Water source found. Each flowing tile adds fresh water."
-    : "No water at the start. Begin on a mountain spring, lake, river, well or reservoir.";
+  if (!fed(points[0])) return "No water at the start. Begin on a mountain spring, lake, river, well or reservoir.";
+  const head = conduitSourceHead(state, points[0].gx, points[0].gz);
+  const top = conduitProfile(state, points, { kind: "aqueduct", height: tool?.height, level: true })[0];
+  if (tool?.level && head > -Infinity && top > head) return "Too high for this source: it will stay dry. Lower it by " + Math.ceil((top - head) * 4) / 4 + " m.";
+  return "Water source found. Each flowing tile adds fresh water.";
 }
 /** Water a flowing aqueduct tile adds to the city's supply (about one legacy three-tile aqueduct per three tiles). */
 export const CONDUIT_WATER = 64;
@@ -1127,7 +1150,8 @@ export function applyInfrastructureStroke(
       added,
       cost: plan.cost,
     });
-    if (i.undo.length > 20) i.undo.shift();
+    if (i.undo.length > UNDO_DEPTH) i.undo.shift();
+    i.redo = [];
     return plan;
   }
 
@@ -1161,7 +1185,7 @@ export function applyInfrastructureStroke(
     if (tool.kind === "erase") {
       const s = i.spans[k],
         el = at(state.elements, p.gx, p.gz);
-      if ((tool.eraseLayer ?? "deck") === "deck" && s && el?.id.startsWith("works-")) {
+      if (((tool.eraseLayer ?? "deck") === "deck" || tool.eraseLayer === "works") && s && el?.id.startsWith("works-")) {
         removed.push(el);
         state.elements = state.elements.filter((e) => e !== el);
         if (el.waterUnderlay) {
@@ -1173,6 +1197,12 @@ export function applyInfrastructureStroke(
       if (layer === "terrain") {
         delete i.cells[k];
         if (i.voxels) delete i.voxels[k];
+      }
+      if (layer === "works") {
+        // Remove every built works layer on the tile; the ground stays as it is.
+        delete i.spans[k];
+        delete i.conduits[k];
+        delete i.streets[k];
       }
       if (layer === "deck") delete i.spans[k];
       if (layer === "aqueduct") delete i.conduits[k];
@@ -1299,7 +1329,8 @@ export function applyInfrastructureStroke(
     added,
     cost: plan.cost,
   });
-  if (i.undo.length > 20) i.undo.shift();
+  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
+  i.redo = [];
   return plan;
 }
 export function undoInfrastructure(state: GameState): boolean {
@@ -1328,7 +1359,242 @@ export function undoInfrastructure(state: GameState): boolean {
   for (const c of edit.before) restore(i, c);
   transfer(state, "outside", "treasury", edit.cost, "Public works refund");
   i.undo.pop();
+  // Pure ground and works edits can be redone; edits that placed or removed buildings cannot.
+  if (!edit.added.length && !edit.removed.length) (i.redo ??= []).push(edit);
   changed(i, true);
+  return true;
+}
+
+export function canRedoInfrastructure(state: GameState): boolean {
+  return Boolean(state.infrastructure?.redo?.length);
+}
+
+export function redoInfrastructure(state: GameState): boolean {
+  const i = state.infrastructure,
+    edit = i?.redo?.at(-1);
+  if (!i || !edit) return false;
+  if (edit.cost > state.money && buildingCharges(state)) return false;
+  for (const c of edit.after) restore(i, c);
+  transfer(state, "treasury", "outside", edit.cost, "Public works");
+  i.redo!.pop();
+  i.undo.push(edit);
+  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
+  changed(i, true);
+  return true;
+}
+
+/** How many ground and works edits can be undone. */
+export const UNDO_DEPTH = 50;
+
+/** Record a finished edit made by `fn`, capturing the given tiles before and after. */
+export function recordInfrastructureEdit(state: GameState, keys: Iterable<string>, cost: number, fn: () => void): void {
+  const i = ensureInfrastructure(state);
+  const before = [...new Set(keys)].map((k) => capture(i, k));
+  fn();
+  i.undo.push({ before, after: before.map((c) => capture(i, c.key)), removed: [], added: [], cost });
+  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
+  i.redo = [];
+  changed(i, true);
+}
+
+/** Merge the newest `count` undo entries into one, so a whole sculpting gesture undoes in one step. */
+export function mergeRecentInfrastructureEdits(state: GameState, count: number): void {
+  const undo = state.infrastructure?.undo;
+  if (!undo || count < 2 || undo.length < count) return;
+  const parts = undo.splice(undo.length - count, count);
+  const before = new Map<string, Change>(), after = new Map<string, Change>();
+  for (const part of parts) {
+    for (const c of part.before) if (!before.has(c.key)) before.set(c.key, c);
+    for (const c of part.after) after.set(c.key, c);
+  }
+  undo.push({
+    before: [...before.values()],
+    after: [...before.keys()].map((k) => after.get(k)!),
+    removed: parts.flatMap((p) => p.removed),
+    added: parts.flatMap((p) => p.added),
+    cost: parts.reduce((sum, p) => sum + p.cost, 0),
+  });
+}
+
+// ---------- Live sculpting ----------
+
+export interface SculptGesture {
+  tool: InfrastructureTool;
+  before: Map<string, Change>;
+  charged: Set<string>;
+  carry: Map<string, number>;
+  anchor: number;
+  cost: number;
+  dabs: number;
+  /** Why the brush stopped (out of money), if it did. */
+  stopped?: string;
+}
+
+/** The price of sculpting one tile with this tool, as charged by a classic stroke. */
+const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
+
+/** Start a brush gesture at a voxel, or explain why the tool can't be used here yet. */
+export function beginSculptGesture(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptGesture | { reason: string } {
+  const stage = requiredToolStage(tool);
+  if ((state.mode !== "god" || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage)
+    return { reason: "Unlocks at Stage " + stage };
+  const s = sampleVoxelColumn(state, vx, vz);
+  const t = { ...tool };
+  if (["pond", "lake", "river", "canal", "spring"].includes(t.kind) && t.waterLevel === undefined)
+    t.waterLevel = s.depth > 0 ? s.waterLevel : Math.max(SEA, s.elevation - 0.25);
+  ensureInfrastructure(state);
+  return { tool: t, before: new Map(), charged: new Set(), carry: new Map(), anchor: s.elevation, cost: 0, dabs: 0 };
+}
+
+/** Apply one dab of the brush along `path` (voxel centres). Returns false once the brush has stopped. */
+export function sculptDab(state: GameState, g: SculptGesture, path: VoxelCoord[], stamp = false): boolean {
+  if (g.stopped || !path.length) return false;
+  const i = ensureInfrastructure(state);
+  const occ = buildOccupancyMap(state.elements);
+  const locked = (k: string) => {
+    if (i.spans[k] || i.conduits[k]) return true;
+    const el = occ.get(k);
+    return Boolean(el && !ELEMENT_BY_ID[el.defId]?.passiveNature);
+  };
+  const edits = brushDab(state, g.tool, path, { carry: g.carry, anchor: g.anchor, stamp, locked });
+  if (!edits.length) return true;
+  const tiles = new Set(edits.map((e) => e.tileKey));
+  const fresh = [...tiles].filter((k) => !g.charged.has(k));
+  const cost = buildingCharges(state) ? Math.ceil(fresh.length * sculptTileCost(g.tool)) : 0;
+  if (cost > state.money) {
+    g.stopped = "Not enough money to keep sculpting";
+    return false;
+  }
+  for (const k of tiles) if (!g.before.has(k)) g.before.set(k, capture(i, k));
+  for (const k of fresh) g.charged.add(k);
+  const meta: Partial<Pick<TerrainCell, "form" | "source" | "excavated">> = {};
+  if (g.tool.kind === "lower" || g.tool.kind === "canyon" || g.tool.kind === "valley") meta.excavated = true;
+  if (g.tool.kind === "spring") meta.source = g.tool.flow ?? 12;
+  else if (g.tool.kind === "river") meta.source = g.tool.flow ?? 4;
+  writeVoxelEditsToState(state, edits, meta);
+  if (cost) transfer(state, "treasury", "outside", cost, "Public works");
+  g.cost += cost;
+  g.dabs++;
+  changed(i, true);
+  return true;
+}
+
+/** Finish a gesture: settle any water it opened and record it as one undo step. */
+export function endSculptGesture(state: GameState, g: SculptGesture): void {
+  if (!g.before.size) return;
+  const i = ensureInfrastructure(state);
+  accountCoastalWater(state, g.before);
+  i.undo.push({
+    before: [...g.before.values()],
+    after: [...g.before.keys()].map((k) => capture(i, k)),
+    removed: [],
+    added: [],
+    cost: g.cost,
+  });
+  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
+  i.redo = [];
+  changed(i, true);
+}
+
+// ---------- Aqueduct runs ----------
+
+/** Every conduit tile connected to (gx, gz), upstream first; null when the tile holds none. */
+export function aqueductRunAt(state: GameState, gx: number, gz: number): string[] | null {
+  const ducts = state.infrastructure?.conduits;
+  const start = tileKey(gx, gz);
+  if (!ducts?.[start]) return null;
+  const seen = new Set([start]), queue = [start];
+  while (queue.length) {
+    const [x, z] = queue.pop()!.split(",").map(Number);
+    for (const [dx, dz] of DIRECTIONS) {
+      const k = tileKey(x + dx, z + dz);
+      if (ducts[k] && !seen.has(k)) { seen.add(k); queue.push(k); }
+    }
+  }
+  return [...seen].sort((a, b) => ducts[b].height - ducts[a].height);
+}
+
+export interface AqueductRunInfo {
+  keys: string[];
+  /** Channel height above the ground at the upstream end, metres. */
+  rise: number;
+  style: number;
+  flowing: boolean;
+  water: number;
+  /** Plain-language status for the run's card. */
+  status: string;
+  /** How far the run would need to come down to take in water, when it sits above its source. */
+  tooHighBy: number;
+}
+
+export function aqueductRunInfo(state: GameState, keys: string[]): AqueductRunInfo {
+  const i = state.infrastructure!, ducts = i.conduits;
+  const top = keys[0], [tx, tz] = top.split(",").map(Number);
+  const hydro = hydraulics(state);
+  const flowing = keys.filter((k) => (hydro.runs.get(k)?.flow ?? 0) > 0).length;
+  let head = -Infinity;
+  for (const k of keys) {
+    const [x, z] = k.split(",").map(Number);
+    head = Math.max(head, conduitSourceHead(state, x, z));
+  }
+  const tooHighBy = head > -Infinity && ducts[top].height > head ? Math.ceil((ducts[top].height - head) * 4) / 4 : 0;
+  const status = flowing
+    ? "Flowing · +" + (flowing * CONDUIT_WATER).toLocaleString() + " water"
+    : tooHighBy > 0
+      ? "Dry · too high for its source, lower it by " + tooHighBy + " m"
+      : head === -Infinity
+        ? "Dry · no water at either end. Join it to a spring, lake, river, well or reservoir"
+        : "Dry · waiting for water";
+  return {
+    keys,
+    rise: Math.round((ducts[top].height - Math.max(0, surfaceAt(state, tx, tz))) * 100) / 100,
+    style: ducts[top].style,
+    flowing: flowing > 0,
+    water: flowing * CONDUIT_WATER,
+    status,
+    tooHighBy,
+  };
+}
+
+/** Lowest and highest channel rise above the ground the height controls allow. */
+export const AQUEDUCT_RISE = { min: CONDUIT_CLEARANCE, max: 12 } as const;
+
+/**
+ * Raise or lower a whole run by `delta` metres. Every tile keeps its clearance over the ground and
+ * whatever it crosses, and the run keeps falling gently downstream. Editing a run you own is free.
+ */
+export function shiftAqueductRun(state: GameState, keys: string[], delta: number): boolean {
+  const ducts = state.infrastructure?.conduits;
+  if (!ducts || !keys.length || !delta) return false;
+  const ground = (k: string) => { const [x, z] = k.split(",").map(Number); return Math.max(0, surfaceAt(state, x, z)); };
+  const next = new Map<string, number>();
+  for (const k of keys) {
+    const g = ground(k);
+    const h = Math.min(g + AQUEDUCT_RISE.max, Math.max(g + AQUEDUCT_RISE.min, ducts[k].height + delta));
+    next.set(k, Math.round(h * 1000) / 1000);
+  }
+  if (keys.every((k) => Math.abs(next.get(k)! - ducts[k].height) < 0.001)) return false;
+  recordInfrastructureEdit(state, keys, 0, () => {
+    for (const k of keys) ducts[k] = { ...ducts[k], height: next.get(k)! };
+  });
+  return true;
+}
+
+export function styleAqueductRun(state: GameState, keys: string[], style: number): boolean {
+  const ducts = state.infrastructure?.conduits;
+  if (!ducts || keys.every((k) => ducts[k].style === style)) return false;
+  recordInfrastructureEdit(state, keys, 0, () => {
+    for (const k of keys) ducts[k] = { ...ducts[k], style };
+  });
+  return true;
+}
+
+export function removeAqueductRun(state: GameState, keys: string[]): boolean {
+  const ducts = state.infrastructure?.conduits;
+  if (!ducts || !keys.length) return false;
+  recordInfrastructureEdit(state, keys, 0, () => {
+    for (const k of keys) delete ducts[k];
+  });
   return true;
 }
 

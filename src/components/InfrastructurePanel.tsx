@@ -165,7 +165,7 @@ export function defaultSculptTool(kind: Kind): InfrastructureTool {
     case "dam":
       return { kind, gate: "open", height: 1 };
     case "erase":
-      return { kind, eraseLayer: "terrain" };
+      return { kind, eraseLayer: "works" };
     case "spring":
       return { kind, precision: "voxel", voxelRadius: 4, depth: 1, flow: 12, strength: 1 };
     case "river":

@@ -9,7 +9,7 @@ const PAGES = new Map([
 ]);
 const OPTIONAL_ART = [ /* optional art */ ];
 const OPENING_ART = [ /* opening art */ ];
-const ICONS = ["/site.webmanifest", "/favicon.ico", "/favicon-32.png", "/pwa-192x192.png", "/pwa-512x512.png", "/apple-touch-icon.png"];
+const ICONS = ["/site.webmanifest", "/favicon.ico", "/favicon-32.png", "/pwa-192x192.png", "/pwa-512x512.png", "/apple-touch-icon.png", "/icons/pc-blocks-192.png", "/icons/pc-blocks-512.png", "/icons/pc-blocks-maskable-512.png", "/icons/pc-blocks-180.png"];
 const SHELL = [
   ...new Set(PAGES.values()), "/ui/typography.css", "/ui/dm-sans-latin.woff2", ...ICONS, ...OPENING_ART,
   /* compiled files */

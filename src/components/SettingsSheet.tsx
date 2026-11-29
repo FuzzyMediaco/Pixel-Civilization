@@ -575,23 +575,10 @@ export function SettingsSheet({
 
                 {quickSculptOpen && (
                   <div className="ui-qm-sub-body">
-                    <p className="ui-qm-label">On spiral tool tap</p>
-                    <ChipRow label="Quick Sculpt tap behavior">
-                      {QUICK_SCULPT_TAP_BEHAVIOR_META.map((b) => (
-                        <Chip
-                          key={b.id}
-                          label={b.label}
-                          selected={qs.tapBehavior === b.id}
-                          onClick={() =>
-                            onQuickMenuPrefs({ ...quickMenuPrefs, quickSculpt: { ...qs, tapBehavior: b.id } })
-                          }
-                        />
-                      ))}
-                    </ChipRow>
                     <p className="ui-qm-hint">
-                      {QUICK_SCULPT_TAP_BEHAVIOR_META.find((b) => b.id === qs.tapBehavior)?.hint}
+                      Tapping a land or water tool in the spiral picks up the Sculpt brush, with the same size and strength
+                      as the Sculpt bar. Hills, mountains, ponds and lakes drop one on the tile you tapped.
                     </p>
-
                     <p className="ui-qm-label">Spiral order</p>
                     <ChipRow label="Quick Sculpt spiral order">
                       <Chip
@@ -609,69 +596,6 @@ export function SettingsSheet({
                         }
                       />
                     </ChipRow>
-
-                    <p className="ui-qm-label">
-                      Default 0.25m brush ({qs.voxelRadius * 2 + 1} vox · {((qs.voxelRadius * 2 + 1) * VOXEL_PITCH).toFixed(2)}m)
-                    </p>
-                    <div className="ui-works-presets" role="group" aria-label="Quick Sculpt default brush size">
-                      <span className="ui-works-presets-lbl">0.25m vox</span>
-                      {SCULPT_SIZE_PRESETS.map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          aria-pressed={qs.voxelRadius === r}
-                          className={"ui-works-preset-btn" + (qs.voxelRadius === r ? " is-active" : "")}
-                          onClick={() =>
-                            onQuickMenuPrefs({ ...quickMenuPrefs, quickSculpt: { ...qs, voxelRadius: r } })
-                          }
-                        >
-                          {r * 2 + 1}
-                        </button>
-                      ))}
-                    </div>
-
-                    <label className="ui-works-slider ui-mt-4">
-                      <span className="ui-works-slider-head">
-                        <span>Stamp strength</span>
-                        <strong className="tabular-nums">{Math.round(qs.strength * 100)}%</strong>
-                      </span>
-                      <input
-                        aria-label="Quick Sculpt stamp strength"
-                        className="ui-works-range"
-                        type="range"
-                        min={0.25}
-                        max={2}
-                        step={0.25}
-                        value={qs.strength}
-                        onChange={(e) =>
-                          onQuickMenuPrefs({
-                            ...quickMenuPrefs,
-                            quickSculpt: { ...qs, strength: Number(e.target.value) },
-                          })
-                        }
-                      />
-                    </label>
-
-                    <p className="ui-qm-label">Default paint material</p>
-                    <div className="ui-works-swatches" role="group" aria-label="Quick Sculpt default material">
-                      {SCULPT_MATERIALS.map((sw) => {
-                        const on = qs.paintMaterial === sw.id;
-                        return (
-                          <button
-                            key={sw.id}
-                            type="button"
-                            aria-pressed={on}
-                            className={"ui-works-swatch" + (on ? " is-active" : "")}
-                            onClick={() =>
-                              onQuickMenuPrefs({ ...quickMenuPrefs, quickSculpt: { ...qs, paintMaterial: sw.id } })
-                            }
-                          >
-                            <i style={{ background: sw.hex }} aria-hidden="true" />
-                            <span>{sw.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
 
                     <p className="ui-qm-label ui-mt-8">
                       Spiral slots ({qs.tools.length}/{MAX_QUICK_SCULPT_SLOTS})

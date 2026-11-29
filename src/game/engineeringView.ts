@@ -63,6 +63,17 @@ export const VOXEL_EARTH_SIDE: Record<Material, number> = {
 };
 const earth = VOXEL_EARTH;
 const earthAlt = VOXEL_EARTH_ALT;
+/** A thin green lip on the top edge of small grass, marsh and snow steps, like the island's own ledges. */
+const LIP: Partial<Record<Material, number>> = { grass: 0x6c9c4b, wetland: 0x5a7a54, snow: 0xcfdcda };
+/** The island's fine 0.25 m checker, faded with distance; shared by the island and sculpted ground. */
+const CHECKER = `
+          if (vVoxelTop > 0.5) {
+            vec2 cell = vWorksXZ / 0.25;
+            vec2 footprint = fwidth(cell);
+            float detail = 1.0 - smoothstep(0.35, 1.2, max(footprint.x, footprint.y));
+            float check = mix(0.5, mod(floor(cell.x) + floor(cell.y), 2.0), detail);
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.955, 0.925), check);
+          }`;
 const earthSide = VOXEL_EARTH_SIDE;
 const corners = [
   [0, 0, 0],
@@ -167,7 +178,17 @@ export class EngineeringView {
   private weights = new Map<string, THREE.Mesh>();
   private streamMarks: THREE.InstancedMesh | null = null;
   private readonly flowTime = { value: 0 };
+  /** Sculpted ground: the same look as the island, with its fine checker. */
+  private terrainMaterial = this.material.clone();
   constructor(private readonly drawOceanWithWaves = false) {
+    this.terrainMaterial.onBeforeCompile = (s) => {
+      s.vertexShader =
+        "varying vec2 vWorksXZ;\nvarying float vVoxelTop;\n" +
+        s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWorksXZ=(modelMatrix*vec4(position,1.)).xz;\nvVoxelTop=normal.y;");
+      s.fragmentShader =
+        "varying vec2 vWorksXZ;\nvarying float vVoxelTop;\n" +
+        s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>" + CHECKER);
+    };
     this.terrainGroup.name = "Edited terrain";
     this.group.add(this.terrainGroup);
     this.mask = new THREE.DataTexture(this.pixels, GRID_SIZE, GRID_SIZE);
@@ -184,16 +205,7 @@ export class EngineeringView {
           "#include <begin_vertex>",
           "#include <begin_vertex>\nvWorksXZ=(modelMatrix*vec4(position,1.)).xz;\nvVoxelTop=normal.y;",
         );
-      const checkerSnippet = voxelChecker
-        ? `
-          if (vVoxelTop > 0.5) {
-            vec2 cell = vWorksXZ / 0.25;
-            vec2 footprint = fwidth(cell);
-            float detail = 1.0 - smoothstep(0.35, 1.2, max(footprint.x, footprint.y));
-            float check = mix(0.5, mod(floor(cell.x) + floor(cell.y), 2.0), detail);
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.955, 0.925), check);
-          }`
-        : "";
+      const checkerSnippet = voxelChecker ? CHECKER : "";
       s.fragmentShader =
         "varying vec2 vWorksXZ;\nvarying float vVoxelTop;\nuniform sampler2D uWorksMask;\n" +
         s.fragmentShader
@@ -264,7 +276,7 @@ export class EngineeringView {
       const chunk = new THREE.Group();
       const solid = new Blocks(), voxelWater = new Blocks();
       for (const tile of tiles) this.meshTerrainTile(state, tile, solid, voxelWater);
-      if (solid.positions.length) chunk.add(solid.mesh(this.material));
+      if (solid.positions.length) chunk.add(solid.mesh(this.terrainMaterial));
       if (voxelWater.positions.length) chunk.add(voxelWater.mesh(this.voxelWaterMat));
       this.terrainGroup.add(chunk);
       this.terrainChunks.set(key, chunk);
@@ -319,7 +331,8 @@ export class EngineeringView {
           const checker = (baseVx + lx + baseVz + lz) & 1;
           const skipDeepSeabed = !needsOceanMask && s.water === "salt" && y < -2.25;
           if (!skipDeepSeabed) {
-            let topCol = checker ? earthAlt[mat] : earth[mat];
+            // The fragment shader adds the same fine 0.25 m checker the untouched island uses.
+            let topCol = earth[mat];
             if (s.beach) {
               topCol = terraceSandColor(y, checker);
             } else if (s.wet && mat === "sand") {
@@ -330,24 +343,19 @@ export class EngineeringView {
             // Top face
             solid.face([vx0, y, vz0], [vx0, y, vz1], [vx1, y, vz1], [vx1, y, vz0], topCol);
 
-            // Exposed cliff/terrace vertical skirts where neighbor column is lower
+            // Exposed step sides where a neighbour is lower. A small step keeps a green lip; taller ones show earth.
             const sideCol = s.wet && mat === "sand" ? 0xa98d62 : earthSide[mat];
-            const nN = sampleRel(lx, lz - 1).elevation;
-            if (nN < y - 0.005) {
-              solid.face([vx0, nN, vz0], [vx0, y, vz0], [vx1, y, vz0], [vx1, nN, vz0], sideCol);
-            }
-            const nS = sampleRel(lx, lz + 1).elevation;
-            if (nS < y - 0.005) {
-              solid.face([vx1, nS, vz1], [vx1, y, vz1], [vx0, y, vz1], [vx0, nS, vz1], sideCol);
-            }
-            const nW = sampleRel(lx - 1, lz).elevation;
-            if (nW < y - 0.005) {
-              solid.face([vx0, nW, vz1], [vx0, y, vz1], [vx0, y, vz0], [vx0, nW, vz0], sideCol);
-            }
-            const nE = sampleRel(lx + 1, lz).elevation;
-            if (nE < y - 0.005) {
-              solid.face([vx1, nE, vz0], [vx1, y, vz0], [vx1, y, vz1], [vx1, nE, vz1], sideCol);
-            }
+            const lipCol = LIP[mat];
+            const skirt = (ny: number, a: (yy: number) => number[], b: (yy: number) => number[], c: (yy: number) => number[], d: (yy: number) => number[]) => {
+              if (ny >= y - 0.005) return;
+              const lip = lipCol === undefined ? ny : Math.max(ny, y - 0.25);
+              if (lip < y - 0.005 && lipCol !== undefined) solid.face(a(lip), b(y), c(y), d(lip), lipCol);
+              if (lip > ny + 0.005 || lipCol === undefined) solid.face(a(ny), b(lip === ny ? y : lip), c(lip === ny ? y : lip), d(ny), sideCol);
+            };
+            skirt(sampleRel(lx, lz - 1).elevation, (yy) => [vx0, yy, vz0], (yy) => [vx0, yy, vz0], (yy) => [vx1, yy, vz0], (yy) => [vx1, yy, vz0]);
+            skirt(sampleRel(lx, lz + 1).elevation, (yy) => [vx1, yy, vz1], (yy) => [vx1, yy, vz1], (yy) => [vx0, yy, vz1], (yy) => [vx0, yy, vz1]);
+            skirt(sampleRel(lx - 1, lz).elevation, (yy) => [vx0, yy, vz1], (yy) => [vx0, yy, vz1], (yy) => [vx0, yy, vz0], (yy) => [vx0, yy, vz0]);
+            skirt(sampleRel(lx + 1, lz).elevation, (yy) => [vx1, yy, vz0], (yy) => [vx1, yy, vz0], (yy) => [vx1, yy, vz1], (yy) => [vx1, yy, vz1]);
           }
 
           // Voxel water top surface for freshwater, canals, elevated pools, or masked basins
@@ -1272,6 +1280,7 @@ export class EngineeringView {
     this.clear(this.group);
     this.clear(this.preview);
     this.material.dispose();
+    this.terrainMaterial.dispose();
     this.voxelWaterMat.dispose();
     this.previewMat.dispose();
     this.mask.dispose();

@@ -34,6 +34,8 @@ export interface VoxelColumn {
   beach?: true;
   /** Optional landform tag propagated to tile aggregate. */
   form?: TerrainCell["form"];
+  /** Painted by hand: automatic surfaces leave this column's material alone. */
+  p?: 1;
 }
 
 export interface VoxelTilePatch {
@@ -54,6 +56,7 @@ export interface VoxelTerrainSample {
   wet: boolean;
   form?: TerrainCell["form"];
   beach?: true;
+  painted?: boolean;
   source: "voxel" | "cell" | "natural";
 }
 
@@ -134,6 +137,7 @@ export function sampleVoxelColumn(
       wet: Boolean(col.wet || depth > 0 || (effectiveWater === "dry" && col.y <= SEA + 0.35)),
       form: col.form,
       beach: col.beach,
+      painted: col.p === 1,
       source: "voxel",
     };
   }
@@ -492,6 +496,9 @@ export function isVoxelSculptTool(tool: InfrastructureTool): boolean {
     "flatten",
     "sharpen",
     "mountain",
+    "hill",
+    "cliff",
+    "terrace",
     "valley",
     "canyon",
     "peninsula",

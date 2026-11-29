@@ -194,7 +194,7 @@ export const TUTORIAL_FLOWS: Record<GameMode, TutorialStep[]> = {
     {
       id: "real-sculpt",
       title: "Shape the land",
-      body: "Sculpt just unlocked. Raise hills, carve rivers, add landforms and build crossings over water.",
+      body: "Sculpt just unlocked. Drag to raise or lower the ground and it changes as you go. Bridges and aqueducts are in Build → Works.",
       demoHint: "Open Sculpt",
       visibleNav: ["build", "layers", "city", "sculpt"],
       showHud: true,
