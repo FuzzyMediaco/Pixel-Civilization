@@ -614,7 +614,7 @@ export const App: React.FC = () => {
     if (next && next !== current) setSheetHeight(DEFAULT_HEIGHT[next]);
     if (next && !preserveSelection) setSelectedIds([]);
     setSheetState(next);
-    if (id !== "more") setMorePage(null);
+    if (next !== "more" || current !== "more") setMorePage(null);
     if (next === "build") notifyTutorial("open_build");
     else if (next === "layers") notifyTutorial("open_layers");
     else if (next === "city") notifyTutorial("open_city");
@@ -1463,7 +1463,7 @@ export const App: React.FC = () => {
         if(ui.bulkSelectMode) {setBulkSelectMode(false);setSelectedIds([]);return;}
         if(ui.worksTool){setWorksTool(null);return;}
         if(brushRef.current.kind!=="none"){setBrush(idleBrush);return;}
-        if(ui.sheet==="more"&&ui.morePage){setMorePage(null);return;}
+        if(ui.sheet==="more"&&ui.morePage){e.preventDefault();setMorePage(null);return;}
         if(ui.sheet) {
           setSheetState(null);
           document.querySelector<HTMLButtonElement>('[data-panel-toggle="'+ui.sheet+'"]')?.focus({preventScroll:true});
@@ -1543,7 +1543,7 @@ export const App: React.FC = () => {
     saveTutorialProgress({ mode, stepIndex: at, status: "active" });
   };
 
-  /** More → Tutorial: pick up exactly where the player left off, or start fresh after finishing. */
+  /** Pick up where the player left off, or start fresh after finishing. */
   const handleResumeTutorial = () => {
     const mode = stateRef.current.mode;
     const p = loadTutorialProgress();
@@ -2688,7 +2688,7 @@ export const App: React.FC = () => {
                 ? (mapFallback ? "Tap to place a tile · Drag to draw a route" : "Tap to place a tile · Drag to draw a route, then tap ✓")
                 : hintsLeft > 0
                   ? (brushDef.isNetwork || cursorBehavior === "place"
-                      ? "Tap or drag to draw · 2-finger pan/zoom · Space+drag or Right-drag camera · ✓ done"
+                      ? "Tap or drag to draw · 2-finger pan/zoom · Space+drag or Right-drag camera · × to exit"
                       : "Tap map to place · 2-finger pan/zoom")
                   : undefined)
         }
@@ -2699,7 +2699,7 @@ export const App: React.FC = () => {
           <span>Lv{brush.level}</span>
           <IconButton variant="quiet" aria-label="Raise placement level" icon={<Plus size={16}/>} disabled={brush.level>=maxPlacementLevel} onClick={()=>setBrush(b=>({...b,level:Math.min(maxPlacementLevel,b.level+1)}))}/>
         </span>}
-        <IconButton variant="primary" aria-label="Done placing" icon={<Check size={20}/>} onClick={()=>{setPendingRoadStroke(null);setBrush(idleBrush);}}/>
+        <IconButton className="ui-place-exit" variant="primary" aria-label="Stop placing" icon={<X size={20}/>} onClick={()=>{setPendingRoadStroke(null);setBrush(idleBrush);}}/>
       </PlacementBar>}
       {movingEl&&<PlacementBar label="Moving" def={ELEMENT_BY_ID[movingEl.defId]} title={"Moving "+ELEMENT_BY_ID[movingEl.defId].name} subtitle="Tap a free spot on the map" hint={hoverBad} hintBad={!!hoverBad}>
         <Button label="Cancel" onClick={()=>setBrush(idleBrush)}/>
@@ -3030,6 +3030,7 @@ export const App: React.FC = () => {
           </BottomSheet>
         ) : sheet==="more" && morePage==="settings" ? (
           <SettingsSheet {...sheetProps} state={gameState}
+            onBack={() => setMorePage(null)}
             headerLead={
               <IconButton
                 variant="quiet"
@@ -3056,7 +3057,7 @@ export const App: React.FC = () => {
             onApply={() => { if(!gameState.exampleWorldId && !gate(productForEra(requestedEra)))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
             onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
             onSaves={()=>{trackDrawerAction("save_slots",0.5);setSheetState(null);setSlotError("");setSaveSlots(loadSaveSlots());setSavesModalOpen(true);}} onExamples={openExamples}
-            onOpenHandbook={()=>{trackDrawerAction("handbook",0.5);setSheetState(null);setGuideModal({kind:"unified",atlasRoute:{tab:"course"}});}}
+            onOpenHandbook={()=>{trackDrawerAction("handbook",0.5);openSheet(null);setGuideModal({kind:"unified",atlasRoute:{tab:"course"}});}}
             onOpenPixBuilder={()=>{trackDrawerAction("pix_advise",0.5);openPixStudio();}}
             onChangeMode={m=>{trackDrawerAction("game_mode",0.5);stopTutorial(false);if(handleSwitchMode(m))openSheet(null);}} onCopyIsland={()=>{stopTutorial(false);copyIsland();}}
             onReset={()=>setConfirmResetOpen(true)}

@@ -23,6 +23,7 @@
   font: 700 var(--ui-t-sm)/1.1 var(--ui-font); white-space: nowrap;
 }
 .ui-btn:hover:not(:disabled) { border-color: var(--ui-green); }
+a.ui-btn { text-decoration: none; }
 .ui-btn:disabled { opacity: .5; }
 .ui-btn.is-primary { background: var(--ui-green); border-color: var(--ui-green); color: #fff; }
 .ui-btn.is-danger { color: var(--ui-bad); border-color: #e2b6ae; }
@@ -594,6 +595,7 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-placebar .ui-level span { min-width: 24px; text-align: center; font-weight: 800; font-size: 12px; }
 .ui-placebar .ui-btn, .ui-placebar .ui-iconbtn { min-height: 32px; height: 32px; border-radius: 9px; font-size: 12px; }
 .ui-placebar .ui-iconbtn { width: 32px; padding: 0; }
+.ui-placebar .ui-place-exit { width: var(--ui-tap); height: var(--ui-tap); }
 .ui-placebar-hint { position: fixed; z-index: 33; left: 8px; right: 8px; bottom: calc(var(--nav-bottom) + 114px); margin: 0 auto; width: max-content; max-width: calc(100vw - 16px); padding: 5px 11px; border-radius: 999px; background: #1f3d34e6; color: #fff; font-size: 11.5px; font-weight: 600; text-align: center; }
 .ui-placebar-hint.is-bad { background: #6b221be6; }
 .ui-placebar.is-works { flex-wrap: wrap; }
@@ -608,7 +610,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-legend-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ui-muted); }
 
 /* ---------- More sheet (compact 4-col floating icon grid & settings) ---------- */
-.ui-more-wrap { display: flex; flex-direction: column; gap: 6px; }
 .ui-more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .ui-more-tile {
   position: relative;

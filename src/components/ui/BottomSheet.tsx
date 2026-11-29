@@ -4,6 +4,8 @@ import { X } from "lucide-react";
 export type SheetHeight = "peek" | "half" | "full";
 const ORDER: SheetHeight[] = ["peek", "half", "full"];
 const ANIM_MS = 210;
+const SCROLL_GESTURE_DISTANCE = 12;
+const NATIVE_DRAG_CONTROL = "input:is([type=range], [type=color], [type=number]), select, textarea, [contenteditable]:not([contenteditable=false]), [role=slider]";
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -102,7 +104,7 @@ export function AnimatedSheetHost({
  * Compact, gesture-driven floating bottom sheet:
  * - No bulky opaque header bar: slim integrated drag grip + subtle shadowed title above dock.
  * - Direct DOM-ref drag tracking (zero React re-renders during pointermove).
- * - Drag up/down from grip OR pull down from top of scroll container to snap peek/half/full or dismiss.
+ * - Scroll toward more content to expand, or drag the handle to resize or dismiss.
  * - Accessible keyboard resizing (ArrowUp / ArrowDown / Escape) and screen-reader close button.
  */
 export function BottomSheet({
@@ -112,6 +114,7 @@ export function BottomSheet({
   height,
   onHeightChange,
   onClose,
+  onBack,
   closeLabel = "Close",
   context,
   header,
@@ -128,6 +131,7 @@ export function BottomSheet({
   height: SheetHeight;
   onHeightChange: (h: SheetHeight) => void;
   onClose: () => void;
+  onBack?: () => void;
   closeLabel?: string;
   context?: boolean;
   header?: React.ReactNode;
@@ -141,11 +145,14 @@ export function BottomSheet({
   const sheetRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const suppressGripClick = useRef(false);
+  const suppressScrollClick = useRef(false);
+  const scrollStart = useRef<{ x: number; y: number } | null>(null);
   useLayoutEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [scrollKey]);
   const dragRef = useRef<{
     pointerId: number;
+    startX: number;
     startY: number;
     lastY: number;
     lastT: number;
@@ -172,19 +179,41 @@ export function BottomSheet({
     };
   }, [id]);
 
-  // Escape dismisses active sheet
+  // Escape goes back from a submenu and dismisses the top-level sheet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === "INPUT" && (e.target as HTMLInputElement).value) return;
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const target = e.target;
+      if (target instanceof HTMLInputElement && target.value) return;
+      e.preventDefault();
+      (onBack ?? onClose)();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onBack, onClose]);
+
+  const startScrollGesture = (event: React.TouchEvent) => {
+    scrollStart.current = null;
+    const target = event.target as Element;
+    if (height === "full" || event.touches.length !== 1 || target.closest(NATIVE_DRAG_CONTROL) ||
+      !target.closest(".ui-sheet-body, .ui-sheet-dock-wrap")) return;
+    const touch = event.touches[0];
+    scrollStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const expandOnTouchScroll = (event: React.TouchEvent) => {
+    const start = scrollStart.current;
+    if (!start || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const up = start.y - touch.clientY;
+    const across = Math.abs(start.x - touch.clientX);
+    if (Math.max(Math.abs(up), across) < SCROLL_GESTURE_DISTANCE) return;
+    scrollStart.current = null;
+    if (height === "full" || up <= across) return;
+    // Let the browser continue the pan. Only disarm the click from this touch.
+    suppressScrollClick.current = true;
+    onHeightChange("full");
+  };
 
   const resetDragVisuals = () => {
     const el = sheetRef.current;
@@ -203,6 +232,7 @@ export function BottomSheet({
     const rect = el.getBoundingClientRect();
     dragRef.current = {
       pointerId: e.pointerId,
+      startX: e.clientX,
       startY: e.clientY,
       lastY: e.clientY,
       lastT: performance.now(),
@@ -237,7 +267,7 @@ export function BottomSheet({
     if (d.fromScroll && !d.dragging) {
       const body = bodyRef.current;
       // Only hijack downward pull from scroll top
-      if (dy > 8 && (!body || body.scrollTop <= 1)) {
+      if (dy > 8 && dy > Math.abs(e.clientX - d.startX) && (!body || body.scrollTop <= 1)) {
         d.dragging = true;
         d.startY = e.clientY;
         el.classList.add("is-dragging");
@@ -315,7 +345,7 @@ export function BottomSheet({
     <button
       type="button"
       className="ui-sheet-grip-btn"
-      aria-label={`${title} sheet height: ${height}. Swipe up to expand or down to close. Arrow keys resize`}
+      aria-label={`${title} sheet height: ${height}. Scroll or swipe up to expand. Arrow keys resize`}
       title="Swipe up/down to resize or close"
       onKeyDown={onGripKeyDown}
       onClick={e => {
@@ -339,6 +369,21 @@ export function BottomSheet({
         (entered ? " is-entered" : " is-entering")
       }
       data-height={height}
+      onPointerDownCapture={() => { suppressScrollClick.current = false; }}
+      onTouchStartCapture={startScrollGesture}
+      onTouchMoveCapture={expandOnTouchScroll}
+      onTouchEndCapture={() => { scrollStart.current = null; }}
+      onTouchCancelCapture={() => { scrollStart.current = null; }}
+      onWheelCapture={event => {
+        if (height !== "full" && !event.ctrlKey && !event.shiftKey && event.deltaY > Math.abs(event.deltaX) &&
+          !(event.target as Element).closest(NATIVE_DRAG_CONTROL)) onHeightChange("full");
+      }}
+      onClickCapture={event => {
+        if (!suppressScrollClick.current || event.detail === 0) return;
+        suppressScrollClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       {/* Slim floating header + drag handle (no bulky card box) */}
       <div
@@ -399,6 +444,9 @@ export function BottomSheet({
       <div
         ref={bodyRef}
         className="ui-sheet-body"
+        onScroll={event => {
+          if (height !== "full" && event.currentTarget.scrollTop > 0) onHeightChange("full");
+        }}
         onPointerDown={(e) => {
           if ((e.target as Element).closest("input, select, button, summary, a, textarea")) return;
           beginDrag(e, true);

@@ -62,6 +62,12 @@ progress width or a model's own accent color.
 scrolling list of `.ui-row`s or a tile grid → (optional) a sticky primary action. The sheet keeps
 `--above-nav` clearance, so the bottom nav never covers a button.
 
+Scrolling toward more content expands a collapsed bottom sheet from its controls or content.
+Horizontal category swipes stay horizontal. The handle and keyboard controls can still resize the sheet.
+
+**More** has at most four columns of three rows. Nest any new destination or action under an
+existing tile. Tutorial contains Handbook, and Downloads contains app installation and downloads.
+
 **Popup** (`GameDialog`):
 ```tsx
 <GameDialog label="Island Store" className="pc-shop ui-dialog" onDismiss={onClose}>
@@ -88,7 +94,7 @@ and **Restore purchases** must stay exactly as they are and reachable.
 - Each step lists `visibleNav`. Menus, Pix and the quick menu stay hidden until they're taught.
 - A step finishes when the player does the thing (`completeOn` events), never by reading alone,
   except the welcome step.
-- × pauses the tutorial (all menus unlock). More → Tutorial resumes at the saved step.
+- × pauses the tutorial (all menus unlock). More → Tutorial → Resume tutorial resumes at the saved step.
 - When you add a new top-level menu or tool, add a tutorial step that teaches it, or explain why it doesn't need one.
 
 ## 7. Motion and accessibility
