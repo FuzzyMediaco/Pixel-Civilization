@@ -20,6 +20,7 @@ export interface BridgeStudy {
   lift?: "open" | "closed";
   catalogId?: BridgeId;
   variant?: number;
+  stoneApproaches?: boolean;
 }
 
 export const BRIDGE_STUDIES: Record<string, BridgeStudy[]> = {
@@ -46,8 +47,9 @@ export const BRIDGE_STUDIES: Record<string, BridgeStudy[]> = {
   ],
 };
 
-export function catalogBridgeStudies(id: string, variantParam: string | null): BridgeStudy[] {
+export function catalogBridgeStudies(id: string, variantParam: string | null, length = 12, stoneApproaches = false): BridgeStudy[] {
   if (!Object.hasOwn(catalogForms, id)) throw new Error("Unknown catalog bridge: " + id);
+  if (!Number.isInteger(length) || length < 1 || length > 24) throw new Error("Bridge gallery length must be 1 to 24 interior tiles");
   const catalogId = id as BridgeId;
   const max = getMaxElementLevel(catalogId);
   const variants = variantParam === null || variantParam === "all" ? [0, 1, 2, 3] : [Number(variantParam)];
@@ -55,7 +57,7 @@ export function catalogBridgeStudies(id: string, variantParam: string | null): B
   return variants.flatMap(variant => {
     if (!Number.isInteger(variant) || variant < 0 || variant > 3) throw new Error("Bridge variant must be 0 to 3");
     return tiers.map(tier => ({ catalogId, variant, tier, shape: catalogForms[catalogId],
-      label: designStyles[catalogId][variant], length: 12, axis: "x" as const }));
+      label: designStyles[catalogId][variant], length, stoneApproaches, axis: "x" as const }));
   });
 }
 
@@ -72,10 +74,11 @@ export function pitchedBridge(study: BridgeStudy) {
   for (let u = right + 1; u <= right + 2; u++)
     requirePlan(applyInfrastructureStroke(state, { kind: "raise", height: 1.5 }, [p(u, -2), p(u, 2)]));
   if (study.catalogId) {
-    // Match brush placement: dry roads on each bank enclose the chosen bridge tiles.
-    for (let u = left - 1; u <= right + 1; u++) {
+    const tiles = Array.from({ length: length + 2 }, (_, i) => left - 1 + i);
+    if (reverse) tiles.reverse();
+    for (const u of tiles) {
       const { gx, gz } = p(u);
-      const id = u < left || u > right ? "roads" : study.catalogId;
+      const id = (u < left || u > right) && !study.stoneApproaches ? "roads" : study.catalogId;
       const plan = planConstruction(state, ELEMENT_BY_ID[id], gx, gz, 1, 0);
       if (!plan.valid) throw new Error(id + ": " + plan.reason);
       state.elements.push({ gx, gz, id: "study-" + gx + "-" + gz, defId: plan.def.id, spanX: plan.spanX, spanZ: plan.spanZ,

@@ -469,6 +469,7 @@ export function travelSignature(s: GameState): string {
         [
           e.id,
           e.defId,
+          e.defId === "stone_bridges" ? e.variant : "",
           e.roadAxis??"", e.autoDrive?.side??"",e.autoDrive?.slot??"",
           e.gx,
           e.gz,

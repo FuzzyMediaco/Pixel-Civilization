@@ -1,4 +1,6 @@
 import { COURTYARD_VILLA_ID, VILLA_STYLES } from "../game/courtyardVilla";
+import { catalogBridgeStyle } from "../game/catalogBridge";
+import designStyles from "../game/designStyles.json";
 import { christmasActionLabel } from "../game/christmasDecorations";
 import { eraLevelName } from "../game/eraStyles";
 import { usePeriodNames } from "./PeriodPicker";
@@ -80,7 +82,8 @@ export function InspectorSheet({
 }) {
   const [tab, setTab] = useState<InspectorTab>("needs");
   const god = state.mode === "god";
-  const max = getMaxElementLevel(el.defId);
+  const footBridge = el.defId === "stone_bridges" && state.infrastructure?.spans[`${el.gx},${el.gz}`]?.mode === "foot";
+  const max = footBridge ? 5 : getMaxElementLevel(el.defId);
   const atMax = el.level >= max;
   const charges = buildingCharges(state);
   const cost = atMax ? 0 : placedUpgradeCost(state, el);
@@ -180,6 +183,12 @@ export function InspectorSheet({
             <select className="ui-select" aria-label="Villa style" value={el.variant}
               onChange={event => onVariant(Number(event.target.value))}>
               {VILLA_STYLES.map((style, variant) => <option key={style} value={variant}>{style}</option>)}
+            </select>
+          )}
+          {def.id === "stone_bridges" && (
+            <select className="ui-select" aria-label="Stone Bridge style" value={catalogBridgeStyle(state, el)}
+              onChange={event => onVariant(Number(event.target.value))}>
+              {designStyles.stone_bridges.map((style, variant) => <option key={style} value={variant}>{style}</option>)}
             </select>
           )}
           {onChristmas && <Button small icon={<TreePine size={15} />} label={christmasActionLabel(el)} onClick={onChristmas} />}

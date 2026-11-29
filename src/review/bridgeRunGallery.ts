@@ -9,7 +9,9 @@ import { BRIDGE_STUDIES, catalogBridgeStudies, pitchedBridge } from "./bridgeRun
  * are staged, at fixed locations so art revisions can be photographed identically. */
 export async function drawBridgeStudies(params: URLSearchParams, out: HTMLCanvasElement) {
   const set = params.get("set") ?? "lengths";
-  const studies = set === "catalog" ? catalogBridgeStudies(params.get("id") ?? "bridges", params.get("variant")) : BRIDGE_STUDIES[set];
+  const studies = set === "catalog"
+    ? catalogBridgeStudies(params.get("id") ?? "bridges", params.get("variant"), Number(params.get("length") ?? 12), params.get("approaches") === "stone")
+    : BRIDGE_STUDIES[set];
   if (!studies) throw new Error("Unknown bridge gallery set: " + set);
   const eraParam = params.get("era") ?? "original";
   const era = normalizeEra(eraParam);

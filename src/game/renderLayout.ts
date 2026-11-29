@@ -31,7 +31,9 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const [wx,wz]=gridToWorldCenter(el.gx,el.gz,el.spanX,el.spanZ);
   // An estate's model is built on its own base level, wherever the parcel's centre falls.
   const baseY=el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def,wx,wz);
-  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",worksSpan?.run??"",
+  const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
+    worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
+  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,
     el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??""].join("|");
   return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,wx,wz,baseY,key};
 }

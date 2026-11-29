@@ -92,6 +92,24 @@ export function SelectionRing({
   const { name: periodName } = usePeriodNames();
   const ringRef = useRef<HTMLDivElement>(null);
   const readyRef = useRef(false);
+  const pressedButton = useRef<HTMLButtonElement | null>(null);
+  const guardRingClick = {
+    onPointerDownCapture(event: React.PointerEvent<HTMLDivElement>) {
+      pressedButton.current = (event.target as Element).closest("button");
+    },
+    onPointerCancel() {
+      pressedButton.current = null;
+    },
+    onClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+      // A touch on the map can release just as the ring appears under the finger.
+      // Keyboard activation has no preceding pointer event and remains available.
+      if (event.detail > 0 && pressedButton.current !== (event.target as Element).closest("button")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      pressedButton.current = null;
+    },
+  };
   const activeKey = pendingConfirm
     ? `confirm:${pendingConfirm.key}`
     : bulkActive && bulkCount > 0
@@ -146,6 +164,7 @@ export function SelectionRing({
     return (
       <div
         ref={ringRef}
+        {...guardRingClick}
         className="ui-ring is-confirm"
         data-ready="false"
         data-pending-confirm="true"
@@ -180,6 +199,7 @@ export function SelectionRing({
     return (
       <div
         ref={ringRef}
+        {...guardRingClick}
         className="ui-ring is-bulk"
         data-ready="false"
         role="toolbar"
@@ -210,6 +230,7 @@ export function SelectionRing({
     return (
       <div
         ref={ringRef}
+        {...guardRingClick}
         className="ui-ring is-deleted"
         data-ready="false"
         role="toolbar"
@@ -235,7 +256,8 @@ export function SelectionRing({
   const god = state.mode === "god";
   const isIdle = state.mode === "idle";
   const isManager = state.mode === "manager";
-  const max = getMaxElementLevel(el.defId);
+  const footBridge = el.defId === "stone_bridges" && state.infrastructure?.spans[`${el.gx},${el.gz}`]?.mode === "foot";
+  const max = footBridge ? 5 : getMaxElementLevel(el.defId);
   const atMax = el.level >= max;
   const charges = buildingCharges(state);
   const cost = atMax ? 0 : placedUpgradeCost(state, el);
@@ -377,6 +399,7 @@ export function SelectionRing({
   return (
     <div
       ref={ringRef}
+      {...guardRingClick}
       className="ui-ring has-element-name"
       data-ready="false"
       role="toolbar"

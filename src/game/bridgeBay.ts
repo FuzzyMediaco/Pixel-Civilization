@@ -1,12 +1,17 @@
 import { PixelVox, VOXEL_SIZE } from "./voxelCore";
 import type { BridgeBay, BridgeRunProfile } from "./bridgeWorks";
 import { drawBridgeLandmark } from "./bridgeLandmarks";
+import { drawStoneBridge } from "./stoneBridgeArt";
 
 /** The deck itself retains the engineering grade. Only this trim and the lift's
  * moving assembly are carried by the animated deck group. */
 export function buildBridgeBay(run: BridgeRunProfile, index: number, width: number, bedBelowDeck: number): BridgeBay {
   const bay: BridgeBay = { ...run, index, halfWidth: Math.ceil(width / (2 * VOXEL_SIZE)),
     bed: Math.min(-1, Math.floor(bedBelowDeck / VOXEL_SIZE)), fixed: new PixelVox(), moving: new PixelVox(), weights: new PixelVox() };
+  if (run.family === "masonry") {
+    drawStoneBridge(bay);
+    return bay;
+  }
   const { fixed, moving, halfWidth, bed, tier, family } = bay;
   const trim = family === "lift" ? moving : fixed;
   for (const sign of [-1, 1]) {
