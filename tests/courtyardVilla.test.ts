@@ -4,10 +4,12 @@ import {
   ELEMENT_BY_ID, getMaxElementLevel, getStandardFootprintForLevel, styleCount,
 } from "../src/game/catalog";
 import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS, VILLA_STYLES } from "../src/game/courtyardVilla";
+import { estateSite, estateTileClaimed, levelRects, rotateVec } from "../src/game/villaEstate";
+import { sampleVoxelColumn } from "../src/game/voxelTerrain";
 import { elementLevelStats } from "../src/game/cityDynamics";
 import { hasAuthority } from "../src/game/cityEconomy";
 import "../src/game/designs/index";
-import { planConstruction, createInitialGameState, recomputeConnectivityAndMetrics, upgradeElementDirect, perCapitaDemandScale, type GameState, type PlacedElement } from "../src/game/simulation";
+import { buildOccupancyMap, checkPlacementValid, planConstruction, createInitialGameState, recomputeConnectivityAndMetrics, removePlacedElements, upgradeElementDirect, perCapitaDemandScale, type GameState, type PlacedElement } from "../src/game/simulation";
 import { buildDesignVoxels } from "../src/game/voxelArchitect";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
 
@@ -41,12 +43,21 @@ test("an existing Lv.5 villa expands through five playable tiers and survives wo
     assert.ok(villa.gx + villa.spanX >= prior.gx + prior.spanX && villa.gz + villa.spanZ >= prior.gz + prior.spanZ);
     assert.ok(villa.connected);
   }
-  assert.equal(getMaxElementLevel(villa.defId), 10);
-  assert.equal(upgradeElementDirect(state, villa.id).ok, false);
+  assert.equal(getMaxElementLevel(villa.defId), 15);
+  // Beyond Lv.10 the estate keeps growing only where it can without displacing its neighbours.
+  upgradeElementDirect(state, villa.id);
+  const occupancy = buildOccupancyMap(state.elements);
+  for (const road of state.elements.filter(el => el.defId === "roads")) assert.equal(occupancy.get(road.gx + "," + road.gz)?.id, road.id);
   assert.equal(state.elements.filter(el => el.defId === "roads").length, 17);
   villa.variant = 7;
-  const [roundTrip] = readWorldFile(serializeWorld("Estate", state));
+  recomputeConnectivityAndMetrics(state);
+  const text = serializeWorld("Estate", state);
+  const [roundTrip] = readWorldFile(text);
+  // The save keeps the original island under the estate and rebuilds the sculpted ground on load.
+  assert.ok(text.length < JSON.stringify(state).length);
+  recomputeConnectivityAndMetrics(roundTrip.state);
   assert.deepEqual(roundTrip.state.elements.find(el => el.id === villa.id), villa);
+  assert.deepEqual(roundTrip.state.infrastructure?.voxels, state.infrastructure?.voxels);
   assert.equal(planConstruction(createInitialGameState("god"), def, 0, 0, 10, 1, true).spanX, 8);
 });
 
@@ -102,23 +113,96 @@ test("all eight estate styles build at every level and fit their own parcels", (
   assert.equal(styleCount(def.id), 8);
   const signatures = new Set<string>();
   for (let variant = 0; variant < VILLA_STYLES.length; variant++) {
-    let lastGround = -1;
-    for (let level = 1; level <= 10; level++) {
+    let lastSize = 0;
+    for (let level = 1; level <= 15; level++) {
       const [spanX, spanZ] = getStandardFootprintForLevel(def, level);
       const { v, hx, hz } = buildDesignVoxels(def, level, variant, spanX, spanZ, 0);
-      let highPoint = 0;
       let signature = 0;
       for (const [key, style] of v.v) {
-        const x = (key >>> 20) - 512, y = ((key >>> 10) & 1023) - 512, z = (key & 1023) - 512;
+        const x = (key >>> 20) - 512, z = (key & 1023) - 512;
         assert.ok(x >= -hx && x < hx && z >= -hz && z < hz);
-        highPoint = Math.max(highPoint, y);
+        // Nothing stands on a tile the estate leaves to its neighbours.
+        assert.ok(estateTileClaimed(spanX, spanZ, Math.floor((x + hx) / 16), Math.floor((z + hz) / 16)));
         signature = (signature + Math.imul(key, style + 1)) | 0;
       }
-      assert.ok(v.size > 100 && v.size < 85_000);
-      if (level > 5) assert.ok(highPoint > lastGround, VILLA_STYLES[variant] + " Lv." + level + " height " + highPoint + " after " + lastGround);
-      lastGround = highPoint;
-      if (level === 10) signatures.add(String(signature));
+      assert.ok(v.size > 500 && v.size < 260_000, VILLA_STYLES[variant] + " Lv." + level + " has " + v.size + " voxels");
+      if (level > 5) assert.ok(v.size > lastSize, VILLA_STYLES[variant] + " Lv." + level + " should grow");
+      lastSize = v.size;
+      if (level === 15) signatures.add(String(signature));
     }
   }
   assert.equal(signatures.size, VILLA_STYLES.length);
+});
+
+test("level rectangles nest, and every style keeps its estate on claimed tiles with a natural edge", () => {
+  for (let variant = 0; variant < VILLA_STYLES.length; variant++) {
+    const rects = levelRects(estateSite(variant, 1)!.style);
+    for (let level = 1; level <= 15; level++) {
+      const r = rects[level - 1], [w, d] = VILLA_FOOTPRINTS[level - 1];
+      assert.deepEqual([r[2] - r[0], r[3] - r[1]], [w * 16, d * 16]);
+      assert.ok(r.every(n => n % 16 === 0));
+      if (level > 1) {
+        const p = rects[level - 2];
+        assert.ok(r[0] <= p[0] && r[1] <= p[1] && r[2] >= p[2] && r[3] >= p[3], VILLA_STYLES[variant] + " Lv." + level);
+      }
+    }
+    const site = estateSite(variant, 15)!;
+    // Ground meets the island at the outline: nothing on the edge stands more than a step proud.
+    for (let x = -site.hx; x < site.hx; x++) for (let z = -site.hz; z < site.hz; z++) {
+      if (!site.has(x, z)) continue;
+      const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => !site.has(x + a, z + b));
+      if (edge) assert.ok(Math.abs(site.H(x, z)) <= 1, VILLA_STYLES[variant] + " edge at " + x + "," + z + " is " + site.H(x, z));
+    }
+  }
+  const claimed = Array.from({ length: 16 * 18 }, (_, i) => estateTileClaimed(16, 18, Math.floor(i / 18), i % 18)).filter(Boolean).length;
+  assert.ok(claimed < 16 * 18 && claimed > 16 * 18 * 0.8);
+});
+
+test("an estate sculpts the island, grows around its house in every rotation and restores the ground when removed", () => {
+  for (const rotation of [0, 1, 2, 3]) {
+    const state = createInitialGameState("god");
+    state.elements = [];
+    const [w, d] = getStandardFootprintForLevel(def, 9);
+    const villa = put(state, COURTYARD_VILLA_ID, -4, -4, 9);
+    villa.rotation = rotation;
+    if (rotation % 2) [villa.spanX, villa.spanZ] = [d, w];
+    const before = structuredClone(state.infrastructure);
+    recomputeConnectivityAndMetrics(state);
+    assert.ok(villa.estate, "sculpted");
+    const site = estateSite(0, 9)!;
+    // The house terrace stands on real ground at the recipe's height.
+    const houseCentre = (s: typeof site, el: PlacedElement): [number, number] => {
+      const [lx, lz] = s.toLocal(24, -16);
+      const [ox, oz] = rotateVec(el.rotation, lx, lz);
+      return [el.gx * 16 + el.spanX * 8 + ox, el.gz * 16 + el.spanZ * 8 + oz];
+    };
+    const [hx, hz] = houseCentre(site, villa);
+    assert.equal(sampleVoxelColumn(state, hx, hz).elevation, villa.estate!.base + site.H(...site.toLocal(24, -16)) * 0.25);
+    // Upgrades keep the house where it is.
+    for (let level = 10; level <= 12; level++) {
+      assert.deepEqual(upgradeElementDirect(state, villa.id), { ok: true });
+      const next = estateSite(0, level)!;
+      assert.deepEqual(houseCentre(next, villa), [hx, hz], "rotation " + rotation + " Lv." + level);
+      assert.equal(sampleVoxelColumn(state, hx, hz).elevation, villa.estate!.base + next.H(...next.toLocal(24, -16)) * 0.25);
+    }
+    const pools = Object.values(state.infrastructure!.voxels!).flatMap(p => Object.values(p.cols)).filter(c => c.w === "fresh");
+    assert.ok(pools.length > 200, "the water parterre holds real water");
+    removePlacedElements(state, new Set([villa.id]));
+    assert.deepEqual(state.infrastructure?.voxels ?? {}, before?.voxels ?? {});
+    assert.deepEqual(state.infrastructure?.cells ?? {}, before?.cells ?? {});
+  }
+});
+
+test("estates leave their rounded-off corners to neighbours and never reshape a neighbour's ground", () => {
+  const state = createInitialGameState("god");
+  state.elements = [];
+  const villa = put(state, COURTYARD_VILLA_ID, -8, -9, 15);
+  // A cottage in the estate's free corner.
+  const cottage = put(state, "house", -8, -9);
+  assert.ok(checkPlacementValid(state, ELEMENT_BY_ID.house, -8, -9, cottage.spanX, cottage.spanZ, new Set([cottage.id])).valid);
+  recomputeConnectivityAndMetrics(state);
+  assert.ok(villa.estate);
+  assert.equal(state.infrastructure!.voxels?.["-8,-9"], undefined);
+  assert.equal(buildOccupancyMap(state.elements).get("-8,-9")?.id, cottage.id);
+  assert.equal(buildOccupancyMap(state.elements).get("0,0")?.id, villa.id);
 });

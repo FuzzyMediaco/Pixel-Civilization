@@ -1,3 +1,4 @@
+import { slimEstateSave } from "./villaTerrain";
 import { ELEMENT_BY_ID, getElementFootprintLimit, STAGES, type GameMode } from "./catalog";
 import { enforceModeBalance, getCustomElementSpec, listCustomElements, registerCustomElement, type CustomElementSpec } from "./customElements";
 import { withinMap } from "./mapBounds";
@@ -99,7 +100,7 @@ export function readWorldFile(text: string): TransferWorld[] {
 export function serializeWorld(name: string, state: GameState): string {
   const ids = new Set(state.elements.map(el => el.defId));
   const customElements = listCustomElements().filter(spec => ids.has(spec.id));
-  const text = JSON.stringify({ format: FORMAT, name, savedAt: Date.now(), state: { ...state, toasts: [] }, customElements });
+  const text = JSON.stringify({ format: FORMAT, name, savedAt: Date.now(), state: { ...slimEstateSave(state), toasts: [] }, customElements });
   if (new Blob([text]).size > MAX_TRANSFER_BYTES) throw Error("This world exceeds the 16 MiB transfer limit.");
   return text;
 }

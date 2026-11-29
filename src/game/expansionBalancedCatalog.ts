@@ -62,7 +62,7 @@ export const BALANCED_EXPANSION_ELEMENTS: ExpandedCivElement[] = [
     footprints: VILLA_FOOTPRINTS,
     levelNames: VILLA_LEVELS,
     styleNames: VILLA_STYLES,
-    growth: "A courtyard retreat gains orchards, water gardens and a raised villa campus across ten levels. Reserve an 8×8 lot for the final estate.",
+    growth: "A courtyard retreat grows across fifteen levels into a landscape estate with its own organic shape, sculpting the island's real ground into terraces, pools, ponds, groves and gardens. The final estate spans up to 16×18 tiles.",
   },
 
   // 3. hr_towers (+1 of 2)

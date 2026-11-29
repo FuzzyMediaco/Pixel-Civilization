@@ -1,3 +1,4 @@
+import { VOXEL_SIZE } from "./voxelCore";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import { BuildingCollisionIndex } from "./buildingCollision";
@@ -28,8 +29,9 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
     }
   }
   const [wx,wz]=gridToWorldCenter(el.gx,el.gz,el.spanX,el.spanZ);
-  const baseY=ground(def,wx,wz);
-  const key=[JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",worksSpan?.run??"",
+  // An estate's model is built on its own base level, wherever the parcel's centre falls.
+  const baseY=el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def,wx,wz);
+  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",worksSpan?.run??"",
     el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??""].join("|");
   return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,wx,wz,baseY,key};
 }
