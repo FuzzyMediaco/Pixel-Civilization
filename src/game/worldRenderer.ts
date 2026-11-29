@@ -121,6 +121,8 @@ export interface PendingNetworkStroke {
 }
 
 export interface WorldCallbacks {
+  onFirstFrame?: () => void;
+  onGraphicsFailure?: (error?: unknown) => void;
   onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[])=>void;
   onTilePlace: (gx: number, gz: number) => void;
   onPendingNetworkStroke?: (stroke: PendingNetworkStroke) => void;
@@ -346,14 +348,18 @@ class ParcelLayer extends THREE.Group {
 export class PixelWorldRenderer {
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
-  private scene: THREE.Scene;
-  private farmActivity: FarmActivityVisuals;
-  private mobilityVisuals: MobilityVisuals;
+  private scene!: THREE.Scene;
+  private farmActivity!: FarmActivityVisuals;
+  private mobilityVisuals!: MobilityVisuals;
   private following?: string;
   private activeTravel?: TravelNetwork;
-  private camera: THREE.PerspectiveCamera;
+  private camera!: THREE.PerspectiveCamera;
   private isSoftwareGl = false;
   private disposed = false;
+  private graphicsFailed = false;
+  private frameId = 0;
+  private frameFence: WebGLSync | null = null;
+  private environmentTarget?: THREE.WebGLRenderTarget;
 
   private callbacks: WorldCallbacks;
   private gameState: GameState;
@@ -482,7 +488,7 @@ export class PixelWorldRenderer {
   private ghostGroup: THREE.Group | null = null;
   private ghostKey = "";
   private curbPreviews = new Map<string,{key:string; original:THREE.Group; ghost:THREE.Group; wasVisible:boolean}>();
-  private cursorOutline: THREE.LineSegments;
+  private cursorOutline!: THREE.LineSegments;
   private groupOutline = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ transparent: true, opacity: 0.92 }));
   private selectionOutlines: THREE.LineSegments[] = [];
@@ -582,7 +588,7 @@ export class PixelWorldRenderer {
 
   private firstFrameAnnounced = false;
 
-  constructor(canvas: HTMLCanvasElement, initialState: GameState, callbacks: WorldCallbacks) {
+  constructor(canvas: HTMLCanvasElement, initialState: GameState, callbacks: WorldCallbacks, private readonly recovery = false) {
     this.canvas = canvas;
     this.gameState = initialState;
     this.callbacks = callbacks;
@@ -590,10 +596,19 @@ export class PixelWorldRenderer {
     // 1. Probe WebGL renderer to adapt gracefully on software GL
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
-      powerPreference: "high-performance",
+      antialias: !recovery,
+      powerPreference: recovery ? "default" : "high-performance",
     });
 
+    try {
+      this.initializeScene();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  private initializeScene(): void {
     const gl = this.renderer.getContext();
     const dbg = gl.getExtension("WEBGL_debug_renderer_info");
     const rendererName = String(
@@ -601,11 +616,11 @@ export class PixelWorldRenderer {
     );
     this.isSoftwareGl = /SwiftShader|llvmpipe|Software|Microsoft Basic Render/i.test(rendererName);
 
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.pixelRatioLimit());
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.97;
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.recovery;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
 
@@ -619,12 +634,18 @@ export class PixelWorldRenderer {
     this.scene.background = new THREE.Color(0xc2e9ff);
     this.scene.fog = new THREE.FogExp2(0xd7f0ff, 0.0021);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environmentIntensity = 0.28;
-    roomEnv.dispose();
-    pmrem.dispose();
+    if (!this.recovery) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      try {
+        this.environmentTarget = pmrem.fromScene(roomEnv, 0.04);
+        this.scene.environment = this.environmentTarget.texture;
+        this.scene.environmentIntensity = 0.28;
+      } finally {
+        roomEnv.dispose();
+        pmrem.dispose();
+      }
+    }
 
     // 3. Camera
     this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 2000);
@@ -636,7 +657,7 @@ export class PixelWorldRenderer {
 
     this.sunLight = new THREE.DirectionalLight(0xfff3db, 2.25);
     this.sunLight.position.set(88, 128, 72);
-    if (!this.isSoftwareGl) {
+    if (this.renderer.shadowMap.enabled) {
       this.sunLight.castShadow = true;
       this.sunLight.shadow.mapSize.set(2048, 2048);
       const d = 135;
@@ -687,7 +708,7 @@ export class PixelWorldRenderer {
     this.overlayGroup.add(this.buildingPulse);
 
     this.bindEvents();
-    this.syncState(initialState, []);
+    this.syncState(this.gameState, []);
     this.scheduleNextFrame();
   }
 
@@ -2688,25 +2709,51 @@ export class PixelWorldRenderer {
 
   // ===================== ANIMATION & RENDER LOOP =====================
 
+  private failGraphics(error?: unknown): void {
+    if (this.disposed || this.graphicsFailed) return;
+    this.graphicsFailed = true;
+    this.callbacks.onGraphicsFailure?.(error);
+  }
+
+  private readonly onContextLost = (event: Event) => {
+    event.preventDefault();
+    this.failGraphics();
+  };
+
+  private readonly renderFrame = () => {
+    if (this.disposed || this.graphicsFailed) return;
+    try {
+      if (this.renderer.getContext().isContextLost()) this.failGraphics();
+      else this.tick();
+    } catch (error) {
+      this.failGraphics(error);
+    }
+  };
+
   private scheduleNextFrame(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.graphicsFailed) return;
     if (!this.isSoftwareGl) {
-      window.requestAnimationFrame(() => this.tick());
+      this.frameId = window.requestAnimationFrame(this.renderFrame);
       return;
     }
     // Keep a single software-rendered frame in flight without synchronously reading the GPU.
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    const fence = this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (fence) gl.flush();
     const next = () => {
-      if (fence && !this.disposed && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
-        window.requestAnimationFrame(next);
+      if (fence && !this.graphicsFailed && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        this.frameId = window.requestAnimationFrame(next);
         return;
       }
       if (fence) gl.deleteSync(fence);
-      if (!this.disposed) this.tick();
+      this.frameFence = null;
+      this.renderFrame();
     };
-    window.requestAnimationFrame(next);
+    this.frameId = window.requestAnimationFrame(next);
+  }
+
+  private pixelRatioLimit(): number {
+    return this.isSoftwareGl || this.recovery ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   }
 
   private tuneDesktopResolution(dt: number): void {
@@ -2718,7 +2765,7 @@ export class PixelWorldRenderer {
     this.frameWindowSeconds = 0;
     this.frameWindowCount = 0;
     const w = window.innerWidth, h = window.innerHeight;
-    const native = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const native = this.pixelRatioLimit();
     const floor = Math.min(native, Math.max(.6, Math.min(.85, Math.sqrt(950_000 / (w * h)))));
     const current = this.renderer.getPixelRatio();
     let next = current;
@@ -2929,7 +2976,12 @@ export class PixelWorldRenderer {
     this.renderer.render(this.scene, this.camera);
     this.projectSelectionRing();
     if (!this.firstFrameAnnounced) {
+      if (this.renderer.getContext().isContextLost()) {
+        this.failGraphics();
+        return;
+      }
       this.firstFrameAnnounced = true;
+      this.callbacks.onFirstFrame?.();
       const first = new IslandFirstFrame();
       window.dispatchEvent(first);
       // Another expensive 3D draw competes with the reveal on phones and software GPUs.
@@ -4678,6 +4730,7 @@ export class PixelWorldRenderer {
   };
 
   private bindEvents(): void {
+    this.canvas.addEventListener("webglcontextlost", this.onContextLost);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     window.addEventListener("pointermove", this.onPointerMove);
     window.addEventListener("pointerup", this.onPointerUp);
@@ -4692,7 +4745,15 @@ export class PixelWorldRenderer {
   }
 
   public dispose(): void {
-    this.updateCurbPreviews();
+    if (this.disposed) return;
+    this.disposed = true;
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    window.cancelAnimationFrame(this.frameId);
+    if (this.frameFence) gl.deleteSync(this.frameFence);
+    this.frameFence = null;
+    this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
+    for (const id of this.curbPreviews.keys()) this.removeCurbPreview(id);
+    this.clearNetworkStrokePreview();
     if (this.ghostGroup) releaseParcelGeometry(this.ghostGroup);
     for (const entry of this.placedEntries.values()) releaseParcelGeometry(entry.group);
     this.setHeatmap("none");
@@ -4700,7 +4761,6 @@ export class PixelWorldRenderer {
     this.engineering.dispose();
     this.templeLights.dispose();
     this.plumes.dispose();
-    this.disposed = true;
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerup", this.onPointerUp);
@@ -4729,13 +4789,15 @@ export class PixelWorldRenderer {
     this.copHeadlightMat.dispose();
     this.sirenRedMat.dispose();
     this.sirenBlueMat.dispose();
-    this.farmActivity.dispose();
+    this.farmActivity?.dispose();
     this.patrolCraft.dispose();
-    this.mobilityVisuals.dispose();
+    this.mobilityVisuals?.dispose();
     this.groupOutline.geometry.dispose();
     this.groupOutline.material.dispose();
     this.buildingPulse.geometry.dispose();
     this.buildingPulse.material.dispose();
+    this.environmentTarget?.dispose();
     this.renderer.dispose();
+    if (!this.canvas.isConnected && !gl.isContextLost()) this.renderer.forceContextLoss();
   }
 }
