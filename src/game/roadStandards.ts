@@ -25,6 +25,11 @@ export const ROAD_TIERS = [
   "Express approaches",
   "Metropolitan corridor",
 ] as const;
+const STONE_BRIDGE_TIERS = [
+  "Rough masonry", "Dressed arch rings", "Cutwater piers", "Coped parapets", "Lantern crossing",
+  "Buttressed masonry", "Recessed stonework", "Landmark portals", "Viewing balconies", "Carved cornices",
+  "Finished landmark",
+] as const;
 export const roadTier = (level: number) => Math.max(1, Math.min(11, Math.floor(level) || 1));
 export function standardRoadLanes(id: string, level: number) {
   const base = id === "freeways" ? 6 : id === "highways" ? 4 : 2;
@@ -40,6 +45,7 @@ export function frontageWidth(id: string) {
       : "One-tile street";
 }
 export function roadStageName(id: string, level: number) {
+  if (id === "stone_bridges") return STONE_BRIDGE_TIERS[roadTier(level) - 1];
   const name = ROAD_TIERS[roadTier(level) - 1];
   return level === 1 && (id === "freeways" || id === "highways")
     ? id === "freeways"

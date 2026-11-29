@@ -1,6 +1,7 @@
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
 import { RenderLayout } from "./renderLayout";
+import { bridgeDeckWidth } from "./bridgeWorks";
 import { periodCar } from "./periodTransit";
 import { eraElementSpec, type EraKey } from "./eraStyles";
 import { presentationActivity, eraActiveSites } from "./eraActivity";
@@ -45,7 +46,7 @@ import {
 } from "./simulation";
 import { TempleLights } from "./faithVisuals";
 import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE, maskOceanFragment } from "./engineeringView";
-import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type InfrastructureTool, type GridPoint } from "./terrain";
+import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint } from "./terrain";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, worldToVoxel } from "./voxelTerrain";
 import { detectCoastRotation, getTerrainInteractionProfile, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { networkRoadProfile } from "./designs/networks";
@@ -134,6 +135,15 @@ export interface WorldCallbacks {
   onSelectElement: (elementId: string | null, additiveShift: boolean) => void;
   onEmptyTileTap?: (gx: number, gz: number) => void;
   onHoverInfo?: (info: { gx: number; gz: number; valid: boolean; reason?: string } | null) => void;
+}
+
+function deckPose(span: Crossing) {
+  const axisX = span.axis === "x";
+  const rise = (span.endHeight - span.startHeight) * (span.direction < 0 ? -1 : 1);
+  const length = Math.hypot(rise, TILE_SIZE), width = bridgeDeckWidth(span);
+  const angle = Math.atan2(rise, TILE_SIZE);
+  return { y: (span.startHeight + span.endHeight) * .5, width: axisX ? length : width,
+    depth: axisX ? width : length, rotationX: axisX ? 0 : -angle, rotationZ: axisX ? angle : 0 };
 }
 
 type RoadVehicleKind =
@@ -1285,8 +1295,9 @@ export class PixelWorldRenderer {
         const ex1 = bounds.maxX * TILE_SIZE;
         const ez0 = bounds.minZ * TILE_SIZE;
         const ez1 = bounds.maxZ * TILE_SIZE;
-        const ey0 = hull ? hull.position.y : entry?.baseY ?? 0;
-        const ey1 = ey0 + Math.max(1.2, (entry?.group.userData.topY as number) || 2.5);
+        const deck = this.selectedMasonryDeck(el);
+        const ey0 = deck?.y ?? (hull ? hull.position.y : entry?.baseY ?? 0);
+        const ey1 = ey0 + (deck ? .35 : Math.max(1.2, (entry?.group.userData.topY as number) || 2.5));
         if (ex0 < minX) minX = ex0;
         if (ex1 > maxX) maxX = ex1;
         if (ez0 < minZ) minZ = ez0;
@@ -1495,7 +1506,24 @@ export class PixelWorldRenderer {
           group.position.set(position.x, position.y, position.z);
           group.rotation.y = voyage.heading;
         }
-        if(terrainOverbuilt||worksSpan && !worksSpan.run.startsWith("junction-")) group.traverse(o=>{if(o instanceof THREE.Mesh)o.visible=false;});
+        const deck = worksSpan && !worksSpan.run.startsWith("junction-") ? deckPose(worksSpan) : undefined;
+        if (terrainOverbuilt || deck) group.traverse(o=>{if(o instanceof THREE.Mesh)o.visible=false;});
+        if (deck && worksSpan) {
+          const pick = new THREE.Mesh(this.unitCubeGeo, this.wrenchMat);
+          pick.position.y = deck.y - baseY - .04;
+          pick.scale.set(deck.width, .10, deck.depth);
+          pick.rotation.set(deck.rotationX, 0, deck.rotationZ);
+          pick.visible = false;
+          pick.userData.crossingDeckPick = true;
+          if (worksSpan.shape === "lift" && !worksSpan.end) {
+            pick.raycast = (ray, hits) => {
+              pick.position.y = surfaceTravelHeight(this.gameState, el.gx, el.gz, worksSpan.axis, .5) - baseY - .04;
+              pick.updateWorldMatrix(true, false);
+              THREE.Mesh.prototype.raycast.call(pick, ray, hits);
+            };
+          }
+          group.add(pick);
+        }
         group.userData.elementId = el.id;
         group.userData.baseY = baseY;
         if (marker) drawStageMarker(group, marker, localSpanX, localSpanZ);
@@ -1548,7 +1576,7 @@ export class PixelWorldRenderer {
         if (wasUpgradeOrMerge && el.animProgress > 0.7) {
           this.spawnCelebrationBurst(
             wx,
-            baseY + Math.min(8, (asset.topY || 2.2) * 0.65),
+            deck ? deck.y + .3 : baseY + Math.min(8, (asset.topY || 2.2) * 0.65),
             wz,
             el.animKind === "merge" ? 26 : 14,
             el.animKind === "merge" ? 0xf4c44e : 0x64f5df,
@@ -1842,6 +1870,11 @@ export class PixelWorldRenderer {
     }
   }
 
+  private selectedMasonryDeck(el: PlacedElement) {
+    const span = this.gameState.infrastructure?.spans[tileKey(el.gx, el.gz)];
+    if (el.defId === "stone_bridges" && span?.catalog && span.shape === "arch") return deckPose(span);
+  }
+
   private rebuildSelectionAndRadiusOverlays(): void {
     for (const line of this.selectionOutlines) {
       line.removeFromParent();
@@ -1855,13 +1888,13 @@ export class PixelWorldRenderer {
       if (!el) return;
       const entry = this.placedEntries.get(id);
       const baseY = entry?.baseY ?? 0;
-      const h = Math.max(1.2, ((entry?.group.userData.topY as number) || 2.5) + 0.3);
+      const deck = this.selectedMasonryDeck(el);
+      const h = deck ? .16 : Math.max(1.2, ((entry?.group.userData.topY as number) || 2.5) + 0.3);
       const [wx, wz] = gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
 
-
       const bounds = roadBounds(el);
-      const width = (bounds.maxX - bounds.minX) * TILE_SIZE;
-      const depth = (bounds.maxZ - bounds.minZ) * TILE_SIZE;
+      const width = deck?.width ?? (bounds.maxX - bounds.minX) * TILE_SIZE;
+      const depth = deck?.depth ?? (bounds.maxZ - bounds.minZ) * TILE_SIZE;
       const hull = this.gameState.mobility?.voyages[id] && entry?.group;
       const swapped = hull && el.rotation % 2 === 1;
       const box = new THREE.BoxGeometry((swapped ? depth : width) + 0.16, h, (swapped ? width : depth) + 0.16);
@@ -1874,7 +1907,8 @@ export class PixelWorldRenderer {
         seg.raycast = () => {}; // The selection decoration must not intercept taps beside the hull.
         hull.add(seg);
       } else {
-        seg.position.set(wx, baseY + h * .5, wz);
+        seg.position.set(wx, (deck ? deck.y + .07 : baseY) + h * .5, wz);
+        if (deck) seg.rotation.set(deck.rotationX, 0, deck.rotationZ);
         this.overlayGroup.add(seg);
       }
       this.selectionOutlines.push(seg);
@@ -3990,7 +4024,7 @@ export class PixelWorldRenderer {
     for (const h of placedHits) {
       let cur: THREE.Object3D | null = h.object;
       while (cur) {
-        if (!cur.visible) break;
+        if (!cur.visible && !cur.userData.crossingDeckPick) break;
         if (cur.userData?.elementId) {
           const elId = cur.userData.elementId as string;
           if (this.selectionFilter !== "all") {

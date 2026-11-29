@@ -4,7 +4,8 @@ import { sharesOceanSurface } from "./coastline";
 import { GRID_SIZE, GRID_HALF, cellIndex } from "./mapBounds";
 import { buildVoxelGeometry, getPixelVoxelMaterial, TILE_SIZE, type PixelVox } from "./voxelCore";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { bridgeRunProfiles, type BridgeRunProfile } from "./bridgeWorks";
+import { bridgeDeckWidth, bridgeRunProfiles, type BridgeRunProfile } from "./bridgeWorks";
+import { stoneBridgeMaterials } from "./stoneBridgeArt";
 import { buildBridgeBay } from "./bridgeBay";
 import { productionPeriod } from "./periods";
 import * as THREE from "three";
@@ -874,16 +875,11 @@ export class EngineeringView {
           s.axis === "x" ? width : len,
           color,
         );
-      const width =
-        s.mode === "foot"
-          ? 1.95
-          : s.mode === "rail"
-            ? 2.45
-            : s.mode === "freeway"
-              ? (s.corridorWidth===3?12:3.9)
-              : s.mode === "highway"
-                ? (s.corridorWidth===2?8:3.5)
-                : 2.8;
+      const width = bridgeDeckWidth(s);
+      const u = s.axis === "x" ? gx : gz;
+      const ramps = s.end ? [-1, 1].map(offset => profiles.get(s.axis === "x" ? tileKey(gx + offset, gz) : tileKey(gx, gz + offset))) : [];
+      const archRamp = ramps.find(run => run?.family === "masonry" && (run.lo === u + 1 || run.lo + run.length === u));
+      const rampStone = archRamp ? stoneBridgeMaterials[archRamp.variant] : undefined;
       for (let n = 0; n < 8; n++) {
         const t = s.direction < 0 ? 1 - (n + 0.5) / 8 : (n + 0.5) / 8,
           y = s.startHeight + (s.endHeight - s.startHeight) * t;
@@ -927,8 +923,13 @@ export class EngineeringView {
           // The rail follows the stored grade while its rectangular steps meet the span trim.
           const half = Math.ceil(width / (2 * VOXEL_PITCH)) * VOXEL_PITCH;
           for (const z of [-half, half - VOXEL_PITCH]) {
-            along(g, -2 + n * 0.5, y + VOXEL_PITCH, z, 0.5, VOXEL_PITCH, VOXEL_PITCH, s.shape === "arch" ? 0xCEB995 : 0x8D9A99);
-            if (n % 4 === 0) along(g, -2 + n * 0.5, y, z, VOXEL_PITCH, VOXEL_PITCH, VOXEL_PITCH, 0x758686);
+            if (rampStone) {
+              along(g, -2 + n * 0.5, y, z, 0.5, VOXEL_PITCH, VOXEL_PITCH, Number.parseInt(rampStone.wall.slice(1), 16));
+              if (archRamp!.tier >= 4) along(g, -2 + n * 0.5, y + VOXEL_PITCH, z, 0.5, VOXEL_PITCH, VOXEL_PITCH, Number.parseInt(rampStone.ring.slice(1), 16));
+            } else {
+              along(g, -2 + n * 0.5, y + VOXEL_PITCH, z, 0.5, VOXEL_PITCH, VOXEL_PITCH, s.shape === "arch" ? 0xCEB995 : 0x8D9A99);
+              if (n % 4 === 0) along(g, -2 + n * 0.5, y, z, VOXEL_PITCH, VOXEL_PITCH, VOXEL_PITCH, 0x758686);
+            }
           }
         }
       }
@@ -953,7 +954,7 @@ export class EngineeringView {
         const a=s.direction<0?s.endHeight:s.startHeight,b=s.direction<0?s.startHeight:s.endHeight;
         const point=(u:number,v:number,h:number)=>[cx+(s.axis==="x"?u:v),h+.021,cz+(s.axis==="x"?v:u)];
         const strip=(v:number,w:number,color:number)=>s.axis==="x"?g.face(point(-2,v,a),point(-2,v+w,a),point(2,v+w,b),point(2,v,b),color):g.face(point(-2,v,a),point(2,v,b),point(2,v+w,b),point(-2,v+w,a),color);
-        for(const side of [-width/2,width/2])g.face(point(-2,side,a-.24),point(2,side,b-.24),point(2,side,b),point(-2,side,a),0x767e7e);
+        for(const side of [-width/2,width/2])g.face(point(-2,side,a-.24),point(2,side,b-.24),point(2,side,b),point(-2,side,a),rampStone ? Number.parseInt(rampStone.shade.slice(1), 16) : 0x767e7e);
         strip(-width/2,width,roman ? (forum?0xcdbb99:masonry) : 0x535c61);
         if (roman) {
           for (let row=1; row<6; row++) {

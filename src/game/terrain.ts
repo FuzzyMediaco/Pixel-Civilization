@@ -1,7 +1,8 @@
 import {corridorConflict,shoulderAt} from "./roadCorridors";
 import {roadWidth,standardRoadLanes} from "./roadStandards";
 import {FARM_ANCHOR_IDS,FARM_MODULE_IDS} from "./expansionCatalog";
-import {railShape,railClearHeight, type RailBridgeKind} from "./bridgeWorks";
+import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, type RailBridgeKind} from "./bridgeWorks";
+import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, transfer } from "./cityEconomy";
 import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
@@ -1437,6 +1438,9 @@ export function buildWaterNavigation(state: GameState) {
   const occ = occupiedMap(state),
     cells = new Map<string, NavigationCell>(),
     wet = new Map<string, { depth: number; level: number; salt: boolean }>();
+  let profiles: ReturnType<typeof bridgeRunProfiles> | undefined;
+  const layouts = new Map<BridgeRunProfile, StoneBridgeSection[]>();
+  const passages = new Map<string, { span: Crossing; run: BridgeRunProfile; arch: StoneBridgeSection; center: number }>();
   function water(x: number, z: number) {
     const k = tileKey(x, z),
       cached = wet.get(k);
@@ -1501,7 +1505,24 @@ export function buildWaterNavigation(state: GameState) {
       clearance = bridgeHeadroom(span, w.level, opening);
       if(span.railType==="timber" || span.railType==="viaduct")width=Math.min(width,3.45);
       const arch = spans.get(span.run);
-      if (arch) {
+      if (span.catalog && e?.defId === "stone_bridges") {
+        profiles ??= bridgeRunProfiles(state);
+        const run = profiles.get(k);
+        if (run?.family === "masonry") {
+          let layout = layouts.get(run);
+          if (!layout) {
+            layout = stoneBridgeSections(run.length, run.variant, run.tier);
+            layouts.set(run, layout);
+          }
+          const center = ((span.axis === "x" ? x : z) - run.lo) * 16 + 8;
+          const opening = layout.find(part => center < part.high)!;
+          passages.set(k, { span, run, arch: opening, center });
+          width = Math.min(width, Math.max(0, opening.radius - Math.abs(center - opening.mid)) * 2 * VOXEL_SIZE);
+          const bed = Math.min(-1, Math.floor((getTerrainCell(state, x, z).elevation - span.deck) / VOXEL_SIZE));
+          clearance = Math.min(clearance, span.deck + stoneBridgeSoffit(opening, run.variant, center, bed) * VOXEL_SIZE - w.level);
+        }
+      }
+      if (arch && !passages.has(k)) {
         const length = arch.max - arch.min + 1,
           center = (arch.min + arch.max) / 2;
         const ratio = Math.min(1, Math.abs((span.axis === "x" ? x : z) - center) / (length / 2));
@@ -1547,7 +1568,20 @@ export function buildWaterNavigation(state: GameState) {
   }
   function canPass(x: number, z: number, v: VesselEnvelope) {
     const c = cell(x, z);
-    return c.depth >= v.draft && c.width >= v.beam && c.clearance >= v.height;
+    if (c.depth < v.draft || c.width < v.beam || c.clearance < v.height) return false;
+    const passage = passages.get(tileKey(x, z));
+    if (!passage) return true;
+    const { span, run, arch, center } = passage;
+    const half = v.beam / (2 * VOXEL_SIZE);
+    // Face-connected arch stones bound the same hull envelope used by the route finder.
+    for (let u = Math.floor(center - half); u < Math.ceil(center + half); u++) {
+      const tile = run.lo + Math.floor(u / 16);
+      const ground = span.axis === "x" ? getTerrainCell(state, tile, z) : getTerrainCell(state, x, tile);
+      const bed = Math.min(-1, Math.floor((ground.elevation - span.deck) / VOXEL_SIZE));
+      const soffit = span.deck + stoneBridgeSoffit(arch, run.variant, u, bed) * VOXEL_SIZE;
+      if (soffit - c.waterLevel < v.height) return false;
+    }
+    return true;
   }
   return {
     cell,
@@ -1557,6 +1591,8 @@ export function buildWaterNavigation(state: GameState) {
       if (d < 0 || !canPass(x, z, v) || !canPass(nx, nz, v)) return false;
       const from = cell(x, z),
         to = cell(nx, nz);
+      const fromArch = passages.get(tileKey(x, z)), toArch = passages.get(tileKey(nx, nz));
+      if (fromArch && toArch && fromArch.run === toArch.run && fromArch.arch !== toArch.arch) return false;
       if (!(from.ports & (1 << d)) || !(to.ports & (1 << (d + 2) % 4))) return false;
       if (Math.abs(from.waterLevel - to.waterLevel) <= 0.7) return true;
       return (

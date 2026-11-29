@@ -2911,7 +2911,7 @@ defineDesigns({
   stone_bridges: {
     footprints: ONE,
     levels: ["Fieldstone Arch", "Dressed-Stone Arch", "Lantern Arch Bridge", "Statue Bridge", "Gilded Royal Bridge"],
-    growth: "Masonry arch bridge that gains coped parapets, lanterns, flower boxes, statues and gilding.",
+    growth: "Straight crossings gain carved masonry arches, lanterns and stone portals as the road widens its reach. Longer runs open a wider central passage.",
     build: buildStoneBridge,
   },
   suspension_bridges: {

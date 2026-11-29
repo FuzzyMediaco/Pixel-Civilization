@@ -6,6 +6,8 @@ import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/
 import { currentPlayer, slotKey, readPlayerItem, writePlayerItem, deviceIssue, onDeviceChange, flushDevice } from "./game/deviceSaves";
 import { RailOperations } from "./components/RailOperations";
 import { rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
+import { catalogBridgeStyle, restyleCatalogBridge } from "./game/catalogBridge";
+import { bridgeTier } from "./game/bridgeWorks";
 import { dispatchFire } from "./game/projectOperations";
 import { dispatchVessel, previewWaterPassage, visualFootprint } from "./game/mobility";
 import { buildingCharges, constructionCost, transfer } from "./game/cityEconomy";
@@ -115,7 +117,6 @@ import {
   getMaxElementLevel,
   getMaxPlacementLevel,
   getStandardFootprintForLevel,
-  styleCount,
 } from "./game/catalog";
 import {
   type CivilizationSaveSlot,
@@ -1674,7 +1675,7 @@ export const App: React.FC = () => {
 
   const handleGodMutateSelected = (
     id: string,
-    patch: { level?: number; variant?: number; rotation?: number },
+    patch: { level?: number; variant?: number | "next"; rotation?: number },
   ) => {
     let mutated = false;
     commitBuildingEdit("Change building",(draft) => {
@@ -1682,13 +1683,15 @@ export const App: React.FC = () => {
       if (!el) return;
       if (patch.level !== undefined) {
         const crossing=draft.infrastructure?.spans[el.gx+","+el.gz];
-        if (patch.level !== el.level && !(crossing&&!crossing.run.startsWith("junction-")?resizeCrossing(draft,el,patch.level):resizeElementForLevel(draft, el, patch.level))) {
+        const joined = crossing && !crossing.run.startsWith("junction-");
+        const level = joined ? bridgeTier(crossing) : el.level;
+        if (patch.level !== level && !(joined ? resizeCrossing(draft, el, patch.level) : resizeElementForLevel(draft, el, patch.level))) {
           const [w, h] = getStandardFootprintForLevel(ELEMENT_BY_ID[el.defId], patch.level);
           showToast({id:"upgrade",title:"More room needed",subtitle:`Clear a ${w}×${h} site for this level.`,tone:"alert"});
           return;
         }
       }
-      if (patch.variant !== undefined) el.variant = patch.variant;
+      if (patch.variant !== undefined) restyleCatalogBridge(draft, el, patch.variant === "next" ? undefined : patch.variant);
       el.animProgress = 0.75;
       el.animKind = "upgrade";
       recomputeConnectivityAndMetrics(draft);
@@ -1999,7 +2002,10 @@ export const App: React.FC = () => {
   };
 
 
-  const selected=gameState.elements.find(e=>e.id===selectedIds[0]);
+  const selectedTile = gameState.elements.find(e => e.id === selectedIds[0]);
+  const selectedSpan = selectedTile?.defId === "stone_bridges"
+    ? gameState.infrastructure?.spans[`${selectedTile.gx},${selectedTile.gz}`] : undefined;
+  const selected = selectedTile && selectedSpan?.catalog ? { ...selectedTile, level: bridgeTier(selectedSpan) } : selectedTile;
   const decorateSelected = selected && gameState.mode !== "idle" && canDecorateForChristmas(ELEMENT_BY_ID[selected.defId]) ? () => {
     const label = christmasActionLabel(selected);
     commitBuildingEdit(label, draft => {
@@ -2951,7 +2957,7 @@ export const App: React.FC = () => {
           }
           onChristmas={decorateSelected}
           onVariant={() => {
-            if (selected) handleGodMutateSelected(selected.id, { variant: (selected.variant + 1) % styleCount(selected.defId) });
+            if (selected) handleGodMutateSelected(selected.id, { variant: "next" });
           }}
           onMove={() => {
             if (selected) setBrush((b) => ({ ...b, kind: "move", movingElementId: selected.id, defId: undefined }));
@@ -2977,10 +2983,10 @@ export const App: React.FC = () => {
             onUpgrade={()=>gameState.mode==="god"?handleGodMutateSelected(selected.id,{level:selected.level+1}):handleUpgradeSelected(selected.id)}
             onLevelDown={()=>handleGodMutateSelected(selected.id,{level:Math.max(1,selected.level-1)})}
             onMove={()=>{setInspectorDetailOpen(false);setBrush(b=>({...b,kind:"move",movingElementId:selected.id,defId:undefined}));}}
-            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? (selected.variant + 1) % styleCount(selected.defId)})}
+            onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? "next"})}
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
-            onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:selected.variant+1})}
+            onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:catalogBridgeStyle(gameState, selected)+1})}
             onFix={openFix} onShowLayer={showLayer}
             links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks()):undefined}/>}
             info={<CityEconomyPanel state={gameState} mutate={editCity} selected={selected} onFocus={focusSite} initialPanel="site" compactSite/>}/>

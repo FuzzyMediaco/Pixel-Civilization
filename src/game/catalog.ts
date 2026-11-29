@@ -1428,7 +1428,7 @@ export const ELEMENTS: CivElementDef[] = [
     passiveNature: true,
     recreation: 6,
     accentHex: "#e8dfc8",
-    description: "Arched limestone bridge with lanterns and parapets.",
+    description: "Join both banks to build a masonry crossing with four styles and eleven upgrades.",
   },
   {
     id: "boardwalks",

@@ -37,6 +37,16 @@ export function railSpanAllows(state: GameState | undefined, gx: number, gz: num
 export function bridgeTier(span: Crossing | undefined) {
   return Math.max(1, Math.min(11, span?.tier ?? 1));
 }
+
+export function bridgeDeckWidth(span: Crossing) {
+  switch (span.mode) {
+    case "foot": return 1.95;
+    case "rail": return 2.45;
+    case "freeway": return span.corridorWidth === 3 ? 12 : 3.9;
+    case "highway": return span.corridorWidth === 2 ? 8 : 3.5;
+    default: return 2.8;
+  }
+}
 export function bridgeFamily(span: Crossing) {
   if (span.mode === "rail") return RAIL_BRIDGES[span.railType ?? (span.shape === "arch" ? "viaduct" : "steel")];
   return {
@@ -57,7 +67,7 @@ export function crossingUpgradePrice(span: Crossing, tiles: number) {
   return Math.ceil((35 + tiles * (span.mode === "rail" ? 22 : 17)) * (1 + 0.34 * bridgeTier(span)));
 }
 
-export type BridgeForm = "suspension" | "gothic" | "arch" | "lift" | "fan" | "trestle" | "rail-truss" | "rail-arch" | "girder";
+export type BridgeForm = "suspension" | "gothic" | "masonry" | "arch" | "lift" | "fan" | "trestle" | "rail-truss" | "rail-arch" | "girder";
 
 function bridgeForm(span: Crossing): BridgeForm {
   if (span.mode === "rail") {
@@ -106,9 +116,9 @@ export interface BridgeBay extends BridgeRunProfile {
   weights: PixelVox;
 }
 
-export function bridgeRunProfile(span: Crossing, lo: number, length: number, variant = 0): BridgeRunProfile {
+export function bridgeRunProfile(span: Crossing, lo: number, length: number, variant = 0, catalogStone = false): BridgeRunProfile {
   const tier = bridgeTier(span);
-  const family = bridgeForm(span);
+  const family = catalogStone && span.catalog && span.shape === "arch" && span.mode !== "rail" ? "masonry" : bridgeForm(span);
   // Keep two main towers on classic long spans. Beyond fourteen tiles, subdivide
   // the waterway again instead of stretching one unsupported central channel.
   const count = length < 3 ? 0 : length < 6 ? 1 : 2 + Math.max(0, Math.floor((length - 7) / 8));
@@ -141,10 +151,10 @@ export function bridgeRunProfiles(state: GameState): Map<string, BridgeRunProfil
   }
   const profiles = new Map<string, BridgeRunProfile>();
   if (!runs.size) return profiles;
-  const catalogVariants = new Map<string, number>();
+  const catalogTiles = new Map<string, PlacedElement>();
   for (const e of state.elements) {
     if (e.defId === "bridges" || e.defId === "stone_bridges" || e.defId === "suspension_bridges" || e.defId === "train_tracks")
-      catalogVariants.set(e.gx + "," + e.gz, e.variant ?? 0);
+      catalogTiles.set(e.gx + "," + e.gz, e);
   }
   for (const tiles of runs.values()) {
     tiles.sort((a, b) => a.coord - b.coord);
@@ -154,8 +164,9 @@ export function bridgeRunProfiles(state: GameState): Map<string, BridgeRunProfil
       while (end < tiles.length && tiles[end].coord === tiles[end - 1].coord + 1) end++;
       const length = end - start;
       const center = tiles[start + Math.floor(length / 2)];
-      const variant = center.span.catalog ? catalogVariants.get(center.key) : 0;
-      const profile = bridgeRunProfile(center.span, tiles[start].coord, length, variant);
+      const variant = center.span.catalog ? catalogTiles.get(center.key)?.variant : 0;
+      const stone = center.span.catalog && tiles.slice(start, end).every(tile => catalogTiles.get(tile.key)?.defId === "stone_bridges");
+      const profile = bridgeRunProfile(center.span, tiles[start].coord, length, variant, stone);
       for (let i = start; i < end; i++) profiles.set(tiles[i].key, profile);
       start = end;
     }
