@@ -22,8 +22,14 @@ const layers:GroundKey[]=["cells","voxels","spans","conduits","streets"];
 const authored = ["defId","gx","gz","spanX","spanZ","rotation","level","variant","edgeOverrides","exteriorLighting","christmasDecorated",
   "overWater","waterUnderlay","sculptsTerrain","roadAxis","crossingAxis","pedestrianDeck","awaitingStreet"] as const;
 
-function layout(el:PlacedElement | undefined):string {
-  return JSON.stringify(el ? authored.map(k=>k==="waterUnderlay" ? layout(el.waterUnderlay) : el[k]) : null);
+function sameLayout(a: PlacedElement | undefined, b: PlacedElement | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return authored.every(key => {
+    if (key === "waterUnderlay") return sameLayout(a.waterUnderlay, b.waterUnderlay);
+    if (key === "edgeOverrides") return JSON.stringify(a[key]) === JSON.stringify(b[key]);
+    return a[key] === b[key];
+  });
 }
 function footprint(e:PlacedElement, keys:Set<string>) {
   for(let x=e.gx;x<e.gx+e.spanX;x++) for(let z=e.gz;z<e.gz+e.spanZ;z++) keys.add(x+","+z);
@@ -61,7 +67,7 @@ export function rememberBuildingEdit(before:GameState, after:GameState, label:st
   const sites:SiteEdit[]=[];
   for(const id of new Set([...old.keys(),...next.keys()])) {
     const previous=old.get(id), current=next.get(id);
-    if(layout(previous)===layout(current)) continue;
+    if(sameLayout(previous,current)) continue;
     sites.push({id,before:previous && structuredClone(previous),after:current && structuredClone(current),
       previousAccount:structuredClone(before.economy?.sites[id]),workAfter:after.economy?.sites[id]?.work});
   }
@@ -72,7 +78,7 @@ export function rememberBuildingEdit(before:GameState, after:GameState, label:st
       const keys=new Set([...Object.keys(before.infrastructure?.[layer]??{}),...Object.keys(after.infrastructure?.[layer]??{})]);
       for(const key of keys) {
         const prev=groundAt(before,layer,key), now=groundAt(after,layer,key);
-        if(JSON.stringify(physicalValue(prev))!==JSON.stringify(physicalValue(now)))
+        if(prev!==now && JSON.stringify(physicalValue(prev))!==JSON.stringify(physicalValue(now)))
           ground.push({key,layer,before:structuredClone(prev),after:structuredClone(now)});
       }
     }
@@ -98,7 +104,7 @@ function overlaps(a:PlacedElement,b:PlacedElement) {
 }
 function conflict(state:GameState,edit:BuildingEdit) {
   const live=new Map(state.elements.map(e=>[e.id,e])), ids=new Set(edit.sites.map(s=>s.id));
-  if(edit.sites.some(s=>layout(live.get(s.id))!==layout(s.after))) return "A later edit changed one of these buildings.";
+  if(edit.sites.some(s=>!sameLayout(live.get(s.id),s.after))) return "A later edit changed one of these buildings.";
   if(routeSignature(state,edit.sites)!==edit.routes) return "A transit line now uses an edited site. Update that route first.";
   if(groundSignature(state,edit.sites)!==edit.guardedGround || edit.ground.some(g=>
     JSON.stringify(physicalValue(groundAt(state,g.layer,g.key)))!==JSON.stringify(physicalValue(g.after))))
@@ -139,7 +145,7 @@ export function undoBuildingEdit(state:GameState): {ok:boolean; reason?:string; 
     if(current) {
       // Preserve live fires, maintenance time, inventories and time since the build.
       for(const k of authored) {
-        if(k==="waterUnderlay" ? layout(prev.waterUnderlay)===layout(site.after?.waterUnderlay) : JSON.stringify(prev[k])===JSON.stringify(site.after?.[k])) continue;
+        if(k==="waterUnderlay" ? sameLayout(prev.waterUnderlay,site.after?.waterUnderlay) : JSON.stringify(prev[k])===JSON.stringify(site.after?.[k])) continue;
         if(prev[k]===undefined) delete current[k];
         else Object.assign(current,{[k]:structuredClone(prev[k])});
       }
@@ -167,4 +173,21 @@ export function undoBuildingEdit(state:GameState): {ok:boolean; reason?:string; 
   state.constructionHistory!.pop();
   recomputeConnectivityAndMetrics(state);
   return {ok:true,label:edit.label,refunded:edit.refund};
+}
+
+/** Voxel writers replace patches and both undo journals replace or append snapshots.
+ * Copy their containers for the transaction without cloning unrelated earthworks. */
+export function cloneEditableGameState(state: GameState): GameState {
+  const { infrastructure, constructionHistory, ...world } = state;
+  const next: GameState = structuredClone(world);
+  if (constructionHistory) next.constructionHistory = [...constructionHistory];
+  if (infrastructure) {
+    const { voxels, undo, ...works } = infrastructure;
+    next.infrastructure = {
+      ...structuredClone(works),
+      undo: [...(undo ?? [])],
+      ...(voxels && { voxels: { ...voxels } }),
+    };
+  }
+  return next;
 }

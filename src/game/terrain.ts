@@ -846,7 +846,7 @@ function restore(i: Infrastructure, c: Change) {
     [i.conduits, c.conduit],
     [i.streets, c.street],
   ] as const)
-    if (value) table[c.key] = value as never;
+    if (value) table[c.key] = structuredClone(value) as never;
     else delete table[c.key];
   if (c.voxel) {
     i.voxels ??= {};
@@ -1324,7 +1324,7 @@ export function undoInfrastructure(state: GameState): boolean {
     })
   )
     return false;
-  state.elements = [...rest, ...edit.removed];
+  state.elements = [...rest, ...structuredClone(edit.removed)];
   for (const c of edit.before) restore(i, c);
   transfer(state, "outside", "treasury", edit.cost, "Public works refund");
   i.undo.pop();

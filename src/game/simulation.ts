@@ -10,7 +10,7 @@ import { activeBlessing, advanceFaith, BLESSINGS, evacuate, faithServices, isSan
 import { advancePatrol, findPatrolDispatch } from "./policeDispatch";
 import { collectFarms,hasFarmRoad,setDistrictReport } from "./farmNetworks";
 import { FARM_MODULE_IDS } from "./expansionCatalog";
-import { GRID_MIN, GRID_MAX } from "./mapBounds";
+import { GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 export { GRID_MIN, GRID_MAX, GRID_HALF } from "./mapBounds";
 import { hasNavigableHarbor, moveVesselBerth, stepMobility, transitLayer, transitReadout, type MobilityState } from "./mobility";
 import { advanceEconomy, buildingCharges, constructionCost, isFreeSurvivalBusiness, treasuryUpkeepRate, stagePopulationThreshold, cityWealth, unlockWealth, taxRateOf, economyOf, effective, enforceAccountHolds, evaluateEconomy, hasAuthority, professionalStaff, transfer, upgradeReadiness, type Economy } from "./cityEconomy";
@@ -75,12 +75,51 @@ export function getTrafficLoadMap(state?: GameState): Map<string, number> {
   return load;
 }
 
-function isCoastalTile(gx: number, gz: number, state?: GameState): boolean {
-  if (getTileTerrainKind(gx, gz, state) !== "land") return true;
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
-    if (getTileTerrainKind(gx + dx, gz + dz,state) !== "land") return true;
+const coastalReach = 2;
+const inlandGridSize = GRID_SIZE + coastalReach * 2;
+const inlandGridMin = GRID_MIN - coastalReach;
+const naturalInlandGrids = new Map<number, Uint8Array>();
+const inlandIndex = (x: number, z: number) => (z - inlandGridMin) * inlandGridSize + x - inlandGridMin;
+
+function inlandGrid(state: GameState): Uint8Array {
+  const version = state.terrainVersion ?? 1;
+  let natural = naturalInlandGrids.get(version);
+  if (!natural) {
+    natural = new Uint8Array(inlandGridSize ** 2);
+    const geography = { terrainVersion: state.terrainVersion };
+    for (let z = inlandGridMin; z <= GRID_MAX + coastalReach; z++) {
+      for (let x = inlandGridMin; x <= GRID_MAX + coastalReach; x++) {
+        natural[inlandIndex(x, z)] = Number(getTerrainCell(geography, x, z).kind === "land");
+      }
+    }
+    naturalInlandGrids.set(version, natural);
   }
-  return false;
+  const edits = state.infrastructure?.cells;
+  if (!edits) return natural;
+  const island = natural.slice();
+  // The padded rim preserves the existing coastal bonus at the playable map's edge.
+  for (const [key, cell] of Object.entries(edits)) {
+    const [x, z] = key.split(",").map(Number);
+    if (x < inlandGridMin || x > GRID_MAX + coastalReach || z < inlandGridMin || z > GRID_MAX + coastalReach) continue;
+    island[inlandIndex(x, z)] = Number(cell.kind === "land");
+  }
+  return island;
+}
+
+function cityLayout(state: GameState, elements = state.elements) {
+  const infra = state.infrastructure;
+  const terrainStamp = [state.islandId, state.terrainVersion ?? 1, infra?.coastlineStamp ?? infra?.stamp ?? infra?.revision ?? 0].join("/");
+  let land: Uint8Array | undefined;
+  return analyzeLayout(elements, (x, z) => {
+    if (!withinMap(x, z)) {
+      return getTerrainCell(state, x, z).kind !== "land" ||
+        [-2, -1, 1, 2].some(d => getTerrainCell(state, x + d, z).kind !== "land" || getTerrainCell(state, x, z + d).kind !== "land");
+    }
+    land ??= inlandGrid(state);
+    const i = inlandIndex(x, z);
+    return !(land[i] && land[i - 1] && land[i + 1] && land[i - 2] && land[i + 2] &&
+      land[i - inlandGridSize] && land[i + inlandGridSize] && land[i - 2 * inlandGridSize] && land[i + 2 * inlandGridSize]);
+  }, terrainStamp);
 }
 
 export const MAINTENANCE_INTERVAL_SEC = 480;
@@ -1523,7 +1562,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   const districts=setDistrictReport(state,farms,parcelOccupancy,parcelEdges);
   // 3. Spatial radii: Police coverage, Fire coverage, and Nuisance proximity
   const waterUnderlays = elements.flatMap(e => e.waterUnderlay ? [e.waterUnderlay] : []);
-  const layout = analyzeLayout(waterUnderlays.length ? [...elements, ...waterUnderlays] : elements, (x,z) => isCoastalTile(x,z,state),String(state.terrainVersion??1)+"/"+(state.infrastructure?.stamp ?? state.infrastructure?.revision??0));
+  const layout = cityLayout(state, waterUnderlays.length ? [...elements, ...waterUnderlays] : elements);
   const railServed = railServedSites(state);
 
   for (const el of elements) {
@@ -3255,7 +3294,7 @@ export function computeHeatmapCells(state: GameState, kind: HeatmapKind): Heatma
   };
 
   if (kind === "landvalue" || kind === "pollution") {
-    const layout = analyzeLayout(state.elements, (x,z)=>isCoastalTile(x,z,state),String(state.terrainVersion??1)+"/"+(state.infrastructure?.stamp ?? state.infrastructure?.revision??0));
+    const layout = cityLayout(state);
     const field = kind === "landvalue" ? layout.landValue : layout.pollution;
     for (let gx = GRID_MIN; gx <= GRID_MAX; gx++) {
       for (let gz = GRID_MIN; gz <= GRID_MAX; gz++) {

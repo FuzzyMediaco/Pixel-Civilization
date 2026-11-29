@@ -275,8 +275,15 @@ export function sampleFootprintTerrain(
  */
 export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: number, cell: TerrainCell): void {
   const key = tileKey(gx, gz);
-  const patch = state.infrastructure?.voxels?.[key];
-  if (!patch) return;
+  const voxels = state.infrastructure?.voxels;
+  const original = voxels?.[key];
+  if (!voxels || !original) return;
+  let patch = original;
+  const setColumn = (idx: number, column?: VoxelColumn) => {
+    if (patch === original) voxels[key] = patch = { ...original, cols: { ...original.cols } };
+    if (column) patch.cols[idx] = column;
+    else delete patch.cols[idx];
+  };
   const baseVx = gx * VOXELS_PER_TILE;
   const baseVz = gz * VOXELS_PER_TILE;
 
@@ -291,27 +298,21 @@ export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: nu
         const raisedWater = cell.depth > 0.01 && Math.abs(cell.waterLevel - SEA) > 0.04;
         const ground = raisedWater ? beachTerraceHeight(state, gx, gz, idx, sand) : 0;
         if (raisedWater && ground < cell.waterLevel) {
-          patch.cols[idx] = {y: ground, m: "sand", beach: true, w: cell.water, wl: cell.waterLevel, wet: true, form: "bank"};
-        } else if (existing) delete patch.cols[idx];
+          if (!existing || existing.y !== ground || existing.m !== "sand" ||
+              existing.w !== cell.water || existing.wl !== cell.waterLevel || !existing.wet || existing.form !== "bank") {
+            setColumn(idx, {y: ground, m: "sand", beach: true, w: cell.water, wl: cell.waterLevel, wet: true, form: "bank"});
+          }
+        } else if (existing) setColumn(idx);
         continue;
       }
       if (!existing) continue;
-      if (cell.depth <= 0.01 || cell.water === "dry") {
-        if (existing.w && existing.w !== "dry") {
-          existing.w = "dry";
-          existing.wl = undefined;
-          existing.wet = existing.y <= SEA + 0.3;
+      const flooded = cell.depth > 0.01 && cell.water !== "dry";
+      if (flooded && existing.y < cell.waterLevel - 0.01) {
+        if (existing.w !== cell.water || existing.wl !== cell.waterLevel || !existing.wet) {
+          setColumn(idx, { ...existing, w: cell.water, wl: cell.waterLevel, wet: true });
         }
-      } else {
-        if (existing.y < cell.waterLevel - 0.01) {
-          existing.w = cell.water;
-          existing.wl = cell.waterLevel;
-          existing.wet = true;
-        } else if (existing.w && existing.w !== "dry") {
-          existing.w = "dry";
-          existing.wl = undefined;
-          existing.wet = true;
-        }
+      } else if (existing.w && existing.w !== "dry") {
+        setColumn(idx, { ...existing, w: "dry", wl: undefined, wet: flooded || existing.y <= SEA + 0.3 });
       }
     }
   }
@@ -323,14 +324,14 @@ export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: nu
         if (patch.cols[idx] || patch.beach?.[idx] != null) continue;
         const s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
         if (s.elevation < cell.waterLevel - 0.01) {
-          patch.cols[idx] = {
+          setColumn(idx, {
             y: s.elevation,
             m: s.material,
             w: cell.water,
             wl: cell.waterLevel,
             wet: true,
             form: cell.form,
-          };
+          });
         }
       }
     }
@@ -892,15 +893,19 @@ export function writeVoxelEditsToState(
 
   for (const edit of edits) {
     let patch = infra.voxels[edit.tileKey];
-    if (!patch) {
-      const coarse = infra.cells[edit.tileKey];
-      if (coarse && edit.col.beach) {
-        // Keep untouched columns of a tile from an older, tile-resolution save.
+    if (!touched.has(edit.tileKey)) {
+      if (patch) {
+        patch = { ...patch, cols: { ...patch.cols }, beach: patch.beach?.slice() };
+      } else {
         patch = { v: 1, cols: {} };
-        for (let idx = 0; idx < VOXELS_PER_TILE ** 2; idx++)
-          patch.cols[idx] = { y: coarse.elevation, m: coarse.material, w: coarse.water, wl: coarse.waterLevel,
-            wet: coarse.depth > 0 || coarse.kind === "coast" || coarse.material === "wetland", form: coarse.form };
-      } else patch = { v: 1, cols: {} };
+        const coarse = infra.cells[edit.tileKey];
+        if (coarse && edit.col.beach) {
+          // Keep untouched columns of a tile from an older, tile-resolution save.
+          for (let idx = 0; idx < VOXELS_PER_TILE ** 2; idx++)
+            patch.cols[idx] = { y: coarse.elevation, m: coarse.material, w: coarse.water, wl: coarse.waterLevel,
+              wet: coarse.depth > 0 || coarse.kind === "coast" || coarse.material === "wetland", form: coarse.form };
+        }
+      }
       infra.voxels[edit.tileKey] = patch;
     }
     if (edit.col.beach || patch.beach?.[edit.idx] != null) beachTiles.add(edit.tileKey);
