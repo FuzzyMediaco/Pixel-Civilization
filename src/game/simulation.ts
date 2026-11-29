@@ -34,6 +34,8 @@ import {
 } from "./catalog";
 import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
+import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
+import { estateSite, levelRects, rotateVec } from "./villaEstate";
 import { markInfrastructureChanged, migrateLegacyAqueducts, CONDUIT_WATER, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
@@ -126,6 +128,8 @@ export interface PlacedElement {
   /** Waterway temporarily covered by a bridge. Restored when the deck is moved or removed. */
   waterUnderlay?: PlacedElement;
   sculptsTerrain?: boolean;
+  /** Courtyard Villa: the island ground this estate sculpted, with the originals it replaced. */
+  estate?: import("./villaTerrain").EstateGround;
   /** Saved coastline grade for beach plots and their sandy facilities. */
   beachGrade?: 1 | 2;
   roadAxis?: RoadAxis;
@@ -651,8 +655,10 @@ export function buildOccupancyMap(elements: PlacedElement[], ignoreIds?: Set<str
   const map = new Map<string, PlacedElement>();
   for (const el of elements) {
     if (ignoreIds?.has(el.id)) continue;
+    const estate = el.defId === COURTYARD_VILLA_ID;
     for (let dx = 0; dx < el.spanX; dx++) {
       for (let dz = 0; dz < el.spanZ; dz++) {
+        if (estate && !estateClaimsTile(el.spanX, el.spanZ, dx, dz)) continue;
         map.set(`${el.gx + dx},${el.gz + dz}`, el);
       }
     }
@@ -681,8 +687,10 @@ export function checkPlacementValid(
   const shoulder = corridorConflict(gx,gz,spanX,spanZ,def.id,undefined,occ,()=>true);
   if(shoulder)return {valid:false,reason:shoulder};
   let waterAccess = false;
+  const estate = def.id === COURTYARD_VILLA_ID;
   for (let dx = 0; dx < spanX; dx++) {
     for (let dz = 0; dz < spanZ; dz++) {
+      if (estate && !estateClaimsTile(spanX, spanZ, dx, dz)) continue;
       const tx = gx + dx;
       const tz = gz + dz;
       const existing=occ.get(`${tx},${tz}`);
@@ -997,6 +1005,7 @@ export function relocateGroup(state: GameState, ids: readonly string[], gx: numb
 
 export function removePlacedElements(state: GameState, ids: Set<string>): void {
   const i=state.infrastructure;
+  for (const e of state.elements) if (ids.has(e.id) && e.estate) restoreEstateGround(state, e);
   if(i){let changed=false;for(const e of state.elements)if(ids.has(e.id)){const k=`${e.gx},${e.gz}`;if(i.spans[k]||i.streets[k]){delete i.spans[k];delete i.streets[k];changed=true;}}if(changed)i.revision++;}
   state.elements = state.elements.flatMap(el => {
     if (!ids.has(el.id)) return [el];
@@ -1076,7 +1085,26 @@ export function resizeElementForLevel(
     let fitted = false;
     const tryDims: [number, number][] = [[wantX, wantZ]];
     if (wantX !== wantZ) tryDims.push([wantZ, wantX]);
-    for (const [tx, tz] of tryDims) {
+    // Estates grow around their house: try the exact anchored rectangle first.
+    if (el.defId === COURTYARD_VILLA_ID) {
+      const site = estateSite(el.variant, el.level);
+      if (site) {
+        const rects = levelRects(site.style);
+        const centre = (r: readonly number[]) => [(r[0] + r[2]) / 32, (r[1] + r[3]) / 32] as const;
+        const [ax, az] = centre(rects[el.level - 1]), [bx, bz] = centre(rects[nextLevel - 1]);
+        const [ox, oz] = rotateVec(el.rotation, bx - ax, bz - az);
+        const gx = el.gx + el.spanX / 2 + ox - wantX / 2, gz = el.gz + el.spanZ / 2 + oz - wantZ / 2;
+        if (Number.isInteger(gx) && Number.isInteger(gz) &&
+            checkPlacementValid(state, def, gx, gz, wantX, wantZ, ignore, occupancy).valid) {
+          el.gx = gx;
+          el.gz = gz;
+          el.spanX = wantX;
+          el.spanZ = wantZ;
+          fitted = true;
+        }
+      }
+    }
+    for (const [tx, tz] of fitted ? [] : tryDims) {
       // Candidate anchors that keep the old footprint inside/overlapping, nearest-to-centre first
       const cands: [number, number, number][] = [];
       for (let ox = -(tx - 1); ox <= el.spanX - 1; ox++) {
@@ -1438,6 +1466,7 @@ function districtConnections(state:GameState,occupancy:Map<string,PlacedElement>
 }
 
 export function recomputeConnectivityAndMetrics(state: GameState): void {
+  syncEstateGrounds(state);
   refreshBeachTides(state);
   migrateLegacyAqueducts(state);
   syncCatalogBridges(state);

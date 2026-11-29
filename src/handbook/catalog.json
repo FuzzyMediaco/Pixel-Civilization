@@ -25301,8 +25301,8 @@
     },
     "description": "A road-connected estate with homes, jobs, working gardens, public parkland and its own local administration.",
     "usage": "Connect the villa to a street and leave room for an 8×8 lot. The estate raises its own terraces as it grows. Garden harvests, jobs, park space and local administration serve the connected city.",
-    "growth": "Each upgrade raises and extends the gardens, with stepped paths and retaining walls. The final 8×8 estate spans a full neighborhood.",
-    "maxLevel": 10,
+    "growth": "Each upgrade claims more land and sculpts the island's real ground into terraces, pools, ponds and groves. The final estate has its own organic shape, up to 16×18 tiles.",
+    "maxLevel": 15,
     "levels": [
       {
         "level": 1,
@@ -25391,6 +25391,51 @@
         "dimensions": [
           8,
           8
+        ],
+        "legacy": false
+      },
+      {
+        "level": 11,
+        "name": "Garden Rooms Estate",
+        "dimensions": [
+          10,
+          10
+        ],
+        "legacy": false
+      },
+      {
+        "level": 12,
+        "name": "Vineyard Terraces",
+        "dimensions": [
+          12,
+          12
+        ],
+        "legacy": false
+      },
+      {
+        "level": 13,
+        "name": "Olive Hill Estate",
+        "dimensions": [
+          13,
+          14
+        ],
+        "legacy": false
+      },
+      {
+        "level": 14,
+        "name": "Fattoria and Avenue",
+        "dimensions": [
+          15,
+          16
+        ],
+        "legacy": false
+      },
+      {
+        "level": 15,
+        "name": "Legendary Estate",
+        "dimensions": [
+          16,
+          18
         ],
         "legacy": false
       }

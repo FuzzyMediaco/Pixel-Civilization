@@ -1,3 +1,4 @@
+import { slimEstateSave } from "./villaTerrain";
 import { newIslandId } from "./islandGifts.mjs";
 import { restoreBeachGround } from "./terrainInteraction";
 import { readPlayerItem, slotKey, writePlayerItem, writePlayerItems, insertPlayerSlot } from "./deviceSaves";
@@ -93,7 +94,7 @@ export function makeSlot(index: number, name: string, state: GameState): Civiliz
     stageName: state.mode === "god" ? "Sandbox" : stage.name,
     money: Math.floor(state.money),
     elementCount: state.elements.length,
-    state,
+    state: slimEstateSave(state),
   };
 }
 

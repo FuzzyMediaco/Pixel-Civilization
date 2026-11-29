@@ -1,3 +1,4 @@
+import { slimEstateSave } from "./villaTerrain";
 import { restoreBeachGround } from "./terrainInteraction";
 import { normalizeEra } from "./eraStyles";
 import { readPlayerItem, writePlayerItems } from "./deviceSaves";
@@ -112,7 +113,7 @@ export function resumeIsland(hash = ""): GameState {
 export function persistMode(state: GameState): boolean {
   try {
     const slim: GameState = {
-      ...state,
+      ...slimEstateSave(state),
       toasts: [],
     };
     const key = saveName(state.mode, state.exampleWorldId);

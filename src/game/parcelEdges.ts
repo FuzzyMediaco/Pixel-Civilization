@@ -1,3 +1,5 @@
+import { COURTYARD_VILLA_ID } from "./courtyardVilla";
+import { estateTileClaimed } from "./villaEstate";
 import { SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
 import { FARM_ANCHOR_IDS,FARM_MODULE_IDS,SCHOOL_IDS } from "./expansionCatalog";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
@@ -176,6 +178,8 @@ export function getParcelEdges(el: ParcelPose, occupancy: ReadonlyMap<string, Pl
     for (let i = 0; i < length; i++) {
       const gx = el.gx + (dx > 0 ? el.spanX - 1 : dx === 0 ? i : 0);
       const gz = el.gz + (dz > 0 ? el.spanZ - 1 : dz === 0 ? i : 0);
+      // An estate's rounded-off corner tiles are not part of it.
+      if (el.defId === COURTYARD_VILLA_ID && !estateTileClaimed(el.spanX, el.spanZ, gx - el.gx, gz - el.gz)) continue;
       const n = occupancy.get(`${gx + dx},${gz + dz}`);
       const slot = slotAt(el,world,gx,gz);
       if (state) {
