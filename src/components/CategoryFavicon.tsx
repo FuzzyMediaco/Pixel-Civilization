@@ -5,6 +5,7 @@ import type { BuildCategory } from "./BuildSheet";
 export const CATEGORY_LABELS: Record<BuildCategory, string> = {
   suggested: "Suggested",
   custom: "Pix Custom",
+  works: "Works",
   housing: "Homes",
   roads_transit: "Roads & Transit",
   commerce: "Shops & Work",

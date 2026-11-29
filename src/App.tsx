@@ -16,7 +16,10 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, type GridPoint, type InfrastructureTool } from "./game/terrain";
+import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculptGesture, sculptDab, endSculptGesture, aqueductRunAt, aqueductRunInfo, shiftAqueductRun, styleAqueductRun, removeAqueductRun, type GridPoint, type InfrastructureTool, type SculptGesture } from "./game/terrain";
+import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
+import { SculptBar, sculptLockStage } from "./components/SculptBar";
+import { AqueductCard, AQUEDUCT_STONES } from "./components/AqueductCard";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool } from "./game/voxelTerrain";
 import { visitPracticeRailway } from "./game/practiceRailway";
 import { ExampleIslands, WorldGuide } from "./components/ExampleIslands";
@@ -457,6 +460,18 @@ export const App: React.FC = () => {
   const pendingWorksRef = useRef<{tool:InfrastructureTool;points:GridPoint[]}|null>(null);
   pendingWorksRef.current = pendingWorks;
   const [worksTool,setWorksTool]=useState<InfrastructureTool|null>(null);
+  const worksToolRef=useRef<InfrastructureTool|null>(null);
+  worksToolRef.current=worksTool;
+  // Live sculpting: one shared brush, a working copy of the city while a stroke is in progress.
+  const [sculptBrush,setSculptBrush]=useState<BrushSettings>(()=>loadBrush(k=>{try{return localStorage.getItem(k);}catch{return null;}}));
+  useEffect(()=>{try{localStorage.setItem(BRUSH_KEY,JSON.stringify(sculptBrush));}catch{/* private mode */}},[sculptBrush]);
+  const [sculptKind,setSculptKind]=useState<LandKind>("raise");
+  const [sculptDrag,setSculptDrag]=useState<{cost:number}|null>(null);
+  const [sculptNotice,setSculptNotice]=useState<{text:string;bad?:boolean}|undefined>();
+  const liveSculpt=useRef<{draft:GameState;g:SculptGesture}|null>(null);
+  const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],stamp:boolean)=>void;end:()=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
+  const [aqueductKeys,setAqueductKeys]=useState<string[]|null>(null);
+  const openSculptRef=useRef<()=>void>(()=>{});
   const [pendingRoadStroke, setPendingRoadStroke] = useState<PendingNetworkStroke | null>(null);
   const pendingRoadStrokeRef = useRef<PendingNetworkStroke | null>(null);
   pendingRoadStrokeRef.current = pendingRoadStroke;
@@ -615,6 +630,7 @@ export const App: React.FC = () => {
   const openSheet=useCallback((id:NavSheet|null,toggle=false,preserveSelection=false)=>{
     setPendingWorks(null);
     if (id !== "sculpt") setWorksTool(null);
+    setAqueductKeys(null);
     setDispatchTarget(undefined);
     setPendingRoadStroke(null);
     setBulkSelectMode(false);
@@ -1239,6 +1255,10 @@ export const App: React.FC = () => {
           if(target){commitState(s=>dispatchVessel(s,target,"sail",[gx,gz]));setDispatchTarget(undefined);openTransit();return true;}
         },
         onInfrastructureStroke: (tool,points)=>setPendingWorks({tool:{...tool},points:points.map(p=>({...p}))}),
+        onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
+        onSculptDab: (path,stamp)=>sculptHandlers.current?.dab(path,stamp),
+        onSculptEnd: ()=>sculptHandlers.current?.end(),
+        onSelectAqueduct: (gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false,
       }, recovering3D);
       rendererRef.current = world;
       world.setAppearanceEra(displayedEraRef.current);
@@ -1513,7 +1533,8 @@ export const App: React.FC = () => {
       else if(e.repeat && ["KeyB","KeyL","KeyC","KeyS","KeyT","KeyM","KeyH","KeyV","KeyR"].includes(e.code)) return;
       else if (["KeyB","KeyL","KeyC","KeyS","KeyM","KeyH"].includes(e.code)) {
         const keys:Record<string,NavSheet>={KeyB:"build",KeyL:"layers",KeyH:"layers",KeyC:"city",KeyS:"sculpt",KeyM:"more"};
-        openSheet(keys[e.code],true);
+        if(e.code==="KeyS")openSculptRef.current();
+        else openSheet(keys[e.code],true);
       } else if (e.code === "KeyT") {
         if (sheetRef.current === "city" && cityTab === "transit") openSheet(null);
         else openTransit();
@@ -1610,7 +1631,7 @@ export const App: React.FC = () => {
     if (defId === "aqueduct") {
       // Aqueducts are traced like roads: drag from a spring, lake or reservoir and they arch over what they cross.
       setBrush(idleBrush);setSelectedIds([]);setInspectorDetailOpen(false);setSheetState(null);
-      setWorksTool({ kind: "aqueduct", height: 3, style: 0, outlet: "auto", level: true });
+      setWorksTool(worksToolFor("aqueduct"));
       return;
     }
     setSelectedIds([]);
@@ -2065,6 +2086,77 @@ export const App: React.FC = () => {
     const update=(draft:GameState)=>{fn(draft);recomputeConnectivityAndMetrics(draft);};
     if(buildingEdit)commitBuildingEdit(buildingEdit,update);
     else commitState(update);
+  };
+  // ---------- Live sculpting and aqueduct runs ----------
+  const aqueductInfo=useMemo(()=>aqueductKeys&&aqueductKeys.every(k=>gameState.infrastructure?.conduits[k])?aqueductRunInfo(gameState,aqueductKeys):null,[aqueductKeys,gameState]);
+  useEffect(()=>{rendererRef.current?.setHighlightTiles(aqueductInfo?aqueductInfo.keys:[]);},[render3D,aqueductInfo]);
+  /** Arm the live brush with a land tool, stepping down to a size the current stage allows. */
+  const armSculpt=(kind:LandKind=sculptKind,b:BrushSettings=sculptBrush)=>{
+    const cur=stateRef.current;
+    let brushNext=b,kindNext=kind;
+    if(sculptLockStage(cur,kindNext,brushNext)){
+      const small={...brushNext,size:"s" as const};
+      if(!sculptLockStage(cur,kindNext,small))brushNext=small;
+      else{kindNext="raise";brushNext=small;}
+    }
+    setSculptKind(kindNext);setSculptBrush(brushNext);
+    setWorksTool(landToolFor(kindNext,brushNext));
+  };
+  const openSculpt=()=>{
+    if(worksTool?.live){setWorksTool(null);return;}
+    openSheet(null);
+    armSculpt();
+    setSculptNotice(undefined);
+    notifyTutorial("open_sculpt");
+  };
+  const setBrushPart=(part:Partial<BrushSettings>)=>{
+    const next={...sculptBrush,...part};
+    setSculptBrush(next);
+    if(worksTool?.live)setWorksTool(landToolFor(sculptKind,next));
+  };
+  openSculptRef.current=openSculpt;
+  sculptHandlers.current={
+    start:(vx,vz)=>{
+      const tool=worksToolRef.current,cur=stateRef.current;
+      if(!tool?.live||cur.gameOver)return false;
+      // Voxel patches are copied on write, so the working copy shares them: only tiles the brush touches redraw.
+      const draft=cloneEditableGameState(cur);
+      const g=beginSculptGesture(draft,tool,vx,vz);
+      if("reason" in g){setSculptNotice({text:g.reason,bad:true});return false;}
+      liveSculpt.current={draft,g};
+      setSculptDrag({cost:0});
+      return true;
+    },
+    dab:(path,stamp)=>{
+      const live=liveSculpt.current;
+      if(!live)return;
+      const went=sculptDab(live.draft,live.g,path,stamp);
+      if(!went&&live.g.stopped)setSculptNotice({text:live.g.stopped,bad:true});
+      rendererRef.current?.previewTerrain(live.draft);
+      setSculptDrag({cost:live.g.cost});
+    },
+    end:()=>{
+      const live=liveSculpt.current;
+      liveSculpt.current=null;
+      setSculptDrag(null);
+      if(!live)return;
+      endSculptGesture(live.draft,live.g);
+      if(!live.g.before.size)return;
+      commitState(d=>{
+        d.infrastructure=live.draft.infrastructure;
+        if(live.g.cost)transfer(d,"treasury","outside",live.g.cost,"Public works");
+        recomputeConnectivityAndMetrics(d);
+      });
+      if(!live.g.stopped)setSculptNotice(undefined);
+    },
+    aqueduct:(gx,gz)=>{
+      if(worksToolRef.current||bulkSelectMode)return false;
+      const keys=aqueductRunAt(stateRef.current,gx,gz);
+      if(!keys)return false;
+      openSheet(null);
+      setAqueductKeys(keys);
+      return true;
+    },
   };
   const focusSite=(id:string)=>{
     setSelectedIds([id]);
@@ -2751,7 +2843,27 @@ export const App: React.FC = () => {
       {movingEl&&<PlacementBar label="Moving" def={ELEMENT_BY_ID[movingEl.defId]} title={"Moving "+ELEMENT_BY_ID[movingEl.defId].name} subtitle="Tap a free spot on the map" hint={hoverBad} hintBad={!!hoverBad}>
         <Button label="Cancel" onClick={()=>setBrush(idleBrush)}/>
       </PlacementBar>}
-      {worksTool&&!pendingWorks&&sheet!=="sculpt"&&(()=>{
+      {worksTool?.live&&!pendingWorks&&sheet!=="sculpt"&&(
+        <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} dragging={!!sculptDrag} runningCost={sculptDrag?.cost??0}
+          perTile={buildingCharges(gameState)?3+2*(worksTool.depth??1):0}
+          canUndo={Boolean(gameState.infrastructure?.undo.length)} canRedo={canRedoInfrastructure(gameState)} notice={sculptNotice}
+          onKind={k=>armSculpt(k,sculptBrush)} onBrush={setBrushPart}
+          onUndo={()=>editCity(d=>{if(!undoInfrastructure(d))pushToast(d,"alert","Undo","Something was built on that ground since, so it can't be undone.");})}
+          onRedo={()=>editCity(d=>{if(!redoInfrastructure(d))pushToast(d,"alert","Redo","Not enough money to redo that.");})}
+          onDone={()=>{setWorksTool(null);setSculptNotice(undefined);}}
+          onAdvanced={gameState.mode==="god"?()=>{setWorksTool(null);openWorks();}:undefined}
+          onNotice={(text,bad)=>setSculptNotice({text,bad})}/>
+      )}
+      {aqueductInfo&&aqueductKeys&&!worksTool&&!sheet&&(
+        <AqueductCard info={aqueductInfo}
+          onShift={delta=>editCity(d=>{shiftAqueductRun(d,aqueductKeys,delta);})}
+          onStyle={style=>editCity(d=>{styleAqueductRun(d,aqueductKeys,style);})}
+          onExtend={()=>{setAqueductKeys(null);setWorksTool({...worksToolFor("aqueduct"),style:aqueductInfo.style});}}
+          onRemove={()=>{const keys=aqueductKeys;editCity(d=>{removeAqueductRun(d,keys);});setAqueductKeys(null);
+            showToast({id:"aqueduct-removed",title:"Aqueduct removed",subtitle:keys.length+" tiles cleared.",action:{label:"Undo",run:()=>editCity(d=>{undoInfrastructure(d);})}});}}
+          onClose={()=>setAqueductKeys(null)}/>
+      )}
+      {worksTool&&!worksTool.live&&!pendingWorks&&sheet!=="sculpt"&&(()=>{
         const isVoxelBrush = isVoxelSculptTool(worksTool);
         const radius = isVoxelBrush ? effectiveVoxelRadius(worksTool) : 0;
         const diam = radius * 2 + 1;
@@ -2766,7 +2878,7 @@ export const App: React.FC = () => {
         const isTerrainFlip = worksTool.kind === "raise" || worksTool.kind === "lower" || worksTool.kind === "smooth";
         return (
           <PlacementBar
-            label="Sculpt"
+            label="Works"
             title={worksToolLabel(worksTool.kind)}
             subtitle={
               worksTool.kind === "bridge"
@@ -2790,6 +2902,24 @@ export const App: React.FC = () => {
                 <IconButton variant="quiet" aria-label="Larger brush" icon={<Plus size={15} />} disabled={radius >= 32} onClick={() => stepRadius(1)} />
               </span>
             )}
+            {worksTool.kind === "aqueduct" && (
+              <span className="ui-sb-seg" role="group" aria-label="Aqueduct height">
+                {([["Auto", undefined], ["Low", 2], ["Mid", 5], ["High", 9]] as const).map(([label, rise]) => (
+                  <button key={label} type="button" className={worksTool.height === rise ? "is-on" : ""} aria-pressed={worksTool.height === rise}
+                    onClick={() => setWorksTool((t) => (t ? { ...t, height: rise } : t))}>{label}</button>
+                ))}
+              </span>
+            )}
+            {worksTool.kind === "aqueduct" && (
+              <span className="ui-sb-swatches" role="group" aria-label="Stone">
+                {AQUEDUCT_STONES.map((st) => (
+                  <button key={st.id} type="button" className={"ui-sb-swatch" + ((worksTool.style ?? 0) === st.id ? " is-on" : "")} aria-pressed={(worksTool.style ?? 0) === st.id}
+                    aria-label={st.label} title={st.label} onClick={() => setWorksTool((t) => (t ? { ...t, style: st.id } : t))}>
+                    <i style={{ background: st.hex }} aria-hidden="true" />
+                  </button>
+                ))}
+              </span>
+            )}
             <IconButton
               variant="quiet"
               aria-label="Undo last sculpt"
@@ -2797,7 +2927,7 @@ export const App: React.FC = () => {
               disabled={!gameState.infrastructure?.undo.length}
               onClick={() => editCity((d) => { undoInfrastructure(d); })}
             />
-            <Button small label="Tools" onClick={openWorks} />
+            <Button small label="Works" onClick={()=>{setBuildCat("works");openSheet("build");}} />
             <IconButton variant="primary" aria-label="Done sculpting" icon={<Check size={20} />} onClick={() => setWorksTool(null)} />
           </PlacementBar>
         );
@@ -2903,6 +3033,25 @@ export const App: React.FC = () => {
               : base;
             const nextPrefs = recordQuickSculptUse(quickMenuPrefsRef.current, toolId);
             handleChangeQuickMenuPrefs(nextPrefs);
+            if (isLandKind(toolId)) {
+              // Land and water tools arm the live brush; shapes that stamp drop one here first.
+              const { gx, gz } = quickBuild;
+              setQuickBuild(null);
+              armSculpt(toolId, sculptBrush);
+              if (landTool(toolId)?.stamp && !sculptLockStage(stateRef.current, toolId, sculptBrush)) {
+                const tool = landToolFor(toolId, sculptBrush);
+                const vx = gx * VOXELS_PER_TILE + 8, vz = gz * VOXELS_PER_TILE + 8;
+                editCity((st) => {
+                  const g = beginSculptGesture(st, tool, vx, vz);
+                  if ("reason" in g) return;
+                  sculptDab(st, g, [{ vx, vz }], true);
+                  endSculptGesture(st, g);
+                  if (g.stopped) pushToast(st, "alert", "Sculpt", g.stopped);
+                });
+              }
+              setSculptNotice({ text: landTool(toolId)?.hint ?? "" });
+              return;
+            }
             if (toolId === "bridge" || qs.tapBehavior === "arm_brush") {
               setWorksTool(configured);
               setQuickBuild(null);
@@ -2921,15 +3070,11 @@ export const App: React.FC = () => {
               setQuickBuild(null);
             }
           }}
+          sculptBrushLabel={BRUSH_SIZES.find((b) => b.id === sculptBrush.size)?.metres}
           onCycleSculptRadius={() => {
-            const presets = [0, 1, 3, 6, 12];
-            const cur = quickMenuPrefsRef.current.quickSculpt.voxelRadius;
-            const idx = presets.findIndex((r) => r > cur);
-            const nextRadius = idx === -1 ? presets[0] : presets[idx];
-            handleChangeQuickMenuPrefs({
-              ...quickMenuPrefsRef.current,
-              quickSculpt: { ...quickMenuPrefsRef.current.quickSculpt, voxelRadius: nextRadius },
-            });
+            const sizes = BRUSH_SIZES.filter((b) => b.id !== "fine");
+            const idx = sizes.findIndex((b) => b.id === sculptBrush.size);
+            setBrushPart({ size: sizes[(idx + 1) % sizes.length].id });
           }}
           onUndoSculpt={() => editCity((d) => { undoInfrastructure(d); })}
           onCustomizeQuickSculpt={() => {
@@ -3039,7 +3184,8 @@ export const App: React.FC = () => {
             info={<CityEconomyPanel state={gameState} mutate={editCity} selected={selected} onFocus={focusSite} initialPanel="site" compactSite/>}/>
         ) : sheet==="build" ? (
           <BuildSheet {...sheetProps} state={gameState} brush={brush} cat={buildCat} onCat={setBuildCat} query={buildQuery} onQuery={setBuildQuery}
-            fix={buildFix} onClearFix={()=>setBuildFix(undefined)} onPick={id=>handleSelectBrushDef(id)}/>
+            fix={buildFix} onClearFix={()=>setBuildFix(undefined)} onPick={id=>handleSelectBrushDef(id)}
+            onPickWorks={kind=>{openSheet(null);setWorksTool(worksToolFor(kind));}}/>
         ) : sheet==="layers" ? (
           <LayersSheet {...sheetProps} state={gameState} active={activeHeatmap} onSelect={l=>{setActiveHeatmap(l);if(l==="power")trackDrawerAction("heatmap_power",0.5);else if(l==="water")trackDrawerAction("heatmap_water",0.5);else if(l==="police")trackDrawerAction("heatmap_safety",0.5);else if(l==="traffic")trackDrawerAction("heatmap_traffic",0.5);if(l!=="none")notifyTutorial("pick_layer");}} onFix={openFix}/>
         ) : sheet==="city" ? (
@@ -3126,7 +3272,7 @@ export const App: React.FC = () => {
         ) : null}
       </AnimatedSheetHost>
 
-      {!hideChrome && <BottomNav active={sheet} onToggle={id=>openSheet(id,true)} badges={{city:issues.length}}
+      {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():openSheet(id,true)} badges={{city:issues.length}}
         visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={!!sheet || ringOpen}/>}
 
       {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity}

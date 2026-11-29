@@ -47,7 +47,7 @@ import {
 import { TempleLights } from "./faithVisuals";
 import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE, maskOceanFragment } from "./engineeringView";
 import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint } from "./terrain";
-import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, worldToVoxel } from "./voxelTerrain";
+import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, voxelCenterWorld, worldToVoxel } from "./voxelTerrain";
 import { detectCoastRotation, getTerrainInteractionProfile, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { networkRoadProfile } from "./designs/networks";
 import { planFirstStreetFacing } from "./streetFacing";
@@ -115,6 +115,9 @@ export interface BuildBrush {
 
 export type BulkSelectFilter = "all" | "roads" | "buildings";
 
+/** Shapes and water bodies stamp once on a tap; other brushes paint. */
+const STAMP_KINDS = new Set(["hill", "mountain", "pond", "lake", "spring"]);
+
 export interface PendingNetworkStroke {
   defId: string;
   points: GridPoint[];
@@ -124,6 +127,13 @@ export interface WorldCallbacks {
   onFirstFrame?: () => void;
   onGraphicsFailure?: (error?: unknown) => void;
   onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[])=>void;
+  /** Live sculpting: a brush gesture starts here; return false to refuse it. */
+  onSculptStart?: (vx: number, vz: number) => boolean;
+  /** One dab along the voxel path dragged since the last dab (a tap stamps once). */
+  onSculptDab?: (path: { vx: number; vz: number }[], stamp: boolean) => void;
+  onSculptEnd?: () => void;
+  /** Tap on an aqueduct channel (it sits above roads, so it wins over them). */
+  onSelectAqueduct?: (gx: number, gz: number) => boolean;
   onTilePlace: (gx: number, gz: number) => void;
   onPendingNetworkStroke?: (stroke: PendingNetworkStroke) => void;
   onCancelPendingStroke?: () => void;
@@ -391,6 +401,10 @@ export class PixelWorldRenderer {
   private hoverVoxel:[number,number]|null=null;
   private worksStroke:GridPoint[]=[];
   private worksAnchor:GridPoint|null=null;
+  private livePreview: GameState | null = null;
+  private liveGesture: { pending: { vx: number; vz: number }[]; last: { vx: number; vz: number }; moved: boolean; timer: number } | null = null;
+  private brushRing: THREE.Group | null = null;
+  private highlightKeys: string[] = [];
   private islandGroup = new THREE.Group();
   private placedGroup = new ParcelLayer();
   private overlayGroup = new THREE.Group();
@@ -1199,7 +1213,25 @@ export class PixelWorldRenderer {
     this.buildingPulse.material.opacity = 0.9 * (1 - progress);
   }
 
+  /** Redraw only the ground and works from a working copy of the city, for live sculpting. */
+  public previewTerrain(state: GameState): void {
+    this.livePreview = state;
+    this.gameState = state;
+    this.engineering.sync(state, this.appearanceEra);
+    const coastalStamp=[state.islandId,state.terrainVersion??1,state.infrastructure?.coastlineStamp??state.infrastructure?.stamp??state.infrastructure?.revision??0].join("/");
+    if(coastalStamp!==this.coastalStamp && this.coastlineTexture && this.naturalCoastline){
+      this.coastalStamp=coastalStamp;
+      this.coastlineTexture.image.data=editedCoastline(state,this.naturalCoastline,this.naturalTide);
+      this.coastlineTexture.needsUpdate=true;
+    }
+  }
+  /** Outline a set of tiles, such as a selected aqueduct run. */
+  public setHighlightTiles(keys: string[]): void {
+    this.highlightKeys = keys;
+    this.updateHoverOverlay();
+  }
   public setInfrastructureTool(tool:InfrastructureTool|null):void{
+    if (this.liveGesture) this.endLiveGesture();
     this.worksTool=tool;this.worksStroke=[];this.worksAnchor=null;this.updateHoverOverlay();
   }
 
@@ -1455,6 +1487,9 @@ export class PixelWorldRenderer {
     this.setBrush(this.brush);
   }
   public syncState(state: GameState, selectedIds: string[]): void {
+    // While a brush stroke is in progress the ground comes from its working copy.
+    if (this.livePreview && this.liveGesture) state = { ...state, infrastructure: this.livePreview.infrastructure };
+    else this.livePreview = null;
     this.gameState = state;
     this.defenseClock.sync(state.activePlaySec, state.activeAttack, this.elapsed);
     if(this.renderedGeography!==(state.terrainVersion??1)){this.clearGeography();this.buildIslandAndOcean();}
@@ -2179,6 +2214,14 @@ export class PixelWorldRenderer {
       this.engineering.showPreview(this.gameState, plan, this.pendingBridgeStroke.tool);
       return;
     }
+    this.updateBrushRing();
+    if (this.worksTool?.live) {
+      this.updateCurbPreviews();
+      this.cursorOutline.visible = false; if (this.ghostGroup) this.ghostGroup.visible = false;
+      this.engineering.showPreview(this.gameState, null);
+      this.callbacks.onHoverInfo?.(null);
+      return;
+    }
     if(this.worksTool && this.hoverGrid){
       this.updateCurbPreviews();
       this.cursorOutline.visible=false;if(this.ghostGroup)this.ghostGroup.visible=false;
@@ -2197,7 +2240,10 @@ export class PixelWorldRenderer {
       const costSummary = plan.cost > 0 ? " · $" + plan.cost : " · Free";
       this.callbacks.onHoverInfo?.({gx,gz,valid:plan.valid,reason:plan.reason||sizeSummary+costSummary+(plan.affected.length?" · "+plan.affected.length+" affected":"")});return;
     }
-    this.engineering.showPreview(this.gameState,null);
+    if (this.highlightKeys.length) {
+      const points = this.highlightKeys.map((k) => { const [gx, gz] = k.split(",").map(Number); return { gx, gz }; });
+      this.engineering.showPreview(this.gameState, { valid: true, reason: "", cost: 0, points, affected: [] });
+    } else this.engineering.showPreview(this.gameState,null);
     if (this.brush.kind === "move" && this.brush.movingGroupIds?.length) {
       this.updateCurbPreviews();
       this.cursorOutline.visible = false;
@@ -4008,6 +4054,78 @@ export class PixelWorldRenderer {
     }
   }
 
+  /** The aqueduct tile under the pointer, found by stepping along the view ray through the channels and arches. */
+  private raycastAqueduct(clientX: number, clientY: number): [number, number] | null {
+    const ducts = this.gameState.infrastructure?.conduits;
+    if (!ducts || !Object.keys(ducts).length) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const { origin, direction } = this.raycaster.ray;
+    for (let t = 0; t < 900; t += 0.4) {
+      const x = origin.x + direction.x * t, y = origin.y + direction.y * t, z = origin.z + direction.z * t;
+      if (y < -2) break;
+      const [gx, gz] = worldToGrid(x, z);
+      const d = ducts[gx + "," + gz];
+      if (d && y <= d.height + 0.7 && y >= d.height - 3.5) return [gx, gz];
+    }
+    return null;
+  }
+
+  private updateBrushRing(): void {
+    const tool = this.worksTool;
+    const show = Boolean(tool?.live && this.hoverVoxel);
+    if (!show) { if (this.brushRing) this.brushRing.visible = false; return; }
+    if (!this.brushRing) {
+      this.brushRing = new THREE.Group();
+      const circle = (r: number, color: number, opacity: number) => {
+        const pts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false }));
+        line.renderOrder = 999;
+        return line;
+      };
+      this.brushRing.add(circle(1, 0xffffff, 0.95), circle(1.03, 0x235944, 0.6), circle(0.5, 0xffffff, 0.5));
+      this.overlayGroup.add(this.brushRing);
+    }
+    const [vx, vz] = this.hoverVoxel!;
+    const r = ((tool!.voxelRadius ?? 8) + 0.5) * VOXEL_PITCH;
+    const [wx, wz] = voxelCenterWorld(vx, vz);
+    const ground = sampleTerrainAt(this.gameState, wx, wz);
+    this.brushRing.position.set(wx, Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity) + 0.12, wz);
+    this.brushRing.scale.set(r, 1, r);
+    this.brushRing.visible = true;
+  }
+
+  private liveDabMs(): number {
+    return 70 + (this.worksTool?.voxelRadius ?? 8) * 0.8;
+  }
+  private flushLiveGesture(final: boolean): void {
+    const g = this.liveGesture;
+    if (!g) return;
+    const kind = this.worksTool?.kind ?? "";
+    // Shaping brushes keep working while held still; water, paint and stamps only follow the finger.
+    const accumulating = !["paint", "pond", "lake", "river", "canal", "bay", "spring", "peninsula", "cliff"].includes(kind) && !STAMP_KINDS.has(kind);
+    let path = g.pending;
+    if (!path.length) {
+      if (final || !accumulating) return;
+      path = [g.last];
+    }
+    this.callbacks.onSculptDab?.(path.length === 1 && path[0] === g.last ? path : [g.last, ...path], false);
+    g.last = path[path.length - 1];
+    g.pending = [];
+  }
+  private endLiveGesture(): void {
+    const g = this.liveGesture;
+    if (!g) return;
+    window.clearInterval(g.timer);
+    if (!g.moved && STAMP_KINDS.has(this.worksTool?.kind ?? "")) this.callbacks.onSculptDab?.([g.last], true);
+    else this.flushLiveGesture(true);
+    this.liveGesture = null;
+    this.livePreview = null;
+    this.callbacks.onSculptEnd?.();
+  }
+
   private computePointerGrid(clientX: number, clientY: number): [number, number] | null {
     const rect = this.canvas.getBoundingClientRect();
     this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -4121,6 +4239,7 @@ export class PixelWorldRenderer {
       };
       this.hadMultiTouch = true;
       this.pendingTouchStart = null;
+      if (this.liveGesture) this.endLiveGesture();
       this.worksStroke = [];
       this.networkStroke = [];
       this.cancelPendingOnTap = false;
@@ -4170,6 +4289,14 @@ export class PixelWorldRenderer {
       return;
     }
 
+    if (e.button === 0 && this.worksTool?.live && g && this.hoverVoxel) {
+      const start = { vx: this.hoverVoxel[0], vz: this.hoverVoxel[1] };
+      if (!this.callbacks.onSculptStart?.(start.vx, start.vz)) return;
+      this.liveGesture = { pending: [], last: start, moved: false, timer: 0 };
+      if (!STAMP_KINDS.has(this.worksTool.kind)) this.callbacks.onSculptDab?.([start], false);
+      this.liveGesture.timer = window.setInterval(() => this.flushLiveGesture(false), this.liveDabMs());
+      return;
+    }
     if (e.button === 0 && this.worksTool && g) {
       const pt: GridPoint =
         isVoxelSculptTool(this.worksTool) && this.hoverVoxel
@@ -4331,6 +4458,17 @@ export class PixelWorldRenderer {
     }
 
     // Camera gestures never need to raymarch the terrain. Editing strokes still sample each event.
+    if (this.liveGesture && this.pointerButton === 0) {
+      this.hoverAt(e.clientX, e.clientY);
+      const g = this.liveGesture;
+      if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 6) g.moved = true;
+      if (this.hoverVoxel) {
+        const [vx, vz] = this.hoverVoxel;
+        const tail = g.pending.at(-1) ?? g.last;
+        if (vx !== tail.vx || vz !== tail.vz) g.pending.push({ vx, vz });
+      }
+      return;
+    }
     const isStroke = this.bulkSelectMode || this.worksStroke.length > 0 ||
       (this.brush.kind === "place" && this.brush.defId && ELEMENT_BY_ID[this.brush.defId]?.isNetwork);
     const g = isStroke ? this.hoverAt(e.clientX, e.clientY) : null;
@@ -4602,6 +4740,10 @@ export class PixelWorldRenderer {
       return;
     }
 
+    if (this.liveGesture) {
+      this.endLiveGesture();
+      return;
+    }
     if (this.worksTool && this.worksStroke.length && e.button === 0) {
       const points = this.worksStroke;
       this.worksStroke = [];
@@ -4627,6 +4769,8 @@ export class PixelWorldRenderer {
         }
       } else {
         if (this.callbacks.onMapTap?.() || (g && this.callbacks.onInspectTile?.(g[0], g[1]))) return;
+        const duct = this.raycastAqueduct(e.clientX, e.clientY);
+        if (duct && this.callbacks.onSelectAqueduct?.(duct[0], duct[1])) return;
         const hitId = this.raycastPlacedElement(e.clientX, e.clientY);
         if (hitId && this.gameState.mobility?.lines.some((l) => l.id === hitId)) this.callbacks.onSelectService?.(hitId);
         else if (hitId) this.callbacks.onSelectElement(hitId, e.shiftKey);
@@ -4637,6 +4781,7 @@ export class PixelWorldRenderer {
   };
 
   private onPointerCancel = (e: PointerEvent) => {
+    if (this.liveGesture) this.endLiveGesture();
     this.worksStroke = [];
     this.worksAnchor = null;
     this.networkStroke = [];

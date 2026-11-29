@@ -1,14 +1,18 @@
 import { eraElementName } from "../game/eraStyles";
 import { usePeriodNames } from "./PeriodPicker";
 import React, { useMemo, useRef } from "react";
-import { Search, X } from "lucide-react";
+import { Construction, Eraser, GitFork, Landmark, Lock, Search, Shield, SlidersHorizontal, Waypoints, X } from "lucide-react";
+import { WORKS_TOOLS, worksToolFor, type LandKind } from "../game/sculptTools";
+import { requiredToolStage } from "../game/terrain";
+
+const WORKS_ICONS: Record<string, typeof Waypoints> = { Waypoints, Landmark, SlidersHorizontal, GitFork, Lock, Shield, Eraser };
 import {
   CATEGORY_META,
   type CivElementDef,
   type ElementCategory,
   ELEMENTS,
 } from "../game/catalog";
-import { buildingCharges, constructionCost, unlockWealth } from "../game/cityEconomy";
+import { buildingCharges, constructionCost, effective, unlockWealth } from "../game/cityEconomy";
 import { type IssueFix, suppliesNeed } from "../game/cityIssues";
 import { isCustomElementId } from "../game/customElements";
 import { buildingLockReason, type GameState } from "../game/simulation";
@@ -16,7 +20,7 @@ import { CategoryFavicon } from "./CategoryFavicon";
 import { ElementFavicon } from "./ElementFavicon";
 import { BottomSheet, type SheetHeight } from "./ui";
 
-export type BuildCategory = "suggested" | "all" | "custom" | ElementCategory;
+export type BuildCategory = "suggested" | "all" | "custom" | "works" | ElementCategory;
 
 export interface BuildSheetBrush {
   kind: string;
@@ -60,6 +64,7 @@ const CAT_LABELS: Record<string, string> = {
   suggested: "Suggested",
   all: "All Elements",
   custom: "Custom",
+  works: "Works",
   ...Object.fromEntries(CATEGORY_META.map((c) => [c.id, c.label])),
 };
 
@@ -79,6 +84,7 @@ export function BuildSheet({
   fix,
   onClearFix,
   onPick,
+  onPickWorks,
   height,
   onHeight,
   onClose,
@@ -92,6 +98,8 @@ export function BuildSheet({
   fix?: IssueFix;
   onClearFix: () => void;
   onPick: (defId: string) => void;
+  /** Arm a construction tool from the Works category (bridges, aqueducts, lanes, locks, dams, remove). */
+  onPickWorks?: (kind: LandKind) => void;
   height: SheetHeight;
   onHeight: (h: SheetHeight) => void;
   onClose: () => void;
@@ -153,6 +161,7 @@ export function BuildSheet({
     { id: "suggested", label: "Suggested" },
     { id: "all", label: "All elements" },
     ...(hasCustom ? [{ id: "custom" as BuildCategory, label: "Custom" }] : []),
+    ...(onPickWorks ? [{ id: "works" as BuildCategory, label: "Works" }] : []),
     ...CATEGORY_META.map((c) => ({ id: c.id as BuildCategory, label: c.label })),
   ];
 
@@ -224,7 +233,7 @@ export function BuildSheet({
                       onCat(c.id);
                     }}
                   >
-                    <CategoryFavicon category={c.id} size={17} />
+                    {c.id === "works" ? <Construction size={17} aria-hidden="true" /> : <CategoryFavicon category={c.id} size={17} />}
                   </button>
                 );
               })}
@@ -233,7 +242,23 @@ export function BuildSheet({
         </div>
       }
     >
-      {items.length === 0 ? (
+      {activeCat === "works" && !searching && onPickWorks ? (
+        <div className="ui-cards is-compact" role="list" aria-label="Works">
+          {WORKS_TOOLS.map((t) => {
+            const Icon = WORKS_ICONS[t.icon] ?? Construction;
+            const stage = requiredToolStage(worksToolFor(t.kind));
+            const locked = (!god || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage;
+            return (
+              <button key={t.kind} type="button" role="listitem" className="ui-card is-compact" disabled={locked}
+                aria-label={t.label + ", " + (locked ? "unlocks at Stage " + stage : t.desc)} onClick={() => onPickWorks(t.kind)}>
+                <span className="ui-works-ico" aria-hidden="true"><Icon size={20} /></span>
+                <b>{t.label}</b>
+                <small>{locked ? "Stage " + stage : t.desc}</small>
+              </button>
+            );
+          })}
+        </div>
+      ) : items.length === 0 ? (
         <div className="ui-empty">
           Nothing unlocked matches {query ? `“${query}”` : "this category"} yet.
         </div>

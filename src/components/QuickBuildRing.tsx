@@ -119,6 +119,7 @@ export function QuickBuildRing({
   treeElements,
   exactParentOrder,
   quickSculptPrefs,
+  sculptBrushLabel,
   canUndoSculpt,
   onPickSculptTool,
   onCycleSculptRadius,
@@ -144,6 +145,8 @@ export function QuickBuildRing({
   treeElements: DecisionTreeLeafElement[];
   exactParentOrder?: DecisionTreeParentId[];
   quickSculptPrefs?: QuickSculptPrefs;
+  /** Width of the shared sculpt brush, in metres. */
+  sculptBrushLabel?: number;
   canUndoSculpt?: boolean;
   onPickSculptTool?: (toolId: QuickSculptToolId) => void;
   onCycleSculptRadius?: () => void;
@@ -272,8 +275,7 @@ export function QuickBuildRing({
           ? `Smart Build ${CATEGORY_LABELS[selectedCategory]}`
           : "Smart Build categories";
 
-  const sculptDiam = (quickSculptPrefs?.voxelRadius ?? 3) * 2 + 1;
-  const sculptMeters = (sculptDiam * VOXEL_PITCH).toFixed(2);
+  const sculptMeters = String(sculptBrushLabel ?? ((quickSculptPrefs?.voxelRadius ?? 3) * 2 + 1) * VOXEL_PITCH);
 
   return (
     <div
@@ -574,14 +576,14 @@ export function QuickBuildRing({
           <button
             type="button"
             className="ui-ring-sculpt-pill"
-            title={`Cycle brush size (${sculptDiam} vox · ${sculptMeters}m)`}
-            aria-label={`Brush size ${sculptDiam} voxels (${sculptMeters} meters)`}
+            title={`Cycle brush size (${sculptMeters} m)`}
+            aria-label={`Brush size ${sculptMeters} metres`}
             onClick={(e) => {
               e.stopPropagation();
               onCycleSculptRadius?.();
             }}
           >
-            {sculptDiam}v · {sculptMeters}m
+            {sculptMeters} m
           </button>
           {canUndoSculpt && onUndoSculpt && (
             <button
