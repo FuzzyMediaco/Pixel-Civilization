@@ -82,9 +82,9 @@ const MODES: { id: GameMode; title: string }[] = [
   { id: "manager", title: "Manager" },
 ];
 const BEHAVIORS: { id: CursorBehavior; label: string; hint: string }[] = [
-  { id: "auto", label: "Smart", hint: "Buildings place once; roads keep drawing until ✓." },
+  { id: "auto", label: "Smart", hint: "Buildings place once. Roads stay active until you tap ×." },
   { id: "select", label: "Once", hint: "Every placement returns to selecting." },
-  { id: "place", label: "Continuous", hint: "Brush stays active until ✓." },
+  { id: "place", label: "Continuous", hint: "Brush stays active until you tap ×." },
 ];
 const FILTERS: { id: SelectionFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -133,6 +133,7 @@ export function SettingsSheet({
   onStartTutorial,
   onStopTutorial,
   headerLead,
+  onBack,
 }: {
   state: GameState;
   height: SheetHeight;
@@ -159,6 +160,7 @@ export function SettingsSheet({
   onStartTutorial?: (m: GameMode) => void;
   onStopTutorial?: () => void;
   headerLead?: React.ReactNode;
+  onBack?: () => void;
 }) {
   const [quickMenusOpen, setQuickMenusOpen] = useState(true);
   const [quickDrawerOpen, setQuickDrawerOpen] = useState(false);
@@ -208,6 +210,7 @@ export function SettingsSheet({
       height={height}
       onHeightChange={onHeight}
       onClose={onClose}
+      onBack={onBack}
       closeLabel="Close Settings"
       headerLead={headerLead}
       dock={

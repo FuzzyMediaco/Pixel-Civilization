@@ -22,10 +22,10 @@ import {
 import { type GameMode, STAGES } from "../game/catalog";
 import type { GameState } from "../game/simulation";
 import { PWAInstallRow } from "./PWAInstallRow";
-import { BottomSheet, Button, type SheetHeight } from "./ui";
+import { BottomSheet, Button, ListRow, type SheetHeight } from "./ui";
 
 export type CursorBehavior = "auto" | "select" | "place";
-export type MorePage = "view" | "mode" | "god" | "settings" | "account" | null;
+export type MorePage = "view" | "mode" | "god" | "settings" | "account" | "tutorial" | "downloads" | null;
 
 const MODES: { id: GameMode; title: string; desc: string }[] = [
   { id: "god", title: "God", desc: "Sandbox: free building, terrain sculpting, weather & clock." },
@@ -40,6 +40,8 @@ const TITLES: Record<Exclude<MorePage, null>, string> = {
   god: "God Tools",
   settings: "Settings",
   account: "Account",
+  tutorial: "Tutorial",
+  downloads: "Downloads",
 };
 
 export function MoreSheet({
@@ -89,10 +91,13 @@ export function MoreSheet({
   godTools: React.ReactNode;
   tutorialMode?: GameMode | null;
   onStartTutorial?: (m: GameMode) => void;
-  onResumeTutorial?: () => void;
+  onResumeTutorial: () => void;
 }) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, state.currentStage - 1))];
   const modeName = MODES.find((m) => m.id === state.mode)?.title ?? state.mode;
+  const progress = page === "tutorial" ? loadTutorialProgress() : null;
+  const resumable = !tutorialMode && progress?.mode === state.mode && progress.status === "paused";
+  const back = page ? () => onPage(null) : undefined;
 
   return (
     <BottomSheet
@@ -101,86 +106,95 @@ export function MoreSheet({
       height={height}
       onHeightChange={onHeight}
       onClose={onClose}
+      onBack={back}
+      scrollKey={page ?? "more"}
       closeLabel="Close More"
       subtitle={page ? undefined : modeName + (state.mode === "god" ? "" : " · Stg " + stage.stage)}
       headerLead={
-        page ? (
+        back && (
           <button
             type="button"
             className="ui-sheet-icon-btn"
             aria-label="Back to More"
             title="Back to More"
-            onClick={() => onPage(null)}
+            onClick={back}
           >
             <ChevronLeft size={16} />
           </button>
-        ) : undefined
+        )
       }
     >
       {!page && (
-        <div className="ui-more-wrap">
-          <div className="ui-more-grid" role="group" aria-label="More actions">
-            <button type="button" className="ui-more-tile" onClick={()=>{onPage("account");onHeight("full");}} title={currentPlayer()?.email ?? "Create an account or sign in"}>
-              <UserRound size={18} aria-hidden="true"/><span>Account</span>
+        <div className="ui-more-grid" role="group" aria-label="More actions">
+          <button type="button" className="ui-more-tile" onClick={()=>{onPage("account");onHeight("full");}} title={currentPlayer()?.email ?? "Create an account or sign in"}>
+            <UserRound size={18} aria-hidden="true"/><span>Account</span>
+          </button>
+          <button type="button" className="ui-more-tile" onClick={() => onPage("settings")} title="Settings, Quick Menus & controls">
+            <Settings size={18} aria-hidden="true" />
+            <span>Settings</span>
+          </button>
+          <button type="button" className="ui-more-tile" onClick={onShop}><BookOpen size={18} aria-hidden="true"/><span>Island Store</span></button>
+          <button type="button" className="ui-more-tile" onClick={() => onPage("tutorial")} title="Tutorial and Handbook">
+            <GraduationCap size={18} aria-hidden="true"/><span>Tutorial</span>
+          </button>
+          {onOpenPixBuilder && (
+            <button type="button" className="ui-more-tile is-accent" onClick={onOpenPixBuilder} title="PixBuilder Studio & Advisor">
+              <Sparkles size={18} aria-hidden="true" />
+              <span>Pix</span>
             </button>
-            <button type="button" className="ui-more-tile" onClick={() => onPage("settings")} title="Settings, Quick Menus & controls">
-              <Settings size={18} aria-hidden="true" />
-              <span>Settings</span>
+          )}
+          <button type="button" className="ui-more-tile" onClick={() => onPage("view")} title="Camera, weather, time & defense">
+            <Cloud size={18} aria-hidden="true" />
+            <span>View</span>
+          </button>
+          <button type="button" className="ui-more-tile" onClick={onSaves} title={`${savedCount} of ${slotCount} save slots used`}>
+            <Save size={18} aria-hidden="true" />
+            <span>Saves</span>
+            {savedCount > 0 && <em className="ui-more-badge">{savedCount}</em>}
+          </button>
+          <button type="button" className="ui-more-tile" onClick={() => onPage("mode")} title={`Current: ${modeName} mode`}>
+            <Gamepad2 size={18} aria-hidden="true" />
+            <span>{modeName}</span>
+          </button>
+          <button type="button" className="ui-more-tile" onClick={onExamples} title="Explore finished example islands">
+            <Map size={18} aria-hidden="true" />
+            <span>Islands</span>
+          </button>
+          <button type="button" className="ui-more-tile" onClick={() => onPage("downloads")}>
+            <Download size={18} aria-hidden="true" />
+            <span>Downloads</span>
+          </button>
+          {state.mode === "god" && (
+            <button type="button" className="ui-more-tile" onClick={() => onPage("god")} title="God tools: clock, snapshots & crime">
+              <FlaskConical size={18} aria-hidden="true" />
+              <span>God Tools</span>
             </button>
-            <button type="button" className="ui-more-tile" onClick={onShop}><BookOpen size={18} aria-hidden="true"/><span>Island Store</span></button>
-            {onResumeTutorial && (() => {
-              const p = loadTutorialProgress();
-              const resumable = !tutorialMode && p && p.mode === state.mode && p.status === "paused";
-              return <button type="button" className="ui-more-tile" onClick={() => { onClose(); onResumeTutorial(); }}
-                title={resumable ? `Resume at step ${p!.stepIndex + 1}` : "Learn to play step by step"}>
-                <GraduationCap size={18} aria-hidden="true"/><span>{resumable ? "Resume tutorial" : "Tutorial"}</span>
-              </button>;
-            })()}
-            {onOpenPixBuilder && (
-              <button type="button" className="ui-more-tile is-accent" onClick={onOpenPixBuilder} title="PixBuilder Studio & Advisor">
-                <Sparkles size={18} aria-hidden="true" />
-                <span>Pix</span>
-              </button>
-            )}
-            <button type="button" className="ui-more-tile" onClick={() => onPage("view")} title="Camera, weather, time & defense">
-              <Cloud size={18} aria-hidden="true" />
-              <span>View</span>
-            </button>
-            <button type="button" className="ui-more-tile" onClick={onSaves} title={`${savedCount} of ${slotCount} save slots used`}>
-              <Save size={18} aria-hidden="true" />
-              <span>Saves</span>
-              {savedCount > 0 && <em className="ui-more-badge">{savedCount}</em>}
-            </button>
-            <button type="button" className="ui-more-tile" onClick={() => onPage("mode")} title={`Current: ${modeName} mode`}>
-              <Gamepad2 size={18} aria-hidden="true" />
-              <span>{modeName}</span>
-            </button>
-            <button type="button" className="ui-more-tile" onClick={onExamples} title="Explore finished example islands">
-              <Map size={18} aria-hidden="true" />
-              <span>Islands</span>
-            </button>
-            <button type="button" className="ui-more-tile" onClick={onOpenHandbook} title="Compact Playbook, Search & 3D Atlas">
-              <BookOpen size={18} aria-hidden="true" />
-              <span>Handbook</span>
-            </button>
-            <a className="ui-more-tile" style={{ textDecoration: "none" }} href={location.protocol === "file:" ? "https://pixelcivilization.app/downloads.html" : "./downloads.html"}>
-              <Download size={18} aria-hidden="true" />
-              <span>Downloads</span>
-            </a>
-            {state.mode === "god" && (
-              <button type="button" className="ui-more-tile" onClick={() => onPage("god")} title="God tools: clock, snapshots & crime">
-                <FlaskConical size={18} aria-hidden="true" />
-                <span>God Tools</span>
-              </button>
-            )}
-            <button type="button" className="ui-more-tile is-danger" onClick={onReset} title="Reset this island">
-              <RotateCcw size={18} aria-hidden="true" />
-              <span>Reset</span>
-            </button>
-          </div>
-          <PWAInstallRow />
+          )}
+          <button type="button" className="ui-more-tile is-danger" onClick={onReset} title="Reset this island">
+            <RotateCcw size={18} aria-hidden="true" />
+            <span>Reset</span>
+          </button>
         </div>
       )}
+
+      {page === "tutorial" && (
+        <div className="ui-list">
+          <ListRow icon={<GraduationCap size={18} />} title={resumable ? "Resume tutorial" : "Play tutorial"}
+            subtitle={resumable ? `Continue at step ${progress.stepIndex + 1}` : "Learn to play step by step"}
+            onClick={onResumeTutorial} />
+          <ListRow icon={<BookOpen size={18} />} title="Handbook" subtitle="Playbook, search & 3D Atlas"
+            onClick={onOpenHandbook} />
+        </div>
+      )}
+
+      <div hidden={page !== "downloads"}>
+        <div className="ui-list">
+          {page === "downloads" && <a className="ui-btn is-small" href={location.protocol === "file:" ? "https://pixelcivilization.app/downloads.html" : "./downloads.html"}>
+            <Download size={18} aria-hidden="true" /><span>Download editions</span>
+          </a>}
+          <PWAInstallRow />
+        </div>
+      </div>
 
       {page === "account" && <PlayerAccount saveNow={saveNow}/>}
       {page === "view" && (

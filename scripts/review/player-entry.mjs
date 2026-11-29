@@ -108,7 +108,8 @@ try {
   await enter("first@example.test", false);
   assert.equal(await page.locator(".ui-tut-card").count(), 0, "The first player's paused tutorial restarted");
   await navigation.getByRole("button", { name: /^More/ }).click();
-  await page.getByRole("button", { name: "Resume tutorial" }).click();
+  await page.getByRole("button", { name: "Tutorial", exact: true }).click();
+  await page.getByRole("button", { name: /^Resume tutorial/ }).click();
   await tutorial(2).waitFor();
   assert.deepEqual(errors, []);
   console.log("Signup, refresh, sign-out, account switching, and tutorial resume passed.");
