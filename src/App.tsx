@@ -1,3 +1,4 @@
+import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
 import { strokeRoadAxis } from "./game/roadCorridors";
 import { downloadWorld, importWorldIntoSlot, readLinkedWorld, type TransferWorld } from "./game/worldTransfer";
@@ -5,7 +6,7 @@ import { creditIslandGift, giftIslandId, newIslandId } from "./game/islandGifts.
 import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/accountSync";
 import { currentPlayer, slotKey, readPlayerItem, writePlayerItem, deviceIssue, onDeviceChange, flushDevice } from "./game/deviceSaves";
 import { RailOperations } from "./components/RailOperations";
-import { rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
+import { cloneEditableGameState, rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
 import { catalogBridgeStyle, restyleCatalogBridge } from "./game/catalogBridge";
 import { bridgeTier } from "./game/bridgeWorks";
 import { dispatchFire } from "./game/projectOperations";
@@ -20,7 +21,7 @@ import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool }
 import { visitPracticeRailway } from "./game/practiceRailway";
 import { ExampleIslands, WorldGuide } from "./components/ExampleIslands";
 import { EXAMPLE_WORLDS, createExampleWorld, type ExampleMode, type ExampleWorldId } from "./game/exampleWorlds";
-import { loadModeState, persistMode, readExampleRoute, resumeIsland, lastActiveSlot, islandSaveKey } from "./game/activeIsland";
+import { loadModeState, modeSaveRecords, persistMode, readExampleRoute, resumeIsland, lastActiveSlot, islandSaveKey } from "./game/activeIsland";
 import { createCanalDistrict } from "./game/canalDistrict";
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Move, Plus, RotateCcw, RotateCw, ShieldAlert, Trash2, Undo2, Waves, X } from "lucide-react";
@@ -125,6 +126,7 @@ import {
   deleteCivilizationSlot,
   loadSaveSlots,
   renameCivilizationSlot,
+  namedIslandSaveRecords,
   persistNamedIsland,
 } from "./game/saveSlots";
 import {
@@ -237,7 +239,17 @@ export const App: React.FC = () => {
     const view = rendererRef.current?.getCameraView();
     if (view) state.cameraView = view;
   }, []);
+  const [islandAutosave] = useState(() => new IslandAutosave(() => {
+    const state = stateRef.current;
+    captureView(state);
+    const named = activeSave.current;
+    return named ? namedIslandSaveRecords(named.index, named.name, state) : modeSaveRecords(state);
+  }, (ok) => {
+    setSaveError(!ok);
+    if (ok) scheduleAccountSync();
+  }));
   const saveActiveMode = useCallback((state: GameState) => {
+    islandAutosave.cancel();
     captureView(state);
     const named = activeSave.current;
     if (!named) return saveModeState(state);
@@ -250,7 +262,7 @@ export const App: React.FC = () => {
       setSaveError(true);
       return false;
     }
-  }, [captureView, saveModeState]);
+  }, [captureView, islandAutosave, saveModeState]);
 
   useEffect(() => {
     const route = new URLSearchParams(location.hash.slice(1));
@@ -657,12 +669,12 @@ export const App: React.FC = () => {
   navigation.current={sheet,morePage,pendingWorks,pendingRoadStroke,bulkSelectMode,dispatchTarget,worksTool,inspectorDetailOpen,quickBuild,quickDrawerOpen};
 
   const commitState = useCallback((mutator: (draft: GameState) => void) => {
-    const next: GameState = structuredClone(stateRef.current);
+    const next = cloneEditableGameState(stateRef.current);
     mutator(next);
     stateRef.current = next;
     setGameState(next);
-    saveActiveMode(next);
-  }, [saveActiveMode]);
+    islandAutosave.queue();
+  }, [islandAutosave]);
 
   const dismissToast=useCallback((id:string)=>{
     setUiToasts(list=>list.filter(t=>t.id!==id));
@@ -1344,19 +1356,7 @@ export const App: React.FC = () => {
   // Simulation loop (250ms tick, pauses active Survival timers when tab is hidden)
   useEffect(() => {
     let lastMs = performance.now(), lastSave=lastMs;
-    let queuedSave: number | undefined;
-    const idleAvailable = typeof window.requestIdleCallback === "function";
-    const unqueue=()=>{
-      if(queuedSave===undefined)return;
-      if(idleAvailable)window.cancelIdleCallback(queuedSave);else window.clearTimeout(queuedSave);
-      queuedSave=undefined;
-    };
-    const flush=()=>{unqueue();return saveActiveMode(stateRef.current);};
-    const queueSave=()=>{
-      if(queuedSave!==undefined)return;
-      // Keep the five-second checkpoint off the simulation/render turn; page hide and island changes flush immediately.
-      queuedSave=idleAvailable ? window.requestIdleCallback(flush,{timeout:750}) : window.setTimeout(flush,0);
-    };
+    const flush=()=>saveActiveMode(stateRef.current);
     const closeSave = () => { if (flush()) void autosync(); };
     const visibility=()=>{if(document.hidden)closeSave();};
     window.addEventListener("pagehide",closeSave);
@@ -1387,14 +1387,14 @@ export const App: React.FC = () => {
         next.elements.some((e) => e.animProgress > 0)
       ) {
         setGameState(next);
-        if(now-lastSave>=5000){queueSave();lastSave=now;}
+        if(now-lastSave>=5000){islandAutosave.queue();lastSave=now;}
       } else {
         rendererRef.current?.syncState(next, selectedIdsRef.current);
       }
     }, 250);
 
-    return () => {unqueue();window.clearInterval(timer);window.removeEventListener("pagehide",closeSave);window.removeEventListener("pixel-save-before-switch",flush);document.removeEventListener("visibilitychange",visibility);};
-  }, []);
+    return () => {islandAutosave.dispose();window.clearInterval(timer);window.removeEventListener("pagehide",closeSave);window.removeEventListener("pixel-save-before-switch",flush);document.removeEventListener("visibilitychange",visibility);};
+  }, [islandAutosave, saveActiveMode]);
 
   // Construction advances on active play time and shares the selected simulation speed.
   useEffect(() => {
@@ -1848,6 +1848,7 @@ export const App: React.FC = () => {
     const savedName = name.trim() || `Civilization ${slotIndex + 1}`;
     try {
       const next = activeSave.current?.index === slotIndex ? current : { ...current, islandId: newIslandId() };
+      islandAutosave.cancel();
       persistNamedIsland(slotIndex, savedName, next);
       stateRef.current = next;
       setGameState(next);
@@ -1919,17 +1920,27 @@ export const App: React.FC = () => {
 
   const handleRenameSlot = (slotIndex: number, name: string) => {
     try {
-      const slots = renameCivilizationSlot(slotIndex,name);
-      const slot = slots[slotIndex];
-      if (slot && activeSave.current?.index === slotIndex) useNamedIsland(slotIndex, slot.name);
-      setSaveSlots(slots);
+      const trimmed = name.trim();
+      if (trimmed && activeSave.current?.index === slotIndex) {
+        islandAutosave.cancel();
+        const current = stateRef.current;
+        captureView(current);
+        persistNamedIsland(slotIndex, trimmed, current);
+        useNamedIsland(slotIndex, trimmed);
+        setSaveSlots(loadSaveSlots());
+      } else {
+        setSaveSlots(renameCivilizationSlot(slotIndex, name));
+      }
       setSlotError("");
       scheduleAccountSync();
     }catch{setSlotError("The name could not be saved in browser storage.");}
   };
 
   const handleDeleteSlot = (slotIndex: number) => {
-    if (activeSave.current?.index === slotIndex && !saveModeState(stateRef.current)) return;
+    if (activeSave.current?.index === slotIndex) {
+      if (!saveModeState(stateRef.current)) return;
+      islandAutosave.cancel();
+    }
     try{setSaveSlots(deleteCivilizationSlot(slotIndex));setSlotError("");}catch{setSlotError("The slot could not be removed from browser storage.");return;}
     if (activeSlotIndex === slotIndex) leaveNamedIsland();
     scheduleAccountSync();

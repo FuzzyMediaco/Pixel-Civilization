@@ -25,6 +25,7 @@ import {
   type InfrastructureTool,
   type WorksPreview,
   type Material,
+  type TerrainCell,
 } from "./terrain";
 import {
   VOXELS_PER_TILE,
@@ -32,6 +33,7 @@ import {
   computeVoxelStrokeEdits,
   isVoxelSculptTool,
   sampleVoxelColumn,
+  type VoxelTilePatch,
 } from "./voxelTerrain";
 import {buildOccupancyMap, getNetworkConnMask, type GameState} from "./simulation";
 
@@ -81,14 +83,15 @@ const faces = [
   [0, 1, 5, 4],
 ];
 class Blocks {
+  private palette = new Map<number, THREE.Color>();
   positions: number[] = [];
   colors: number[] = [];
   face(a: number[], b: number[], c: number[], d: number[], hex: number) {
-    const col = new THREE.Color(hex);
-    for (const v of [a, b, c, a, c, d]) {
-      this.positions.push(...v);
-      this.colors.push(col.r, col.g, col.b);
-    }
+    let col = this.palette.get(hex);
+    if (!col) this.palette.set(hex, col = new THREE.Color(hex));
+    this.positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const { r, g, b: blue } = col;
+    this.colors.push(r, g, blue, r, g, blue, r, g, blue, r, g, blue, r, g, blue, r, g, blue);
   }
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number) {
     if (w <= 0 || h <= 0 || d <= 0) return;
@@ -117,6 +120,12 @@ function maskFragment(channel: "r" | "g") {
 }
 export const maskTerrainFragment = maskFragment("r");
 export const maskOceanFragment = maskFragment("g");
+const terrainChunkSize = 4;
+const terrainChunkKey = (gx: number, gz: number) =>
+  tileKey(Math.floor(gx / terrainChunkSize), Math.floor(gz / terrainChunkSize));
+
+type TerrainTile = { gx: number; gz: number; cell: TerrainCell; signature: string; patch?: VoxelTilePatch };
+
 export class EngineeringView {
   readonly group = new THREE.Group();
   readonly preview = new THREE.Group();
@@ -145,12 +154,22 @@ export class EngineeringView {
     side: THREE.DoubleSide,
   });
   private stamp = "";
+  private terrainStamp = "";
+  private beachLayout = "";
+  private terrainVersion?: number;
+  private terrainTiles = new Map<string, TerrainTile>();
+  private terrainGroup = new THREE.Group();
+  private terrainChunks = new Map<string, THREE.Group>();
+  private bridgeStamp = "";
+  private bridgeMeshes = new Set<THREE.Object3D>();
   private moving = new Map<string, THREE.Mesh>();
   private lights = new Map<string, THREE.Mesh>();
   private weights = new Map<string, THREE.Mesh>();
   private streamMarks: THREE.InstancedMesh | null = null;
   private readonly flowTime = { value: 0 };
   constructor(private readonly drawOceanWithWaves = false) {
+    this.terrainGroup.name = "Edited terrain";
+    this.group.add(this.terrainGroup);
     this.mask = new THREE.DataTexture(this.pixels, GRID_SIZE, GRID_SIZE);
     this.mask.magFilter = THREE.NearestFilter;
     this.mask.minFilter = THREE.NearestFilter;
@@ -185,437 +204,174 @@ export class EngineeringView {
           .replace("#include <color_fragment>", "#include <color_fragment>" + checkerSnippet);
     };
   }
-  private clear(g: THREE.Group) {
-    g.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
-    g.clear();
+  private clear(g: THREE.Group, preserve?: ReadonlySet<THREE.Object3D>) {
+    for (const child of [...g.children]) {
+      if (preserve?.has(child)) continue;
+      child.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
+      child.removeFromParent();
+    }
   }
-  sync(state: GameState, era:EraKey="original") {
-    const roman=era!=="original", forum=era==="rome-forum";
-    const materials=roman ? productionPeriod(era).materials.map(color=>Number.parseInt(color.slice(1),16)) : [];
-    const [masonry,edge,signal]=materials;
+  private syncTerrain(state: GameState) {
     const infra = state.infrastructure;
-    const stamp = era + "|" +
-      (state.terrainVersion ?? 1) +
-      "|" +
-      (infra?.stamp ?? infra?.revision ?? 0) +
-      "|" +
-      Object.keys(infra?.cells ?? {}).length +
-      "|" +
-      Object.keys(infra?.voxels ?? {}).length +
-      "|" +
-      state.elements.map((e) => [e.id, e.defId, e.gx, e.gz, e.level, e.variant, e.disrepair, e.onFire].join("/")).join(";") +
-      "|" +
-      state.weather +
-      "|" +
-      Number(state.metrics.powerSupply > 0 && state.metrics.powerSupply >= state.metrics.powerDemand) +
-      "|" +
-      Object.entries(infra?.storage ?? {})
-        .map(([id, v]) => id + Number(v > 0))
-        .join(",");
-    if (stamp === this.stamp) return;
-    this.stamp = stamp;
-    this.clear(this.group);
-    this.moving.clear();
-    this.weights.clear();
-    const currents: { x: number; y: number; z: number; dx: number; dz: number; phase: number; drop?: number }[] = [];
-    if (this.streamMarks) {
-      (this.streamMarks.material as THREE.Material).dispose();
-      this.streamMarks.dispose();
+    const version = state.terrainVersion ?? 1;
+    const stamp = [state.islandId, version, infra?.coastlineStamp ?? infra?.stamp ?? infra?.revision].join("/");
+    if ((!infra || infra.coastlineStamp !== undefined) && stamp === this.terrainStamp) return;
+    this.terrainStamp = stamp;
+
+    const beachLayout = infra?.beachTerraceLayout ?? "";
+    const dirty = new Set<string>();
+    // Beach profiles and cliff skirts sample neighboring patches. Mark the full tile halo,
+    // including across chunk boundaries, whenever a tile changes or disappears.
+    const markAround = (gx: number, gz: number) => {
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) dirty.add(terrainChunkKey(gx + dx, gz + dz));
+    };
+    const next = new Map<string, TerrainTile>();
+    const tilesByChunk = new Map<string, TerrainTile[]>();
+    for (const [key, cell] of Object.entries(infra?.cells ?? {})) {
+      const [gx, gz] = key.split(",").map(Number);
+      const patch = infra?.voxels?.[key], signature = JSON.stringify(cell);
+      const tile = { gx, gz, cell, signature, patch };
+      const old = this.terrainTiles.get(key);
+      if (!old || old.signature !== signature || old.patch !== patch || version !== this.terrainVersion ||
+          (patch?.beach?.length && beachLayout !== this.beachLayout)) markAround(gx, gz);
+      next.set(key, tile);
+      const chunkKey = terrainChunkKey(gx, gz);
+      const tiles = tilesByChunk.get(chunkKey);
+      if (tiles) tiles.push(tile);
+      else tilesByChunk.set(chunkKey, [tile]);
     }
-    this.streamMarks = null;
-    for (const m of this.lights.values()) (m.material as THREE.Material).dispose();
-    this.lights.clear();
-    this.pixels.fill(0);
-    if (!infra) {
-      this.mask.needsUpdate = true;
-      return;
+    for (const [key, { gx, gz }] of this.terrainTiles) {
+      if (next.has(key)) continue;
+      markAround(gx, gz);
+      const pixel = cellIndex(gx, gz) * 4;
+      this.pixels[pixel] = this.pixels[pixel + 1] = 0;
     }
-    const solid = new Blocks();
-    const voxelWater = new Blocks();
-    const hydro = hydraulics(state);
-    const voxelPatches = infra.voxels ?? {};
-    for (const [k, cell] of Object.entries(infra.cells)) {
-      const [gx, gz] = k.split(",").map(Number),
-        x = gx * 4,
-        z = gz * 4;
-      const maskPixel = cellIndex(gx, gz) * 4;
-      const patch = voxelPatches[k];
-      const hasVoxels = Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length > 0));
-      const tidal = !hasVoxels && this.drawOceanWithWaves && sharesOceanSurface(cell);
-      this.pixels[maskPixel] = 255; // Edited ground gets its own geometry.
-      this.pixels[maskPixel + 1] = tidal ? 0 : 255;
-
-      if (hasVoxels) {
-        // True 16x16 (0.25m) voxel-column meshing with culled vertical skirts and seamless ocean integration
-        const baseVx = gx * VOXELS_PER_TILE;
-        const baseVz = gz * VOXELS_PER_TILE;
-        const samples = new Array(VOXELS_PER_TILE * VOXELS_PER_TILE);
-        let needsOceanMask = !this.drawOceanWithWaves;
-        for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
-          for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
-            const s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
-            samples[lz * VOXELS_PER_TILE + lx] = s;
-            // Only mask the live animated ocean where dry excavated land (e.g. deep canyon)
-            // or depressed freshwater dips below sea level; saltwater shores let the live 0.25m ocean show natively.
-            if (
-              (s.water === "dry" && s.elevation < -0.64) ||
-              (s.water === "fresh" && s.waterLevel < -0.64)
-            ) {
-              needsOceanMask = true;
-            }
-          }
-        }
-        this.pixels[maskPixel + 1] = needsOceanMask ? 255 : 0;
-
-        const sampleRel = (lx: number, lz: number) => {
-          if (lx >= 0 && lx < VOXELS_PER_TILE && lz >= 0 && lz < VOXELS_PER_TILE) {
-            return samples[lz * VOXELS_PER_TILE + lx];
-          }
-          return sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
-        };
-        for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
-          for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
-            const s = samples[lz * VOXELS_PER_TILE + lx];
-            const vx0 = x + lx * VOXEL_PITCH;
-            const vz0 = z + lz * VOXEL_PITCH;
-            const vx1 = vx0 + VOXEL_PITCH;
-            const vz1 = vz0 + VOXEL_PITCH;
-            const y = s.elevation;
-            const mat: Material = s.material;
-            const checker = (baseVx + lx + baseVz + lz) & 1;
-            const skipDeepSeabed = !needsOceanMask && s.water === "salt" && y < -2.25;
-            if (!skipDeepSeabed) {
-              let topCol = checker ? earthAlt[mat] : earth[mat];
-              if (s.beach) {
-                topCol = terraceSandColor(y, checker);
-              } else if (s.wet && mat === "sand") {
-                topCol = s.depth > 0.02 ? (checker ? 0xad8f62 : 0xb49668) : checker ? 0xcab079 : 0xd2b882;
-              } else if (mat === "rock" && y > 6.8) {
-                topCol = checker ? 0xd8e4e0 : 0xe4eeea;
-              }
-              // Top face
-              solid.face([vx0, y, vz0], [vx0, y, vz1], [vx1, y, vz1], [vx1, y, vz0], topCol);
-
-              // Exposed cliff/terrace vertical skirts where neighbor column is lower
-              const sideCol = s.wet && mat === "sand" ? 0xa98d62 : earthSide[mat];
-              const nN = sampleRel(lx, lz - 1).elevation;
-              if (nN < y - 0.005) {
-                solid.face([vx0, nN, vz0], [vx0, y, vz0], [vx1, y, vz0], [vx1, nN, vz0], sideCol);
-              }
-              const nS = sampleRel(lx, lz + 1).elevation;
-              if (nS < y - 0.005) {
-                solid.face([vx1, nS, vz1], [vx1, y, vz1], [vx0, y, vz1], [vx0, nS, vz1], sideCol);
-              }
-              const nW = sampleRel(lx - 1, lz).elevation;
-              if (nW < y - 0.005) {
-                solid.face([vx0, nW, vz1], [vx0, y, vz1], [vx0, y, vz0], [vx0, nW, vz0], sideCol);
-              }
-              const nE = sampleRel(lx + 1, lz).elevation;
-              if (nE < y - 0.005) {
-                solid.face([vx1, nE, vz0], [vx1, y, vz0], [vx1, y, vz1], [vx1, nE, vz1], sideCol);
-              }
-            }
-
-            // Voxel water top surface for freshwater, canals, elevated pools, or masked basins
-            // (open tidal saltwater at SEA uses the live animated 0.25m ocean shader seamlessly)
-            const usesLiveOcean = !needsOceanMask && s.water === "salt" && Math.abs(s.waterLevel - -0.62) < 0.035;
-            if (s.depth > 0.02 && !usesLiveOcean) {
-              const wl = s.waterLevel;
-              const isFoam = s.depth < 0.085 && (s.water === "salt" || (checker === 0 && s.depth < 0.065));
-              const wCol = isFoam
-                ? 0xaee6f0
-                : s.water === "salt"
-                  ? s.depth > 1.35
-                    ? 0x1f7ac7
-                    : s.depth > 0.55
-                      ? 0x2ca2d4
-                      : 0x3dbfe0
-                  : s.depth > 1.0
-                    ? 0x3a99b8
-                    : 0x57c0d2;
-              voxelWater.face([vx0, wl, vz0], [vx0, wl, vz1], [vx1, wl, vz1], [vx1, wl, vz0], wCol);
-            }
-          }
-        }
-        // Preserve animated stream markers and dam/lock 3D works on voxel channels
-        if (cell.depth > 0) {
-          if (hydro.channels.has(k) && cell.flowDir !== undefined) {
-            const [dx, dz] = DIRECTIONS[cell.flowDir];
-            currents.push({
-              x: x + 2 - dx * 0.9 + dz * 0.34,
-              y: cell.waterLevel + 0.035,
-              z: z + 2 - dz * 0.9 + dx * 0.34,
-              dx,
-              dz,
-              phase: (gx * 7 + gz * 5) * 0.14,
-            });
-          }
-          if (cell.gateKind) {
-            const axis = cell.flowDir === 1 || cell.flowDir === 3;
-            for (const offset of [-1, 1]) {
-              solid.box(
-                x + (axis ? 0.85 : 2 + offset * 1.6),
-                cell.waterLevel - 0.3,
-                z + (axis ? 2 + offset * 1.6 : 0.85),
-                axis ? 2.3 : 0.4,
-                1.3,
-                axis ? 0.4 : 2.3,
-                0x807b69,
-              );
-            }
-            if (cell.gateKind === "dam") {
-              const [dx, dz] = DIRECTIONS[cell.flowDir ?? 2];
-              const upstream = getTerrainCell(state, gx - dx, gz - dz);
-              const h = Math.max(0.8, cell.gateHead ?? 1),
-                crest = cell.waterLevel + h + 0.24;
-              const along = (a: number, y: number, b: number, len: number, high: number, w: number, col: number) =>
-                solid.box(x + 2 + (axis ? a : b), y, z + 2 + (axis ? b : a), axis ? len : w, high, axis ? w : len, col);
-              for (const side of [-1, 1]) {
-                const b = side * 1.48;
-                along(-0.58, cell.elevation, b - 0.34, 1.16, crest - cell.elevation + 0.06, 0.68, 0x918e7e);
-                along(-0.68, crest, b - 0.43, 1.36, 0.24, 0.86, 0xaaa38f);
-                along(-0.24, crest + 0.22, b - 0.17, 0.49, 0.45, 0.34, 0x637879);
-              }
-              along(-0.22, crest, -1.94, 0.44, 0.22, 3.88, 0x8b7960);
-              for (const b of [-1.75, -1, -0.22, 0.55, 1.35, 1.8])
-                along(-0.18, crest + 0.22, b, 0.065, 0.35, 0.065, 0x596461);
-              along(-0.18, crest + 0.54, -1.8, 0.07, 0.07, 3.64, 0x697772);
-              if (cell.gate === "closed") {
-                along(-0.16, cell.elevation, -1.2, 0.32, Math.max(0.3, crest - cell.elevation - 0.28), 2.4, 0x657b7a);
-                for (let gy = cell.elevation + 0.32; gy < crest - 0.4; gy += 0.45)
-                  along(-0.22, gy, -1.2, 0.44, 0.07, 2.4, 0xaab4a3);
-                if (upstream.waterLevel > cell.waterLevel + 0.25) {
-                  const sign = dx || dz;
-                  for (const off of [-0.77, 0.59]) {
-                    for (let j = 0; j < 5; j++)
-                      along(
-                        sign * (0.23 + j * 0.1),
-                        cell.waterLevel + 0.03 + (4 - j) * 0.13,
-                        off,
-                        0.23,
-                        0.2,
-                        0.33,
-                        j % 2 ? 0x8ed2cc : 0xb7e6da,
-                      );
-                  }
-                }
-              }
-            } else if (cell.gate === "closed") {
-              solid.box(
-                x + (axis ? 1.9 : 0.2),
-                cell.waterLevel - 0.45,
-                z + (axis ? 0.2 : 1.9),
-                axis ? 0.25 : 3.6,
-                0.95,
-                axis ? 3.6 : 0.25,
-                0x704e35,
-              );
-            } else {
-              for (const off of [0.35, 3.25])
-                solid.box(
-                  x + (axis ? 1 : off),
-                  cell.waterLevel - 0.25,
-                  z + (axis ? off : 1),
-                  axis ? 1.9 : 0.22,
-                  0.7,
-                  axis ? 0.22 : 1.9,
-                  0x947444,
-                );
-            }
-          }
-        }
-        continue;
+    this.terrainTiles = next;
+    this.terrainVersion = version;
+    this.beachLayout = beachLayout;
+    for (const key of dirty) {
+      const old = this.terrainChunks.get(key);
+      if (old) {
+        this.clear(old);
+        old.removeFromParent();
+        this.terrainChunks.delete(key);
       }
+      const tiles = tilesByChunk.get(key);
+      if (!tiles) continue;
+      const chunk = new THREE.Group();
+      const solid = new Blocks(), voxelWater = new Blocks();
+      for (const tile of tiles) this.meshTerrainTile(state, tile, solid, voxelWater);
+      if (solid.positions.length) chunk.add(solid.mesh(this.material));
+      if (voxelWater.positions.length) chunk.add(voxelWater.mesh(this.voxelWaterMat));
+      this.terrainGroup.add(chunk);
+      this.terrainChunks.set(key, chunk);
+    }
+    if (dirty.size) this.mask.needsUpdate = true;
+  }
+  private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks, voxelWater: Blocks) {
+    const x = gx * 4, z = gz * 4;
+    const maskPixel = cellIndex(gx, gz) * 4;
+    const hasVoxels = Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length > 0));
+    const tidal = !hasVoxels && this.drawOceanWithWaves && sharesOceanSurface(cell);
+    this.pixels[maskPixel] = 255; // Edited ground gets its own geometry.
+    this.pixels[maskPixel + 1] = tidal ? 0 : 255;
 
-      // Each edited cell owns its ground. Untouched coast retains the original island mesh.
-      const dry = !cell.depth,
-        base = cell.elevation;
-      const neighbors = DIRECTIONS.map(([dx, dz]) => getTerrainCell(state, gx + dx, gz + dz));
-      const rugged = cell.form === "bank" && (cell.material === "rock" || cell.material === "snow");
-      const inset = cell.form === "canal" ? 0.18 : rugged ? 1.48 : 0.65;
-      const coords = [0, inset, 4 - inset, 4];
-      const heights = Array.from({ length: 4 }, (_, iz) =>
-        Array.from({ length: 4 }, (_, ix) => {
-          const dx = ix === 0 ? -1 : ix === 3 ? 1 : 0,
-            dz = iz === 0 ? -1 : iz === 3 ? 1 : 0;
-          if (!dx && !dz) {
-            return rugged ? base + 0.26 * Math.sin(gx * 4.31 + gz * 9.75 + ix * 2.33 + iz * 1.8) : base;
-          }
-          let total = base,
-            count = 1;
-          for (const [ox, oz] of [
-            [dx, 0],
-            [0, dz],
-            [dx, dz],
-          ])
-            if (ox || oz) {
-              const nb = infra.cells[tileKey(gx + ox, gz + oz)];
-              if (!nb) return naturalElevation(x + coords[ix], z + coords[iz], state.terrainVersion);
-              total += nb.elevation;
-              count++;
-            }
-          return total / count;
-        }),
-      );
-      for (let rz = 0; rz < 3; rz++)
-        for (let rx = 0; rx < 3; rx++) {
-          // Match the natural seabed cutoff so a dredged tile cannot tint the waves at its outer edge.
+    if (hasVoxels) {
+      // True 16x16 (0.25m) voxel-column meshing with culled vertical skirts and seamless ocean integration
+      const baseVx = gx * VOXELS_PER_TILE;
+      const baseVz = gz * VOXELS_PER_TILE;
+      const samples = new Array(VOXELS_PER_TILE * VOXELS_PER_TILE);
+      let needsOceanMask = !this.drawOceanWithWaves;
+      for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
+        for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
+          const s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
+          samples[lz * VOXELS_PER_TILE + lx] = s;
+          // Only mask the live animated ocean where dry excavated land (e.g. deep canyon)
+          // or depressed freshwater dips below sea level; saltwater shores let the live 0.25m ocean show natively.
           if (
-            tidal &&
-            Math.max(heights[rz][rx], heights[rz + 1][rx], heights[rz][rx + 1], heights[rz + 1][rx + 1]) < -2
-          )
-            continue;
-          const vert = (i: number, j: number) => [x + coords[i], heights[j][i], z + coords[j]];
-          const rockFace = heights[rz][rx] + heights[rz + 1][rx + 1];
-          const rockPalette = [0x918777, 0x978d7a, 0xa39983, 0x8e8c7e];
-          const color = rugged
-            ? rockFace > 13
-              ? (rx + rz) % 3 === 0
-                ? 0xcdd4ca
-                : 0xe0e2d6
-              : rockFace < 3.6
-                ? 0x8a9b6e
-                : rockPalette[Math.abs(gx * 7 + gz * 3 + rx + rz * 2) % 4]
-            : dry || (rx === 1 && rz === 1)
-              ? earth[cell.material]
-              : 0xc1a378;
-          solid.face(vert(rx, rz), vert(rx, rz + 1), vert(rx + 1, rz + 1), vert(rx + 1, rz), color);
-        }
-      const corners = [
-        [x, z],
-        [x + 4, z],
-        [x + 4, z + 4],
-        [x, z + 4],
-      ];
-      for (let side = 0; side < 4; side++) {
-        if (!cell.depth || neighbors[side].depth > 0) continue;
-        const [dx, dz] = DIRECTIONS[side],
-          a = corners[side],
-          b = corners[(side + 1) % 4];
-        const local = (along: number, inset: number, y: number) => [
-          a[0] + (b[0] - a[0]) * along - dx * inset,
-          y,
-          a[1] + (b[1] - a[1]) * along - dz * inset,
-        ];
-        if (cell.form === "canal") {
-          for (let n = 0; n < 8; n++) {
-            const width = 0.117,
-              y = cell.waterLevel,
-              shade = n % 3 === 0 ? 0x9c846c : 0xaf967b;
-            solid.face(
-              local(n / 8, 0.08, y - 0.4),
-              local(n / 8 + width, 0.08, y - 0.4),
-              local(n / 8 + width, 0.08, y + 0.18),
-              local(n / 8, 0.08, y + 0.18),
-              shade,
-            );
-            solid.face(
-              local(n / 8, -0.07, y + 0.19),
-              local(n / 8 + width, -0.07, y + 0.19),
-              local(n / 8 + width, 0.11, y + 0.19),
-              local(n / 8, 0.11, y + 0.19),
-              0xd7c09d,
-            );
-          }
-          if ((gx + gz + side) % 3 === 0) {
-            const [ax, ay, az] = local(0.42, 0, cell.waterLevel + 0.2);
-            solid.box(ax - 0.08, ay, az - 0.08, 0.16, 0.28, 0.16, 0x4d5550);
+            (s.water === "dry" && s.elevation < -0.64) ||
+            (s.water === "fresh" && s.waterLevel < -0.64)
+          ) {
+            needsOceanMask = true;
           }
         }
       }
-      const naturalWater = cell.depth > 0 && cell.form !== "canal";
-      const canyon = cell.form === "canyon";
-      if (naturalWater || canyon) {
-        // Clip exposed corners inside the owning tile. Shared wet edges stay open from bank to bank.
-        const exposed = neighbors.map((n) =>
-          canyon ? n.form !== "canyon" && n.elevation > base + 0.1 : n.depth === 0,
-        );
-        const level = naturalWater ? cell.waterLevel : base + 0.02;
-        const center = [x + 2, level, z + 2];
-        const waterColor = cell.water === "salt" ? 0x40aebc : 0x56b2c3;
-        const boundary: { outer: number[]; edge: number[]; hasBank: boolean }[] = [];
-        for (let j = 0; j < 4; j++) {
-          const prev = (j + 3) % 4;
-          const [vx, vz] = corners[j],
-            [pnx, pnz] = DIRECTIONS[prev],
-            [nx, nz] = DIRECTIONS[j];
-          // The shared vertex supplies the same offset on either side of a tile seam.
-          const wave = 0.5 + 0.5 * Math.sin(vx * 0.77 + vz * 0.51),
-            lip = 0.14 + 0.16 * wave,
-            cut = (canyon ? 0.95 : 0.72) + wave * 0.45;
-          const cornerBank = Math.max(level + 0.025, heights[j >= 2 ? 3 : 0][j === 1 || j === 2 ? 3 : 0]);
-          const add = (dx: number, dz: number, hasBank = exposed[j]) =>
-            boundary.push({ outer: [vx, cornerBank + 0.01, vz], edge: [vx + dx, level, vz + dz], hasBank });
-          if (exposed[prev] && exposed[j]) {
-            add(-pnx * lip - nx * cut, -pnz * lip - nz * cut);
-            add(-pnx * cut - nx * lip, -pnz * cut - nz * lip);
-          } else
-            add(
-              -(exposed[prev] ? pnx * lip : 0) - (exposed[j] ? nx * lip : 0),
-              -(exposed[prev] ? pnz * lip : 0) - (exposed[j] ? nz * lip : 0),
-            );
-          if (exposed[j]) {
-            const end = corners[(j + 1) % 4],
-              mx = (vx + end[0]) / 2,
-              mz = (vz + end[1]) / 2;
-            const shift =
-              (canyon ? 0.29 : 0.16) + (0.5 + 0.5 * Math.sin(mx * 0.46 + mz * 0.84)) * (canyon ? 0.5 : 0.27);
-            boundary.push({
-              outer: [mx, Math.max(level + 0.03, neighbors[j].elevation) + 0.008, mz],
-              edge: [mx - nx * shift, level, mz - nz * shift],
-              hasBank: true,
-            });
+      this.pixels[maskPixel + 1] = needsOceanMask ? 255 : 0;
+
+      const sampleRel = (lx: number, lz: number) => {
+        if (lx >= 0 && lx < VOXELS_PER_TILE && lz >= 0 && lz < VOXELS_PER_TILE) {
+          return samples[lz * VOXELS_PER_TILE + lx];
+        }
+        return sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
+      };
+      for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
+        for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
+          const s = samples[lz * VOXELS_PER_TILE + lx];
+          const vx0 = x + lx * VOXEL_PITCH;
+          const vz0 = z + lz * VOXEL_PITCH;
+          const vx1 = vx0 + VOXEL_PITCH;
+          const vz1 = vz0 + VOXEL_PITCH;
+          const y = s.elevation;
+          const mat: Material = s.material;
+          const checker = (baseVx + lx + baseVz + lz) & 1;
+          const skipDeepSeabed = !needsOceanMask && s.water === "salt" && y < -2.25;
+          if (!skipDeepSeabed) {
+            let topCol = checker ? earthAlt[mat] : earth[mat];
+            if (s.beach) {
+              topCol = terraceSandColor(y, checker);
+            } else if (s.wet && mat === "sand") {
+              topCol = s.depth > 0.02 ? (checker ? 0xad8f62 : 0xb49668) : checker ? 0xcab079 : 0xd2b882;
+            } else if (mat === "rock" && y > 6.8) {
+              topCol = checker ? 0xd8e4e0 : 0xe4eeea;
+            }
+            // Top face
+            solid.face([vx0, y, vz0], [vx0, y, vz1], [vx1, y, vz1], [vx1, y, vz0], topCol);
+
+            // Exposed cliff/terrace vertical skirts where neighbor column is lower
+            const sideCol = s.wet && mat === "sand" ? 0xa98d62 : earthSide[mat];
+            const nN = sampleRel(lx, lz - 1).elevation;
+            if (nN < y - 0.005) {
+              solid.face([vx0, nN, vz0], [vx0, y, vz0], [vx1, y, vz0], [vx1, nN, vz0], sideCol);
+            }
+            const nS = sampleRel(lx, lz + 1).elevation;
+            if (nS < y - 0.005) {
+              solid.face([vx1, nS, vz1], [vx1, y, vz1], [vx0, y, vz1], [vx0, nS, vz1], sideCol);
+            }
+            const nW = sampleRel(lx - 1, lz).elevation;
+            if (nW < y - 0.005) {
+              solid.face([vx0, nW, vz1], [vx0, y, vz1], [vx0, y, vz0], [vx0, nW, vz0], sideCol);
+            }
+            const nE = sampleRel(lx + 1, lz).elevation;
+            if (nE < y - 0.005) {
+              solid.face([vx1, nE, vz0], [vx1, y, vz0], [vx1, y, vz1], [vx1, nE, vz1], sideCol);
+            }
+          }
+
+          // Voxel water top surface for freshwater, canals, elevated pools, or masked basins
+          // (open tidal saltwater at SEA uses the live animated 0.25m ocean shader seamlessly)
+          const usesLiveOcean = !needsOceanMask && s.water === "salt" && Math.abs(s.waterLevel - -0.62) < 0.035;
+          if (s.depth > 0.02 && !usesLiveOcean) {
+            const wl = s.waterLevel;
+            const isFoam = s.depth < 0.085 && (s.water === "salt" || (checker === 0 && s.depth < 0.065));
+            const wCol = isFoam
+              ? 0xaee6f0
+              : s.water === "salt"
+                ? s.depth > 1.35
+                  ? 0x1f7ac7
+                  : s.depth > 0.55
+                    ? 0x2ca2d4
+                    : 0x3dbfe0
+                : s.depth > 1.0
+                  ? 0x3a99b8
+                  : 0x57c0d2;
+            voxelWater.face([vx0, wl, vz0], [vx0, wl, vz1], [vx1, wl, vz1], [vx1, wl, vz0], wCol);
           }
         }
-        const beach = canyon ? [0xab9277, 0xb49e83, 0xa98d72] : [0xc6b57e, 0xcab98f, 0xb6ab7b];
-        for (let j = 0; j < boundary.length; j++) {
-          const a = boundary[j],
-            b = boundary[(j + 1) % boundary.length];
-          if (naturalWater && !tidal) solid.face(center, b.edge, a.edge, center, waterColor);
-          if (!a.hasBank) continue;
-          const band = (v: { outer: number[]; edge: number[] }) =>
-            v.outer.map((coord, n) => v.edge[n] + (coord - v.edge[n]) * 0.45);
-          const am = band(a),
-            bm = band(b);
-          solid.face(a.outer, b.outer, bm, am, beach[Math.abs(gx + gz + j) % 3]);
-          solid.face(am, bm, b.edge, a.edge, canyon ? 0x9a8271 : 0x9fbea7);
-        }
       }
-      if (cell.depth) {
-        if (!naturalWater && !tidal)
-          solid.face(
-            [x, cell.waterLevel, z],
-            [x, cell.waterLevel, z + 4],
-            [x + 4, cell.waterLevel, z + 4],
-            [x + 4, cell.waterLevel, z],
-            0x369b98,
-          );
-        if (hydro.channels.has(k) && cell.flowDir !== undefined) {
-          const [dx, dz] = DIRECTIONS[cell.flowDir];
-          currents.push({
-            x: x + 2 - dx * 0.9 + dz * 0.34,
-            y: cell.waterLevel + 0.035,
-            z: z + 2 - dz * 0.9 + dx * 0.34,
-            dx,
-            dz,
-            phase: (gx * 7 + gz * 5) * 0.14,
-          });
-        }
-        const glimmer = cell.water === "salt" ? 0x6bc1c9 : 0x72c0c5;
-        for (let n = 0; !tidal && n < 2; n++) {
-          const off = ((((gx * 13 + gz * 7 + n * 11) % 13) + 13) % 13) * 0.2;
-          solid.box(
-            x + 0.35 + off * 0.35,
-            cell.waterLevel + 0.015,
-            z + 0.5 + n * 1.15 + off * 0.2,
-            0.22 + off * 0.22,
-            0.015,
-            0.07,
-            glimmer,
-          );
-        }
+      if (cell.depth > 0) {
         if (cell.gateKind) {
           const axis = cell.flowDir === 1 || cell.flowDir === 3;
           for (const offset of [-1, 1]) {
@@ -636,7 +392,6 @@ export class EngineeringView {
               crest = cell.waterLevel + h + 0.24;
             const along = (a: number, y: number, b: number, len: number, high: number, w: number, col: number) =>
               solid.box(x + 2 + (axis ? a : b), y, z + 2 + (axis ? b : a), axis ? len : w, high, axis ? w : len, col);
-            // A concrete intake, a transverse service gantry and a gate on each bank.
             for (const side of [-1, 1]) {
               const b = side * 1.48;
               along(-0.58, cell.elevation, b - 0.34, 1.16, crest - cell.elevation + 0.06, 0.68, 0x918e7e);
@@ -649,8 +404,8 @@ export class EngineeringView {
             along(-0.18, crest + 0.54, -1.8, 0.07, 0.07, 3.64, 0x697772);
             if (cell.gate === "closed") {
               along(-0.16, cell.elevation, -1.2, 0.32, Math.max(0.3, crest - cell.elevation - 0.28), 2.4, 0x657b7a);
-              for (let y = cell.elevation + 0.32; y < crest - 0.4; y += 0.45)
-                along(-0.22, y, -1.2, 0.44, 0.07, 2.4, 0xaab4a3);
+              for (let gy = cell.elevation + 0.32; gy < crest - 0.4; gy += 0.45)
+                along(-0.22, gy, -1.2, 0.44, 0.07, 2.4, 0xaab4a3);
               if (upstream.waterLevel > cell.waterLevel + 0.25) {
                 const sign = dx || dz;
                 for (const off of [-0.77, 0.59]) {
@@ -677,7 +432,7 @@ export class EngineeringView {
               axis ? 3.6 : 0.25,
               0x704e35,
             );
-          } else
+          } else {
             for (const off of [0.35, 3.25])
               solid.box(
                 x + (axis ? 1 : off),
@@ -688,10 +443,313 @@ export class EngineeringView {
                 axis ? 0.22 : 1.9,
                 0x947444,
               );
+          }
+        }
+      }
+      return;
+    }
+
+    // Each edited cell owns its ground. Untouched coast retains the original island mesh.
+    const dry = !cell.depth,
+      base = cell.elevation;
+    const neighbors = DIRECTIONS.map(([dx, dz]) => getTerrainCell(state, gx + dx, gz + dz));
+    const rugged = cell.form === "bank" && (cell.material === "rock" || cell.material === "snow");
+    const inset = cell.form === "canal" ? 0.18 : rugged ? 1.48 : 0.65;
+    const coords = [0, inset, 4 - inset, 4];
+    const heights = Array.from({ length: 4 }, (_, iz) =>
+      Array.from({ length: 4 }, (_, ix) => {
+        const dx = ix === 0 ? -1 : ix === 3 ? 1 : 0,
+          dz = iz === 0 ? -1 : iz === 3 ? 1 : 0;
+        if (!dx && !dz) {
+          return rugged ? base + 0.26 * Math.sin(gx * 4.31 + gz * 9.75 + ix * 2.33 + iz * 1.8) : base;
+        }
+        let total = base,
+          count = 1;
+        for (const [ox, oz] of [
+          [dx, 0],
+          [0, dz],
+          [dx, dz],
+        ])
+          if (ox || oz) {
+            const nb = state.infrastructure?.cells[tileKey(gx + ox, gz + oz)];
+            if (!nb) return naturalElevation(x + coords[ix], z + coords[iz], state.terrainVersion);
+            total += nb.elevation;
+            count++;
+          }
+        return total / count;
+      }),
+    );
+    for (let rz = 0; rz < 3; rz++)
+      for (let rx = 0; rx < 3; rx++) {
+        // Match the natural seabed cutoff so a dredged tile cannot tint the waves at its outer edge.
+        if (
+          tidal &&
+          Math.max(heights[rz][rx], heights[rz + 1][rx], heights[rz][rx + 1], heights[rz + 1][rx + 1]) < -2
+        )
+          continue;
+        const vert = (i: number, j: number) => [x + coords[i], heights[j][i], z + coords[j]];
+        const rockFace = heights[rz][rx] + heights[rz + 1][rx + 1];
+        const rockPalette = [0x918777, 0x978d7a, 0xa39983, 0x8e8c7e];
+        const color = rugged
+          ? rockFace > 13
+            ? (rx + rz) % 3 === 0
+              ? 0xcdd4ca
+              : 0xe0e2d6
+            : rockFace < 3.6
+              ? 0x8a9b6e
+              : rockPalette[Math.abs(gx * 7 + gz * 3 + rx + rz * 2) % 4]
+          : dry || (rx === 1 && rz === 1)
+            ? earth[cell.material]
+            : 0xc1a378;
+        solid.face(vert(rx, rz), vert(rx, rz + 1), vert(rx + 1, rz + 1), vert(rx + 1, rz), color);
+      }
+    const corners = [
+      [x, z],
+      [x + 4, z],
+      [x + 4, z + 4],
+      [x, z + 4],
+    ];
+    for (let side = 0; side < 4; side++) {
+      if (!cell.depth || neighbors[side].depth > 0) continue;
+      const [dx, dz] = DIRECTIONS[side],
+        a = corners[side],
+        b = corners[(side + 1) % 4];
+      const local = (along: number, inset: number, y: number) => [
+        a[0] + (b[0] - a[0]) * along - dx * inset,
+        y,
+        a[1] + (b[1] - a[1]) * along - dz * inset,
+      ];
+      if (cell.form === "canal") {
+        for (let n = 0; n < 8; n++) {
+          const width = 0.117,
+            y = cell.waterLevel,
+            shade = n % 3 === 0 ? 0x9c846c : 0xaf967b;
+          solid.face(
+            local(n / 8, 0.08, y - 0.4),
+            local(n / 8 + width, 0.08, y - 0.4),
+            local(n / 8 + width, 0.08, y + 0.18),
+            local(n / 8, 0.08, y + 0.18),
+            shade,
+          );
+          solid.face(
+            local(n / 8, -0.07, y + 0.19),
+            local(n / 8 + width, -0.07, y + 0.19),
+            local(n / 8 + width, 0.11, y + 0.19),
+            local(n / 8, 0.11, y + 0.19),
+            0xd7c09d,
+          );
+        }
+        if ((gx + gz + side) % 3 === 0) {
+          const [ax, ay, az] = local(0.42, 0, cell.waterLevel + 0.2);
+          solid.box(ax - 0.08, ay, az - 0.08, 0.16, 0.28, 0.16, 0x4d5550);
         }
       }
     }
-    this.mask.needsUpdate = true;
+    const naturalWater = cell.depth > 0 && cell.form !== "canal";
+    const canyon = cell.form === "canyon";
+    if (naturalWater || canyon) {
+      // Clip exposed corners inside the owning tile. Shared wet edges stay open from bank to bank.
+      const exposed = neighbors.map((n) =>
+        canyon ? n.form !== "canyon" && n.elevation > base + 0.1 : n.depth === 0,
+      );
+      const level = naturalWater ? cell.waterLevel : base + 0.02;
+      const center = [x + 2, level, z + 2];
+      const waterColor = cell.water === "salt" ? 0x40aebc : 0x56b2c3;
+      const boundary: { outer: number[]; edge: number[]; hasBank: boolean }[] = [];
+      for (let j = 0; j < 4; j++) {
+        const prev = (j + 3) % 4;
+        const [vx, vz] = corners[j],
+          [pnx, pnz] = DIRECTIONS[prev],
+          [nx, nz] = DIRECTIONS[j];
+        // The shared vertex supplies the same offset on either side of a tile seam.
+        const wave = 0.5 + 0.5 * Math.sin(vx * 0.77 + vz * 0.51),
+          lip = 0.14 + 0.16 * wave,
+          cut = (canyon ? 0.95 : 0.72) + wave * 0.45;
+        const cornerBank = Math.max(level + 0.025, heights[j >= 2 ? 3 : 0][j === 1 || j === 2 ? 3 : 0]);
+        const add = (dx: number, dz: number, hasBank = exposed[j]) =>
+          boundary.push({ outer: [vx, cornerBank + 0.01, vz], edge: [vx + dx, level, vz + dz], hasBank });
+        if (exposed[prev] && exposed[j]) {
+          add(-pnx * lip - nx * cut, -pnz * lip - nz * cut);
+          add(-pnx * cut - nx * lip, -pnz * cut - nz * lip);
+        } else
+          add(
+            -(exposed[prev] ? pnx * lip : 0) - (exposed[j] ? nx * lip : 0),
+            -(exposed[prev] ? pnz * lip : 0) - (exposed[j] ? nz * lip : 0),
+          );
+        if (exposed[j]) {
+          const end = corners[(j + 1) % 4],
+            mx = (vx + end[0]) / 2,
+            mz = (vz + end[1]) / 2;
+          const shift =
+            (canyon ? 0.29 : 0.16) + (0.5 + 0.5 * Math.sin(mx * 0.46 + mz * 0.84)) * (canyon ? 0.5 : 0.27);
+          boundary.push({
+            outer: [mx, Math.max(level + 0.03, neighbors[j].elevation) + 0.008, mz],
+            edge: [mx - nx * shift, level, mz - nz * shift],
+            hasBank: true,
+          });
+        }
+      }
+      const beach = canyon ? [0xab9277, 0xb49e83, 0xa98d72] : [0xc6b57e, 0xcab98f, 0xb6ab7b];
+      for (let j = 0; j < boundary.length; j++) {
+        const a = boundary[j],
+          b = boundary[(j + 1) % boundary.length];
+        if (naturalWater && !tidal) solid.face(center, b.edge, a.edge, center, waterColor);
+        if (!a.hasBank) continue;
+        const band = (v: { outer: number[]; edge: number[] }) =>
+          v.outer.map((coord, n) => v.edge[n] + (coord - v.edge[n]) * 0.45);
+        const am = band(a),
+          bm = band(b);
+        solid.face(a.outer, b.outer, bm, am, beach[Math.abs(gx + gz + j) % 3]);
+        solid.face(am, bm, b.edge, a.edge, canyon ? 0x9a8271 : 0x9fbea7);
+      }
+    }
+    if (cell.depth) {
+      if (!naturalWater && !tidal)
+        solid.face(
+          [x, cell.waterLevel, z],
+          [x, cell.waterLevel, z + 4],
+          [x + 4, cell.waterLevel, z + 4],
+          [x + 4, cell.waterLevel, z],
+          0x369b98,
+        );
+      const glimmer = cell.water === "salt" ? 0x6bc1c9 : 0x72c0c5;
+      for (let n = 0; !tidal && n < 2; n++) {
+        const off = ((((gx * 13 + gz * 7 + n * 11) % 13) + 13) % 13) * 0.2;
+        solid.box(
+          x + 0.35 + off * 0.35,
+          cell.waterLevel + 0.015,
+          z + 0.5 + n * 1.15 + off * 0.2,
+          0.22 + off * 0.22,
+          0.015,
+          0.07,
+          glimmer,
+        );
+      }
+      if (cell.gateKind) {
+        const axis = cell.flowDir === 1 || cell.flowDir === 3;
+        for (const offset of [-1, 1]) {
+          solid.box(
+            x + (axis ? 0.85 : 2 + offset * 1.6),
+            cell.waterLevel - 0.3,
+            z + (axis ? 2 + offset * 1.6 : 0.85),
+            axis ? 2.3 : 0.4,
+            1.3,
+            axis ? 0.4 : 2.3,
+            0x807b69,
+          );
+        }
+        if (cell.gateKind === "dam") {
+          const [dx, dz] = DIRECTIONS[cell.flowDir ?? 2];
+          const upstream = getTerrainCell(state, gx - dx, gz - dz);
+          const h = Math.max(0.8, cell.gateHead ?? 1),
+            crest = cell.waterLevel + h + 0.24;
+          const along = (a: number, y: number, b: number, len: number, high: number, w: number, col: number) =>
+            solid.box(x + 2 + (axis ? a : b), y, z + 2 + (axis ? b : a), axis ? len : w, high, axis ? w : len, col);
+          // A concrete intake, a transverse service gantry and a gate on each bank.
+          for (const side of [-1, 1]) {
+            const b = side * 1.48;
+            along(-0.58, cell.elevation, b - 0.34, 1.16, crest - cell.elevation + 0.06, 0.68, 0x918e7e);
+            along(-0.68, crest, b - 0.43, 1.36, 0.24, 0.86, 0xaaa38f);
+            along(-0.24, crest + 0.22, b - 0.17, 0.49, 0.45, 0.34, 0x637879);
+          }
+          along(-0.22, crest, -1.94, 0.44, 0.22, 3.88, 0x8b7960);
+          for (const b of [-1.75, -1, -0.22, 0.55, 1.35, 1.8])
+            along(-0.18, crest + 0.22, b, 0.065, 0.35, 0.065, 0x596461);
+          along(-0.18, crest + 0.54, -1.8, 0.07, 0.07, 3.64, 0x697772);
+          if (cell.gate === "closed") {
+            along(-0.16, cell.elevation, -1.2, 0.32, Math.max(0.3, crest - cell.elevation - 0.28), 2.4, 0x657b7a);
+            for (let y = cell.elevation + 0.32; y < crest - 0.4; y += 0.45)
+              along(-0.22, y, -1.2, 0.44, 0.07, 2.4, 0xaab4a3);
+            if (upstream.waterLevel > cell.waterLevel + 0.25) {
+              const sign = dx || dz;
+              for (const off of [-0.77, 0.59]) {
+                for (let j = 0; j < 5; j++)
+                  along(
+                    sign * (0.23 + j * 0.1),
+                    cell.waterLevel + 0.03 + (4 - j) * 0.13,
+                    off,
+                    0.23,
+                    0.2,
+                    0.33,
+                    j % 2 ? 0x8ed2cc : 0xb7e6da,
+                  );
+              }
+            }
+          }
+        } else if (cell.gate === "closed") {
+          solid.box(
+            x + (axis ? 1.9 : 0.2),
+            cell.waterLevel - 0.45,
+            z + (axis ? 0.2 : 1.9),
+            axis ? 0.25 : 3.6,
+            0.95,
+            axis ? 3.6 : 0.25,
+            0x704e35,
+          );
+        } else
+          for (const off of [0.35, 3.25])
+            solid.box(
+              x + (axis ? 1 : off),
+              cell.waterLevel - 0.25,
+              z + (axis ? off : 1),
+              axis ? 1.9 : 0.22,
+              0.7,
+              axis ? 0.22 : 1.9,
+              0x947444,
+            );
+      }
+    }
+  }
+  sync(state: GameState, era:EraKey="original") {
+    const roman=era!=="original", forum=era==="rome-forum";
+    const materials=roman ? productionPeriod(era).materials.map(color=>Number.parseInt(color.slice(1),16)) : [];
+    const [masonry,edge,signal]=materials;
+    const infra = state.infrastructure;
+    this.syncTerrain(state);
+    const stamp = [state.islandId, era].join("|") + "|" +
+      (state.terrainVersion ?? 1) +
+      "|" +
+      (infra?.stamp ?? infra?.revision ?? 0) +
+      "|" +
+      Object.keys(infra?.cells ?? {}).length +
+      "|" +
+      Object.keys(infra?.voxels ?? {}).length +
+      "|" +
+      state.elements.map((e) => [e.id, e.defId, e.gx, e.gz, e.level, e.variant, e.disrepair, e.onFire].join("/")).join(";") +
+      "|" +
+      state.weather +
+      "|" +
+      Number(state.metrics.powerSupply > 0 && state.metrics.powerSupply >= state.metrics.powerDemand) +
+      "|" +
+      Object.entries(infra?.storage ?? {})
+        .map(([id, v]) => id + Number(v > 0))
+        .join(",");
+    if (stamp === this.stamp) return;
+    this.stamp = stamp;
+    this.clear(this.group, new Set([this.terrainGroup, ...this.bridgeMeshes]));
+    this.syncBridges(state, era, masonry, signal);
+    const currents: { x: number; y: number; z: number; dx: number; dz: number; phase: number; drop?: number }[] = [];
+    if (this.streamMarks) {
+      (this.streamMarks.material as THREE.Material).dispose();
+      this.streamMarks.dispose();
+    }
+    this.streamMarks = null;
+    for (const m of this.lights.values()) (m.material as THREE.Material).dispose();
+    this.lights.clear();
+    if (!infra) return;
+    const solid = new Blocks();
+    const hydro = hydraulics(state);
+    for (const k of hydro.channels.keys()) {
+      const cell = infra.cells[k];
+      if (!cell?.depth || cell.flowDir === undefined) continue;
+      const [gx, gz] = k.split(",").map(Number), [dx, dz] = DIRECTIONS[cell.flowDir];
+      currents.push({
+        x: gx * 4 + 2 - dx * 0.9 + dz * 0.34,
+        y: cell.waterLevel + 0.035,
+        z: gz * 4 + 2 - dz * 0.9 + dx * 0.34,
+        dx, dz, phase: (gx * 7 + gz * 5) * 0.14,
+      });
+    }
     for (const [k, duct] of Object.entries(infra.conduits)) {
       const [gx, gz] = k.split(",").map(Number),
         cx = gx * 4 + 2,
@@ -846,10 +904,123 @@ export class EngineeringView {
         solid.box(x - 0.4, bottom + 0.02, z - 0.4, 0.8, 0.08, 0.8, 0xc3e9e4);
       }
     }
+    const controlledStreets=Object.entries(infra.streets);
+    const occupancy=controlledStreets.length?buildOccupancyMap(state.elements):undefined;
+    for (const [k, control] of controlledStreets) {
+      const [gx, gz] = k.split(",").map(Number),
+        x = gx * 4,
+        z = gz * 4,
+        y = getTerrainCell(state, gx, gz).elevation + 0.045;
+      const hway = Boolean(infra.spans[k]);
+      const yRoad = hway ? infra.spans[k].deck + 0.04 : y;
+      const road=occupancy?.get(k);
+      if (!road || !occupancy) continue;
+      const arms=getNetworkConnMask(state.elements,road,occupancy,state)&15;
+      const alongX =
+        control.axis !== undefined
+          ? control.axis === "x"
+          : Boolean(arms&10);
+      if (control.lanes > 2)
+        for (let n = 1; n < control.lanes; n++) {
+          const normal = 0.25 + (3.5 * n) / control.lanes;
+          for (const a of [0.4, 2.65]) {
+            const side = a < 2 ? -1 : 1,
+              other = infra.streets[tileKey(gx + (alongX ? side : 0), gz + (alongX ? 0 : side))];
+            const direction=alongX?(side<0?3:1):(side<0?0:2);
+            // An entrance tapers to its own paving; through-lane dashes end at the carriageway.
+            if (!(arms & (1<<direction))) continue;
+            const neighbor=occupancy.get(tileKey(gx+(alongX?side:0),gz+(alongX?0:side)));
+            const lanes = other?.lanes ?? (neighbor?.defId === "freeways" ? 6 : neighbor?.defId === "highways" ? 4 : 2);
+            const merge =
+              lanes < control.lanes ? 0.25 + (3.5 * Math.round((n * lanes) / control.lanes)) / lanes : normal;
+            const offset = (u: number) => normal + (merge - normal) * Math.abs(u - 2) * 0.5;
+            const vertex = (u: number, edge: number) => [
+              x + (alongX ? u : offset(u) + edge),
+              yRoad + 0.04,
+              z + (alongX ? offset(u) + edge : u),
+            ];
+            solid.face(
+              vertex(a, -0.034),
+              vertex(a, 0.034),
+              vertex(a + 0.72, 0.034),
+              vertex(a + 0.72, -0.034),
+              0xf0e6c2,
+            );
+          }
+        }
+      if (control.signal === "yield") continue;
+      for (const off of [0.35, 3.5]) {
+        solid.box(x + off, yRoad, z + 0.3, 0.1, 1.3, 0.1, 0x374a50);
+        solid.box(x + off - 0.1, yRoad + 1, z + 0.2, 0.3, 0.42, 0.24, 0x26343b);
+      }
+      const lamp = new Blocks();
+      lamp.box(x + 0.27, yRoad + 1.15, z + 0.45, 0.19, 0.18, 0.05, 0xffffff);
+      const mesh = lamp.mesh(new THREE.MeshBasicMaterial({ color: 0x47db76 }));
+      this.lights.set(k, mesh);
+      this.group.add(mesh);
+    }
+    if (currents.length) {
+      const geometry = new THREE.BoxGeometry(0.26, 0.032, 0.1);
+      const color = new THREE.MeshBasicMaterial({ color: 0xafe2e4 });
+      const paths = new Float32Array(currents.length * 3);
+      this.streamMarks = new THREE.InstancedMesh(geometry, color, currents.length);
+      this.streamMarks.name = "Water current highlights";
+      const matrix = new THREE.Matrix4();
+      currents.forEach((p, index) => {
+        if (p.drop) matrix.makeRotationZ(-Math.PI / 2);
+        else matrix.makeRotationY(-Math.atan2(p.dz, p.dx));
+        matrix.setPosition(p.x, p.y, p.z);
+        this.streamMarks!.setMatrixAt(index, matrix);
+        paths.set([p.phase, p.drop ?? 1.8, p.drop ? 3.4 / p.drop : 0.6], index * 3);
+      });
+      geometry.setAttribute("flowPath", new THREE.InstancedBufferAttribute(paths, 3));
+      color.onBeforeCompile = (shader) => {
+        shader.uniforms.uFlowTime = this.flowTime;
+        shader.vertexShader = shader.vertexShader.replace("#include <common>",
+          "#include <common>\nuniform float uFlowTime;\nattribute vec3 flowPath;").replace("#include <begin_vertex>", `
+          #include <begin_vertex>
+          float travel = fract(uFlowTime * flowPath.z + flowPath.x);
+          transformed *= smoothstep(0.0, 0.13, travel) * (1.0 - smoothstep(0.84, 1.0, travel));
+          transformed.x += travel * flowPath.y;
+        `);
+      };
+      this.streamMarks.frustumCulled = false;
+      this.group.add(this.streamMarks);
+    }
+    if (solid.positions.length) this.group.add(solid.mesh(this.material));
+  }
+  private syncBridges(state: GameState, era: EraKey, masonry: number, signal: number) {
+    const spans = Object.entries(state.infrastructure?.spans ?? {});
     const profiles = bridgeRunProfiles(state);
+    const beds = new Map<string, number>();
+    const geometry = spans.map(([key, span]) => {
+      const [gx, gz] = key.split(",").map(Number);
+      const bed = getTerrainCell(state, gx, gz).elevation;
+      beds.set(key, bed);
+      const { lift: _lift, requestedAt: _requested, clearDelay: _delay, ...dimensions } = span;
+      return [key, dimensions, bed, profiles.get(key)];
+    });
+    const stamp = JSON.stringify([era, geometry]);
+    if (stamp === this.bridgeStamp) return;
+    this.bridgeStamp = stamp;
+    for (const mesh of this.bridgeMeshes) {
+      mesh.traverse((object) => {
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+      });
+      mesh.removeFromParent();
+    }
+    this.bridgeMeshes.clear();
+    this.moving.clear();
+    this.weights.clear();
+    const add = (mesh: THREE.Mesh) => {
+      this.bridgeMeshes.add(mesh);
+      this.group.add(mesh);
+    };
+    const solid = new Blocks();
+    const roman = era !== "original", forum = era === "rome-forum";
     const fixedRuns = new Map<BridgeRunProfile, THREE.BufferGeometry[]>();
     const bridgeMaterial = getPixelVoxelMaterial();
-    for (const [k, s] of Object.entries(infra.spans)) {
+    for (const [k, s] of spans) {
       if (s.run.startsWith("junction-")) continue;
       const [gx, gz] = k.split(",").map(Number),
         cx = gx * 4 + 2,
@@ -936,7 +1107,7 @@ export class EngineeringView {
       const run = profiles.get(k);
       if (run) {
         const index = (s.axis === "x" ? gx : gz) - run.lo;
-        const bed = getTerrainCell(state, gx, gz).elevation;
+        const bed = beds.get(k)!;
         const bay = buildBridgeBay(run, index, width, bed - s.deck);
         const geometry = (v: PixelVox) => bridgeGeometry(v, s.axis, cx, s.deck, cz);
         const slices = fixedRuns.get(run);
@@ -946,7 +1117,7 @@ export class EngineeringView {
         if (bay.weights.size) {
           const weights = new THREE.Mesh(geometry(bay.weights), bridgeMaterial);
           weights.name = "Lift counterweight " + k;
-          this.group.add(weights);
+          add(weights);
           this.weights.set(k, weights);
         }
       }
@@ -970,7 +1141,7 @@ export class EngineeringView {
         const mesh = g.mesh(this.material);
         mesh.name = "Lift deck " + k;
         if (movingTrim) mesh.add(movingTrim);
-        this.group.add(mesh);
+        add(mesh);
         this.moving.set(k, mesh);
       }
     }
@@ -979,94 +1150,10 @@ export class EngineeringView {
       const structure = new THREE.Mesh(geometry, bridgeMaterial);
       structure.name = "Bridge superstructure";
       structure.castShadow = structure.receiveShadow = true;
-      this.group.add(structure);
+      add(structure);
       if (slices.length > 1) for (const slice of slices) slice.dispose();
     }
-    const controlledStreets=Object.entries(infra.streets);
-    const occupancy=controlledStreets.length?buildOccupancyMap(state.elements):undefined;
-    for (const [k, control] of controlledStreets) {
-      const [gx, gz] = k.split(",").map(Number),
-        x = gx * 4,
-        z = gz * 4,
-        y = getTerrainCell(state, gx, gz).elevation + 0.045;
-      const hway = Boolean(infra.spans[k]);
-      const yRoad = hway ? infra.spans[k].deck + 0.04 : y;
-      const road=occupancy?.get(k);
-      if (!road || !occupancy) continue;
-      const arms=getNetworkConnMask(state.elements,road,occupancy,state)&15;
-      const alongX =
-        control.axis !== undefined
-          ? control.axis === "x"
-          : Boolean(arms&10);
-      if (control.lanes > 2)
-        for (let n = 1; n < control.lanes; n++) {
-          const normal = 0.25 + (3.5 * n) / control.lanes;
-          for (const a of [0.4, 2.65]) {
-            const side = a < 2 ? -1 : 1,
-              other = infra.streets[tileKey(gx + (alongX ? side : 0), gz + (alongX ? 0 : side))];
-            const direction=alongX?(side<0?3:1):(side<0?0:2);
-            // An entrance tapers to its own paving; through-lane dashes end at the carriageway.
-            if (!(arms & (1<<direction))) continue;
-            const neighbor=occupancy.get(tileKey(gx+(alongX?side:0),gz+(alongX?0:side)));
-            const lanes = other?.lanes ?? (neighbor?.defId === "freeways" ? 6 : neighbor?.defId === "highways" ? 4 : 2);
-            const merge =
-              lanes < control.lanes ? 0.25 + (3.5 * Math.round((n * lanes) / control.lanes)) / lanes : normal;
-            const offset = (u: number) => normal + (merge - normal) * Math.abs(u - 2) * 0.5;
-            const vertex = (u: number, edge: number) => [
-              x + (alongX ? u : offset(u) + edge),
-              yRoad + 0.04,
-              z + (alongX ? offset(u) + edge : u),
-            ];
-            solid.face(
-              vertex(a, -0.034),
-              vertex(a, 0.034),
-              vertex(a + 0.72, 0.034),
-              vertex(a + 0.72, -0.034),
-              0xf0e6c2,
-            );
-          }
-        }
-      if (control.signal === "yield") continue;
-      for (const off of [0.35, 3.5]) {
-        solid.box(x + off, yRoad, z + 0.3, 0.1, 1.3, 0.1, 0x374a50);
-        solid.box(x + off - 0.1, yRoad + 1, z + 0.2, 0.3, 0.42, 0.24, 0x26343b);
-      }
-      const lamp = new Blocks();
-      lamp.box(x + 0.27, yRoad + 1.15, z + 0.45, 0.19, 0.18, 0.05, 0xffffff);
-      const mesh = lamp.mesh(new THREE.MeshBasicMaterial({ color: 0x47db76 }));
-      this.lights.set(k, mesh);
-      this.group.add(mesh);
-    }
-    if (currents.length) {
-      const geometry = new THREE.BoxGeometry(0.26, 0.032, 0.1);
-      const color = new THREE.MeshBasicMaterial({ color: 0xafe2e4 });
-      const paths = new Float32Array(currents.length * 3);
-      this.streamMarks = new THREE.InstancedMesh(geometry, color, currents.length);
-      this.streamMarks.name = "Water current highlights";
-      const matrix = new THREE.Matrix4();
-      currents.forEach((p, index) => {
-        if (p.drop) matrix.makeRotationZ(-Math.PI / 2);
-        else matrix.makeRotationY(-Math.atan2(p.dz, p.dx));
-        matrix.setPosition(p.x, p.y, p.z);
-        this.streamMarks!.setMatrixAt(index, matrix);
-        paths.set([p.phase, p.drop ?? 1.8, p.drop ? 3.4 / p.drop : 0.6], index * 3);
-      });
-      geometry.setAttribute("flowPath", new THREE.InstancedBufferAttribute(paths, 3));
-      color.onBeforeCompile = (shader) => {
-        shader.uniforms.uFlowTime = this.flowTime;
-        shader.vertexShader = shader.vertexShader.replace("#include <common>",
-          "#include <common>\nuniform float uFlowTime;\nattribute vec3 flowPath;").replace("#include <begin_vertex>", `
-          #include <begin_vertex>
-          float travel = fract(uFlowTime * flowPath.z + flowPath.x);
-          transformed *= smoothstep(0.0, 0.13, travel) * (1.0 - smoothstep(0.84, 1.0, travel));
-          transformed.x += travel * flowPath.y;
-        `);
-      };
-      this.streamMarks.frustumCulled = false;
-      this.group.add(this.streamMarks);
-    }
-    if (solid.positions.length) this.group.add(solid.mesh(this.material));
-    if (voxelWater.positions.length) this.group.add(voxelWater.mesh(this.voxelWaterMat));
+    if (solid.positions.length) add(solid.mesh(this.material));
   }
   animate(state: GameState, elapsedSeconds: number) {
     this.flowTime.value = elapsedSeconds;

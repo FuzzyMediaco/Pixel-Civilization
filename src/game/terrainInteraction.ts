@@ -698,6 +698,10 @@ export function restoreBeachGround(state: GameState): void {
       const [vx, vz] = key.split(",").map(Number);
       const {gx, gz, idx} = voxelToTileLocal(vx, vz), tk = tileKey(gx, gz);
       if (protectedTiles.has(tk) || infra.spans?.[tk] || infra.conduits?.[tk]) continue;
+      if (!touched.has(tk)) {
+        const patch = infra.voxels[tk];
+        infra.voxels[tk] = { ...patch, cols: { ...patch.cols } };
+      }
       delete infra.voxels[tk].cols[idx];
       touched.add(tk);
     }

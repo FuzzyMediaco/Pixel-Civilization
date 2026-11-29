@@ -1460,7 +1460,7 @@ export class PixelWorldRenderer {
     if(this.renderedGeography!==(state.terrainVersion??1)){this.clearGeography();this.buildIslandAndOcean();}
     this.selectedIds = selectedIds;
     this.engineering.sync(state, this.appearanceEra);
-    const coastalStamp=(state.terrainVersion??1)+"/"+(state.infrastructure?.coastlineStamp??state.infrastructure?.stamp??state.infrastructure?.revision??0);
+    const coastalStamp=[state.islandId,state.terrainVersion??1,state.infrastructure?.coastlineStamp??state.infrastructure?.stamp??state.infrastructure?.revision??0].join("/");
     if(coastalStamp!==this.coastalStamp && this.coastlineTexture && this.naturalCoastline){
       this.coastalStamp=coastalStamp;
       this.coastlineTexture.image.data=editedCoastline(state,this.naturalCoastline,this.naturalTide);

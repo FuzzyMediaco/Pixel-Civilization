@@ -111,14 +111,19 @@ export function saveCivilizationToSlot(
   return slots;
 }
 
-export function persistNamedIsland(index: number, name: string, state: GameState) {
+export function namedIslandSaveRecords(index: number, name: string, state: GameState) {
   if (!isSaveSlotIndex(index)) throw Error("Invalid save slot.");
-  const slot = makeSlot(index, name, { ...state, toasts: [] });
+  return {
+    key: slotKey(index),
+    value: makeSlot(index, name, { ...state, toasts: [] }),
+    pointers: [["pixel_civ_last_mode", "slot-" + index]] as [string, string][],
+  };
+}
+
+export function persistNamedIsland(index: number, name: string, state: GameState) {
+  const { key, value, pointers } = namedIslandSaveRecords(index, name, state);
   // The resume pointer and the world belong to the same device transaction.
-  writePlayerItems([
-    [slotKey(index), JSON.stringify(slot)],
-    ["pixel_civ_last_mode", "slot-" + index],
-  ]);
+  writePlayerItems([[key, JSON.stringify(value)], ...pointers]);
 }
 
 export async function saveImportedCivilization(slotIndex: number, name: string, state: GameState, additions: CustomElementSpec[]) {

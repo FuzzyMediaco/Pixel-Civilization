@@ -110,17 +110,18 @@ export function resumeIsland(hash = ""): GameState {
   return loadModeState("god", last.startsWith("example-") ? exampleById(last.slice(8)) : undefined);
 }
 
+export function modeSaveRecords(state: GameState) {
+  const key = saveName(state.mode, state.exampleWorldId);
+  const pointers: [string, string][] = [];
+  if (state.exampleWorldId) pointers.push(["pixel_civ_example_origin", state.exampleReturnMode ?? "god"]);
+  pointers.push(["pixel_civ_last_mode", key]);
+  return { key: SAVE_PREFIX + key, value: { ...slimEstateSave(state), toasts: [] }, pointers };
+}
+
 export function persistMode(state: GameState): boolean {
   try {
-    const slim: GameState = {
-      ...slimEstateSave(state),
-      toasts: [],
-    };
-    const key = saveName(state.mode, state.exampleWorldId);
-    const items: [string, string][] = [[SAVE_PREFIX + key, JSON.stringify(slim)]];
-    if (state.exampleWorldId) items.push(["pixel_civ_example_origin", state.exampleReturnMode ?? "god"]);
-    items.push(["pixel_civ_last_mode", key]);
-    writePlayerItems(items);
+    const { key, value, pointers } = modeSaveRecords(state);
+    writePlayerItems([[key, JSON.stringify(value)], ...pointers]);
     return true;
   } catch {
     return false;
