@@ -2,6 +2,8 @@
 
 A straight Stone Bridge stroke becomes a single crossing when it reaches dry land on both sides. The bank tiles can be Stone Bridge or road. Select a Stone Bridge tile and open its details to upgrade the full crossing or choose one of four styles.
 
+Older saves can mark every tile as over water, including dry beach sand. The crossing now uses actual terrain depth to find the landings. When a run ends on flooded beach sand immediately beside dry ground, the existing end tile becomes the ramp. [Same saved coastal crossing before and after](coast-before-after.webp)
+
 The voxel parapets and carriageway follow the stored deck grade, including both approaches. Masonry grows from individual stone courses into cutwaters, lanterns, gatehouses, balconies and finished cornices. The long Grey granite spans add cables and tall stone portals. The length in the gallery counts water tiles between the approaches.
 
 ## In-engine renders

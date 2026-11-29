@@ -103,3 +103,19 @@ export function pitchedBridge(study: BridgeStudy) {
   upgradeTo(study.tier);
   return { state, left, right, upgradeTo };
 }
+
+/** A saved Level 11 Stone Bridge between natural shores, built before joined decks. */
+export function savedCoastalStoneBridge(stopOnWetSand = false) {
+  const state = createInitialGameState("god");
+  const gz = -44;
+  const left = stopOnWetSand ? 15 : 14, right = stopOnWetSand ? 26 : 27;
+  for (let gx = left; gx <= right; gx++) {
+    const tile = planConstruction(state, ELEMENT_BY_ID.stone_bridges, gx, gz, 11, 0);
+    if (!tile.valid) throw new Error(tile.reason);
+    state.elements.push({ id: `coast-${gx}`, defId: tile.def.id, gx, gz, spanX: tile.spanX, spanZ: tile.spanZ,
+      rotation: tile.rotation, level: tile.level, variant: 3, overWater: tile.overWater,
+      connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0, maintTimerSec: 0,
+      disrepair: false, onFire: false, animProgress: 1, animKind: "place" });
+  }
+  return { state, left, right, gz };
+}

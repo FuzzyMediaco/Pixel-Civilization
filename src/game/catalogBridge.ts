@@ -19,17 +19,39 @@ const forms: Record<string, Crossing["shape"]> = {
 const stone = "stone_bridges";
 const keyFor = (e: PlacedElement) => tileKey(e.gx, e.gz);
 const runFor = (group: PlacedElement[]) => "catalog-" + group[0].id + "-" + group.at(-1)!.id;
+const bankDepth = 0.12;
+
+function stoneWater(state: GameState, tile: PlacedElement) {
+  // Placement sets overWater for every coastal tile, including exposed sand.
+  return Boolean(tile.waterUnderlay) || getTerrainCell(state, tile.gx, tile.gz).depth > bankDepth;
+}
 
 function wetStretches(state: GameState, group: PlacedElement[]) {
   const stretches: PlacedElement[][] = [];
   let current: PlacedElement[] = [];
   for (const e of group) {
-    if (e.overWater || getTerrainCell(state, e.gx, e.gz).depth > 0.12) {
+    if (stoneWater(state, e)) {
       if (!current.length) stretches.push(current = []);
       current.push(e);
     } else current = [];
   }
   return stretches;
+}
+
+function approach(state: GameState, end: PlacedElement, adjacent: PlacedElement | undefined,
+  dx: number, dz: number, rail: boolean, stoneRun: boolean, allowShoreRamp: boolean) {
+  const anchor = { gx: end.gx + dx, gz: end.gz + dz };
+  const bank = getTerrainCell(state, anchor.gx, anchor.gz);
+  const network = adjacent && ELEMENT_BY_ID[adjacent.defId];
+  if (bank.depth > bankDepth || (adjacent?.waterUnderlay && stoneRun)) return;
+  if (adjacent && (rail ? network?.isRailNetwork : network?.isRoadNetwork) && (stoneRun || !adjacent.overWater)) {
+    return { tile: adjacent, anchor, height: bank.elevation };
+  }
+  // Older bridges can end on flooded beach sand with dry ground immediately beyond them.
+  // Use the existing end tile as the ramp and keep the adjacent land free.
+  if (allowShoreRamp && !end.waterUnderlay && getTerrainCell(state, end.gx, end.gz).kind === "coast") {
+    return { tile: end, anchor, height: bank.elevation };
+  }
 }
 
 /** Complete straight brush crossings use the shared engineered deck and its two dry approaches. */
@@ -64,16 +86,18 @@ export function syncCatalogBridges(state: GameState) {
       // Existing continuous decks may include dry interior tiles. Keep their paid grade.
       // New stone strokes can use their own dry end tiles as approaches.
       const legacy = prior?.[keyFor(group[0])]?.run === runFor(group);
-      const candidates = !legacy && group.every(e => e.defId === stone) ? wetStretches(state, group) : [group];
+      const stoneRun = group.every(e => e.defId === stone);
+      const candidates = !legacy && stoneRun ? wetStretches(state, group) : [group];
       let joined = false;
-      for (const interior of candidates) {
-        const first = interior[0], last = interior.at(-1)!;
-        const a = map.get(tileKey(first.gx - x, first.gz - z));
-        const b = map.get(tileKey(last.gx + x, last.gz + z));
-        if (!a || !b || [a, b].some((e) => rail ? !ELEMENT_BY_ID[e.defId]?.isRailNetwork : !ELEMENT_BY_ID[e.defId]?.isRoadNetwork)) continue;
-        if ([a, b].some((e) => getTerrainCell(state, e.gx, e.gz).depth > 0.12 || e.overWater)) continue;
-        if (!interior.some((e) => e.overWater || getTerrainCell(state, e.gx, e.gz).depth > 0.1)) continue;
-        const pieces = [a, ...interior, b], run = runFor(interior), keys = pieces.map(keyFor);
+      for (const candidate of candidates) {
+        const first = candidate[0], last = candidate.at(-1)!;
+        const allowShoreRamp = stoneRun && !legacy;
+        const a = approach(state, first, map.get(tileKey(first.gx - x, first.gz - z)), -x, -z, rail, stoneRun, allowShoreRamp);
+        const b = approach(state, last, map.get(tileKey(last.gx + x, last.gz + z)), x, z, rail, stoneRun, allowShoreRamp);
+        if (!a || !b) continue;
+        const interior = candidate.slice(Number(a.tile === first), b.tile === last ? -1 : undefined);
+        if (!interior.some(e => stoneRun ? stoneWater(state, e) : e.overWater || getTerrainCell(state, e.gx, e.gz).depth > 0.1)) continue;
+        const pieces = [a.tile, ...interior, b.tile], run = runFor(interior), keys = pieces.map(keyFor);
         if (keys.some((k) => keep.has(k) || (prior?.[k] && !prior[k].catalog))) continue;
         joined = true;
         keys.forEach((k) => keep.add(k));
@@ -84,14 +108,14 @@ export function syncCatalogBridges(state: GameState) {
         const level = Math.max(1, ...interior.map((e) => e.level));
         const mode = rail ? "rail" : interior.every((e) => e.pedestrianDeck) ? "foot" : "road";
         const rise = (rail ? 1.6 : shape === "suspension" ? 2 : shape === "arch" ? 1.45 : 1.65) + 0.125 * (level - 1);
-        const { deck } = bridgeGrade(state, pieces, rise);
+        const { deck } = bridgeGrade(state, [a.anchor, ...interior, b.anchor], rise);
         for (const [n, k] of keys.entries()) {
           const bank = n === 0 || n === pieces.length - 1;
           i.spans[k] = {
             catalog: true, run, axis, mode, shape, tier: level, deck, direction: 1, end: bank, ramp: bank, lift: "closed",
             railType: rail ? "steel" : undefined,
-            startHeight: n === 0 ? getTerrainCell(state, a.gx, a.gz).elevation : deck,
-            endHeight: n === pieces.length - 1 ? getTerrainCell(state, b.gx, b.gz).elevation : deck,
+            startHeight: n === 0 ? a.height : deck,
+            endHeight: n === pieces.length - 1 ? b.height : deck,
           };
         }
         dirty = true;
