@@ -6,10 +6,10 @@ import { bridgeRunProfile, bridgeRunProfiles, crossingPieces } from "../src/game
 import { catalogBridgeStyle, restyleCatalogBridge } from "../src/game/catalogBridge";
 import { rememberBuildingEdit, undoBuildingEdit } from "../src/game/constructionHistory";
 import { getNetworkConnMask, recomputeConnectivityAndMetrics, upgradeElementDirect } from "../src/game/simulation";
-import { buildWaterNavigation, surfaceTravelHeight, type Crossing } from "../src/game/terrain";
+import { buildWaterNavigation, getTerrainCell, surfaceTravelHeight, type Crossing } from "../src/game/terrain";
 import { packVoxKey, VOXEL_SIZE } from "../src/game/voxelCore";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
-import { pitchedBridge, type BridgeStudy } from "../src/review/bridgeRunFixtures";
+import { pitchedBridge, savedCoastalStoneBridge, type BridgeStudy } from "../src/review/bridgeRunFixtures";
 
 const study: BridgeStudy = { label: "Stone Bridge", shape: "arch", catalogId: "stone_bridges",
   stoneApproaches: true, axis: "x", length: 6, tier: 1 };
@@ -44,6 +44,37 @@ test("bends and branches keep their individual bridge tiles", () => {
   state.elements.push({ ...state.elements[1], id: "branch", gx: left, gz: 1 });
   recomputeConnectivityAndMetrics(state);
   assert.equal(bridgeRunProfiles(state).size, 0);
+});
+
+test("old Level 11 coastal saves rebuild the entire span without additional approach roads", () => {
+  for (const stopOnWetSand of [false, true]) {
+    const { state, left, right, gz } = savedCoastalStoneBridge(stopOnWetSand);
+    const [copy] = readWorldFile(serializeWorld("Ocean crossing", state));
+    const city = copy.state;
+    const original = city.elements.map(e => [e.id, e.defId, e.gx, e.gz, e.level, e.variant, e.overWater]);
+    assert.ok(city.elements.every(e => e.overWater));
+    for (const x of [left, right]) {
+      const shore = getTerrainCell(city, x, gz);
+      assert.equal(shore.kind, "coast");
+      assert.equal(shore.depth > 0, stopOnWetSand);
+    }
+    recomputeConnectivityAndMetrics(city);
+    const spans = city.infrastructure?.spans;
+    const middle = city.elements[Math.floor(city.elements.length / 2)];
+    const profile = bridgeRunProfiles(city).get(`${middle.gx},${gz}`);
+    assert.equal(profile?.family, "masonry");
+    assert.equal(profile.length, right - left - 1);
+    assert.equal(profile.tier, 11);
+    assert.equal(profile.variant, 3);
+    assert.deepEqual(city.elements.map(e => [e.id, e.defId, e.gx, e.gz, e.level, e.variant, e.overWater]), original);
+    assert.equal(crossingPieces(city, middle).length, city.elements.length);
+    assert.ok(spans?.[`${left},${gz}`].ramp && spans?.[`${right},${gz}`].ramp);
+    for (let x = left; x < right; x++) {
+      assert.equal(surfaceTravelHeight(city, x, gz, "x", 1), surfaceTravelHeight(city, x + 1, gz, "x", 0));
+    }
+    restyleCatalogBridge(city, middle, 2);
+    assert.ok(city.elements.every(e => e.variant === 2));
+  }
 });
 
 test("any joined stone tile edits the whole crossing, with undo and old grades preserved on reload", () => {
