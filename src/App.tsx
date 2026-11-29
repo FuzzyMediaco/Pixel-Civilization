@@ -20,6 +20,8 @@ import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureSt
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { AqueductCard, AQUEDUCT_STONES } from "./components/AqueductCard";
+import { BulkBar } from "./components/BulkBar";
+import { restyleGroup, type StyleChoice } from "./game/bulkStyle";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool } from "./game/voxelTerrain";
 import { visitPracticeRailway } from "./game/practiceRailway";
 import { ExampleIslands, WorldGuide } from "./components/ExampleIslands";
@@ -1684,6 +1686,22 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleRestyleGroup = (choice: StyleChoice) => {
+    let changed = 0;
+    commitBuildingEdit("Bulk restyle", (draft) => {
+      changed = restyleGroup(draft, selectedIds, choice);
+    });
+    if (!changed) showToast({ id: "bulk-style", title: "Already that style", subtitle: "Nothing in the selection changed." });
+  };
+  /** Add every item of the kinds already selected (all houses, all cottages…), honouring the filter. */
+  const handleSelectSameKind = () => {
+    const cur = stateRef.current;
+    const picked = new Set(selectedIds);
+    const kinds = new Set(cur.elements.filter((e) => picked.has(e.id)).map((e) => e.defId));
+    const next = cur.elements.filter((e) => kinds.has(e.defId)).map((e) => e.id);
+    setSelectedIds(next);
+    if (next.length > picked.size) showToast({ id: "bulk-same", title: "Selected " + next.length + " items", subtitle: "Every " + [...kinds].map((k) => ELEMENT_BY_ID[k]?.name ?? k).slice(0, 3).join(", ") + " on the island." });
+  };
   const startGroupMove = () => {
     const ids = new Set(selectedIds);
     for (const el of stateRef.current.elements) {
@@ -2956,8 +2974,8 @@ export const App: React.FC = () => {
         <Button label="Cancel" onClick={()=>{setDispatchTarget(undefined);openTransit();}}/>
       </PlacementBar>}
 
-      {bulkSelectMode && (
-        <div className="ui-placebar ui-bulkbar" role="toolbar" aria-label="Bulk actions">
+      {bulkSelectMode && brush.movingGroupIds && (
+        <div className="ui-placebar ui-bulkbar" role="toolbar" aria-label="Bulk move">
           {brush.movingGroupIds ? (
             <>
               <p className="ui-bulk-hint" role="status">
@@ -2973,35 +2991,16 @@ export const App: React.FC = () => {
                   onClick={confirmGroupMove} />
               </div>
             </>
-          ) : (
-            <>
-              <p className="ui-bulk-hint" role="status">{selectedIds.length
-                ? `${selectedIds.length} ${selectedIds.length === 1 ? "item" : "items"} selected`
-                : "Draw across the map or tap items to select."}</p>
-              <div className="ui-bulk-filters" role="group" aria-label="Selection filter">
-                {(["all", "roads", "buildings"] as BulkSelectFilter[]).map(f => (
-                  <button key={f} type="button" className="ui-bulk-chip" aria-pressed={bulkFilter === f}
-                    onClick={() => setBulkFilter(f)}>
-                    {f === "all" ? "All" : f === "roads" ? "Roads" : "Buildings"}
-                  </button>
-                ))}
-                {selectedHasNetwork && <button type="button" className="ui-bulk-chip is-accent"
-                  onClick={handleSelectConnectedRoads}>Connected</button>}
-              </div>
-              <div className="ui-bulk-actions">
-                <Button small icon={<ArrowUp size={15} />} label="Upgrade" disabled={!selectedIds.length} onClick={handleUpgradeGroup} />
-                <Button small icon={<Move size={15} />} label="Move" disabled={!selectedIds.length} onClick={startGroupMove} />
-                <Button small variant="danger" icon={<Trash2 size={15} />} label="Delete" disabled={!selectedIds.length}
-                  onClick={() => demolish(selectedIds)} />
-                {gameState.constructionHistory?.at(-1)?.label.startsWith("Bulk ") &&
-                  <Button small variant="quiet" icon={<Undo2 size={15} />} label="Undo" onClick={handleUndoBuilding} />}
-                {selectedIds.length > 0 && <Button small variant="quiet" label="Clear" onClick={() => setSelectedIds([])} />}
-                <IconButton variant="primary" aria-label="Done bulk selecting" icon={<Check size={19} />}
-                  onClick={() => {setBulkSelectMode(false);setSelectedIds([]);}} />
-              </div>
-            </>
-          )}
+          ) : null}
         </div>
+      )}
+      {bulkSelectMode && !brush.movingGroupIds && (
+        <BulkBar state={gameState} selectedIds={selectedIds} filter={bulkFilter} hasNetwork={selectedHasNetwork}
+          canUndo={Boolean(gameState.constructionHistory?.at(-1)?.label.startsWith("Bulk "))}
+          onFilter={setBulkFilter} onConnected={handleSelectConnectedRoads} onSameKind={handleSelectSameKind}
+          onStyle={handleRestyleGroup} onUpgrade={handleUpgradeGroup} onMove={startGroupMove}
+          onDelete={() => demolish(selectedIds)} onUndo={handleUndoBuilding} onClear={() => setSelectedIds([])}
+          onDone={() => {setBulkSelectMode(false);setSelectedIds([]);}}/>
       )}
 
       {showQuickBuildRing && quickBuild && (
