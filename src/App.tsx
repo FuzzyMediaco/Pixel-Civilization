@@ -2119,7 +2119,8 @@ export const App: React.FC = () => {
     start:(vx,vz)=>{
       const tool=worksToolRef.current,cur=stateRef.current;
       if(!tool?.live||cur.gameOver)return false;
-      const draft=structuredClone(cur);
+      // Voxel patches are copied on write, so the working copy shares them: only tiles the brush touches redraw.
+      const draft=cloneEditableGameState(cur);
       const g=beginSculptGesture(draft,tool,vx,vz);
       if("reason" in g){setSculptNotice({text:g.reason,bad:true});return false;}
       liveSculpt.current={draft,g};
