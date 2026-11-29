@@ -86,3 +86,4 @@
 - 2026-11-29 — Stone Bridge now joins both banks into a shared crossing with four masonry styles, eleven road levels, graded approaches and arch clearance for boats. [Before and after, 176 models and device checks](../review/stone-bridge/).
 - 2026-11-29 — Fixed existing Stone Bridge runs on natural beaches. The game now recognizes dry sand marked as over water and builds shore ramps from existing end tiles. [Same saved crossing before and after](../review/stone-bridge/coast-before-after.webp).
 - 2026-11-29 — Capped More at twelve actions, moved Handbook under Tutorial, nested app installation under Downloads, and enabled scroll-to-expand across the shared sheets. The placement exit now uses an X. [Before and after](../review/menu-scroll/).
+- 2026-11-29 — Added Retry 3D to the fallback map and lower-memory recovery after WebGL startup failure or context loss. [Before and after and saved-city rehearsal](../review/graphics-recovery/).

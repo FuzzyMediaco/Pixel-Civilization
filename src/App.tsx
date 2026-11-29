@@ -404,7 +404,10 @@ export const App: React.FC = () => {
   const [idlePaused, setIdlePaused] = useState(false);
   const [autoLastAction, setAutoLastAction] = useState("");
   const [followGrowth, setFollowGrowth] = useState(true);
-  const [mapFallback, setMapFallback] = useState(false);
+  const [graphics, setGraphics] = useState<"3d" | "map" | "retrying">("3d");
+  const mapFallback = graphics !== "3d";
+  const recovering3D = graphics === "retrying";
+  const render3D = graphics !== "map";
   const [mapFocus, setMapFocus] = useState<[number, number]>();
   const [mapBuildingPulse, setMapBuildingPulse] = useState<{ id: string; startedAt: number }>();
   const followGrowthRef = useRef(true);
@@ -1172,14 +1175,40 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  // Initialize Three.js renderer once
+  // A retry mounts a fresh canvas and leaves the 2D map visible until the first 3D frame.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!render3D || !canvas) return;
 
-    let world: PixelWorldRenderer;
+    let world: PixelWorldRenderer | undefined;
+    let active = true;
+    let failed = false;
+    let awaitingRecovery = recovering3D;
+    let retryTimer: number | undefined;
+    const onGraphicsFailure = (error?: unknown) => {
+      if (!active || failed) return;
+      failed = true;
+      window.clearTimeout(retryTimer);
+      if (error) console.warn("Island 3D graphics unavailable", error);
+      if (world && !awaitingRecovery) captureView(stateRef.current);
+      setGraphics("map");
+      if (world || awaitingRecovery) showToast({
+        id: "island-graphics",
+        title: awaitingRecovery ? "3D is still unavailable" : "3D paused",
+        subtitle: "You can keep playing on the 2D map.",
+        tone: "alert",
+      });
+    };
     try {
       world = new PixelWorldRenderer(canvas, stateRef.current, {
+        onGraphicsFailure,
+        onFirstFrame: () => {
+          window.clearTimeout(retryTimer);
+          if (active && !failed && awaitingRecovery) {
+            awaitingRecovery = false;
+            setGraphics("3d");
+          }
+        },
         onTilePlace: handleTilePlace,
         onPendingNetworkStroke: handlePendingNetworkStroke,
         onCancelPendingStroke: handleCancelPendingStroke,
@@ -1198,23 +1227,27 @@ export const App: React.FC = () => {
           if(target){commitState(s=>dispatchVessel(s,target,"sail",[gx,gz]));setDispatchTarget(undefined);openTransit();return true;}
         },
         onInfrastructureStroke: (tool,points)=>setPendingWorks({tool:{...tool},points:points.map(p=>({...p}))}),
-      });
+      }, recovering3D);
+      rendererRef.current = world;
+      world.setAppearanceEra(displayedEraRef.current);
+      if (ringObserverRef.current) world.setSelectionRingObserver(ringObserverRef.current);
+      restoreIslandView(stateRef.current);
+      (window as unknown as { __pixelWorld?: PixelWorldRenderer }).__pixelWorld = world;
+      if (recovering3D) retryTimer = window.setTimeout(() => onGraphicsFailure(), 12_000);
     } catch (error) {
-      if (!(error instanceof Error) || !error.message.includes("WebGL context")) throw error;
-      setMapFallback(true);
-      return;
+      onGraphicsFailure(error);
     }
-    rendererRef.current = world;
-    world.setAppearanceEra(displayedEraRef.current);
-    if (ringObserverRef.current) world.setSelectionRingObserver(ringObserverRef.current);
-    restoreIslandView(stateRef.current);
-    (window as unknown as { __pixelWorld?: PixelWorldRenderer }).__pixelWorld = world;
 
     return () => {
-      world.dispose();
-      rendererRef.current = null;
+      active = false;
+      window.clearTimeout(retryTimer);
+      if (rendererRef.current === world) rendererRef.current = null;
+      const debug = window as unknown as { __pixelWorld?: PixelWorldRenderer };
+      if (debug.__pixelWorld === world) delete debug.__pixelWorld;
+      world?.dispose();
     };
   }, [
+    render3D,
     handleTilePlace,
     dismissMapPanel,
     handlePendingNetworkStroke,
@@ -1225,17 +1258,19 @@ export const App: React.FC = () => {
     handleEmptyTileTap,
     commitState,
     restoreIslandView,
+    captureView,
+    showToast,
     openTransit,
   ]);
 
-  useEffect(() => {rendererRef.current?.syncState(gameState, selectedIds);}, [gameState, selectedIds]);
-  useEffect(() => {rendererRef.current?.setQuickBuildTile(quickBuild ? { gx: quickBuild.gx, gz: quickBuild.gz } : null);}, [quickBuild]);
-  useEffect(() => {rendererRef.current?.setPendingNetworkStroke(pendingRoadStroke);}, [pendingRoadStroke]);
+  useEffect(() => {rendererRef.current?.syncState(gameState, selectedIds);}, [render3D, gameState, selectedIds]);
+  useEffect(() => {rendererRef.current?.setQuickBuildTile(quickBuild ? { gx: quickBuild.gx, gz: quickBuild.gz } : null);}, [render3D, quickBuild]);
+  useEffect(() => {rendererRef.current?.setPendingNetworkStroke(pendingRoadStroke);}, [render3D, pendingRoadStroke]);
   useEffect(() => {
     const bridgePending = Boolean(pendingWorks && pendingWorks.tool.kind === "bridge" && pendingWorks.points.length >= 2);
     rendererRef.current?.setHasPendingBridgeConfirm(bridgePending, bridgePending ? pendingWorks : null);
-  }, [pendingWorks]);
-  useEffect(() => {rendererRef.current?.setBulkSelect(bulkSelectMode && !brush.movingGroupIds, bulkFilter);}, [bulkSelectMode, bulkFilter, brush.movingGroupIds]);
+  }, [render3D, pendingWorks]);
+  useEffect(() => {rendererRef.current?.setBulkSelect(bulkSelectMode && !brush.movingGroupIds, bulkFilter);}, [render3D, bulkSelectMode, bulkFilter, brush.movingGroupIds]);
   useEffect(() => {
     if (pendingRoadStroke && pendingRoadStroke.points.length >= 2) {
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -1293,12 +1328,12 @@ export const App: React.FC = () => {
           }
         : null,
     );
-  }, [pendingRoadStroke, pendingWorks, quickBuild, deletedAnchor]);
-  useEffect(()=>{rendererRef.current?.setInfrastructureTool(worksTool);},[worksTool]);
-  useEffect(() => {rendererRef.current?.setBrush(brush);}, [brush]);
-  useEffect(() => {rendererRef.current?.setHeatmap(activeHeatmap);}, [activeHeatmap]);
-  useEffect(() => {rendererRef.current?.setAutoSpin(autoSpin);}, [autoSpin]);
-  useEffect(() => {rendererRef.current?.setSelectionFilter(selectionFilter);}, [selectionFilter]);
+  }, [render3D, pendingRoadStroke, pendingWorks, quickBuild, deletedAnchor]);
+  useEffect(()=>{rendererRef.current?.setInfrastructureTool(worksTool);},[render3D, worksTool]);
+  useEffect(() => {rendererRef.current?.setBrush(brush);}, [render3D, brush]);
+  useEffect(() => {rendererRef.current?.setHeatmap(activeHeatmap);}, [render3D, activeHeatmap]);
+  useEffect(() => {rendererRef.current?.setAutoSpin(autoSpin);}, [render3D, autoSpin]);
+  useEffect(() => {rendererRef.current?.setSelectionFilter(selectionFilter);}, [render3D, selectionFilter]);
   // A new brush starts a new running placement total; the first few brushes show a how-to hint.
   useEffect(() => {
     if (brush.kind !== "place") return;
@@ -2589,12 +2624,13 @@ export const App: React.FC = () => {
     <EraPresentation.Provider value={{era: displayedEra, originalNames: gameState.showOriginalNames === true}}>
     <EraThumbnailContext.Provider value={displayedEra}>
     <main className={"island-app relative h-screen w-screen overflow-hidden select-none bg-[#c2e9ff]"+(showAlert?" has-alert":"")+(inFocusMenu?" has-focus-menu":"")+(ringOpen?" is-ring-open":"")}>
-      {mapFallback
-        ? <IslandMapFallback key={gameState.mode + (gameState.exampleWorldId ?? "")} state={gameState} focus={gameState.mode === "idle" && !followGrowth ? undefined : mapFocus} buildingPulse={mapBuildingPulse}
+      {render3D && <canvas ref={canvasRef} className={"absolute inset-0 block h-full w-full cursor-crosshair touch-none" + (recovering3D ? " invisible" : "")}
+        aria-hidden={recovering3D} aria-label="Pixel Civilization 3D Voxel Island" />}
+      {mapFallback && <IslandMapFallback key={gameState.mode + (gameState.exampleWorldId ?? "")} state={gameState} focus={gameState.mode === "idle" && !followGrowth ? undefined : mapFocus} buildingPulse={mapBuildingPulse}
+            recovering3D={recovering3D} onRetry3D={() => setGraphics(current => current === "map" ? "retrying" : current)}
             startAt={activeExample?.viewpoints[gameState.exampleViewpoint ?? -1] ?? activeExample?.camera}
             following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap} draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
-            ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />
-        : <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair touch-none" aria-label="Pixel Civilization 3D Voxel Island" />}
+            ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
 
       {showHud && (
         <Hud

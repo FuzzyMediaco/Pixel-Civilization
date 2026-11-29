@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
+import { Box, Minus, Plus } from "lucide-react";
+import { Button, IconButton } from "./ui";
 import { ELEMENT_BY_ID } from "../game/catalog";
 import { GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "../game/mapBounds";
 import { visualFootprint } from "../game/mobility";
@@ -11,6 +13,8 @@ import type { SelectionRingBox, SelectionRingProjection } from "../game/worldRen
 
 interface Props {
   state: GameState;
+  recovering3D: boolean;
+  onRetry3D: () => void;
   focus: [number, number] | undefined;
   buildingPulse?: { id: string; startedAt: number };
   draw: boolean;
@@ -41,7 +45,7 @@ function paintTerrain(map: HTMLCanvasElement, state: GameState) {
   }
 }
 
-export function IslandMapFallback({ state, focus, buildingPulse, draw, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection }: Props) {
+export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection }: Props) {
   const layer = useMemo(() => computeHeatmapCells(state, heatmap), [state, heatmap]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const data = useRef({ state, focus, buildingPulse, draw, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection });
@@ -301,9 +305,11 @@ export function IslandMapFallback({ state, focus, buildingPulse, draw, following
     <canvas ref={canvasRef} className={`absolute inset-0 block h-full w-full touch-none ${draw ? "cursor-crosshair" : "cursor-grab"}`}
       aria-label="Pixel Civilization island map" />
     <div className="pc-map-controls" role="group" aria-label="Island map controls">
-      {following && <button type="button" className="pc-map-stop" onClick={onStopFollowing}>Stop following</button>}
-      <button type="button" aria-label="Zoom out" onClick={() => changeZoom.current(.72)}>−</button>
-      <button type="button" aria-label="Zoom in" onClick={() => changeZoom.current(1.38)}>+</button>
+      {following && <Button small className="pc-map-wide" label="Stop following" onClick={onStopFollowing} />}
+      <Button small className="pc-map-wide" variant="primary" icon={<Box size={16} aria-hidden="true" />}
+        label={recovering3D ? "Starting 3D…" : "Retry 3D"} disabled={recovering3D} onClick={onRetry3D} />
+      <IconButton aria-label="Zoom out" icon={<Minus size={18} aria-hidden="true" />} onClick={() => changeZoom.current(.72)} />
+      <IconButton aria-label="Zoom in" icon={<Plus size={18} aria-hidden="true" />} onClick={() => changeZoom.current(1.38)} />
     </div>
   </>;
 }
