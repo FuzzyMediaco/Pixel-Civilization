@@ -1,9 +1,11 @@
 # Recovering the 3D island
 
-The 2D map remains playable when WebGL is unavailable at startup or disappears while the island is running. Retry 3D creates a fresh canvas with a smaller drawing buffer and skips the environment render and shadows. The map stays visible until the new renderer draws its first frame. A failed retry returns to the same map and leaves the retry control available.
+When WebGL loses its context, the game pauses the island and waits for the browser to restore the existing 3D renderer. If that fails, the game starts a fresh canvas once with a smaller drawing buffer and lighter lighting. Both paths preserve the current island and camera.
 
-[Before, 2D with Retry, and recovered 3D](before-after.webp)
+If 3D still cannot start, the game shows **Reload game**. Reload waits for the active solo save to finish or for the Shared Island to confirm a pending edit. The playable 2D fallback and its retry menu were removed.
 
-The browser rehearsal uses a saved Colonia Alta island. It blocks WebGL at startup, tries and fails to start 3D, places a road in 2D, then restores WebGL. It checks that the same city renders in 3D, deliberately loses the real context, recovers again, and verifies that the road survives a page reload. The test covers 390 × 844 and 360 × 740 at double pixel density.
+| Previous fallback | Current failure screen |
+| --- | --- |
+| ![Previous playable 2D fallback](before-fallback.webp) | ![Reload game after 3D graphics fail](3d-unavailable.webp) |
 
-Run against a built game served on port 5262 with `node --import tsx scripts/review/graphics-recovery.mjs`. The review script uses Playwright and accepts the site origin and an optional screenshot directory.
+The phone-sized Chromium rehearsal blocks WebGL startup, deliberately loses and restores a real WebGL context, forces a restart, and checks that a committed edit survives a full reload. Run it against a built game with `CHROME_PATH=/usr/bin/chromium node --import tsx scripts/review/graphics-recovery.mjs <origin> <screenshot-directory>`.
