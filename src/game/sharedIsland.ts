@@ -70,7 +70,7 @@ export type SharedCommand =
 type SharedResult = { state: GameState; label: string; undoable: boolean; undoKind?: SharedUndoKind };
 export const sharedMode = (value: unknown): value is SharedMode => SHARED_MODES.some(mode => mode === value);
 const MAX_ELEMENTS = 8_000;
-const MAX_ROUTE_LENGTH = 192;
+export const MAX_SHARED_ROUTE_LENGTH = 192;
 const MAX_AQUEDUCT_SAMPLES = 12_000;
 const MAX_EDIT_GROUP = 500;
 
@@ -141,9 +141,9 @@ export function compactAqueductPoints(points: readonly GridPoint[]): GridPoint[]
 }
 
 function sharedWorksPoints(tool: InfrastructureTool, samples: GridPoint[]): GridPoint[] {
-  if (tool.kind !== "aqueduct") return commandPoints(samples, MAX_ROUTE_LENGTH, tool.precision === "voxel");
+  if (tool.kind !== "aqueduct") return commandPoints(samples, MAX_SHARED_ROUTE_LENGTH, tool.precision === "voxel");
   const points = compactAqueductPoints(commandPoints(samples, MAX_AQUEDUCT_SAMPLES));
-  if (points.length > MAX_ROUTE_LENGTH || aqueductRoutePoints(points, tool.aqueductAnchor).length > MAX_ROUTE_LENGTH) {
+  if (points.length > MAX_SHARED_ROUTE_LENGTH || aqueductRoutePoints(points, tool.aqueductAnchor).length > MAX_SHARED_ROUTE_LENGTH) {
     throw Error("Choose a shorter aqueduct route.");
   }
   return points;
@@ -152,7 +152,7 @@ function sharedWorksPoints(tool: InfrastructureTool, samples: GridPoint[]): Grid
 function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>, id: () => string) {
   if (!Object.hasOwn(ELEMENT_BY_ID, cmd.defId) || cmd.defId.startsWith("custom_")) throw Error("Choose a catalog element.");
   const def = ELEMENT_BY_ID[cmd.defId];
-  const points = commandPoints(cmd.points, def.isNetwork ? MAX_ROUTE_LENGTH : 1);
+  const points = commandPoints(cmd.points, def.isNetwork ? MAX_SHARED_ROUTE_LENGTH : 1);
   if (state.elements.length + points.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
   const rotation = Number.isInteger(cmd.rotation) && cmd.rotation >= 0 && cmd.rotation <= 3 ? cmd.rotation : 0;
   const level = Number.isInteger(cmd.level) ? cmd.level : 1;

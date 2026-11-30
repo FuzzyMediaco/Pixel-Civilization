@@ -139,7 +139,7 @@ const sameTile = (a: GridPoint | null | undefined, b: GridPoint) => a?.gx === b.
 export interface WorldCallbacks {
   onFirstFrame?: () => void;
   onGraphicsFailure?: (error?: unknown) => void;
-  onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[],preview?:WorksPreview)=>void;
+  onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[],preview?:WorksPreview,plannedState?:GameState)=>void;
   /** Live sculpting: a brush gesture starts here; return false to refuse it. */
   onSculptStart?: (vx: number, vz: number) => boolean;
   /** Move the brush along the columns dragged over since the last call, `dt` seconds on. */
@@ -4998,7 +4998,7 @@ export class PixelWorldRenderer {
           if (draft === live) this.shownAqueductDraft = draft;
           this.liveAqueductDraft = null;
           this.setPendingAqueductDraft(draft);
-          this.callbacks.onInfrastructureStroke?.(draft.tool, draft.points, draft.plan);
+          this.callbacks.onInfrastructureStroke?.(draft.tool, draft.points, draft.plan, this.gameState);
         }
         return;
       }

@@ -38,7 +38,7 @@ import { SharedIslandsLobby } from "./components/SharedIslandsLobby";
 import { SharedIslandCrew } from "./components/SharedIslandCrew";
 import { SharedIslandMarkers } from "./components/SharedIslandMarkers";
 import type { SharedIslandConnection, SharedMapMarker, SharedPoint } from "./game/useSharedIsland";
-import { compactAqueductPoints, type SharedCommand, type SharedSculptDab } from "./game/sharedIsland";
+import { compactAqueductPoints, MAX_SHARED_ROUTE_LENGTH, type SharedCommand, type SharedSculptDab } from "./game/sharedIsland";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
 import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
 import { BottomNav, type NavSheet } from "./components/BottomNav";
@@ -1361,10 +1361,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             return true;
           }
         },
-        onInfrastructureStroke: (tool,points,preview)=>{
+        onInfrastructureStroke: (tool,points,preview,plannedState)=>{
           setAqueductReviewError(undefined);
           setPendingWorks({tool:{...tool},points:points.map(point=>({...point})),
-            captured: preview && tool.kind==="aqueduct" ? {state:stateRef.current,plan:preview} : undefined});
+            captured: preview && plannedState && tool.kind==="aqueduct" ? {state:plannedState,plan:preview} : undefined});
         },
         onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
         onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
@@ -2279,11 +2279,14 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       return;
     }
     const base = {kind:"aqueduct" as const, gx, gz, scope, expected};
-    const command: SharedCommand = edit.kind === "level" || edit.kind === "shift"
-      ? {...base, action:edit.kind, delta:edit.delta}
-      : edit.kind === "style" ? {...base, action:edit.kind, style:edit.style}
-        : edit.kind === "outlet" ? {...base, action:edit.kind, outlet:edit.outlet}
-          : {...base, action:edit.kind};
+    let command: SharedCommand;
+    switch (edit.kind) {
+      case "level": command = {...base, action:"level", delta:edit.delta}; break;
+      case "shift": command = {...base, action:"shift", delta:edit.delta}; break;
+      case "style": command = {...base, action:"style", style:edit.style}; break;
+      case "outlet": command = {...base, action:"outlet", outlet:edit.outlet}; break;
+      case "remove": command = {...base, action:"remove"}; break;
+    }
     const room = sharedRef.current;
     if (room) {
       if (!room.edit(command, undefined, error => {
@@ -2566,8 +2569,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setWorksTool(current => current?.kind === "aqueduct" ? apply(current) : current);
     setPendingWorks(current => current?.tool.kind === "aqueduct" ? {...current, tool: apply(current.tool), captured:undefined} : current);
   };
+  const aqueductRoomLimit = shared && pendingAqueduct && (pendingAqueduct.plan.aqueduct?.route.length ?? 0) > MAX_SHARED_ROUTE_LENGTH;
+  const sharedAqueductInSync = !shared || (sharedWorld === gameState && sharedRef.current?.snapshot?.world === gameState);
   const confirmAqueduct = () => {
-    if (!pendingAqueduct?.plan.valid || !sharedCanEdit || shared?.pending) return;
+    if (!pendingAqueduct?.plan.valid || !sharedCanEdit || !sharedAqueductInSync || aqueductRoomLimit) return;
     const {tool, points} = pendingAqueduct;
     const route = pendingAqueduct.plan.aqueduct?.route ?? points;
     const room = sharedRef.current;
@@ -2576,7 +2581,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const sent = room.edit({kind:"works",tool,points:compactAqueductPoints(route)},shared?.snapshot?.revision,error=>{
         if (error) { setAqueductReviewError(error); return; }
         setPendingWorks(current=>current?.points===points ? null : current);
-        setWorksTool(current=>current===tool ? {...current,aqueductAnchor:undefined} : current);
+        setWorksTool(current=>current?.kind==="aqueduct" && current.aqueductAnchor===tool.aqueductAnchor
+          ? {...current,aqueductAnchor:undefined} : current);
       });
       if (!sent) setAqueductReviewError("The island is reconnecting or saving. Try again when it is ready.");
       return;
@@ -3343,9 +3349,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onApply={confirmAqueduct} onCancel={()=>{setPendingWorks(null);setAqueductReviewError(undefined);}} passage={passagePreview}
         saving={Boolean(shared?.pending)}
         preview={{
-          valid: pendingAqueduct.plan.valid&&sharedCanEdit&&!shared?.pending,
+          valid: pendingAqueduct.plan.valid&&sharedCanEdit&&sharedAqueductInSync&&!aqueductRoomLimit,
           reason: shared?.pending ? "Saving this edit…" : shared && shared.status!=="live" ? "Waiting to reconnect to this island."
-            : !sharedCanEdit ? "Builder access is required." : pendingAqueduct.plan.reason,
+            : !sharedCanEdit ? "Builder access is required." : !sharedAqueductInSync ? "Updating the island preview."
+              : aqueductRoomLimit ? `Shared Islands supports up to ${MAX_SHARED_ROUTE_LENGTH} tiles per route. Build this one in sections.`
+                : pendingAqueduct.plan.reason,
           note: aqueductReviewError ?? projectedAqueduct?.detail,
           cost: pendingAqueduct.plan.cost, total: pendingAqueduct.plan.points.length,
           newTiles: pendingAqueduct.plan.aqueduct?.newTiles ?? 0, existingTiles: pendingAqueduct.plan.aqueduct?.reusedTiles ?? 0,
