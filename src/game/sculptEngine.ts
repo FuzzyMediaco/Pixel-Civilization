@@ -235,12 +235,13 @@ export class SculptSession {
     return t ? t.h0[this.local(vx, vz)] : 0;
   }
 
-  /** Top of whatever is at a column: the ground, or the water standing on it. */
-  surfaceAt(vx: number, vz: number): number {
+  /** Ground or water under a column, with the rock roof included when a tool targets it. */
+  surfaceAt(vx: number, vz: number, includeOverhang = false): number {
     const t = this.tile(Math.floor(vx / N), Math.floor(vz / N));
     if (!t) return 0;
     const i = this.local(vx, vz);
-    return t.w[i] !== DRY ? Math.max(t.h[i], t.wl[i]) : t.h[i];
+    const surface = t.w[i] !== DRY ? Math.max(t.h[i], t.wl[i]) : t.h[i];
+    return includeOverhang && t.ot[i] > t.ob[i] ? Math.max(surface, t.ot[i]) : surface;
   }
 
   private static terrainStamp(state: GameState): string {
