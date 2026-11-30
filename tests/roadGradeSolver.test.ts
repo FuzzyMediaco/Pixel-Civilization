@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
+  canBenchRoad, getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadEarthworkLimits,
+  roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, type GameState, type PlacedElement } from "../src/game/simulation";
-import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
-import { VOXELS_PER_TILE } from "../src/game/voxelTerrain";
+import { beginSculpt, commitSculpt, ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
+import { sampleVoxelColumn, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 import { applyRoadRoute, planRoadRoute } from "../src/game/roadConstruction";
 import { getTravelNetwork } from "../src/game/travelNetwork";
+import { DEFAULT_BRUSH, landToolFor } from "../src/game/sculptTools";
 
 const road = (gx: number, gz = 0, defId = "roads") => ({ gx, gz, defId });
 const placed = (gx: number, gz = 0, defId = "roads"): PlacedElement => ({
@@ -191,4 +193,54 @@ test("one stroke joins graded roads on both sides of a new automatic bridge", ()
   assert.equal(built.grades["3,0"].edges[3],roadPavementEdge(state,2,0,1,0,occupied));
   assert.deepEqual(built.placed.map(road => getNetworkConnMask(state.elements,road,occupied,state) & 15),[2,10,10,10,8]);
   assert.deepEqual(getTravelNetwork(state).path([[0,0]],[[4,0]],"bus"),points.map(({gx,gz}) => [gx,gz]));
+});
+
+
+test("a road ignores a high unpaved arm beside its contour", () => {
+  const state = city(), infra = ensureInfrastructure(state);
+  infra.voxels = {"0,0":{cols:{[8]:{y:5}}}};
+  const route = [road(-1),road(0),road(1)];
+  const original = JSON.stringify(infra.voxels);
+  assert.deepEqual(planRoadGrades(state,route),{valid:true,profiles:{}});
+  assert.equal(JSON.stringify(infra.voxels),original);
+});
+
+test("ordinary and dirt roads bench into a mountain made by the live Sculpt tool", () => {
+  const state = city(), session = beginSculpt(state, landToolFor("mountain", {...DEFAULT_BRUSH,size:"l",strength:1}),8,8);
+  assert.ok(!("reason" in session));
+  session.dab([{vx:8,vz:8}],1/30);
+  commitSculpt(state,session);
+  const ridge = sampleVoxelColumn(state,8,8).elevation;
+  assert.ok(ridge > 6);
+  const points = Array.from({length: 11}, (_, i) => ({gx:i-5,gz:-1}));
+  const original = JSON.stringify(state.infrastructure);
+  for (const defId of ["roads","dirt_roads"]) {
+    const plan = planRoadRoute(state,defId,points,1,0);
+    assert.ok(plan.valid,plan.reason);
+    const profiles = Object.entries(plan.grades).filter(([, grade]) => grade.bench);
+    assert.ok(profiles.length > 0);
+    for (const [key, grade] of profiles) {
+      const [gx,gz] = key.split(",").map(Number);
+      assert.ok(canBenchRoad(state,road(gx,gz,defId)));
+      assert.ok(validRoadGrade(grade));
+      assert.ok(grade.edges.every(edge => Math.abs(edge-grade.center) <= roadMaxHalfRise(defId,grade) + 1e-5));
+    }
+  }
+  assert.equal(JSON.stringify(state.infrastructure),original,"preview does not cut terrain");
+  assert.equal(sampleVoxelColumn(state,8,8).elevation,ridge);
+  assert.equal(canBenchRoad(state,road(0,-1,"highways")),false);
+  assert.deepEqual(roadEarthworkLimits({bench:true}),{cut:2.25,fill:1.75});
+});
+
+test("a near-vertical summit still blocks the road at the obstruction", () => {
+  const state = city(), session = beginSculpt(state, landToolFor("mountain", {...DEFAULT_BRUSH,size:"xl",strength:3}),8,8);
+  assert.ok(!("reason" in session));
+  session.dab([{vx:8,vz:8}],1/30);
+  commitSculpt(state,session);
+  const points = Array.from({length: 11}, (_, i) => ({gx:i-5,gz:0}));
+  const plan = planRoadRoute(state,"dirt_roads",points,1,0);
+  assert.equal(plan.valid,false);
+  assert.match(plan.reason!,/too steep/);
+  assert.ok(plan.blocked && Math.abs(plan.blocked.gx) <= 2,JSON.stringify(plan.blocked));
+  assert.deepEqual(plan.grades,{});
 });
