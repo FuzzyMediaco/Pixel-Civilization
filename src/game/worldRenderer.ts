@@ -1,6 +1,6 @@
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
-import { RenderLayout, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
+import { RenderLayout, roadApronRenderKey, roadDrivewayAprons, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
 import { bridgeDeckWidth } from "./bridgeWorks";
 import { periodCar } from "./periodTransit";
 import { eraElementSpec, type EraKey } from "./eraStyles";
@@ -62,7 +62,8 @@ import { encodeRoadSitePort } from "./roadTopology";
 import { cellBeyondEdge, getParcelEdgeKey, getParcelEdges } from "./parcelEdges";
 import { getParcelSoils } from "./parcelGeometry";
 import { roadBounds, corridorArt, corridorTransform, type CorridorArt } from "./roadCorridors";
-import { sampleRoadMeshHeight, type RoadGrade } from "./roadGrades";
+import type { RoadGrade } from "./roadGrades";
+import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
 import { planRoadRoute, type RoadConstructionPiece } from "./roadConstruction";
 import { planRoadEarthworks } from "./roadEarthworks";
 import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefenseDisplay, type DefenseDisplay } from "./defenseDisplay";
@@ -601,7 +602,7 @@ export class PixelWorldRenderer {
   private availableAfter: number[] = [];
   /** Road deck height (m) per tile for bridges / overpasses so vehicles ride on top */
   private streets = new Map<string, { base: number; profile: ReturnType<typeof networkRoadProfile>;
-    grade?: RoadGrade; corridor?: CorridorArt }>();
+    grade?: RoadGrade; corridor?: CorridorArt; roadAprons?: readonly DrivewayApron[] }>();
   // Pooled smoke / steam particles & blinking beacons
   private readonly plumes = new ChimneyPlumes();
   private blinkMesh: THREE.InstancedMesh | null = null;
@@ -1455,7 +1456,7 @@ export class PixelWorldRenderer {
       const def = ELEMENT_BY_ID[el.defId];
       const parcel = this.renderLayout.parcels.get(el.id);
       if (!def || !parcel) continue;
-      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,wx,wz,baseY}=parcel;
+      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,wx,wz,baseY}=parcel;
       const lighting = el.exteriorLighting ?? "auto";
       const spec = eraElementSpec(el.defId, this.appearanceEra);
       const eraActivity = spec && activeSites ? presentationActivity(state, el, spec.family, activeSites) : "idle";
@@ -1489,7 +1490,7 @@ export class PixelWorldRenderer {
           { edges, soils, lighting, corridor, worldSculpted, christmasDecorated: el.christmasDecorated, era: this.appearanceEra, eraActivity,
             shoreSeaLevel: SEA - baseY,
             shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY) : undefined,
-            ...roadGradeAppearance(this.gameState, wx, wz, roadGrade) },
+            ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, undefined, roadAprons) },
         );
         const group = buildPlacedGroupFromAsset(asset, false);
         group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
@@ -2088,6 +2089,8 @@ export class PixelWorldRenderer {
       const bounds = roadBounds(road);
       const mask = getNetworkConnMask(virtualElements, road, occ, this.gameState);
       const corridor = corridorArt(road, occ);
+      const roadAprons = roadPlan.valid ? roadDrivewayAprons(this.gameState, road, roadGrade, occ,
+        (def, x, z) => this.getGroundElevationForElement(def, x, z)) : undefined;
       const [wx, wz] = gridToWorldCenter(gx, gz, road.spanX, road.spanZ);
       const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE : this.getGroundElevationForElement(def, wx, wz);
       const bed = [];
@@ -2096,7 +2099,8 @@ export class PixelWorldRenderer {
           bed.push(earthKeys.get(tileKey(x, z)) ?? "");
       }
       const key = [road.defId, road.level, road.variant, road.spanX, road.spanZ, this.appearanceEra, mask, baseY,
-        JSON.stringify(corridor), roadPlan.valid, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade), bed.join("/")].join("|");
+        JSON.stringify(corridor), roadPlan.valid, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade),
+        roadApronRenderKey(roadAprons), bed.join("/")].join("|");
       visible.add(tile);
       const previous = this.networkPreviewTiles.get(tile);
       if (previous?.key === key) continue;
@@ -2104,14 +2108,14 @@ export class PixelWorldRenderer {
 
       const asset = getOrBuildElementAsset(def.id, road.level, road.variant, road.spanX, road.spanZ, mask, {
         corridor, era: this.appearanceEra,
-        ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks),
+        ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
       });
       const ghost = buildPlacedGroupFromAsset(asset, true, roadPlan.valid);
       if (roadGrade && roadPlan.valid) this.showRoadPreviewAboveGround(ghost);
       ghost.position.set(wx, baseY + .04, wz);
       let edges: THREE.BufferGeometry;
       if (roadGrade) {
-        edges = this.gradedRoadOutline(roadGrade, corridor);
+        edges = this.gradedRoadOutline(roadGrade, corridor, roadAprons);
       } else {
         const box = new THREE.BoxGeometry((bounds.maxX - bounds.minX) * TILE_SIZE, .25, (bounds.maxZ - bounds.minZ) * TILE_SIZE);
         edges = new THREE.EdgesGeometry(box);
@@ -2154,16 +2158,16 @@ export class PixelWorldRenderer {
     deck.renderOrder = 20;
   }
 
-  private setGradedCursor(key: string, grade?: RoadGrade, corridor?: CorridorArt): void {
+  private setGradedCursor(key: string, grade?: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[]): void {
     if (this.cursorGradeKey === key) return;
     if (this.cursorOutline.geometry !== this.flatCursorEdges) this.cursorOutline.geometry.dispose();
-    this.cursorOutline.geometry = grade ? this.gradedRoadOutline(grade, corridor) : this.flatCursorEdges!;
+    this.cursorOutline.geometry = grade ? this.gradedRoadOutline(grade, corridor, aprons) : this.flatCursorEdges!;
     (this.cursorOutline.material as THREE.LineBasicMaterial).depthTest = !grade;
     this.cursorOutline.renderOrder = grade ? 21 : 0;
     this.cursorGradeKey = key;
   }
 
-  private gradedRoadOutline(grade: RoadGrade, corridor?: CorridorArt): THREE.BufferGeometry {
+  private gradedRoadOutline(grade: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[]): THREE.BufferGeometry {
     const half = TILE_SIZE / 2;
     const perimeter = [[-half, -half], [half, -half], [half, half], [-half, half]];
     const points = perimeter.flatMap(([x0, z0], side) => {
@@ -2172,7 +2176,7 @@ export class PixelWorldRenderer {
         let x = THREE.MathUtils.lerp(x0, x1, t), z = THREE.MathUtils.lerp(z0, z1, t);
         if (corridor?.axis === "x") z = corridorTransform(corridor, x, z);
         else if (corridor) x = corridorTransform(corridor, z, x);
-        return new THREE.Vector3(x, sampleRoadMeshHeight(grade, x, z, corridor) + .09, z);
+        return new THREE.Vector3(x, sampleGradedPavement(grade, x, z, corridor, aprons) + .09, z);
       });
     });
     return new THREE.BufferGeometry().setFromPoints(points.flatMap((point, i) => [point, points[(i + 1) % points.length]]));
@@ -2381,8 +2385,10 @@ export class PixelWorldRenderer {
     const [wx, wz] = gridToWorldCenter(gx, gz, spanX, spanZ);
     const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE : this.getGroundElevationForElement(def, wx, wz);
     const corridor = corridorArt(pose, occupancy);
-    const geometryKey = roadGrade ? roadGradeRenderKey(this.gameState, pose, roadGrade) : "";
-    this.setGradedCursor(roadGrade ? geometryKey + JSON.stringify(corridor) : "", roadGrade, corridor);
+    const roadAprons = chk.valid ? roadDrivewayAprons(this.gameState, pose, roadGrade, occupancy,
+      (def, x, z) => this.getGroundElevationForElement(def, x, z)) : undefined;
+    const geometryKey = roadGrade ? roadGradeRenderKey(this.gameState, pose, roadGrade) + "|" + roadApronRenderKey(roadAprons) : "";
+    this.setGradedCursor(roadGrade ? geometryKey + JSON.stringify(corridor) : "", roadGrade, corridor, roadAprons);
     this.cursorOutline.visible = true;
     if (roadGrade) {
       this.cursorOutline.scale.set(1, 1, 1);
@@ -2414,7 +2420,7 @@ export class PixelWorldRenderer {
         ? roadPreviewGround(planRoadEarthworks(this.gameState, previewRoads, {[tileKey(gx, gz)]:roadGrade}))
         : undefined;
       const asset = getOrBuildElementAsset(def.id, level, variant, localSpanX, localSpanZ, mask, { edges, soils, lighting, corridor, era:this.appearanceEra, worldSculpted: beachPreview,
-        ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks),
+        ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
         shoreSeaLevel: SEA - baseY,
         shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined });
       this.ghostGroup = buildPlacedGroupFromAsset(asset, true, chk.valid);
@@ -2464,7 +2470,7 @@ export class PixelWorldRenderer {
       const parcel = this.renderLayout.parcels.get(e.id);
       this.streets.set(key, {
         profile: profiles.get(profileKey), base: this.getGroundElevationForElement(d, wx, wz),
-        grade: parcel?.roadGrade, corridor: parcel?.corridor,
+        grade: parcel?.roadGrade, corridor: parcel?.corridor, roadAprons: parcel?.roadAprons,
       });
     }
   }
@@ -2478,8 +2484,8 @@ export class PixelWorldRenderer {
       return surfaceTravelHeight(this.gameState,gx,gz,eastWest?"x":"z",fraction)-VOXEL_SIZE;
     }
     if (!street) return getTerrainCell(this.gameState,gx,gz).elevation;
-    if (street.grade) return sampleRoadMeshHeight(street.grade,
-      wx - (gx + .5) * TILE_SIZE, wz - (gz + .5) * TILE_SIZE, street.corridor) - VOXEL_SIZE;
+    if (street.grade) return sampleGradedPavement(street.grade,
+      wx - (gx + .5) * TILE_SIZE, wz - (gz + .5) * TILE_SIZE, street.corridor, street.roadAprons) - VOXEL_SIZE;
     const profile = street.profile;
     let height = 0;
     if (profile && (profile.elevatedAxis < 0 || (profile.elevatedAxis === 1) === eastWest)) {
@@ -2739,7 +2745,8 @@ export class PixelWorldRenderer {
       car.mesh.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * turn;
       const [gx, gz] = worldToGrid(wx, wz);
       const street = this.streets.get(tileKey(gx, gz));
-      const pitch = street?.grade ? this.streetPitch(street.grade, street.corridor, gx, gz, wx, wz, dx / length, dz / length) : 0;
+      const pitch = street?.grade
+        ? this.streetPitch(street.grade, street.corridor, street.roadAprons, gx, gz, wx, wz, dx / length, dz / length) : 0;
       car.mesh.rotation.x += (pitch - car.mesh.rotation.x) * turn;
       if (car.progress >= 1 - 0.00001) {
         car.segment++;
@@ -2748,12 +2755,12 @@ export class PixelWorldRenderer {
     }
   }
 
-  private streetPitch(grade: RoadGrade, corridor: CorridorArt | undefined, gx: number, gz: number,
-    wx: number, wz: number, dx: number, dz: number): number {
+  private streetPitch(grade: RoadGrade, corridor: CorridorArt | undefined, aprons: readonly DrivewayApron[] | undefined,
+    gx: number, gz: number, wx: number, wz: number, dx: number, dz: number): number {
     const x = wx - (gx + .5) * TILE_SIZE, z = wz - (gz + .5) * TILE_SIZE;
     const reach = .32;
-    const front = sampleRoadMeshHeight(grade, x + dx * reach, z + dz * reach, corridor);
-    const back = sampleRoadMeshHeight(grade, x - dx * reach, z - dz * reach, corridor);
+    const front = sampleGradedPavement(grade, x + dx * reach, z + dz * reach, corridor, aprons);
+    const back = sampleGradedPavement(grade, x - dx * reach, z - dz * reach, corridor, aprons);
     return -Math.atan2(front - back, reach * 2);
   }
 
