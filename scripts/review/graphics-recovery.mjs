@@ -78,8 +78,9 @@ try {
     assert.equal(await map.isVisible(),true);
     console.log(width + "px: the 2D map remains available after a failed retry");
     await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Build (B)",exact:true}).tap();
+    await page.getByRole("button",{name:"Search elements",exact:true}).tap();
     await page.getByRole("searchbox",{name:"Search buildable items"}).fill("roads");
-    await page.getByRole("listitem",{name:/^Roads,/}).tap();
+    await page.getByRole("button",{name:"Roads",exact:true}).tap();
     const stop = page.getByRole("button",{name:"Stop placing",exact:true});
     await stop.waitFor();
     const rect = await map.boundingBox();

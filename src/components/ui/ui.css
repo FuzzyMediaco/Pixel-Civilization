@@ -3494,46 +3494,88 @@ button.ui-row:hover { border-color: var(--ui-green); }
 }
 .ui-sheet-dock.is-tight { gap: 4px; }
 
-/* Build toolbar tracks never change width when a category is selected. */
-.ui-build-category-rail {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(var(--ui-tap), 1fr));
-  gap: 4px;
-  padding: 3px 5px 4px;
+/* Fit four 82px item rows beneath the header and category grid when the viewport allows. */
+#sheet-build {
+  height: min(565px, var(--ui-sheet-available));
 }
-.ui-sheet .ui-build-category-rail .ui-build-category {
-  width: 100%;
-  min-height: var(--ui-tap);
-  height: var(--ui-tap);
-  padding: 0;
-  border-radius: var(--ui-radius-sm);
+#sheet-build:has(.ui-build-toolbar) {
+  height: min(613px, var(--ui-sheet-available));
 }
-.ui-build-category-rail .ui-build-category:focus-visible {
-  outline-offset: 0;
+#sheet-build .ui-sheet-shadow-title {
+  flex-wrap: wrap;
+  row-gap: 1px;
 }
-.ui-build-category-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  padding: 3px;
-}
-.ui-sheet .ui-build-category-list .ui-build-category-choice {
-  justify-content: flex-start;
-  min-height: var(--ui-tap);
+#sheet-build .ui-sheet-shadow-sub {
   white-space: normal;
-  text-align: start;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ui-build-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ui-sheet .ui-build-header-actions .ui-build-custom,
+.ui-sheet .ui-build-toolbar .ui-build-clear-filter {
+  min-height: var(--ui-tap);
+  padding-inline: 6px;
   font-size: var(--ui-t-xs);
 }
-.ui-build-category-choice svg { flex-shrink: 0; }
+.ui-build-category-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px 3px 4px;
+}
+.ui-sheet .ui-build-category-grid .ui-build-category {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-tap);
+  padding: 3px 0;
+  gap: 3px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-radius-sm);
+  font: 700 var(--ui-t-xs)/1.08 var(--ui-font);
+  text-align: center;
+}
+.ui-build-category span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.ui-build-category svg { flex: none; }
+.ui-build-category:focus-visible { outline-offset: -3px; }
 .ui-build-toolbar .ui-search {
   height: var(--ui-tap);
   font-size: var(--ui-t-sm);
 }
 .ui-build-toolbar .ui-search input { font-size: var(--ui-t-sm); }
+.ui-build-toolbar .ui-search input:focus-visible { outline: none; }
+.ui-build-toolbar .ui-search:has(input:focus-visible) {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: -3px;
+}
+@media (pointer: coarse) {
+  /* Keep mobile Safari from zooming the island when its keyboard opens. */
+  .ui-build-toolbar .ui-search input { font-size: var(--ui-t-lg); }
+}
 .ui-build-toolbar .ui-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
-.ui-build-toolbar .ui-mini-icon-btn, .ui-build-toolbar .ui-sheet-icon-btn {
+.ui-build-toolbar .ui-mini-icon-btn {
   width: var(--ui-tap);
   height: var(--ui-tap);
+}
+@media (max-width: 340px) {
+  .ui-build-category-grid { gap: 2px; margin-inline: -6px; padding-inline: 0; }
+}
+@media (max-width: 319px) {
+  .ui-build-category-grid { grid-template-columns: repeat(auto-fit, minmax(51px, 1fr)); }
+}
+@media (max-height: 480px), (max-width: 319px) {
+  #sheet-build {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    pointer-events: auto;
+  }
+  #sheet-build .ui-sheet-body { flex: none; overflow: visible; }
 }
 .ui-cards.is-compact {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3542,10 +3584,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
 }
 @media (max-width: 378px) {
   .ui-cards.is-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 315px) {
-  .ui-build-category-rail { grid-template-columns: repeat(5, minmax(var(--ui-tap), 1fr)); }
-  .ui-build-category-rail .ui-build-category:nth-child(5) { display: none; }
 }
 .ui-card.is-compact {
   min-height: 82px;
