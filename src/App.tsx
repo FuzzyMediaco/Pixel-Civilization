@@ -16,7 +16,7 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, conduitLevel, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, type AqueductEdit, type AqueductScope, type GridPoint, type InfrastructureTool, type SculptSession } from "./game/terrain";
+import { applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, conduitLevel, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, type AqueductEdit, type AqueductScope, type GridPoint, type InfrastructureTool, type SculptSession, type WorksPreview } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { AqueductCard } from "./components/AqueductCard";
@@ -490,7 +490,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [dispatchTarget,setDispatchTarget]=useState<string>();
   const targetRef=useRef<string|undefined>(undefined);targetRef.current=dispatchTarget;
   const [inspectPoint,setInspectPoint]=useState<GridPoint>();
-  const [pendingWorks,setPendingWorks]=useState<{tool:InfrastructureTool;points:GridPoint[]}|null>(null);
+  const [pendingWorks,setPendingWorks]=useState<{tool:InfrastructureTool;points:GridPoint[];captured?:{state:GameState;plan:WorksPreview}}|null>(null);
   const pendingWorksRef = useRef<{tool:InfrastructureTool;points:GridPoint[]}|null>(null);
   pendingWorksRef.current = pendingWorks;
   const [worksTool,setWorksTool]=useState<InfrastructureTool|null>(null);
@@ -1359,7 +1359,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             return true;
           }
         },
-        onInfrastructureStroke: (tool,points)=>setPendingWorks({tool:{...tool},points:points.map(p=>({...p}))}),
+        onInfrastructureStroke: (tool,points,preview)=>setPendingWorks({
+          tool:{...tool},points:points.map(point=>({...point})),
+          captured: preview && tool.kind==="aqueduct" ? {state:stateRef.current,plan:preview} : undefined,
+        }),
         onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
         onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
         onSculptEnd: (cancelled)=>sculptHandlers.current?.end(cancelled),
@@ -2267,33 +2270,39 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       showToast({ id: "aqueduct-edit", title: "Aqueduct edit unavailable", subtitle: preflight.reason, tone: "alert" });
       return;
     }
-    const {kind: action, ...details} = edit;
-    if (submitShared({kind:"aqueduct", gx, gz, scope, expected, action, ...details})) {
-      if (action === "remove") setAqueductSelection(null);
+    const base = {kind:"aqueduct" as const, gx, gz, scope, expected};
+    const command: SharedCommand = edit.kind === "level" || edit.kind === "shift"
+      ? {...base, action:edit.kind, delta:edit.delta}
+      : edit.kind === "style" ? {...base, action:edit.kind, style:edit.style}
+        : edit.kind === "outlet" ? {...base, action:edit.kind, outlet:edit.outlet}
+          : {...base, action:edit.kind};
+    if (submitShared(command)) {
+      if (edit.kind === "remove") setAqueductSelection(null);
       return;
     }
     editCity(draft => { applyAqueductEdit(draft, aqueductKeys, edit); });
-    if (action === "remove") {
+    if (edit.kind === "remove") {
       setAqueductSelection(null);
       showToast({ id: "aqueduct-removed", title: "Aqueduct removed", subtitle: `${aqueductKeys.length} ${aqueductKeys.length === 1 ? "tile" : "tiles"} cleared.`, action: { label: "Undo", run: () => undoWorks() } });
     }
   };
-  const aqueductLabel = (id: string | undefined) => {
+  const aqueductLabel = (id: string | undefined, intake = false) => {
     if (!id) return undefined;
     const site = gameState.elements.find(element => element.id === id);
     if (site) return displayName(site.defId);
     const [kind, key] = id.split(":");
-    if ((kind === "spring" || kind === "terrain") && key) {
+    if (kind === "runoff") return "Mountain runoff";
+    if ((kind === "water" || (kind === "basin" && intake)) && key) {
       const [gx, gz] = key.split(",").map(Number);
       const form = getTerrainCell(gameState, gx, gz).form;
       if (form === "spring") return "Spring";
       if (form === "lake") return "Lake";
-      if (form === "pond") return "Pond";
       if (form === "river") return "River";
       return "Freshwater source";
     }
     if (kind === "basin") return "Receiving basin";
     if (kind === "spill") return "Open outfall";
+    if (kind === "ocean") return "Sea outfall";
     return undefined;
   };
   const aqueductSummary = (state: GameState, keys: readonly string[]) => {
@@ -2306,7 +2315,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const destination = destinations.length === 1 ? destinations[0] : undefined;
     return {
       flowingTiles: conveying.length,
-      source: sources.length > 1 ? `${sources.length} intakes` : aqueductLabel(source),
+      source: sources.length > 1 ? `${sources.length} intakes` : aqueductLabel(source, true),
       destination: destinations.length > 1 ? `${destinations.length} outlets` : aqueductLabel(destination),
       sourceId: source, destinationId: destination,
       detail: flows.find(flow => flow?.reason && !flow.flow)?.reason,
@@ -2521,8 +2530,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     delete sandbox.exampleViewpoint;
     activateSandbox(sandbox);
   };
-  const worksPreview = useMemo(() => pendingWorks
-    ? planInfrastructureStroke(gameState, pendingWorks.tool, pendingWorks.points) : null, [gameState, pendingWorks]);
+  const worksPreview = useMemo(() => {
+    if (!pendingWorks) return null;
+    if (pendingWorks.captured?.state === gameState) return pendingWorks.captured.plan;
+    return planInfrastructureStroke(gameState, pendingWorks.tool, pendingWorks.points);
+  }, [gameState, pendingWorks]);
   const pendingAqueduct = useMemo<AqueductMapDraft | null>(() => pendingWorks?.tool.kind === "aqueduct" && worksPreview
     ? {...pendingWorks, plan: worksPreview} : null, [pendingWorks, worksPreview]);
   useEffect(() => { rendererRef.current?.setPendingAqueductDraft(pendingAqueduct); }, [render3D, pendingAqueduct]);
@@ -2539,7 +2551,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       ...tool, ...patch, upgradeLevel: (patch.upgradeLevel ?? tool.upgradeLevel) as InfrastructureTool["upgradeLevel"],
     });
     setWorksTool(current => current?.kind === "aqueduct" ? apply(current) : current);
-    setPendingWorks(current => current?.tool.kind === "aqueduct" ? {...current, tool: apply(current.tool)} : current);
+    setPendingWorks(current => current?.tool.kind === "aqueduct" ? {...current, tool: apply(current.tool), captured:undefined} : current);
   };
   const confirmAqueduct = () => {
     if (!pendingAqueduct?.plan.valid || !sharedCanEdit || shared?.pending) return;
@@ -2837,7 +2849,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       }} inspectPoint={inspectPoint} tool={worksTool}
       canEdit={sharedCanEdit} canUndo={canUndoTerrain} onUndo={()=>undoWorks()}
       onFacilityEdit={(id,key,value)=>{
-        if (!submitShared({kind:"facility",id,key,value})) editCity(draft=>setFacilityControl(draft,id,key,value));
+        const command = key==="heldStorage" ? {kind:"facility",id,key,value} as const
+          : value !== undefined ? {kind:"facility",id,key,value} as const : null;
+        if (command && !submitShared(command)) editCity(draft=>setFacilityControl(draft,id,key,value));
       }}
       onToolChange={t=>{setPendingWorks(null);setWorksTool(t);}} onClose={()=>openSheet(null)}/>
   </>;
@@ -3065,7 +3079,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
             sculptRadius={worksTool?.live ? effectiveVoxelRadius(worksTool) : undefined}
             aqueductTool={worksTool?.kind==="aqueduct" ? worksTool : undefined} pendingAqueduct={pendingAqueduct} aqueductSelection={aqueductKeys ?? []}
-            onAqueductDraft={draft=>setPendingWorks({tool:draft.tool,points:draft.points})}
+            onAqueductDraft={draft=>setPendingWorks({tool:draft.tool,points:draft.points,captured:{state:gameState,plan:draft.plan}})}
             onSelectAqueduct={(gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false}
             onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
             sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
