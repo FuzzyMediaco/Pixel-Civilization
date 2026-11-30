@@ -112,3 +112,23 @@ test("a channel over either divided-road shoulder occludes its preview and a new
   assert.equal(roadBeneathConduit(s, {...site,defId:"paths",roadAxis:undefined}),false);
   assert.notEqual(roadGradeRenderKey(s,site,upper),roadGradeRenderKey(s,site,{...upper,terrain:true}));
 });
+
+test("mountain stepping stones share a continuous walking bed over an uncut valley", () => {
+  const grade: RoadGrade = {center:8,edges:[4,8,12,8]};
+  const hitCounts = [grade, {...grade,terrain:true as const}].map(profile => {
+    const asset = road("paths",profile,1);
+    const group = buildPlacedGroupFromAsset(asset);
+    group.position.y = grade.center - VOXEL_SIZE;
+    group.updateMatrixWorld(true);
+    const ray = new Raycaster(), down = new Vector3(0,-1,0), origin = new Vector3();
+    let hits = 0;
+    for (let x = -.375; x < .5; x += VOXEL_SIZE) for (let z = -1.875; z < 2; z += VOXEL_SIZE) {
+      ray.set(origin.set(x,20,z),down);
+      if (ray.intersectObject(group.children[0]).length) hits++;
+    }
+    releaseParcelGeometry(group);
+    return hits;
+  });
+  assert.ok(hitCounts[0] > 0 && hitCounts[0] < 64);
+  assert.equal(hitCounts[1],64);
+});

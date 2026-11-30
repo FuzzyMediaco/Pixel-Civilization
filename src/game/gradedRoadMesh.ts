@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { corridorTransform, type CorridorArt } from "./roadCorridors";
-import type { RoadGrade } from "./roadGrades";
+import { roadPavementContains, type RoadGrade } from "./roadGrades";
 import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
 export { sampleRoadMeshHeight } from "./roadGrades";
 import { packVoxKey, parseColorLinear, PixelVox, TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
@@ -19,6 +19,25 @@ export function trimGradedRoadVerge(vox: PixelVox) {
     const x = ((key >>> 20) & 1023) - 512, z = (key & 1023) - 512;
     if (vox.v.has(packVoxKey(x, 1, z))) vox.put(x, 0, z, "#978a75");
     else vox.v.delete(key);
+  }
+}
+
+const looseForestFloor = new Set<number>();
+for (const color of ["moss", "orange", "leafDark"]) {
+  probe.put(0, 0, 0, color);
+  looseForestFloor.add(probe.v.get(packVoxKey(0, 0, 0))!);
+}
+
+/** Stepping stones and forest trails on fill need a continuous earth tread beneath their original details. */
+export function supportMountainPath(vox: PixelVox, id: string, mask: number, unit: number): void {
+  const radius = Math.round(TILE_SIZE / (2 * unit));
+  for (let z = -radius; z < radius; z++) for (let x = -radius; x < radius; x++) {
+    const key = packVoxKey(x, 0, z), style = vox.v.get(key);
+    if (roadPavementContains(id, mask, (x + 0.5) * unit, (z + 0.5) * unit)) {
+      if (style === undefined) vox.put(x, 0, z, ((x + z * 3) & 3) ? "#9a8c72" : "#aa9b80");
+    } else if (id === "trails" && style !== undefined && looseForestFloor.has(style) && !vox.v.has(packVoxKey(x, 1, z))) {
+      vox.v.delete(key);
+    }
   }
 }
 
