@@ -3182,7 +3182,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           treeElements={quickTreeElements}
           exactParentOrder={quickMenuPrefs.exactParentOrder}
           quickSculptPrefs={quickMenuPrefs.quickSculpt}
-          canUndoSculpt={Boolean(gameState.infrastructure?.undo.length)}
+          canUndoSculpt={shared ? shared.snapshot?.undoActor === shared.room?.self : Boolean(gameState.infrastructure?.undo.length)}
           onPickSculptTool={(toolId: QuickSculptToolId) => {
             const qs = quickMenuPrefsRef.current.quickSculpt;
             const base = defaultSculptTool(toolId);
@@ -3205,7 +3205,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               if (landTool(toolId)?.stamp && !sculptLockStage(stateRef.current, toolId, sculptBrush)) {
                 const tool = landToolFor(toolId, sculptBrush);
                 const vx = gx * VOXELS_PER_TILE + 8, vz = gz * VOXELS_PER_TILE + 8;
-                editCity((st) => {
+                const dabs = [{ path: [{ vx, vz }], dt: 0.1 }];
+                if (!submitShared({ kind: "live-sculpt", tool, dabs })) editCity((st) => {
                   const session = beginSculpt(st, tool, vx, vz);
                   if ("reason" in session) return;
                   dabSculpt(st, session, [{ vx, vz }], 0.1);
@@ -3223,8 +3224,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             }
             const vx = quickBuild.gx * VOXELS_PER_TILE + 8;
             const vz = quickBuild.gz * VOXELS_PER_TILE + 8;
-            editCity((st) => {
-              const res = applyInfrastructureStroke(st, configured, [{ gx: quickBuild.gx, gz: quickBuild.gz, vx, vz }]);
+            const points = [{ gx: quickBuild.gx, gz: quickBuild.gz, vx, vz }];
+            if (!submitShared({ kind: "works", tool: configured, points })) editCity((st) => {
+              const res = applyInfrastructureStroke(st, configured, points);
               if (!res.valid && res.reason) {
                 pushToast(st, "alert", "Quick Sculpt", res.reason);
               }

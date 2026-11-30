@@ -404,7 +404,10 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
     const formation = cmd.formation;
     if (formation && (cmd.mode !== "rail" || !Object.hasOwn(LOCOMOTIVES, formation.engine) ||
       !Array.isArray(formation.cars) || formation.cars.length > 24 || !formation.cars.every(car => Object.hasOwn(CARS, car)) ||
-      typeof formation.name !== "string" || formation.name.length > 80)) throw Error("Choose a valid train formation.");
+      typeof formation.name !== "string" || formation.name.length > 80 ||
+      !["passenger", "freight", "mixed"].includes(formation.service) || !scalar(formation.frequency, 1, 120) ||
+      !["all", "day", "night"].includes(formation.schedule) || !["circuit", "shuttle"].includes(formation.pattern) ||
+      !["normal", "express"].includes(formation.priority))) throw Error("Choose a valid train formation.");
     const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24), formation);
     if (!line) throw Error("This service cannot be started.");
     recomputeConnectivityAndMetrics(state);
