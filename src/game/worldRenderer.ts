@@ -137,7 +137,9 @@ export interface AqueductMapDraft {
 const sameTile = (a: GridPoint | null | undefined, b: GridPoint) => a?.gx === b.gx && a.gz === b.gz;
 
 export interface WorldCallbacks {
+  /** Called after a visible frame, including the first frame after WebGL restores. */
   onFirstFrame?: () => void;
+  onGraphicsContextLost?: (statusMessage?: string) => void;
   onGraphicsFailure?: (error?: unknown) => void;
   onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[],preview?:WorksPreview,plannedState?:GameState)=>void;
   /** Live sculpting: a brush gesture starts here; return false to refuse it. */
@@ -381,6 +383,8 @@ export class PixelWorldRenderer {
   private isSoftwareGl = false;
   private disposed = false;
   private graphicsFailed = false;
+  private contextLost = false;
+  private pendingSceneState?: { state: GameState; selectedIds: string[] };
   private frameId = 0;
   private frameFence: WebGLSync | null = null;
   private environmentTarget?: THREE.WebGLRenderTarget;
@@ -629,6 +633,7 @@ export class PixelWorldRenderer {
   private desktopPointer = window.matchMedia("(pointer: fine)");
 
   private firstFrameAnnounced = false;
+  private openingFrameAnnounced = false;
 
   constructor(canvas: HTMLCanvasElement, initialState: GameState, callbacks: WorldCallbacks, private readonly recovery = false) {
     this.canvas = canvas;
@@ -645,7 +650,7 @@ export class PixelWorldRenderer {
     try {
       this.initializeScene();
     } catch (error) {
-      this.dispose();
+      this.dispose(true);
       throw error;
     }
   }
@@ -676,18 +681,7 @@ export class PixelWorldRenderer {
     this.scene.background = new THREE.Color(0xc2e9ff);
     this.scene.fog = new THREE.FogExp2(0xd7f0ff, 0.0021);
 
-    if (!this.recovery) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const roomEnv = new RoomEnvironment();
-      try {
-        this.environmentTarget = pmrem.fromScene(roomEnv, 0.04);
-        this.scene.environment = this.environmentTarget.texture;
-        this.scene.environmentIntensity = 0.28;
-      } finally {
-        roomEnv.dispose();
-        pmrem.dispose();
-      }
-    }
+    this.buildEnvironment();
 
     // 3. Camera
     this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 2000);
@@ -750,8 +744,23 @@ export class PixelWorldRenderer {
     this.overlayGroup.add(this.buildingPulse);
 
     this.bindEvents();
-    this.syncState(this.gameState, []);
+    this.syncScene(this.gameState, []);
     this.scheduleNextFrame();
+  }
+
+  private buildEnvironment(): void {
+    if (this.recovery) return;
+    this.environmentTarget?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    try {
+      this.environmentTarget = pmrem.fromScene(room, 0.04);
+      this.scene.environment = this.environmentTarget.texture;
+      this.scene.environmentIntensity = 0.28;
+    } finally {
+      room.dispose();
+      pmrem.dispose();
+    }
   }
 
   private buildIslandAndOcean(): void {
@@ -1559,6 +1568,20 @@ export class PixelWorldRenderer {
     this.setBrush(this.brush);
   }
   public syncState(state: GameState, selectedIds: string[]): void {
+    if (this.disposed || this.graphicsFailed) return;
+    if (this.contextLost || this.renderer.getContext().isContextLost()) {
+      this.pendingSceneState = { state, selectedIds };
+      this.pauseForContextLoss();
+      return;
+    }
+    try {
+      this.syncScene(state, selectedIds);
+    } catch (error) {
+      this.handleGraphicsError("updating the scene", error);
+    }
+  }
+
+  private syncScene(state: GameState, selectedIds: string[]): void {
     if (state.islandId !== this.gameState.islandId) this.cancelSculptGesture();
     this.gameState = state;
     this.defenseClock.sync(state.activePlaySec, state.activeAttack, this.elapsed);
@@ -2842,46 +2865,129 @@ export class PixelWorldRenderer {
 
   // ===================== ANIMATION & RENDER LOOP =====================
 
-  private failGraphics(error?: unknown): void {
+  private get graphicsPaused(): boolean {
+    return this.disposed || this.graphicsFailed || this.contextLost;
+  }
+
+  private stopRenderLoop(): void {
+    window.cancelAnimationFrame(this.frameId);
+    this.frameId = 0;
+    if (this.frameFence) {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      if (!gl.isContextLost()) gl.deleteSync(this.frameFence);
+      this.frameFence = null;
+    }
+  }
+
+  private cancelGraphicsInput(): void {
+    this.activePointers.clear();
+    this.isPointerDown = this.isDraggingCamera = this.hadMultiTouch = false;
+    this.lastPinchDist = this.lastPinchAngle = this.lastPinchMid = null;
+    this.cancelPendingOnTap = false;
+    this.bulkHasDragged = false;
+    this.bulkLastGrid = null;
+    this.bulkStrokeIds.clear();
+    this.paintedTilesInStroke.clear();
+    this.lastPaintedGrid = null;
+    this.worksStroke = [];
+    this.worksAnchor = null;
+    this.networkStroke = [];
+    this.liveAqueductDraft = null;
+    this.hoverGrid = null;
+    this.onWindowBlur();
+  }
+
+  private pauseForContextLoss(statusMessage?: string): void {
+    if (this.graphicsPaused) return;
+    this.contextLost = true;
+    this.firstFrameAnnounced = false;
+    this.stopRenderLoop();
+    this.cancelGraphicsInput();
+    this.callbacks.onGraphicsContextLost?.(statusMessage);
+  }
+
+  private handleGraphicsError(phase: string, error: unknown): void {
     if (this.disposed || this.graphicsFailed) return;
+    if (this.renderer.getContext().isContextLost()) {
+      this.pauseForContextLoss();
+      return;
+    }
     this.graphicsFailed = true;
+    this.stopRenderLoop();
     this.cancelSculptGesture();
-    this.callbacks.onGraphicsFailure?.(error);
+    this.callbacks.onGraphicsFailure?.(new Error(`Island 3D failed while ${phase}.`, { cause: error }));
   }
 
   private readonly onContextLost = (event: Event) => {
     event.preventDefault();
-    this.failGraphics();
+    this.pauseForContextLoss((event as WebGLContextEvent).statusMessage || undefined);
+  };
+
+  private readonly onContextRestored = () => {
+    if (this.disposed || this.graphicsFailed || !this.contextLost) return;
+    this.contextLost = false;
+    try {
+      // Three has reinitialized the GL bindings. Render targets have no CPU pixels
+      // to upload, so regenerate the environment and shadow atlas before revealing 3D.
+      this.buildEnvironment();
+      this.renderer.shadowMap.needsUpdate = true;
+      this.nextShadowAt = 0;
+      this.frameWindowSeconds = this.frameWindowCount = 0;
+      this.onResize();
+      const pending = this.pendingSceneState;
+      this.pendingSceneState = undefined;
+      if (pending) this.syncScene(pending.state, pending.selectedIds);
+      this.clearNetworkStrokePreview();
+      this.updateHoverOverlay();
+      this.frameAt = performance.now();
+      this.scheduleNextFrame();
+    } catch (error) {
+      this.handleGraphicsError("restoring WebGL", error);
+    }
   };
 
   private readonly renderFrame = () => {
-    if (this.disposed || this.graphicsFailed) return;
+    this.frameId = 0;
+    if (this.graphicsPaused) return;
     try {
-      if (this.renderer.getContext().isContextLost()) this.failGraphics();
+      if (this.renderer.getContext().isContextLost()) this.pauseForContextLoss();
       else this.tick();
     } catch (error) {
-      this.failGraphics(error);
+      this.handleGraphicsError("drawing a frame", error);
     }
   };
 
   private scheduleNextFrame(): void {
-    if (this.disposed || this.graphicsFailed) return;
+    if (this.graphicsPaused || this.frameId) return;
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (gl.isContextLost()) {
+      this.pauseForContextLoss();
+      return;
+    }
     if (!this.isSoftwareGl) {
       this.frameId = window.requestAnimationFrame(this.renderFrame);
       return;
     }
     // Keep a single software-rendered frame in flight without synchronously reading the GPU.
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
     const fence = this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (fence) gl.flush();
     const next = () => {
-      if (fence && !this.graphicsFailed && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
-        this.frameId = window.requestAnimationFrame(next);
-        return;
+      if (this.graphicsPaused) return;
+      try {
+        if (gl.isContextLost()) {
+          this.pauseForContextLoss();
+          return;
+        }
+        if (fence && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          this.frameId = window.requestAnimationFrame(next);
+          return;
+        }
+        if (fence) gl.deleteSync(fence);
+        this.frameFence = null;
+        this.renderFrame();
+      } catch (error) {
+        this.handleGraphicsError("waiting for a rendered frame", error);
       }
-      if (fence) gl.deleteSync(fence);
-      this.frameFence = null;
-      this.renderFrame();
     };
     this.frameId = window.requestAnimationFrame(next);
   }
@@ -3109,14 +3215,17 @@ export class PixelWorldRenderer {
       this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? 0.15 : 0);
     }
     this.renderer.render(this.scene, this.camera);
+    if (this.renderer.getContext().isContextLost()) {
+      this.pauseForContextLoss();
+      return;
+    }
     this.projectSelectionRing();
     if (!this.firstFrameAnnounced) {
-      if (this.renderer.getContext().isContextLost()) {
-        this.failGraphics();
-        return;
-      }
       this.firstFrameAnnounced = true;
       this.callbacks.onFirstFrame?.();
+    }
+    if (!this.openingFrameAnnounced) {
+      this.openingFrameAnnounced = true;
       const first = new IslandFirstFrame();
       window.dispatchEvent(first);
       // Another expensive 3D draw competes with the reveal on phones and software GPUs.
@@ -4430,6 +4539,7 @@ export class PixelWorldRenderer {
 
   // HUD and sheet controls sit above the canvas. A second finger there still invalidates the stroke.
   private onOutsidePointerDown = (e: PointerEvent) => {
+    if (this.graphicsPaused) return;
     if (e.pointerType === "touch" && e.target !== this.canvas && this.activePointers.size === 1) {
       this.cancelSculptGesture();
       if (this.worksTool?.kind === "aqueduct") {
@@ -4444,6 +4554,7 @@ export class PixelWorldRenderer {
   };
 
   private onPointerDown = (e: PointerEvent) => {
+    if (this.graphicsPaused) return;
     // The primary touch may have started on the HUD, outside the canvas.
     if ((this.worksTool?.live || this.worksTool?.kind === "aqueduct") && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
     this.stopWatchingConstruction();
@@ -4580,6 +4691,7 @@ export class PixelWorldRenderer {
   }
 
   private onPointerMove = (e: PointerEvent) => {
+    if (this.graphicsPaused) return;
     if (this.activePointers.has(e.pointerId)) {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     } else if (this.activePointers.size) return;
@@ -4877,6 +4989,7 @@ export class PixelWorldRenderer {
   };
 
   private onPointerUp = (e: PointerEvent) => {
+    if (this.graphicsPaused) return;
     if (!this.activePointers.delete(e.pointerId)) return;
     if (this.activePointers.size < 2) {
       this.lastPinchDist = null;
@@ -5065,6 +5178,7 @@ export class PixelWorldRenderer {
   };
 
   private onWheel = (e: WheelEvent) => {
+    if (this.graphicsPaused) return;
     e.preventDefault();
     const rawDelta = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
     const clamped = THREE.MathUtils.clamp(rawDelta, -180, 180);
@@ -5099,6 +5213,7 @@ export class PixelWorldRenderer {
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.graphicsPaused) return;
     if (document.querySelector("dialog[open]") || (e.target instanceof Element && e.target.closest("input,textarea,select,button,summary,a,[contenteditable=true]"))) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -5135,6 +5250,7 @@ export class PixelWorldRenderer {
   };
 
   private onResize = () => {
+    if (this.graphicsPaused) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.camera.aspect = w / h;
@@ -5144,6 +5260,7 @@ export class PixelWorldRenderer {
 
   private bindEvents(): void {
     this.canvas.addEventListener("webglcontextlost", this.onContextLost);
+    this.canvas.addEventListener("webglcontextrestored", this.onContextRestored);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.canvas.addEventListener("pointerleave", this.onSculptPointerLeave);
     this.canvas.addEventListener("lostpointercapture", this.onPointerCancel);
@@ -5160,15 +5277,14 @@ export class PixelWorldRenderer {
     document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
 
-  public dispose(): void {
+  public dispose(retireCanvas = false): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.cancelSculptGesture();
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    window.cancelAnimationFrame(this.frameId);
-    if (this.frameFence) gl.deleteSync(this.frameFence);
-    this.frameFence = null;
+    this.pendingSceneState = undefined;
+    this.stopRenderLoop();
     this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
+    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
+    this.cancelSculptGesture();
     for (const id of this.curbPreviews.keys()) this.removeCurbPreview(id);
     this.clearNetworkStrokePreview();
     if (this.ghostGroup) releaseParcelGeometry(this.ghostGroup);
@@ -5217,7 +5333,11 @@ export class PixelWorldRenderer {
     this.buildingPulse.geometry.dispose();
     this.buildingPulse.material.dispose();
     this.environmentTarget?.dispose();
+    this.sunLight?.shadow.dispose();
+    const gl = this.renderer.getContext();
     this.renderer.dispose();
-    if (!this.canvas.isConnected && !gl.isContextLost()) this.renderer.forceContextLoss();
+    // React can reuse a connected canvas after an effect cleanup. Only retire a canvas
+    // being replaced, and do it after the game's and Three's context listeners are gone.
+    if ((retireCanvas || !this.canvas.isConnected) && !gl.isContextLost()) this.renderer.forceContextLoss();
   }
 }
