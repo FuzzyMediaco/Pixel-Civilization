@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SharedCommand } from "./sharedIsland";
 import { sharedRequest } from "./sharedClient";
+import { applySharedPatch } from "./sharedPatch";
 import { SHARED_PROTOCOL, type SharedMessage, type SharedRoom, type SharedSnapshot } from "./sharedProtocol";
 
 export type SharedConnection = "opening" | "live" | "reconnecting" | "closed";
@@ -17,7 +18,8 @@ export function useSharedIsland(id: string | null) {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const socket = useRef<WebSocket | null>(null);
-  const revision = useRef(0);
+  const current = useRef<SharedSnapshot | null>(null);
+  const confirmed = useRef<number | null>(null);
   const outstanding = useRef<OutstandingEdit | null>(null);
   const cursorAt = useRef(0);
   const retry = useRef<() => void>(() => {});
@@ -31,7 +33,8 @@ export function useSharedIsland(id: string | null) {
     setStatus("opening");
     setNotice("");
     outstanding.current = null;
-    revision.current = 0;
+    current.current = null;
+    confirmed.current = null;
     if (!id) return;
     const controller = new AbortController();
     let reconnect: number | undefined;
@@ -39,10 +42,16 @@ export function useSharedIsland(id: string | null) {
     let stopped = false;
     let established = false;
 
+    const settle = () => {
+      confirmed.current = null;
+      outstanding.current = null;
+      setPending(false);
+    };
     const apply = (value: SharedSnapshot) => {
-      if (value.revision < revision.current) return;
-      revision.current = value.revision;
+      if (current.current && value.revision < current.current.revision) return;
+      current.current = value;
       setSnapshot(value);
+      if (confirmed.current !== null && value.revision >= confirmed.current) settle();
     };
     const begin = async () => {
       try {
@@ -61,6 +70,7 @@ export function useSharedIsland(id: string | null) {
       window.clearTimeout(reconnect);
       const url = new URL(`/api/shared/rooms/${encodeURIComponent(id)}/socket`, location.href);
       url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      url.searchParams.set("delta", "1");
       const ws = new WebSocket(url);
       socket.current = ws;
       ws.onmessage = ({ data }) => {
@@ -83,7 +93,19 @@ export function useSharedIsland(id: string | null) {
           setStatus("live");
           if (outstanding.current) ws.send(JSON.stringify({ type: "edit", ...outstanding.current }));
         } else if (value.type === "snapshot") apply(value);
-        else if (value.type === "room") setRoom(value.room);
+        else if (value.type === "delta") {
+          const before = current.current;
+          if (!before || before.revision !== value.base) {
+            ws.close(4001, "Synchronizing shared island");
+            return;
+          }
+          try {
+            apply({ revision: value.revision, history: value.history, undoActor: value.undoActor, redoActor: value.redoActor,
+              world: applySharedPatch(before.world, value.patch) });
+          } catch {
+            ws.close(4001, "Synchronizing shared island");
+          }
+        } else if (value.type === "room") setRoom(value.room);
         else if (value.type === "presence") {
           setOnline(value.ids);
           setPoints(old => old.filter(point => value.ids.includes(point.user)));
@@ -96,8 +118,8 @@ export function useSharedIsland(id: string | null) {
           ]);
         } else {
           if (value.request && value.request === outstanding.current?.request) {
-            outstanding.current = null;
-            setPending(false);
+            if (value.type === "error" || (current.current?.revision ?? -1) >= value.revision) settle();
+            else confirmed.current = value.revision;
           }
           setNotice(value.type === "error" ? value.message : value.label);
         }
@@ -140,7 +162,7 @@ export function useSharedIsland(id: string | null) {
   const edit = useCallback((command: SharedCommand) => {
     const ws = socket.current;
     if (!id || status !== "live" || ws?.readyState !== WebSocket.OPEN || outstanding.current) return false;
-    const next = { request: crypto.randomUUID(), base: revision.current, command };
+    const next = { request: crypto.randomUUID(), base: current.current?.revision ?? 0, command };
     try { ws.send(JSON.stringify({ type: "edit", ...next })); } catch { return false; }
     outstanding.current = next;
     setPending(true);
