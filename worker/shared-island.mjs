@@ -3,6 +3,7 @@ import { applySharedCommand, sharedMode, sharedWorld } from "../src/game/sharedI
 import { stepSimulation } from "../src/game/simulation.ts";
 import { withinMap } from "../src/game/mapBounds.ts";
 import { normalizeEra } from "../src/game/eraStyles.ts";
+import { makeSharedPatch } from "../src/game/sharedPatch.ts";
 import { SHARED_PROTOCOL } from "../src/game/sharedProtocol.ts";
 import { AccountError, json } from "./account-http.mjs";
 import { MAX_SHARED_WORLD_BYTES, SHARED_ID, SHARED_INVITE, requireSharedProducts, sharedEnabled } from "./shared-access.mjs";
@@ -260,7 +261,8 @@ export class SharedIsland extends DurableObject {
       const [client, server] = Object.values(new WebSocketPair());
       if (!this.activeSockets().length) this.lastStep = Date.now();
       this.ctx.acceptWebSocket(server, [actor.user]);
-      server.serializeAttachment({ user: actor.user, session: actor.session, expiry: actor.expiry, lastCursor: 0, lastEdit: 0 });
+      server.serializeAttachment({ user: actor.user, session: actor.session, expiry: actor.expiry, lastCursor: 0, lastEdit: 0,
+        delta: request.headers.get("X-Shared-Delta") === "1" });
       this.send(server, { type: "welcome", protocol: SHARED_PROTOCOL, room: this.roomFor(actor.user), ...this.snapshot() });
       this.broadcastPresence();
       await this.schedule();
@@ -292,6 +294,25 @@ export class SharedIsland extends DurableObject {
   broadcast(data, except) {
     const message = JSON.stringify(data);
     for (const ws of this.activeSockets()) if (ws !== except) this.send(ws, message);
+  }
+
+  broadcastState(previous) {
+    const sockets = this.activeSockets();
+    if (!sockets.length) return;
+    const next = this.snapshot();
+    let fullWire, deltaWire;
+    for (const ws of sockets) {
+      if (ws.deserializeAttachment().delta) {
+        if (!deltaWire) {
+          const { world, ...fields } = next;
+          deltaWire = JSON.stringify({ type: "delta", base: previous.revision, patch: makeSharedPatch(previous.world, world), ...fields });
+        }
+        this.send(ws, deltaWire);
+      } else {
+        fullWire ??= JSON.stringify({ type: "snapshot", ...next });
+        this.send(ws, fullWire);
+      }
+    }
   }
 
   broadcastRooms() {
@@ -397,11 +418,12 @@ export class SharedIsland extends DurableObject {
         const undoActor = result.undoable ? player.user : null;
         const redoActor = command.kind === "undo" && this.undoKind === "terrain" ? player.user : null;
         const undoKind = result.undoKind ?? (redoActor ? this.undoKind : null);
+        const previous = this.snapshot();
         const saved = this.prepared(result.state, { revision, history, undoActor, redoActor, undoKind });
         this.commit(saved, project?.room, { player: player.user, request: data.request, label: result.label, revision });
         this.send(ws, { type: "ack", request: data.request, label: result.label, revision });
-        this.broadcast({ type: "snapshot", ...this.snapshot() });
-        if (project || command.kind === "era") this.broadcastRooms();
+        this.broadcastState(previous);
+        if (project || command.kind === "era" || this.room.projects.some(item => item.goal && !item.completedAt)) this.broadcastRooms();
         if (command.kind === "era") {
           for (const user of Object.keys(this.room.members)) await this.repairIndex(user);
         } else await this.repairIndex(player.user);
@@ -440,6 +462,7 @@ export class SharedIsland extends DurableObject {
       this.lastStep = now;
       const speed = this.world.playSpeed ?? 1;
       if (speed > 0 && !this.world.gameOver) {
+        const previous = connected ? this.snapshot() : null;
         const next = structuredClone(this.world);
         for (let left = elapsed * speed; left > 0; left -= 0.5) stepSimulation(next, Math.min(left, 0.5), connected);
         try {
@@ -451,7 +474,7 @@ export class SharedIsland extends DurableObject {
           this.commit(this.prepared({ ...this.world, playSpeed: 0 }));
         }
         if (connected) {
-          this.broadcast({ type: "snapshot", ...this.snapshot() });
+          this.broadcastState(previous);
           if (this.room.projects.some(project => project.goal && !project.completedAt)) this.broadcastRooms();
         }
       }

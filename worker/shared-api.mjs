@@ -64,6 +64,7 @@ export async function sharedRequest(request, env) {
     const stub = env.SHARED_ISLANDS.getByName(roomId);
     if (action === "socket") {
       const headers = new Headers({ Upgrade: "websocket", "X-Shared-Actor": JSON.stringify(actor) });
+      if (url.searchParams.get("delta") === "1") headers.set("X-Shared-Delta", "1");
       return await stub.fetch(new Request("https://shared-island.internal/socket", { headers }));
     }
     return await stub.manage(actor, action, body ?? null);

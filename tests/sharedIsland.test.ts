@@ -72,3 +72,33 @@ test("stale or hostile settings cannot bypass validated terrain operations", () 
   assert.throws(() => applySharedCommand(room, { kind: "works", tool: { kind: "paint", precision: "voxel" }, points: [{ gx: 0, gz: 0, vx: 1 }] }), /sculpt point/);
   assert.equal(room.infrastructure, undefined);
 });
+
+test("room delta updates terrain tiles and site order, leaving the prior snapshot intact", async () => {
+  const { makeSharedPatch, applySharedPatch } = await import("../src/game/sharedPatch");
+  const publicSnapshot = (state: ReturnType<typeof sharedWorld>) => {
+    const copy = structuredClone(state);
+    delete copy.constructionHistory;
+    if (copy.infrastructure) {
+      copy.infrastructure.undo = [];
+      delete copy.infrastructure.redo;
+    }
+    return JSON.parse(JSON.stringify(copy)) as typeof copy;
+  };
+  const before = publicSnapshot(sharedWorld("god", undefined, "starter"));
+  const after = publicSnapshot(applySharedCommand(before, {
+    kind: "works",
+    tool: { kind: "raise", precision: "voxel", voxelRadius: 2 },
+    points: [{ gx: 4, gz: 4, vx: 71, vz: 71 }],
+  }).state);
+  assert.ok(after.infrastructure?.voxels);
+  const patch = makeSharedPatch(before, after);
+  assert.ok(patch.infrastructure?.tables.voxels);
+  assert.equal(patch.elements, undefined);
+  const received = applySharedPatch(before, JSON.parse(JSON.stringify(patch)));
+  assert.deepEqual(received, after);
+  assert.deepEqual(applySharedPatch(received, makeSharedPatch(after, before)), before);
+  const shortened = publicSnapshot(applySharedCommand(received, { kind: "demolish", id: received.elements[0]!.id }).state);
+  const demolition = makeSharedPatch(received, shortened);
+  assert.deepEqual(demolition.elements?.remove, [received.elements[0]!.id]);
+  assert.deepEqual(applySharedPatch(received, demolition), shortened);
+});

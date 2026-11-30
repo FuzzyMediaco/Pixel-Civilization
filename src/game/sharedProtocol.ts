@@ -1,5 +1,6 @@
 import type { GameState } from "./simulation";
 import type { IslandRole, SharedMode } from "./sharedIsland";
+import type { SharedPatch } from "./sharedPatch";
 
 export const SHARED_PROTOCOL = 1;
 export type SharedAccess = { id: string; name: string; mode: SharedMode; role: IslandRole; era?: string; lastActivity?: number };
@@ -20,6 +21,7 @@ export type SharedSnapshot = {
 export type SharedMessage =
   | ({ type: "welcome"; protocol: number; room: SharedRoom } & SharedSnapshot)
   | ({ type: "snapshot" } & SharedSnapshot)
+  | ({ type: "delta"; base: number; patch: SharedPatch } & Omit<SharedSnapshot, "world">)
   | { type: "room"; room: SharedRoom }
   | { type: "presence"; ids: string[] }
   | { type: "cursor"; user: string; gx: number; gz: number }
