@@ -4,9 +4,13 @@ import {VEHICLE_ROADS,roadWidth,standardRoadLanes,frontageWidth} from "../game/r
 import {streetLaneFactor} from "../game/terrain";
 import {roadCapacity} from "../game/cityDynamics";
 import { fireServiceReadiness } from "../game/projectOperations";
-import React, { useEffect, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
-import { ListRow } from "./ui";
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, Eye, Hammer } from "lucide-react";
+import { IconButton, ListRow } from "./ui";
+import { AccountsReport, type AccountsSection } from "./AccountsReport";
+import { cityIssues, type IssueFix } from "../game/cityIssues";
+import { usePeriodNames } from "./PeriodPicker";
+import { eraStageTreatment } from "../game/eraStage";
 import {
   CATEGORY_META,
   ELEMENT_BY_ID,
@@ -46,6 +50,7 @@ import {
   getTrafficLoadMap,
   upgradeElementDirect,
   type GameState,
+  type HeatmapKind,
   type PlacedElement,
 } from "../game/simulation";
 import { readWaterService } from "../game/terrain";
@@ -61,10 +66,14 @@ export interface EconomyPanelProps {
   selected?: PlacedElement | null;
   onFocus?: (id: string) => void;
   initialPanel?: EconomyTab;
+  activePanel?: EconomyTab;
+  onPanelChange?: (tab: EconomyTab) => void;
+  onFix?: (fix: IssueFix) => void;
+  onShowLayer?: (layer: HeatmapKind) => void;
   /** True inside InspectorSheet so site title and top upgrade button are not duplicated. */
   compactSite?: boolean;
 }
-const titles: Record<EconomyTab, string> = {
+export const economyTabTitles: Record<EconomyTab, string> = {
   population: "People",
   happiness: "Wellbeing",
   wealth: "Accounts",
@@ -230,9 +239,13 @@ export function CityEconomyPanel({
   selected,
   onFocus,
   initialPanel = "wealth",
+  activePanel,
+  onPanelChange,
+  onFix,
+  onShowLayer,
   compactSite = false,
 }: EconomyPanelProps) {
-  const [tab, setTab] = useState<EconomyTab>(initialPanel),
+  const [localTab, setLocalTab] = useState<EconomyTab>(initialPanel),
     [message, setMessage] = useState(""),
     [key, setKey] = useState<ControlKey>("happiness"),
     [value, setValue] = useState("85"),
@@ -240,10 +253,20 @@ export function CityEconomyPanel({
     [allocation, setAllocation] = useState("5000"),
     [treasury, setTreasury] = useState("30"),
     [households, setHouseholds] = useState("40");
+  const [accountSection, setAccountSection] = useState<AccountsSection>("all");
+  const [visibleRows, setVisibleRows] = useState(10);
+  const tab = activePanel ?? localTab;
+  const setTab = (value: EconomyTab) => {
+    if (onPanelChange) onPanelChange(value);
+    else setLocalTab(value);
+  };
   useEffect(() => {
-    setTab(initialPanel);
-    setMessage("");
+    setLocalTab(initialPanel);
   }, [initialPanel]);
+  useEffect(() => {
+    setMessage("");
+  }, [tab]);
+  const { nameEra } = usePeriodNames();
   const e = economyOf(s),
     r = e.report,
     m = s.metrics,
@@ -253,8 +276,8 @@ export function CityEconomyPanel({
     a = site && siteOf(s, site);
   const upcoming = wealthTiers().find((x) => x > e.peak),
     nextStage = STAGES[s.currentStage],
-    total = cityWealth(s),
-    authority = hasAuthority(s);
+    total = tab === "wealth" ? cityWealth(s) : 0,
+    authority = tab === "safety" && hasAuthority(s);
   const fireService = tab === "safety" ? fireServiceReadiness(s) : undefined;
   const scopeTargets = site
     ? scope === "district"
@@ -277,13 +300,15 @@ export function CityEconomyPanel({
       {ELEMENT_BY_ID[el.defId].name} · {el.gx}, {el.gz} · {reason}
     </button>
   );
-  const trouble = s.elements.filter(
-    (el) =>
-      el.onFire ||
-      el.disrepair ||
-      !el.connected ||
+  const trouble = useMemo(() => tab === "happiness" ? s.elements.filter(
+    el => el.onFire || el.disrepair || !el.connected ||
       ((ELEMENT_BY_ID[el.defId]?.jobs ?? 0) > 0 && !(e.sites[el.id]?.workers ?? 0)),
-  );
+  ).slice(0, 6) : [], [tab, s.elements, e.sites]);
+  const householdIssues = tab === "happiness" ? cityIssues(s).slice(0, 7) : [];
+  const sitesWithJobs = useMemo(() => tab === "population" ? s.elements
+    .filter(el => e.sites[el.id]?.jobs)
+    .sort((a, b) => e.sites[b.id].jobs - e.sites[a.id].jobs)
+    .slice(0, 6) : [], [tab, s.elements, e.sites]);
   const topPlaces = (els: PlacedElement[], label: (el: PlacedElement) => string) => (
     els.length > 0 ? (
       <div className="ui-list">
@@ -299,7 +324,7 @@ export function CityEconomyPanel({
       </div>
     ) : null
   );
-  const upgrade = site && upgradeReadiness(s, site),
+  const upgrade = tab === "site" && site && upgradeReadiness(s, site),
     growth = site && def && site.level < getMaxElementLevel(site.defId);
   const next = site && def ? getStandardFootprintForLevel(def, Math.min(getMaxElementLevel(site.defId), site.level + 1)) : [1, 1];
   const widening=site&&roadWidth(site.defId)>1&&!site.roadAxis?legacyRoadWidening(s,site):undefined;
@@ -315,89 +340,43 @@ export function CityEconomyPanel({
   };
   return (
     <div className={tab === "population" || tab === "happiness" ? "ui-people-detail" : "island-content"}>
-      <nav className="ui-chiprow island-actions ui-econ-nav" aria-label="City reports">
-        {(Object.keys(titles) as EconomyTab[])
-          .filter((t) => t !== "controls" || s.mode === "god")
-          .map((t) => (
-            <button
-              key={t}
-              type="button"
-              className="ui-chip"
-              aria-pressed={t === tab}
-              onClick={() => {
-                setTab(t);
-                setMessage("");
-              }}
-            >
-              {titles[t]}
-            </button>
-          ))}
-      </nav>
-      {tab === "wealth" && (
-        <>
-          <h3>City wealth · {money(total)}</h3>
-          <p>
-            {total >= e.previousDay ? "+" : "−"}
-            {money(Math.abs(total - e.previousDay))} since the start of this island day. Construction draws from
-            the treasury.
-          </p>
-          <Figures
-            rows={[
-              ["Treasury", money(s.money)],
-              ["Household savings", money(e.households)],
-              ["Business cash", money(e.businesses)],
-              ["Highest city wealth", money(e.peak)],
-            ]}
-          />
-          <h4>Project milestones</h4>
-          {upcoming && <p>{money(Math.max(0, upcoming - e.peak))} to the next group.</p>}
-          {wealthTiers().map((tier) => (
-            <details key={tier} open={tier === upcoming || undefined}>
-              <summary>
-                {money(tier)} · {s.mode === "god" ? "Sandbox access" : e.peak >= tier ? "Unlocked" : "Upcoming"}
-              </summary>
-              <ul>
-                {WEALTH_PROJECTS.filter((p) => p.wealthThreshold === tier).map((p) => (
-                  <li key={p.id}>
-                    <b>{p.name}</b> · {money(p.cost)}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
-          <h4>Transactions</h4>
-          {e.ledger.length ? (
-            <ul>
-              {e.ledger
-                .slice(-10)
-                .reverse()
-                .map((entry, i) => (
-                  <li key={i}>
-                    <b>{entry.label}</b> · {money(entry.amount)} · {entry.from} → {entry.to}
-                  </li>
-                ))}
-            </ul>
-          ) : (
-            <p>Trading, wages, spending and grant payments appear as the city operates.</p>
-          )}
-        </>
-      )}
+      {tab === "wealth" && <AccountsReport
+        balances={{treasury: s.money, households: e.households, businesses: e.businesses}}
+        total={total} previousDay={e.previousDay} netPerSecond={s.metrics.netIncomePerTick ?? 0}
+        ledger={e.ledger} section={accountSection} visibleRows={visibleRows}
+        onSection={value => { setAccountSection(value); setVisibleRows(10); }}
+        onShowOlder={() => setVisibleRows(rows => rows + 10)}
+        milestones={<details className="ui-fold"><summary><span>Project milestones</span></summary>
+          <div className="ui-fold-body">
+            {upcoming && <p>{money(Math.max(0, upcoming - e.peak))} to the next group.</p>}
+            {wealthTiers().map(tier => (
+              <details key={tier} open={tier === upcoming || undefined}>
+                <summary>{money(tier)} · {s.mode === "god" ? "Sandbox access" : e.peak >= tier ? "Unlocked" : "Upcoming"}</summary>
+                <ul>{WEALTH_PROJECTS.filter(project => project.wealthThreshold === tier).map(project =>
+                  <li key={project.id}><b>{project.name}</b> · {money(project.cost)}</li>,
+                )}</ul>
+              </details>
+            ))}
+          </div>
+        </details>} />}
       {tab === "population" && (
         <>
-          <h3>Population &amp; work</h3>
+          <Figures rows={[
+            ["Population", n(s.population)],
+            ["Jobs filled", n(Object.values(e.sites).reduce((sum, account) => sum + account.workers, 0)) + " / " + n(r.jobs)],
+          ]} />
           <p className="ui-card-meta">
-            Stage {s.currentStage} · {STAGES[s.currentStage - 1]?.name}
-            {nextStage &&
-              " · " + n(Math.max(0, stagePopulationThreshold(s,nextStage.minPop) - s.population)) + " residents to " + nextStage.name}
-            .
+            Stage {s.currentStage} · {eraStageTreatment(nameEra,s.currentStage).name}
+            {nextStage && " · " + n(Math.max(0, stagePopulationThreshold(s,nextStage.minPop) - s.population)) +
+              " residents to " + eraStageTreatment(nameEra,nextStage.stage).name}
           </p>
+          <h4>Growth &amp; work</h4>
           <Figures
             rows={[
               ...(s.metrics.populationLimiter?.cap
                 ? [["Room for", n(s.metrics.populationLimiter.cap) + " · limited by " + ({housing:"homes",jobs:"jobs",food:"food",waste:"waste",water:"water",power:"power"} as Record<string,string>)[s.metrics.populationLimiter.limitingNeed]] as [string, string]]
                 : []),
               ["Working residents", n(r.workers)],
-              ["Filled local jobs", n(Object.values(e.sites).reduce((sum, site) => sum + site.workers, 0))],
               ["Reachable jobs / all jobs", n(r.reachable) + " / " + n(r.jobs)],
               ["Skilled workers", n(r.skilled)],
               ["Wages per second", money(r.wages)],
@@ -406,9 +385,7 @@ export function CityEconomyPanel({
           <h4>Local workplaces</h4>
           {r.jobs <= 0 && <p className="ui-card-meta">Workplaces appear here as your island adds jobs.</p>}
           {topPlaces(
-            s.elements
-              .filter((el) => e.sites[el.id]?.jobs)
-              .sort((a, b) => e.sites[b.id].jobs - e.sites[a.id].jobs),
+            sitesWithJobs,
             (el) => n(e.sites[el.id].workers) + " / " + n(e.sites[el.id].jobs) + " staff",
           )}
           {e.recovery > 0 && (
@@ -418,7 +395,8 @@ export function CityEconomyPanel({
       )}
       {tab === "happiness" && (
         <>
-          <h3>Food &amp; water</h3>
+          <Figures rows={[["Happiness", n(s.happiness) + "%"]]} />
+          <h4>Food &amp; water</h4>
           <Figures
             rows={[
               ["Local food stock", rate(r.meals) + " meals"],
@@ -431,10 +409,17 @@ export function CityEconomyPanel({
           />
           <h4>What households need</h4>
           <div className="ui-list">
-            {s.diagnostics.length === 0 && <p className="ui-card-meta">No household needs reported.</p>}
-            {s.diagnostics.slice(0, 7).map(d => (
-              <ListRow key={d.id} title={d.title} subtitle={d.fixHint} />
-            ))}
+            {!householdIssues.length && <p className="ui-card-meta">No household needs reported.</p>}
+            {householdIssues.map(d => {
+              const fix = d.fix;
+              const layer = d.show && "layer" in d.show ? d.show.layer : undefined;
+              return <ListRow key={d.id} title={d.title} subtitle={d.fixHint}
+                trailing={fix && onFix
+                  ? <IconButton aria-label={fix.label} icon={<Hammer size={16} aria-hidden="true" />} onClick={() => onFix(fix)} />
+                  : layer && onShowLayer
+                    ? <IconButton aria-label={"Show " + layer + " layer"} icon={<Eye size={16} aria-hidden="true" />} onClick={() => onShowLayer(layer)} />
+                    : undefined} />;
+            })}
           </div>
           {trouble.length > 0 && <h4>Sites to check</h4>}
           {topPlaces(trouble, (el) =>

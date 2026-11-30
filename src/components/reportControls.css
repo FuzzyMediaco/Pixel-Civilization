@@ -1,0 +1,108 @@
+.ui-studio-stack, .ui-accounts {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ui-studio-stack[hidden] { display: none; }
+.ui-settings-section-toggle { min-height: var(--ui-tap); }
+
+.ui-studio-stack h3, .ui-accounts h3 {
+  margin: 0;
+  color: var(--ui-ink);
+  font: 800 var(--ui-t-md)/1.35 var(--ui-font);
+}
+.ui-studio-stack p, .ui-accounts p { margin: 0; font-size: var(--ui-t-sm); }
+.ui-studio-heading, .ui-studio-range > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ui-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.ui-studio-grid-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ui-studio-grid .ui-btn { min-width: 0; padding-inline: 2px; gap: 2px; }
+.ui-studio-grid-four .ui-btn { flex-direction: column; }
+
+.ui-studio-range { display: grid; font-size: var(--ui-t-sm); }
+.ui-studio-range small { font-size: var(--ui-t-xs); color: var(--ui-muted); }
+.ui-studio-range input {
+  width: 100%;
+  height: var(--ui-tap);
+  margin: 0;
+  touch-action: none;
+  accent-color: var(--ui-green);
+}
+.ui-studio-stack meter { width: 100%; accent-color: var(--ui-green); }
+.ui-defense-roster { margin: 0; }
+.ui-defense-roster > div {
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-leaf);
+  text-align: center;
+}
+.ui-defense-roster dt { color: var(--ui-muted); font-size: var(--ui-t-xs); }
+.ui-defense-roster dd { margin: 0; font-size: var(--ui-t-md); font-weight: 800; }
+.ui-studio-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.ui-studio-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-warn);
+  background: var(--ui-warn-bg);
+}
+.ui-studio-warning svg, .ui-studio-grid .ui-btn svg { flex-shrink: 0; }
+
+.ui-tabs.ui-icon-tabs { margin-top: 4px; }
+.ui-tabs.ui-icon-tabs button svg { display: block !important; }
+.ui-tabs.ui-icon-tabs button, .ui-tabs.ui-studio-tabs button {
+  min-height: var(--ui-tap) !important;
+  height: var(--ui-tap);
+}
+.ui-tabs.ui-icon-tabs button { padding: 0; }
+
+.ui-people-card { min-width: 0; }
+.ui-people-card > h3 {
+  margin: 0 0 4px;
+  font: 800 var(--ui-t-lg)/1.3 var(--ui-font);
+}
+
+.ui-account-overview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--ui-ink);
+  font-size: var(--ui-t-md);
+}
+.ui-account-overview small { color: var(--ui-muted); font-size: var(--ui-t-sm); }
+.ui-accounts strong { font-variant-numeric: tabular-nums; }
+.ui-accounts .ui-balance-row { justify-content: flex-start; }
+.ui-balance-row > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  text-align: left;
+}
+.ui-balance-row[aria-pressed="true"] {
+  background: var(--ui-leaf);
+  border-color: var(--ui-green);
+}
+.ui-account-ledger, .ui-account-flow { display: grid; gap: 5px; }
+.ui-account-ledger :is(h4, h5) { margin: 0; font-size: var(--ui-t-sm); }
+.ui-account-flow h5 { color: var(--ui-muted); }
+.ui-account-transactions { margin: 0; padding: 0; list-style: none; }
+.ui-account-value { white-space: nowrap; font-size: var(--ui-t-sm); }
+.ui-account-value.is-incoming { color: var(--ui-good); }
+.ui-account-value.is-outgoing { color: var(--ui-bad); }

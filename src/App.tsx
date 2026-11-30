@@ -33,7 +33,7 @@ import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Mo
 import { settleStreetFacing } from "./game/streetFacing";
 import { GameDialog } from "./components/GameDialog";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
-import { ViewEnvPanel, type ViewEnvTab } from "./components/ViewEnvPanel";
+import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
 import { BottomNav, type NavSheet } from "./components/BottomNav";
 import { AlertPill, Hud, type HudStat } from "./components/Hud";
 import { BuildSheet, type BuildCategory } from "./components/BuildSheet";
@@ -47,7 +47,7 @@ import { productForMode, productForEra } from "./game/storeCatalog.mjs";
 import { EraPresentation, PeriodPicker } from "./components/PeriodPicker";
 import { eraStageTreatment } from "./game/eraStage";
 import { eraElementName, normalizeEra, type EraKey } from "./game/eraStyles";
-import { loadEraArt } from "./game/eraArtLoader";
+import { isEraArtReady, loadEraArt } from "./game/eraArtLoader";
 import { GuideModal, type GuideModalState } from "./components/GuideModal";
 import { InspectorSheet } from "./components/InspectorSheet";
 import { LayersSheet, LAYERS } from "./components/LayersSheet";
@@ -303,9 +303,12 @@ export const App: React.FC = () => {
   const [eraError, setEraError] = useState("");
   const storedEra = normalizeEra(gameState.appearanceEra);
   const savedEra=gameState.exampleWorldId || islandProductAvailable(productForEra(storedEra)) ? storedEra : "original";
-  const isPreviewing = sheet === "more" && morePage === "view";
+  const isPreviewing = sheet === "more" && morePage === "settings";
   const requestedEra = isPreviewing ? previewEra ?? savedEra : savedEra;
-  const displayedEra = requestedEra === readyEra ? readyEra : "original";
+  const eraReady = requestedEra === readyEra || isEraArtReady(requestedEra);
+  const displayedEra = eraReady ? requestedEra
+    : isPreviewing && !eraError ? readyEra
+    : isEraArtReady(savedEra) ? savedEra : "original";
   useEffect(() => {
     if (!isPreviewing) setPreviewEra(null);
   }, [isPreviewing]);
@@ -3236,27 +3239,29 @@ export const App: React.FC = () => {
             learnedBuildsCount={Object.values(buildHabits.elementCounts).reduce((a, b) => a + b, 0) + quickDrawerHabits.totalUses}
             onResetBuildHabits={handleResetBuildHabits}
             simSpeed={simSpeed} onSimSpeed={(v)=>{trackDrawerAction("sim_speed",0.5);setSimSpeed(v);}}
+            savedEra={savedEra} onClosePeriod={()=>setPreviewEra(null)}
+            periodPicker={<PeriodPicker stage={gameState.currentStage} saved={savedEra} selected={requestedEra} locked={!gameState.exampleWorldId && !islandProductAvailable(productForEra(requestedEra))} ready={eraReady} error={eraError}
+              originalNames={gameState.showOriginalNames === true} onSelect={value=>{setEraError("");setPreviewEra(value);}}
+              onApply={() => { if(!eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra))))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
+              onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onStopTutorial={()=>stopTutorial(false)}/>
         ) : sheet==="more" ? (
-          <MoreSheet onShop={()=>setShop("")} periodPicker={<PeriodPicker stage={gameState.currentStage} saved={savedEra} selected={requestedEra} locked={!gameState.exampleWorldId && !islandProductAvailable(productForEra(requestedEra))} ready={readyEra === requestedEra} error={eraError}
-            originalNames={gameState.showOriginalNames === true} onSelect={setPreviewEra}
-            onApply={() => { if(!gameState.exampleWorldId && !gate(productForEra(requestedEra)))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
-            onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
+          <MoreSheet onShop={()=>setShop("")} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
             onSaves={()=>{trackDrawerAction("save_slots",0.5);setSheetState(null);setSlotError("");setSaveSlots(loadSaveSlots());setSavesModalOpen(true);}} onExamples={openExamples}
             onOpenHandbook={()=>{trackDrawerAction("handbook",0.5);openSheet(null);setGuideModal({kind:"unified",atlasRoute:{tab:"course"}});}}
             onOpenPixBuilder={()=>{trackDrawerAction("pix_advise",0.5);openPixStudio();}}
             onChangeMode={m=>{trackDrawerAction("game_mode",0.5);stopTutorial(false);if(handleSwitchMode(m))openSheet(null);}} onCopyIsland={()=>{stopTutorial(false);copyIsland();}}
             onReset={()=>setConfirmResetOpen(true)}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onResumeTutorial={handleResumeTutorial}
+            viewTabs={<ViewEnvTabs activeTab={viewEnvTab} onChangeTab={setViewEnvTab}/>}
             view={<ViewEnvPanel activeTab={viewEnvTab} state={gameState} cameraMode={cameraMode} autoSpin={autoSpin} attackSeverity={attackSeverity}
-              onChangeTab={setViewEnvTab} onChangeCameraMode={m=>{setCameraMode(m);rendererRef.current?.setCameraMode(m);}}
+              onChangeCameraMode={m=>{setCameraMode(m);rendererRef.current?.setCameraMode(m);}}
               onSpinLeft={()=>rendererRef.current?.rotateCameraBy(-Math.PI/4)} onSpinRight={()=>rendererRef.current?.rotateCameraBy(Math.PI/4)}
               onToggleAutoSpin={()=>{trackDrawerAction("camera_orbit",0.5);setAutoSpin(s=>!s);}} onZoomIn={()=>rendererRef.current?.zoomBy(0.76)} onZoomOut={()=>rendererRef.current?.zoomBy(1.3)}
               onRecentre={()=>{trackDrawerAction("camera_recenter",0.5);rendererRef.current?.recentreCamera();}} onSetTimeOfDay={handleSetTimeOfDay} onToggleTimeLocked={handleToggleTimeLocked}
               onSetWeather={handleSetWeather} onToggleWeatherLocked={handleToggleWeatherLocked} onSetWeatherIntensity={handleSetWeatherIntensity}
               onSetWindSpeed={handleSetWindSpeed} onTriggerLightning={handleTriggerLightning} onChangeAttackSeverity={setAttackSeverity}
-              onLaunchAttack={handleLaunchAttack} onClearAttack={handleClearAttack} onToggleGodCrime={handleToggleGodCrime} onTriggerCrime={handleTriggerCrime}
-              onClose={()=>setMorePage(null)}/>}
+              onLaunchAttack={handleLaunchAttack} onClearAttack={handleClearAttack} onToggleGodCrime={handleToggleGodCrime} onTriggerCrime={handleTriggerCrime}/>}
             godTools={gameState.mode==="god"&&<GodControls s={gameState} el={selected} change={editCity}
               onStep={()=>{setSimSpeed(0);commitState(s=>{stepSimulation(s,1,true);recomputeConnectivityAndMetrics(s);});rendererRef.current?.advanceStreetTraffic(1);}}
               onSave={()=>{if(snapshot(stateRef.current))showToast({id:"snap",title:"Snapshot saved",subtitle:"Restore it from God tools at any time."});}}
@@ -3277,7 +3282,7 @@ export const App: React.FC = () => {
         onClose={() => setSavesModalOpen(false)} onAddSlot={handleAddSaveSlot} onSaveToSlot={handleSaveToSlot} onLoadSlot={handleLoadSlot} error={slotError}
         onRenameSlot={handleRenameSlot} onDeleteSlot={handleDeleteSlot}
         linkedWorlds={linkedWorlds} onImportWorld={handleImportWorld} onExportWorld={handleExportWorld}/>
-      {guideModal && <GuideModal currentEra={displayedEra} showOriginalNames={gameState.showOriginalNames === true} modal={guideModal} currentMode={gameState.mode} onChange={setGuideModal} onClose={() => setGuideModal(null)}
+      {guideModal && <GuideModal currentEra={savedEra} showOriginalNames={gameState.showOriginalNames === true} modal={guideModal} currentMode={gameState.mode} onChange={setGuideModal} onClose={() => setGuideModal(null)}
         onPlayWorld={visitExample}/>}
       {pixModal.open && (
         <PixBuilderModal

@@ -59,7 +59,7 @@ export function GuideModal({
       <UnifiedAtlas
         embedded
         currentMode={currentMode}
-        initialRoute={{...selection,era:selection.era ?? currentEra,originalNames:selection.originalNames ?? showOriginalNames}}
+        initialRoute={{...selection,era:currentEra,originalNames:showOriginalNames}}
         onChangeRoute={(atlasRoute) => onChange({ kind: "unified", atlasRoute })}
         onClose={onClose}
         onPlayWorld={(worldId, mode = "god", viewIndex) => {

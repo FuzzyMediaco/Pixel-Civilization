@@ -852,7 +852,7 @@
         "id": "phone-controls",
         "title": "Read the island and place a building",
         "steps": [
-          "Tap People for housing and the growth ceiling, Happy for issues, Treasury for accounts, or Power for the coverage map. The speed button cycles through 1×, 2×, 4× and pause.",
+          "Tap People for housing and the growth ceiling, Happy for issues, Treasury for accounts, or Power for the coverage map. Open More → Settings → Simulation speed to choose Pause, 1×, 2× or 4×.",
           "Open Build and search by name, or browse a category. Pick a design, rotate it if needed and tap a clear site. Drag a road to lay a run. Undo on the confirmation returns that placement.",
           "Tap a finished building to inspect or upgrade it. The inspector explains the price or missing requirement. On desktop the same sheets dock on the left."
         ],

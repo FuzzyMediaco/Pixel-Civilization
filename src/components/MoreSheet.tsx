@@ -54,13 +54,13 @@ export function MoreSheet({
   slotCount,
   onSaves,
   onExamples,
-  periodPicker,
   onOpenHandbook,
   onShop,
   onOpenPixBuilder,
   onChangeMode,
   onCopyIsland,
   onReset,
+  viewTabs,
   view,
   godTools,
   tutorialMode,
@@ -76,13 +76,13 @@ export function MoreSheet({
   slotCount: number;
   onSaves: () => void;
   onExamples: () => void;
-  periodPicker: React.ReactNode;
   onOpenHandbook: () => void;
   onShop:()=>void;
   onOpenPixBuilder?: () => void;
   onChangeMode: (m: GameMode) => void;
   onCopyIsland: () => void;
   onReset: () => void;
+  viewTabs: React.ReactNode;
   view: React.ReactNode;
   godTools: React.ReactNode;
   tutorialMode?: GameMode | null;
@@ -103,7 +103,8 @@ export function MoreSheet({
       onClose={onClose}
       onBack={back}
       scrollKey={page ?? "more"}
-      closeLabel="Close More"
+      closeLabel={page === "view" ? "Close View" : "Close More"}
+      dock={page === "view" ? <div className="ui-sheet-dock">{viewTabs}</div> : undefined}
       subtitle={page ? undefined : modeName + (state.mode === "god" ? "" : " · Stg " + stage.stage)}
       headerLead={
         back && (
@@ -192,17 +193,7 @@ export function MoreSheet({
       </div>
 
       {page === "account" && <PlayerAccount saveNow={saveNow}/>}
-      {page === "view" && (
-        <>
-          {state.mode !== "god" && (
-            <p className="ui-muted" style={{ marginBottom: 6 }}>
-              Weather &amp; clock run automatically outside God mode.
-            </p>
-          )}
-          {periodPicker}
-          {view}
-        </>
-      )}
+      {page === "view" && view}
 
       {page === "god" && godTools}
 
