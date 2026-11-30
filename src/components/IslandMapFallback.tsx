@@ -449,9 +449,9 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       if (drag.drawing) {
         const { draw, drawTool, state, onStroke } = data.current;
         if (draw && drawTool === drag.tool && state.islandId === drag.islandId) {
-          addPoint(event);
           const tool = syncAqueductTool();
           if (tool) {
+            // Review the same route that was visible before the finger lifted.
             const points = aqueductAnchor ? [aqueductAnchor, ...stroke] : stroke;
             if (points.length === 1 && !aqueductAnchor) aqueductAnchor = points[0];
             else if (points.length && data.current.onAqueductDraft) {
@@ -460,7 +460,10 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
               aqueductAnchor = tool.aqueductAnchor;
               data.current.onAqueductDraft(draft);
             }
-          } else if (stroke.length) onStroke(stroke);
+          } else {
+            addPoint(event);
+            if (stroke.length) onStroke(stroke);
+          }
         }
       } else if (!drag.moved && event.button === 0 && !data.current.pendingAqueduct && !releasedAqueductDraft && !data.current.onTap()) {
         const position = worldAt(event);

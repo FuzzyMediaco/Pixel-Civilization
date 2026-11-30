@@ -4984,7 +4984,7 @@ export class PixelWorldRenderer {
     if (this.pendingAqueductDraft) return;
     if (this.worksTool && this.worksStroke.length && e.button === 0) {
       if (this.worksTool.kind === "aqueduct") {
-        this.updateAqueductStroke(e.clientX, e.clientY);
+        // Freeze the last rendered route. Touch release coordinates can round onto a different bay.
         const points = this.worksStroke;
         this.worksStroke = [];
         if (points.length === 1 && !this.aqueductAnchor) {
