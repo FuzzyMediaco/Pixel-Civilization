@@ -35,7 +35,7 @@ import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
 import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
 import { estateSite, levelRects, rotateVec } from "./villaEstate";
-import { markInfrastructureChanged, migrateLegacyAqueducts, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
+import { markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -737,12 +737,17 @@ export function checkPlacementValid(
   if(shoulder)return {valid:false,reason:shoulder};
   let waterAccess = false;
   const estate = def.id === COURTYARD_VILLA_ID;
+  const sharesAqueduct = aqueductAllowsSite(def);
   for (let dx = 0; dx < spanX; dx++) {
     for (let dz = 0; dz < spanZ; dz++) {
       if (estate && !estateClaimsTile(spanX, spanZ, dx, dz)) continue;
       const tx = gx + dx;
       const tz = gz + dz;
-      const existing=occ.get(`${tx},${tz}`);
+      const key = `${tx},${tz}`;
+      if (!sharesAqueduct && state.infrastructure?.conduits[key]) {
+        return { valid: false, reason: "The aqueduct crosses this lot. Choose another site." };
+      }
+      const existing=occ.get(key);
       const terrainLayer=existing?.sculptsTerrain && (!ELEMENT_BY_ID[existing.defId]?.isWaterFeature || def.domain==="water" || def.domain==="coast_or_water");
       if (existing && !terrainLayer) {
         return { valid: false, reason: "Space already occupied" };

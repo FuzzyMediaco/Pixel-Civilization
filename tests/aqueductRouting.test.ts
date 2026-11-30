@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ELEMENT_BY_ID } from "../src/game/catalog";
-import { createInitialGameState, planConstruction, type PlacedElement } from "../src/game/simulation";
+import { createInitialGameState, planConstruction, planRelocation, type PlacedElement } from "../src/game/simulation";
 import { worksToolFor } from "../src/game/sculptTools";
 import {
   AQUEDUCT_TILE_COST, applyAqueductEdit, applyInfrastructureStroke, aqueductEndpoints,
@@ -120,6 +120,18 @@ test("redo refuses an aqueduct through a newly built House and keeps the edit re
   assert.equal(city.infrastructure!.conduits["0,0"],undefined);
   city.elements.pop();
   assert.ok(redoInfrastructure(city));
+});
+
+test("construction and relocation respect the same clearance as aqueduct placement", () => {
+  const city = createInitialGameState("god");
+  assert.ok(applyInfrastructureStroke(city,channel,[point(0)]).valid);
+  assert.match(planConstruction(city,ELEMENT_BY_ID.house,0,0,1,0).reason ?? "",/aqueduct/);
+  assert.ok(planConstruction(city,ELEMENT_BY_ID.roads,0,0,1,0).valid);
+  assert.ok(planConstruction(city,ELEMENT_BY_ID.wells,0,0,1,0).valid);
+  const house = {id:"moving-house",defId:"house",gx:3,gz:0,spanX:1,spanZ:1,rotation:0} as PlacedElement;
+  city.elements.push(house);
+  assert.match(planRelocation(city,house,0,0).reason ?? "",/aqueduct/);
+  assert.ok(planRelocation(city,house,4,0).valid);
 });
 
 test("legacy ports remain discoverable, fingerprints are stable, and the build gate stays at Stage 27", () => {
