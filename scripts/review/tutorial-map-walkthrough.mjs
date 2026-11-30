@@ -16,7 +16,7 @@ await log("start");
 await click("Let.s go"); await page.waitForTimeout(800); await log("after Let's go");
 await click("^Build"); await page.waitForTimeout(1500); await log("after open Build");
 // pick Roads and drag a street across the middle of the map
-console.log("pick roads", await click("^Roads, Road")); await page.waitForTimeout(1200); await shot("0-roadtool"); console.log(await page.evaluate(() => [...document.querySelectorAll("button")].filter(b=>b.offsetParent).map(b=>(b.getAttribute("aria-label")||b.textContent||"").trim().slice(0,24)).join(" | ")));
+console.log("pick roads", await click("^Roads, ")); await page.waitForTimeout(1200); await shot("0-roadtool"); console.log(await page.evaluate(() => [...document.querySelectorAll("button")].filter(b=>b.offsetParent).map(b=>(b.getAttribute("aria-label")||b.textContent||"").trim().slice(0,24)).join(" | ")));
 await page.mouse.move(110, 430); await page.mouse.down(); await page.mouse.move(200, 470, { steps: 12 }); await page.mouse.move(290, 510, { steps: 12 }); await page.mouse.up();
 await page.waitForTimeout(1500);
 console.log("confirm", await click("^(Build|Confirm|Place|Done)\\b.*road|^Confirm|Build road|^Place"));

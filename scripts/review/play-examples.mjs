@@ -56,14 +56,14 @@ async function play(id, phone) {
     await closeCity.focus();
     await page.keyboard.press("Escape");
     await closeCity.waitFor({state:"hidden"});
-    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute("data-panel-toggle")),"city");
+    await page.waitForFunction(()=>document.activeElement?.getAttribute("data-panel-toggle")==="city");
 
     await page.keyboard.press("k");
     const closeWorks = page.getByRole("button", {name:"Close Works"});
     await closeWorks.focus();
     await page.keyboard.press("Escape");
     await closeWorks.waitFor({state:"hidden"});
-    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute("data-panel-toggle")),"works");
+    await page.waitForFunction(()=>document.activeElement?.getAttribute("data-panel-toggle")==="works");
     await page.waitForFunction(({start,seconds})=>window.__pixelWorld.gameState.activePlaySec-start>=seconds,{start:first.elapsed,seconds},{timeout:Math.max(240000,seconds*3000)});
     const remaining=seconds*1000-(Date.now()-start);
     if(remaining>0) await page.waitForTimeout(remaining);
