@@ -271,3 +271,53 @@ test("a real Mountain stamp carries a benched road with continuous pavement and 
   }
   assert.ok(samples >= 45 && supported > 0);
 });
+
+test("terrain-following roadbeds honor steep profiles exactly and preserve the rest of the mountain", () => {
+  const state = island(), site = road("walking_paths");
+  plateau(state,0,0,9);
+  const infra = ensureInfrastructure(state);
+  const cols: Record<number,VoxelColumn> = Object.fromEntries(Array.from({length:256},(_,i)=>
+    [i,{y: i%16<8 ? 20 : 2, m:"rock",s:1,p:1}]));
+  const arch = 23, water = 39, under = 55;
+  cols[arch] = {y:2,o:[6,8],m:"rock"};
+  cols[water] = {y:1,w:"fresh",wl:2,m:"clay"};
+  cols[under] = {y:2,wet:true,m:"sand"};
+  infra.voxels = {"0,0":{v:1,cols}};
+  const grade: RoadGrade = {center:9.025,edges:[6.025,9.025,12.025,9.025],terrain:true};
+  const profiles = {"0,0":grade};
+  const before = structuredClone(state);
+  const preview = planRoadEarthworks(state,[site],profiles);
+  assert.deepEqual(state,before);
+  assert.ok(preview.some(e=>cols[e.idx].y - e.col.y > 10));
+  assert.ok(preview.some(e=>e.col.y - cols[e.idx].y > 6));
+  assert.ok(preview.every(e=>e.idx%16>=5 && e.idx%16<11 && e.col.s===1 && e.col.p===1));
+  assert.ok(!preview.some(e=>[arch,water,under].includes(e.idx)));
+  state.elements.push({...site,roadGrade:grade});
+  applyRoadEarthworks(state,[site],profiles);
+  for (const {idx,col} of preview) assert.deepEqual(infra.voxels["0,0"].cols[idx],col);
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]);
+  for (const idx of [arch,water,under,0,255]) assert.deepEqual(infra.voxels["0,0"].cols[idx],cols[idx]);
+  rememberBuildingEdit(before,state,"Place steep walking path");
+  assert.ok(undoBuildingEdit(state).ok);
+  assert.deepEqual(infra.voxels,before.infrastructure!.voxels);
+});
+
+test("a new steep approach protects a previously built divided road shoulder, aqueducts and occupied lots", () => {
+  const state=island(), highway={...road("highways",0,-1),roadAxis:"x" as const,roadGrade:uniform(15.025)};
+  const site=road(), grade={...uniform(3.025),terrain:true as const}, profiles={"0,0":grade};
+  state.elements=[highway];
+  const infra=ensureInfrastructure(state);
+  for(const gz of [-1,0]) plateau(state,0,gz,15);
+  const before=structuredClone(state);
+  const edits=planRoadEarthworks(state,[site],profiles);
+  assert.ok(edits.some(e=>e.vz>=6 && e.col.y===3));
+  assert.ok(!edits.some(e=>e.vz<6)); // 1.5 metres of the highway's paved shoulder enters this tile
+  assert.deepEqual(state,before);
+  infra.conduits["0,0"]={height:18,upgradeLevel:4,outlet:"east",style:2};
+  const ductState=structuredClone(state);
+  applyRoadEarthworks(state,[site],profiles);
+  assert.deepEqual(state,ductState);
+  delete infra.conduits["0,0"];
+  state.elements.push(road("house"));
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]);
+});

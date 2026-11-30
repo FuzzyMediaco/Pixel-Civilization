@@ -1,11 +1,11 @@
 import { withinMap } from "./mapBounds";
-import { corridorArt, roadBounds } from "./roadCorridors";
+import { corridorArt, roadBounds, type CorridorArt } from "./roadCorridors";
 import {
   canBenchRoad, getRoadGrade, isGradeRoad, roadEarthworkLimits, ROAD_PAVEMENT_CLEARANCE,
   roadColumnSurfaceHeight, roadPavementContains, roadSubgradeHeight, validRoadGrade, type RoadGrade,
 } from "./roadGrades";
 import { buildOccupancyMap, getNetworkConnMask, type GameState, type PlacedElement } from "./simulation";
-import { ensureInfrastructure, markInfrastructureChanged, SEA, tileKey } from "./terrain";
+import { DIRECTIONS, ensureInfrastructure, markInfrastructureChanged, SEA, tileKey } from "./terrain";
 import { TILE_SIZE } from "./voxelCore";
 import { sampleVoxelColumn, VOXEL_PITCH, VOXELS_PER_TILE, voxelToTileLocal, writeVoxelEditsToState, type VoxelColumnEdit } from "./voxelTerrain";
 
@@ -30,6 +30,21 @@ function columnEdit(state: GameState, vx: number, vz: number, top: number, limit
   return {vx, vz, gx, gz, idx, tileKey:key, col};
 }
 
+// A divided road's core is in occupancy; its lane can also cover part of the next tile.
+// Earthwork for a new feeder must leave that already-built stretch of pavement supported.
+function neighboringCarriageways(
+  gx: number, gz: number, occupied: ReadonlyMap<string, PlacedElement>, routing: ReadonlySet<string>,
+) {
+  const neighbors: { road: PlacedElement; corridor: CorridorArt }[] = [];
+  for (const [dx, dz] of DIRECTIONS) {
+    const road = occupied.get(tileKey(gx+dx,gz+dz));
+    if (!road?.roadAxis || routing.has(road.id) || road.roadAxis === (dx ? "x" : "z")) continue;
+    const corridor = corridorArt(road, occupied);
+    if (corridor && corridor.width > 1) neighbors.push({road, corridor});
+  }
+  return neighbors;
+}
+
 /** The graded construction preview and the committed edit use exactly the same dry-ground columns. */
 export function planRoadEarthworks(state: GameState, roads: readonly PlacedElement[], profiles?: Profiles): VoxelColumnEdit[] {
   if (!roads.length) return [];
@@ -39,11 +54,12 @@ export function planRoadEarthworks(state: GameState, roads: readonly PlacedEleme
     return isGradeRoad(state, road) && (!other || other.id === road.id || other.sculptsTerrain);
   });
   for (const road of sites) occupied.set(tileKey(road.gx, road.gz), road);
+  const routing = new Set(sites.map(road => road.id));
   const tops = new Map<string, {vx:number; vz:number; top:number; limits:EarthworkLimits}>();
   for (const road of sites) {
     const grade = profiles ? profiles[tileKey(road.gx, road.gz)] : getRoadGrade(state, road.gx, road.gz, occupied);
     if (!validRoadGrade(grade)) continue;
-    const limits = roadEarthworkLimits(grade.bench && canBenchRoad(state, road) ? grade : undefined);
+    const limits = roadEarthworkLimits(grade.terrain || (grade.bench && canBenchRoad(state, road)) ? grade : undefined);
     const corridor = corridorArt(road, occupied);
     const mask = getNetworkConnMask(state.elements, road, occupied, state);
     const {minX, minZ, maxX, maxZ} = roadBounds(road);
@@ -53,11 +69,14 @@ export function planRoadEarthworks(state: GameState, roads: readonly PlacedEleme
       const infra = state.infrastructure, cell = infra?.cells[key];
       if (infra?.spans[key] || infra?.conduits[key] || cell?.gate || cell?.source || cell?.freeLevel != null ||
           (cell && cell.water !== "dry")) continue;
+      const existing = neighboringCarriageways(gx, gz, occupied, routing);
       for (let lz = 0; lz < VOXELS_PER_TILE; lz++) for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
         const vx = gx * VOXELS_PER_TILE + lx, vz = gz * VOXELS_PER_TILE + lz;
         const x = (vx - road.gx * VOXELS_PER_TILE + .5) * VOXEL_PITCH - HALF_TILE;
         const z = (vz - road.gz * VOXELS_PER_TILE + .5) * VOXEL_PITCH - HALF_TILE;
         if (!roadPavementContains(road.defId, mask, x, z, corridor)) continue;
+        if (existing.length && existing.some(({road: neighbor, corridor: otherCorridor}) => roadPavementContains(neighbor.defId, 0,
+          x + (road.gx-neighbor.gx)*TILE_SIZE, z + (road.gz-neighbor.gz)*TILE_SIZE, otherCorridor))) continue;
         // A flat-topped voxel must clear the low corner of either pavement at an intersection.
         const top = roadColumnSurfaceHeight(grade, x, z, corridor);
         const coord = tileKey(vx, vz), previous = tops.get(coord);
