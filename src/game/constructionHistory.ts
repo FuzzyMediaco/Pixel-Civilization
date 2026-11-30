@@ -1,5 +1,6 @@
 import { economyOf, transfer, type SiteAccount } from "./cityEconomy";
 import { ELEMENT_BY_ID } from "./catalog";
+import { roadReservation } from "./roadCorridors";
 import { ensureInfrastructure, markInfrastructureChanged, type TerrainCell, type Crossing, type Conduit, type StreetControl } from "./terrain";
 import type { VoxelTilePatch } from "./voxelTerrain";
 import { recomputeConnectivityAndMetrics, type GameState, type PlacedElement } from "./simulation";
@@ -20,18 +21,22 @@ export interface BuildingEdit {
 }
 const layers:GroundKey[]=["cells","voxels","spans","conduits","streets"];
 const authored = ["defId","gx","gz","spanX","spanZ","rotation","level","variant","edgeOverrides","exteriorLighting","christmasDecorated",
-  "overWater","waterUnderlay","sculptsTerrain","roadAxis","crossingAxis","pedestrianDeck","awaitingStreet"] as const;
+  "overWater","waterUnderlay","sculptsTerrain","roadAxis","roadGrade","crossingAxis","pedestrianDeck","awaitingStreet","autoDrive"] as const;
 
 function sameLayout(a: PlacedElement | undefined, b: PlacedElement | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   return authored.every(key => {
     if (key === "waterUnderlay") return sameLayout(a.waterUnderlay, b.waterUnderlay);
-    if (key === "edgeOverrides") return JSON.stringify(a[key]) === JSON.stringify(b[key]);
+    if (key === "edgeOverrides" || key === "roadGrade" || key === "autoDrive") return JSON.stringify(a[key]) === JSON.stringify(b[key]);
     return a[key] === b[key];
   });
 }
 function footprint(e:PlacedElement, keys:Set<string>) {
+  if (e.roadGrade && e.roadAxis) {
+    for (const [x,z] of roadReservation(e)) keys.add(`${x},${z}`);
+    return;
+  }
   for(let x=e.gx;x<e.gx+e.spanX;x++) for(let z=e.gz;z<e.gz+e.spanZ;z++) keys.add(x+","+z);
 }
 function groundAt(state:GameState,layer:GroundKey,key:string) {
@@ -124,7 +129,8 @@ function conflict(state:GameState,edit:BuildingEdit) {
   }
   // An intervening building can legitimately be placed on a sculpted lot, but
   // refunding that first paint/earthwork could leave the new building underwater.
-  for(const g of edit.ground) if(g.layer==="cells") {
+  const gradedRoad = edit.sites.some(site => site.before?.roadGrade || site.after?.roadGrade);
+  for(const g of edit.ground) if(g.layer==="cells" || (gradedRoad && g.layer==="voxels")) {
     const [x,z]=g.key.split(",").map(Number);
     if(state.elements.some(e=>!ids.has(e.id)&&!e.sculptsTerrain&&!edit.beachNeighbors?.[g.key]?.includes(e.id)&&x>=e.gx&&x<e.gx+e.spanX&&z>=e.gz&&z<e.gz+e.spanZ))
       return "A building now uses ground altered by this edit.";

@@ -64,9 +64,8 @@ export function planFirstStreetFacing(
   return result;
 }
 
-export function settleStreetFacing(state: GameState, placed: PlacedElement, manualFacing: boolean) {
+export function settleStreetFacing(state: GameState, placed: PlacedElement, manualFacing: boolean, occupancy = buildOccupancyMap(state.elements)) {
   const def = ELEMENT_BY_ID[placed.defId];
-  const occupancy = buildOccupancyMap(state.elements);
   if (def.isRoadNetwork) {
     for (const { site, rotation,autoDrive } of planFirstStreetFacing(placed, occupancy, state)) {
       site.rotation = rotation;
