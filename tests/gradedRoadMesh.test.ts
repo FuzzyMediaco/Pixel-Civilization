@@ -3,8 +3,11 @@ import test from "node:test";
 import { Raycaster, Vector3 } from "three";
 import "../src/game/designs/networks";
 import { buildPlacedGroupFromAsset, getOrBuildElementAsset, releaseParcelGeometry } from "../src/game/voxelArchitect";
-import { sampleRoadMeshHeight } from "../src/game/gradedRoadMesh";
+import { buildRoadBank, gradedLaneOutline, sampleRoadMeshHeight, type RoadRim } from "../src/game/gradedRoadMesh";
 import type { RoadGrade } from "../src/game/roadGrades";
+import { roadBeneathConduit, roadGradeRenderKey } from "../src/game/renderLayout";
+import { createInitialGameState } from "../src/game/simulation";
+import { ensureInfrastructure } from "../src/game/terrain";
 import { VOXEL_SIZE } from "../src/game/voxelCore";
 
 const lower: RoadGrade = { center: 3, edges: [2, 3, 4, 3] };
@@ -59,4 +62,53 @@ test("wide tapered shoulders use the same normalized surface as the centerline t
   const grade: RoadGrade = { center: 8, edges: [8, 9, 8, 7] };
   assert.equal(sampleRoadMeshHeight(grade, 3, 0, corridor), sampleRoadMeshHeight(grade, 1, 0));
   assert.equal(sampleRoadMeshHeight(grade, 1, -2, corridor), sampleRoadMeshHeight(grade, 1, -2));
+});
+
+test("mountain cuts face the lane and tall fills and cuts have a bounded face count", () => {
+  const rim: RoadRim = {points:[{x:0,z:0,nx:0,nz:-1},{x:.25,z:0,nx:0,nz:-1}],edges:[[0,1]]};
+  const grade: RoadGrade = {center:30,edges:[30,30,30,30],terrain:true};
+  for (const target of [1, 62]) {
+    const geometry = buildRoadBank(rim, grade, () => target)!;
+    assert.ok(geometry.getIndex()!.count <= 60);
+    const positions = geometry.getAttribute("position"), normals = geometry.getAttribute("normal");
+    const ys = Array.from({length: positions.count}, (_,i) => positions.getY(i) + grade.center - VOXEL_SIZE);
+    assert.ok(ys.some(y => Math.abs(y - target) < 0.03));
+    for (let i = 0; i < normals.count; i++) {
+      assert.ok(target > grade.center ? normals.getZ(i) > 0.99 : normals.getZ(i) < -0.99);
+    }
+    geometry.dispose();
+  }
+});
+
+test("steep road previews trace the actual connected shoulders and turning path across its grade", () => {
+  const grade: RoadGrade = {center:17,edges:[1,24,31,5],terrain:true};
+  for (const id of ["roads", "paths", "dirt_roads", "highways"]) {
+    const highway = id === "highways";
+    const corridor = highway ? {axis:"z" as const, width:2, minus:1, plus:2, station:1} : undefined;
+    const mask = id === "paths" ? 3 : 5;
+    const asset = getOrBuildElementAsset(id,1,0,1,1,mask,{roadGrade:grade,corridor});
+    const rim = asset.roadRim!, outline = gradedLaneOutline(rim,grade,corridor);
+    const positions = outline.getAttribute("position");
+    assert.equal(positions.count,rim.points.length);
+    assert.equal(outline.getIndex()!.count,rim.edges.length * 2);
+    for (let i=0; i < positions.count; i++) {
+      const x = positions.getX(i), z = positions.getZ(i);
+      assert.ok(Math.abs(positions.getY(i) - sampleRoadMeshHeight(grade,x,z,corridor) - .09) < .0001);
+    }
+    assert.ok(rim.edges.every(([i,j]) => rim.points[i].z !== -2 || rim.points[j].z !== -2));
+    if (id === "paths") assert.ok(rim.points.some(p => p.x < 1.9 && p.z > -1.9));
+    if (highway) assert.ok(rim.points.some(p => Math.abs(p.x) >= 4));
+    outline.dispose();
+    releaseParcelGeometry(buildPlacedGroupFromAsset(asset));
+  }
+});
+
+test("a channel over either divided-road shoulder occludes its preview and a newly selected terrain grade rebuilds the bank", () => {
+  const s=createInitialGameState("god"), ducts=ensureInfrastructure(s).conduits;
+  const site={defId:"highways",gx:0,gz:0,spanX:1,spanZ:1,roadAxis:"z" as const};
+  assert.equal(roadBeneathConduit(s, site),false);
+  ducts["-1,0"]={height:9,style:0,outlet:"south"};
+  assert.equal(roadBeneathConduit(s, site),true);
+  assert.equal(roadBeneathConduit(s, {...site,defId:"paths",roadAxis:undefined}),false);
+  assert.notEqual(roadGradeRenderKey(s,site,upper),roadGradeRenderKey(s,site,{...upper,terrain:true}));
 });
