@@ -14,7 +14,7 @@ const snap = (t) => t.ev(() => {
       if (column.s) strata++;
     }
   }
-  return { cols, maxY, spans, strata, undo: infrastructure.undo?.length ?? 0,
+  return { islandId: state.islandId, cols, maxY, spans, strata, undo: infrastructure.undo?.length ?? 0,
     redo: infrastructure.redo?.length ?? 0, money: state.money, preview: !!world.sculptSession, view: world.getCameraView() };
 });
 const unchangedGround = (a, b) => b.cols === a.cols && b.undo === a.undo && b.money === a.money && !b.preview;
@@ -97,7 +97,7 @@ const unchangedGround = (a, b) => b.cols === a.cols && b.undo === a.undo && b.mo
     const arch = await snap(t);
     ok("an Arch drag creates raised rock and strata", arch.spans > 0 && arch.strata > 0 && arch.undo === h.undo + 1,
       `${arch.spans} spans, ${arch.strata} layered columns`);
-    await t.page.waitForFunction(async () => {
+    await t.page.waitForFunction(async (expected) => {
       const request = indexedDB.open("pixel-civilization-player-data", 1);
       const db = await new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
@@ -109,16 +109,21 @@ const unchangedGround = (a, b) => b.cols === a.cols && b.undo === a.undo && b.mo
           query.onsuccess = () => resolve(query.result);
           query.onerror = () => reject(query.error);
         });
-        const patches = row && JSON.parse(row.data).infrastructure?.voxels;
-        return !!patches && Object.values(patches).some(patch => Object.values(patch.cols).some(column => column.o));
+        if (!row) return false;
+        const saved = JSON.parse(row.data);
+        const columns = Object.values(saved.infrastructure?.voxels ?? {}).flatMap(patch => Object.values(patch.cols));
+        return saved.islandId === expected.islandId
+          && columns.filter(column => column.o).length === expected.spans
+          && columns.filter(column => column.s).length === expected.strata;
       } finally {
         db.close();
       }
-    }, undefined, { timeout: 15000 });
+    }, arch, { timeout: 15000 });
     await t.page.reload();
-    await t.page.waitForFunction(() => !!window.__pixelWorld?.gameState);
+    await t.page.waitForFunction(() => !!window.__pixelWorld?.firstFrameAnnounced);
     const reloaded = await snap(t);
-    ok("device autosave and page reload preserve the arch and strata", reloaded.spans === arch.spans && reloaded.strata === arch.strata, `${reloaded.spans} spans, ${reloaded.strata} layered columns`);
+    ok("device autosave and page reload preserve the arch and strata", reloaded.islandId === arch.islandId
+      && reloaded.spans === arch.spans && reloaded.strata === arch.strata, `${reloaded.spans} spans, ${reloaded.strata} layered columns`);
     ok("no errors in the page (God mode)", t.errs.length === 0, t.errs.slice(0, 2).join(" | "));
   } finally { await t.browser.close(); }
 }
