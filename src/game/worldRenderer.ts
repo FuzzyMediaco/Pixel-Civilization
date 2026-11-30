@@ -4987,7 +4987,7 @@ export class PixelWorldRenderer {
         this.updateAqueductStroke(e.clientX, e.clientY);
         const points = this.worksStroke;
         this.worksStroke = [];
-        if (points.length === 1) {
+        if (points.length === 1 && !this.aqueductAnchor) {
           this.aqueductAnchor = points[0];
           this.updateHoverOverlay();
         } else {

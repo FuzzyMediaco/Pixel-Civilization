@@ -453,9 +453,9 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
           const tool = syncAqueductTool();
           if (tool) {
             const points = aqueductAnchor ? [aqueductAnchor, ...stroke] : stroke;
-            if (points.length === 1) aqueductAnchor = points[0];
+            if (points.length === 1 && !aqueductAnchor) aqueductAnchor = points[0];
             else if (points.length && data.current.onAqueductDraft) {
-              const draft = liveAqueductDraft ?? makeAqueductDraft(tool, points);
+              const draft = liveAqueductDraft?.points.length === points.length ? liveAqueductDraft : makeAqueductDraft(tool, points);
               releasedAqueductDraft = draft;
               aqueductAnchor = tool.aqueductAnchor;
               data.current.onAqueductDraft(draft);
