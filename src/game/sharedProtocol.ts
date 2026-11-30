@@ -15,8 +15,10 @@ export type SharedInvitation = {
   id: string; name: string; mode: SharedMode; host: string; role: Exclude<IslandRole, "owner">; expires: number; era?: string;
 };
 export type SharedActivity = { label: string; actor: string; by: string; at: number; undoable: boolean };
+export type SharedUndoKind = "building" | "terrain";
 export type SharedSnapshot = {
   revision: number; world: GameState; history: SharedActivity[]; undoActor: string | null; redoActor?: string | null;
+  undoKind?: SharedUndoKind | null; redoKind?: SharedUndoKind | null;
 };
 export type SharedMessage =
   | ({ type: "welcome"; protocol: number; room: SharedRoom } & SharedSnapshot)

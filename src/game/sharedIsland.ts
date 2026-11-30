@@ -14,14 +14,15 @@ import { strokeRoadAxis } from "./roadCorridors";
 import { restyleGroup, type StyleChoice } from "./bulkStyle";
 import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
-  applyInfrastructureStroke, applyLandformPlacement, aqueductRunAt, beginSculpt, commitSculpt, dabSculpt, migrateLegacyAqueducts, redoInfrastructure,
-  removeAqueductRun, shiftAqueductRun, styleAqueductRun, TOOL_STAGES, undoInfrastructure,
-  type GridPoint, type InfrastructureTool,
+  AQUEDUCT_LEVELS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, aqueductRoutePoints, aqueductRunAt, aqueductSelectionFingerprint,
+  beginSculpt, commitSculpt, dabSculpt, migrateLegacyAqueducts, redoInfrastructure,
+  setFacilityControl, TOOL_STAGES, undoInfrastructure,
+  type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool,
 } from "./terrain";
 import { VOXELS_PER_TILE } from "./voxelCore";
 import { isLandKind } from "./sculptTools";
 import { readWorldFile } from "./worldTransfer";
-import type { SharedProjectCommand } from "./sharedProtocol";
+import type { SharedProjectCommand, SharedUndoKind } from "./sharedProtocol";
 
 import { CARS, LOCOMOTIVES, changeFormation, type RailFormation } from "./railOperations";
 import { vesselIds } from "./travelNetwork";
@@ -33,6 +34,17 @@ export const SCULPT_TOOLS = ["raise", "lower", "smooth", "flatten", "mountain", 
 export type SharedTool = typeof SCULPT_TOOLS[number];
 export type SharedWeather = Partial<Pick<GameState, "weather" | "weatherLocked" | "timeOfDay" | "timeLocked" | "weatherIntensity" | "windSpeed">>;
 export type SharedSculptDab = { path: { vx: number; vz: number }[]; dt: number; tap?: boolean };
+type SharedAqueductChange =
+  | { action: "shift"; delta: number }
+  | { action: "style"; style: number }
+  | { action: "level"; delta: 1 | -1 }
+  | { action: "outlet"; outlet: Conduit["outlet"] }
+  | { action: "remove" };
+export type SharedAqueductCommand = { kind: "aqueduct"; gx: number; gz: number; scope: AqueductScope; expected: string } & SharedAqueductChange;
+export type SharedFacilityCommand =
+  | { kind: "facility"; id: string; key: "pressure" | "fill"; value: number }
+  | { kind: "facility"; id: string; key: "heldStorage"; value?: number };
+
 export type SharedCommand =
   | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean }
   | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
@@ -44,20 +56,22 @@ export type SharedCommand =
   | { kind: "sculpt"; tool: SharedTool; points: GridPoint[]; radius: number }
   | { kind: "works"; tool: InfrastructureTool; points: GridPoint[] }
   | { kind: "live-sculpt"; tool: InfrastructureTool; dabs: SharedSculptDab[] }
-  | { kind: "aqueduct"; gx: number; gz: number; action: "raise" | "lower" | "shift" | "style" | "remove"; style?: number; delta?: number }
+  | SharedAqueductCommand
+  | SharedFacilityCommand
   | { kind: "transit"; mode: TravelMode; depot: string; stops: string[]; formation?: RailFormation }
   | { kind: "rail-edit"; line: string; stops: string[]; formation: RailFormation }
   | { kind: "vessel"; id: string; action: "sail" | "recall" | "moor"; destination?: [number, number] }
   | { kind: "speed"; value: number }
   | { kind: "era"; era: string }
   | { kind: "weather"; patch: SharedWeather }
-  | { kind: "undo" | "redo"; scope?: "building" | "terrain" }
+  | { kind: "undo" | "redo"; scope?: SharedUndoKind }
   | SharedProjectCommand;
 
-type SharedResult = { state: GameState; label: string; undoable: boolean; undoKind?: "building" | "terrain" };
+type SharedResult = { state: GameState; label: string; undoable: boolean; undoKind?: SharedUndoKind };
 export const sharedMode = (value: unknown): value is SharedMode => SHARED_MODES.some(mode => mode === value);
 const MAX_ELEMENTS = 8_000;
 const MAX_ROUTE_LENGTH = 192;
+const MAX_AQUEDUCT_SAMPLES = 12_000;
 const MAX_EDIT_GROUP = 500;
 
 function sitePoint(p: GridPoint) {
@@ -116,6 +130,25 @@ function commandPoints(points: GridPoint[], limit: number, voxel = false): GridP
   });
 }
 
+/** Works samples only need their tile coordinates for an aqueduct route. Keep deliberate backtracking. */
+export function compactAqueductPoints(points: readonly GridPoint[]): GridPoint[] {
+  const route: GridPoint[] = [];
+  for (const { gx, gz } of points) {
+    const previous = route.at(-1);
+    if (previous?.gx !== gx || previous.gz !== gz) route.push({ gx, gz });
+  }
+  return route;
+}
+
+function sharedWorksPoints(tool: InfrastructureTool, samples: GridPoint[]): GridPoint[] {
+  if (tool.kind !== "aqueduct") return commandPoints(samples, MAX_ROUTE_LENGTH, tool.precision === "voxel");
+  const points = compactAqueductPoints(commandPoints(samples, MAX_AQUEDUCT_SAMPLES));
+  if (points.length > MAX_ROUTE_LENGTH || aqueductRoutePoints(points, tool.aqueductAnchor).length > MAX_ROUTE_LENGTH) {
+    throw Error("Choose a shorter aqueduct route.");
+  }
+  return points;
+}
+
 function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>, id: () => string) {
   if (!Object.hasOwn(ELEMENT_BY_ID, cmd.defId) || cmd.defId.startsWith("custom_")) throw Error("Choose a catalog element.");
   const def = ELEMENT_BY_ID[cmd.defId];
@@ -164,6 +197,8 @@ const worksOptions: Record<string, (value: unknown) => boolean> = {
   material: v => tag(v, ["grass", "sand", "rock", "clay", "wetland", "snow"]),
   style: v => Number.isInteger(v) && scalar(v, 0, 3),
   outlet: v => tag(v, ["auto", "north", "east", "south", "west", "cap"]),
+  aqueductAnchor: v => v !== null && typeof v === "object" && sitePoint(v as GridPoint),
+  upgradeLevel: v => Number.isInteger(v) && scalar(v, 1, AQUEDUCT_LEVELS.length),
   mode: v => tag(v, ["foot", "road", "rail", "highway", "freeway"]),
   shape: v => tag(v, ["arch", "truss", "suspension", "lift", "beam"]),
   railType: v => tag(v, ["timber", "viaduct", "steel", "elevated", "highlevel"]),
@@ -183,16 +218,62 @@ const worksOptions: Record<string, (value: unknown) => boolean> = {
 
 export function sharedWorksTool(tool: InfrastructureTool): InfrastructureTool {
   if (!tool || typeof tool.kind !== "string" || !Object.hasOwn(TOOL_STAGES, tool.kind)) throw Error("Choose a valid Public Works tool.");
-  const effective = { kind: tool.kind };
+  const effective: InfrastructureTool = { kind: tool.kind };
   for (const [key, value] of Object.entries(tool)) {
     if (key === "kind" || value === undefined) continue;
-    if (!Object.hasOwn(worksOptions, key) || !worksOptions[key](value)) throw Error("Invalid Public Works settings.");
+    if (!Object.hasOwn(worksOptions, key) || !worksOptions[key](value) ||
+        ((key === "aqueductAnchor" || key === "upgradeLevel") && tool.kind !== "aqueduct")) {
+      throw Error("Invalid Public Works settings.");
+    }
     Object.assign(effective, { [key]: value });
   }
-  if ((tool.kind === "bridge" || tool.kind === "dam") && tool.height !== undefined && tool.height < 0) {
+  if ((tool.kind === "bridge" || tool.kind === "dam" || tool.kind === "aqueduct") && tool.height !== undefined && tool.height < 0) {
     throw Error("Choose a positive height.");
   }
+  if (effective.aqueductAnchor) {
+    const { gx, gz } = effective.aqueductAnchor;
+    effective.aqueductAnchor = { gx, gz };
+  }
   return effective;
+}
+
+function aqueductEdit(command: SharedAqueductCommand): AqueductEdit {
+  switch (command.action) {
+    case "shift":
+      if (scalar(command.delta, -24, 24)) return { kind: "shift", delta: command.delta };
+      break;
+    case "style":
+      if (Number.isSafeInteger(command.style) && scalar(command.style, 0, 3)) return { kind: "style", style: command.style };
+      break;
+    case "level":
+      if (command.delta === 1 || command.delta === -1) return { kind: "level", delta: command.delta };
+      break;
+    case "outlet":
+      if (worksOptions.outlet(command.outlet)) return { kind: "outlet", outlet: command.outlet };
+      break;
+    case "remove": return { kind: "remove" };
+  }
+  throw Error("Choose a valid aqueduct action.");
+}
+
+function editFacility(state: GameState, command: SharedFacilityCommand): SharedResult {
+  if (state.mode !== "god") throw Error("Water facility controls are available in God mode.");
+  const facility = state.elements.find(item => item.id === command.id);
+  if (!facility) throw Error("Choose an existing water facility.");
+  if (command.key === "pressure") {
+    if (!["wells", "water_pumping_station", "desalination_plant"].includes(facility.defId) ||
+        !scalar(command.value, 0, 40)) throw Error("Choose a source pressure from 0 to 40 m.");
+  } else if (command.key === "fill" || command.key === "heldStorage") {
+    if (!["municipal_reservoir", "water_towers"].includes(facility.defId) ||
+        ((command.value !== undefined || command.key === "fill") && !scalar(command.value, 0, 100 * facility.level))) {
+      throw Error("Choose an available storage amount for this facility.");
+    }
+  } else {
+    throw Error("Choose a valid water facility control.");
+  }
+  setFacilityControl(state, facility.id, command.key, command.value);
+  recomputeConnectivityAndMetrics(state);
+  return { state, label: "Adjusted " + ELEMENT_BY_ID[facility.defId].name, undoable: false };
 }
 
 /** Replay one locally previewed gesture through the same restrictions, terrain and charging as solo play. */
@@ -391,23 +472,25 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
       tool = { kind: cmd.tool, ...(voxel ? { precision: "voxel", voxelRadius: radius } : {}), radius: 1 };
     }
     const terrainUndo = state.infrastructure?.undo.at(-1);
-    const points = commandPoints(cmd.points, MAX_ROUTE_LENGTH, tool.precision === "voxel");
+    const points = sharedWorksPoints(tool, cmd.points);
     const plan = applyInfrastructureStroke(state, tool, points);
     if (!plan.valid) throw Error(plan.reason);
     recomputeConnectivityAndMetrics(state);
     return { state, label: "Edited " + tool.kind, undoable: state.infrastructure?.undo.at(-1) !== terrainUndo, undoKind: "terrain" };
   } else if (cmd.kind === "aqueduct") {
-    if (!sitePoint(cmd)) throw Error("Choose an aqueduct.");
-    const keys = aqueductRunAt(state, cmd.gx, cmd.gz);
-    if (!keys) throw Error("There is no aqueduct here.");
-    const changed = cmd.action === "raise" ? shiftAqueductRun(state, keys, 0.5)
-      : cmd.action === "lower" ? shiftAqueductRun(state, keys, -0.5)
-        : cmd.action === "shift" && scalar(cmd.delta, -24, 24) ? shiftAqueductRun(state, keys, cmd.delta!)
-          : cmd.action === "style" && Number.isInteger(cmd.style) && scalar(cmd.style, 0, 3) ? styleAqueductRun(state, keys, cmd.style!)
-          : cmd.action === "remove" ? removeAqueductRun(state, keys) : false;
-    if (!changed) throw Error("That aqueduct cannot change further.");
+    if (!sitePoint(cmd) || !["segment", "section", "network"].includes(cmd.scope) ||
+        typeof cmd.expected !== "string" || !cmd.expected) throw Error("Select the aqueduct again before editing.");
+    const keys = aqueductRunAt(state, cmd.gx, cmd.gz, cmd.scope);
+    if (!keys || cmd.expected !== aqueductSelectionFingerprint(state, keys)) {
+      throw Error("This aqueduct changed. Select it again before editing.");
+    }
+    const edit = aqueductEdit(cmd);
+    const result = applyAqueductEdit(state, keys, edit);
+    if (!result.valid) throw Error(result.reason);
     recomputeConnectivityAndMetrics(state);
-    return { state, label: "Edited aqueduct", undoable: true, undoKind: "terrain" };
+    return { state, label: edit.kind === "remove" ? "Removed aqueduct" : "Edited aqueduct", undoable: true, undoKind: "terrain" };
+  } else if (cmd.kind === "facility") {
+    return editFacility(state, cmd);
   } else if (cmd.kind === "transit") {
     if (!Object.hasOwn(modeNames, cmd.mode) || typeof cmd.depot !== "string" || !Array.isArray(cmd.stops) ||
         cmd.stops.length > 24 || !cmd.stops.every(s => typeof s === "string")) throw Error("Choose a service and valid stops.");
