@@ -5744,8 +5744,8 @@
     "name": "Aqueduct",
     "category": "water_util",
     "categoryName": "Water",
-    "cost": 140,
-    "stage": 76,
+    "cost": 28,
+    "stage": 27,
     "domain": "any",
     "isStarter": false,
     "stats": {
