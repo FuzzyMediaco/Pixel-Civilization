@@ -48,6 +48,7 @@ import { TempleLights } from "./faithVisuals";
 import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE, maskOceanFragment } from "./engineeringView";
 import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint } from "./terrain";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, voxelCenterWorld, worldToVoxel } from "./voxelTerrain";
+import { isFlowTool, type SculptSession, type SculptTile } from "./sculptEngine";
 import { detectCoastRotation, getTerrainInteractionProfile, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { networkRoadProfile } from "./designs/networks";
 import { planFirstStreetFacing } from "./streetFacing";
@@ -115,8 +116,8 @@ export interface BuildBrush {
 
 export type BulkSelectFilter = "all" | "roads" | "buildings";
 
-/** Shapes and water bodies stamp once on a tap; other brushes paint. */
-const STAMP_KINDS = new Set(["hill", "mountain", "pond", "lake", "spring"]);
+/** A finger must rest this long, or start to move, before it sculpts; a second finger arriving first means pan or zoom. */
+const TOUCH_SCULPT_DELAY_MS = 90;
 
 export interface PendingNetworkStroke {
   defId: string;
@@ -129,9 +130,10 @@ export interface WorldCallbacks {
   onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[])=>void;
   /** Live sculpting: a brush gesture starts here; return false to refuse it. */
   onSculptStart?: (vx: number, vz: number) => boolean;
-  /** One dab along the voxel path dragged since the last dab (a tap stamps once). */
-  onSculptDab?: (path: { vx: number; vz: number }[], stamp: boolean) => void;
-  onSculptEnd?: () => void;
+  /** Move the brush along the columns dragged over since the last call, `dt` seconds on. */
+  onSculptDab?: (path: { vx: number; vz: number }[], dt: number) => void;
+  /** Only a completed single-pointer stroke can commit. A cancelled stroke discards its preview. */
+  onSculptEnd?: (cancelled: boolean) => void;
   /** Tap on an aqueduct channel (it sits above roads, so it wins over them). */
   onSelectAqueduct?: (gx: number, gz: number) => boolean;
   onTilePlace: (gx: number, gz: number) => void;
@@ -401,8 +403,10 @@ export class PixelWorldRenderer {
   private hoverVoxel:[number,number]|null=null;
   private worksStroke:GridPoint[]=[];
   private worksAnchor:GridPoint|null=null;
-  private livePreview: GameState | null = null;
-  private liveGesture: { pending: { vx: number; vz: number }[]; last: { vx: number; vz: number }; moved: boolean; timer: number } | null = null;
+  private liveGesture: { pending: { vx: number; vz: number }[]; last: { vx: number; vz: number }; lastDab: number; nextDabAt: number } | null = null;
+  /** A touch that will start sculpting once it has rested or moved, unless a second finger joins it first. */
+  private pendingSculpt: { vox: { vx: number; vz: number }; x: number; y: number; timer: number } | null = null;
+  private sculptSession: SculptSession | null = null;
   private brushRing: THREE.Group | null = null;
   private highlightKeys: string[] = [];
   private islandGroup = new THREE.Group();
@@ -594,7 +598,10 @@ export class PixelWorldRenderer {
   private serviceClock = 0;
   private readonly defenseClock = new DefenseDisplayClock();
   private nextShadowAt = 0;
-  private readonly resetFrameTime = () => { this.frameAt = performance.now(); };
+  private readonly onVisibilityChange = () => {
+    this.frameAt = performance.now();
+    if (document.hidden) this.onWindowBlur();
+  };
   private frameWindowSeconds = 0;
   private frameWindowCount = 0;
   private resolutionChangeAt = 0;
@@ -1213,17 +1220,16 @@ export class PixelWorldRenderer {
     this.buildingPulse.material.opacity = 0.9 * (1 - progress);
   }
 
-  /** Redraw only the ground and works from a working copy of the city, for live sculpting. */
-  public previewTerrain(state: GameState): void {
-    this.livePreview = state;
-    this.gameState = state;
-    this.engineering.sync(state, this.appearanceEra);
-    const coastalStamp=[state.islandId,state.terrainVersion??1,state.infrastructure?.coastlineStamp??state.infrastructure?.stamp??state.infrastructure?.revision??0].join("/");
-    if(coastalStamp!==this.coastalStamp && this.coastlineTexture && this.naturalCoastline){
-      this.coastalStamp=coastalStamp;
-      this.coastlineTexture.image.data=editedCoastline(state,this.naturalCoastline,this.naturalTide);
-      this.coastlineTexture.needsUpdate=true;
-    }
+  /** Draw the tiles a sculpting gesture has just changed, straight from its working ground. */
+  public previewSculpt(session: SculptSession, dirty: readonly SculptTile[]): void {
+    this.sculptSession = session;
+    this.engineering.previewSculpt(session, dirty);
+    this.updateBrushRing();
+  }
+  /** Stop drawing a gesture's working ground. Call just before the finished city is synced, so no frame shows the gap. */
+  public endSculptPreview(): void {
+    this.sculptSession = null;
+    this.engineering.endSculptPreview();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
   public setHighlightTiles(keys: string[]): void {
@@ -1231,7 +1237,7 @@ export class PixelWorldRenderer {
     this.updateHoverOverlay();
   }
   public setInfrastructureTool(tool:InfrastructureTool|null):void{
-    if (this.liveGesture) this.endLiveGesture();
+    this.cancelSculptGesture();
     this.worksTool=tool;this.worksStroke=[];this.worksAnchor=null;this.updateHoverOverlay();
   }
 
@@ -1487,9 +1493,7 @@ export class PixelWorldRenderer {
     this.setBrush(this.brush);
   }
   public syncState(state: GameState, selectedIds: string[]): void {
-    // While a brush stroke is in progress the ground comes from its working copy.
-    if (this.livePreview && this.liveGesture) state = { ...state, infrastructure: this.livePreview.infrastructure };
-    else this.livePreview = null;
+    if (state.islandId !== this.gameState.islandId) this.cancelSculptGesture();
     this.gameState = state;
     this.defenseClock.sync(state.activePlaySec, state.activeAttack, this.elapsed);
     if(this.renderedGeography!==(state.terrainVersion??1)){this.clearGeography();this.buildIslandAndOcean();}
@@ -2758,6 +2762,7 @@ export class PixelWorldRenderer {
   private failGraphics(error?: unknown): void {
     if (this.disposed || this.graphicsFailed) return;
     this.graphicsFailed = true;
+    this.cancelSculptGesture();
     this.callbacks.onGraphicsFailure?.(error);
   }
 
@@ -2832,6 +2837,7 @@ export class PixelWorldRenderer {
     this.serviceClock += dt * (this.gameState.playSpeed ?? 1);
     this.tuneDesktopResolution(dt);
     this.updateBuildingPulse(performance.now());
+    this.stepLiveGesture();
 
     const waterTime = this.reduceMotion?.matches ? 0 : elapsed;
     this.oceanUniforms.uTime.value = waterTime;
@@ -4092,38 +4098,60 @@ export class PixelWorldRenderer {
     const r = ((tool!.voxelRadius ?? 8) + 0.5) * VOXEL_PITCH;
     const [wx, wz] = voxelCenterWorld(vx, vz);
     const ground = sampleTerrainAt(this.gameState, wx, wz);
-    this.brushRing.position.set(wx, Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity) + 0.12, wz);
+    const top = this.sculptSession ? this.sculptSession.surfaceAt(vx, vz) : Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity);
+    this.brushRing.position.set(wx, top + 0.12, wz);
     this.brushRing.scale.set(r, 1, r);
     this.brushRing.visible = true;
   }
 
-  private liveDabMs(): number {
-    return 70 + (this.worksTool?.voxelRadius ?? 8) * 0.8;
+  // ---------- Live sculpting gesture ----------
+  private dropPendingSculpt(): void {
+    if (!this.pendingSculpt) return;
+    window.clearTimeout(this.pendingSculpt.timer);
+    this.pendingSculpt = null;
   }
-  private flushLiveGesture(final: boolean): void {
-    const g = this.liveGesture;
-    if (!g) return;
-    const kind = this.worksTool?.kind ?? "";
-    // Shaping brushes keep working while held still; water, paint and stamps only follow the finger.
-    const accumulating = !["paint", "pond", "lake", "river", "canal", "bay", "spring", "peninsula", "cliff"].includes(kind) && !STAMP_KINDS.has(kind);
-    let path = g.pending;
-    if (!path.length) {
-      if (final || !accumulating) return;
-      path = [g.last];
-    }
-    this.callbacks.onSculptDab?.(path.length === 1 && path[0] === g.last ? path : [g.last, ...path], false);
+  /** Begin sculpting at a column. Returns false when the app refuses (tool locked, game over). */
+  private startLiveGesture(vox: { vx: number; vz: number }): boolean {
+    this.dropPendingSculpt();
+    if (!this.worksTool?.live || !this.callbacks.onSculptStart?.(vox.vx, vox.vz)) return false;
+    const now = performance.now();
+    this.liveGesture = { pending: [], last: vox, lastDab: now, nextDabAt: 0 };
+    // The first touch counts as a tenth of a second of brushing, so a quick tap always does something.
+    this.callbacks.onSculptDab?.([vox], 0.1);
+    return true;
+  }
+  /** Once a frame while the finger is down: brush along whatever it has moved over since the last frame. */
+  private stepLiveGesture(): void {
+    const g = this.liveGesture, tool = this.worksTool;
+    if (!g || !tool) return;
+    const now = performance.now();
+    if (now < g.nextDabAt) return;
+    // Raise, Lower, Smooth and Flatten keep working while the finger rests; the others follow it.
+    if (!g.pending.length && !isFlowTool(tool.kind)) { g.lastDab = now; return; }
+    const path = g.pending.length ? [g.last, ...g.pending] : [g.last];
+    const dt = Math.min(0.6, (now - g.lastDab) / 1000);
+    this.callbacks.onSculptDab?.(path, dt);
     g.last = path[path.length - 1];
     g.pending = [];
+    g.lastDab = now;
+    // A heavy dab (a very wide brush on a slow phone) is followed by a pause, so the map keeps drawing.
+    g.nextDabAt = now + Math.max(0, (performance.now() - now) * 1.5 - 10);
   }
-  private endLiveGesture(): void {
+  private endLiveGesture(cancelled: boolean): void {
     const g = this.liveGesture;
     if (!g) return;
-    window.clearInterval(g.timer);
-    if (!g.moved && STAMP_KINDS.has(this.worksTool?.kind ?? "")) this.callbacks.onSculptDab?.([g.last], true);
-    else this.flushLiveGesture(true);
+    if (!cancelled && g.pending.length) {
+      this.callbacks.onSculptDab?.([g.last, ...g.pending], Math.min(0.6, (performance.now() - g.lastDab) / 1000));
+    }
     this.liveGesture = null;
-    this.livePreview = null;
-    this.callbacks.onSculptEnd?.();
+    this.callbacks.onSculptEnd?.(cancelled);
+  }
+
+  public cancelSculptGesture(): void {
+    if (!this.pendingSculpt && !this.liveGesture) return;
+    this.dropPendingSculpt();
+    this.endLiveGesture(true);
+    this.isPointerDown = false;
   }
 
   private computePointerGrid(clientX: number, clientY: number): [number, number] | null {
@@ -4224,7 +4252,16 @@ export class PixelWorldRenderer {
     return null;
   }
 
+  // HUD and sheet controls sit above the canvas. A second finger there still invalidates the stroke.
+  private onOutsidePointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "touch" && e.target !== this.canvas && this.activePointers.size === 1) {
+      this.cancelSculptGesture();
+    }
+  };
+
   private onPointerDown = (e: PointerEvent) => {
+    // The primary touch may have started on the HUD, outside the canvas.
+    if (this.worksTool?.live && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
     this.stopWatchingConstruction();
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size >= 2) {
@@ -4239,7 +4276,7 @@ export class PixelWorldRenderer {
       };
       this.hadMultiTouch = true;
       this.pendingTouchStart = null;
-      if (this.liveGesture) this.endLiveGesture();
+      this.cancelSculptGesture();
       this.worksStroke = [];
       this.networkStroke = [];
       this.cancelPendingOnTap = false;
@@ -4289,12 +4326,14 @@ export class PixelWorldRenderer {
       return;
     }
 
-    if (e.button === 0 && this.worksTool?.live && g && this.hoverVoxel) {
-      const start = { vx: this.hoverVoxel[0], vz: this.hoverVoxel[1] };
-      if (!this.callbacks.onSculptStart?.(start.vx, start.vz)) return;
-      this.liveGesture = { pending: [], last: start, moved: false, timer: 0 };
-      if (!STAMP_KINDS.has(this.worksTool.kind)) this.callbacks.onSculptDab?.([start], false);
-      this.liveGesture.timer = window.setInterval(() => this.flushLiveGesture(false), this.liveDabMs());
+    if (e.button === 0 && this.worksTool?.live) {
+      if (!g || !this.hoverVoxel) return;
+      const vox = { vx: this.hoverVoxel[0], vz: this.hoverVoxel[1] };
+      if (e.pointerType === "touch") {
+        // Wait a moment: if a second finger lands, this was the start of a pan or zoom, not a brush stroke.
+        this.dropPendingSculpt();
+        this.pendingSculpt = { vox, x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { if (this.pendingSculpt) this.startLiveGesture(this.pendingSculpt.vox); }, TOUCH_SCULPT_DELAY_MS) };
+      } else this.startLiveGesture(vox);
       return;
     }
     if (e.button === 0 && this.worksTool && g) {
@@ -4355,7 +4394,7 @@ export class PixelWorldRenderer {
   private onPointerMove = (e: PointerEvent) => {
     if (this.activePointers.has(e.pointerId)) {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
+    } else if (this.activePointers.size) return;
 
     if (this.activePointers.size >= 2) {
       const pts = Array.from(this.activePointers.values());
@@ -4458,10 +4497,10 @@ export class PixelWorldRenderer {
     }
 
     // Camera gestures never need to raymarch the terrain. Editing strokes still sample each event.
+    if (this.pendingSculpt && Math.hypot(e.clientX - this.pendingSculpt.x, e.clientY - this.pendingSculpt.y) > 6) this.startLiveGesture(this.pendingSculpt.vox);
     if (this.liveGesture && this.pointerButton === 0) {
       this.hoverAt(e.clientX, e.clientY);
       const g = this.liveGesture;
-      if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 6) g.moved = true;
       if (this.hoverVoxel) {
         const [vx, vz] = this.hoverVoxel;
         const tail = g.pending.at(-1) ?? g.last;
@@ -4469,6 +4508,7 @@ export class PixelWorldRenderer {
       }
       return;
     }
+    if (this.pendingSculpt) return;
     const isStroke = this.bulkSelectMode || this.worksStroke.length > 0 ||
       (this.brush.kind === "place" && this.brush.defId && ELEMENT_BY_ID[this.brush.defId]?.isNetwork);
     const g = isStroke ? this.hoverAt(e.clientX, e.clientY) : null;
@@ -4649,7 +4689,7 @@ export class PixelWorldRenderer {
   };
 
   private onPointerUp = (e: PointerEvent) => {
-    this.activePointers.delete(e.pointerId);
+    if (!this.activePointers.delete(e.pointerId)) return;
     if (this.activePointers.size < 2) {
       this.lastPinchDist = null;
       this.lastPinchAngle = null;
@@ -4740,10 +4780,13 @@ export class PixelWorldRenderer {
       return;
     }
 
+    // A tap shorter than the touch delay still sculpts: start and finish in one go.
+    if (this.pendingSculpt) this.startLiveGesture(this.pendingSculpt.vox);
     if (this.liveGesture) {
-      this.endLiveGesture();
+      this.endLiveGesture(false);
       return;
     }
+    if (this.worksTool?.live) return;
     if (this.worksTool && this.worksStroke.length && e.button === 0) {
       const points = this.worksStroke;
       this.worksStroke = [];
@@ -4781,7 +4824,8 @@ export class PixelWorldRenderer {
   };
 
   private onPointerCancel = (e: PointerEvent) => {
-    if (this.liveGesture) this.endLiveGesture();
+    if (!this.activePointers.delete(e.pointerId)) return;
+    this.cancelSculptGesture();
     this.worksStroke = [];
     this.worksAnchor = null;
     this.networkStroke = [];
@@ -4792,7 +4836,6 @@ export class PixelWorldRenderer {
     this.pendingTouchStart = null;
     this.rebuildNetworkStrokePreview();
     this.updateHoverOverlay();
-    this.activePointers.delete(e.pointerId);
     if (this.activePointers.size < 2) {
       this.lastPinchDist = null;
       this.lastPinchAngle = null;
@@ -4846,6 +4889,7 @@ export class PixelWorldRenderer {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA") return;
     if (e.code === "Space") {
+      this.cancelSculptGesture();
       this.spaceDown = true;
       e.preventDefault();
     }
@@ -4860,6 +4904,16 @@ export class PixelWorldRenderer {
   };
 
   private onWindowBlur = () => {
+    if (this.worksTool?.live) {
+      this.activePointers.clear();
+      this.hadMultiTouch = false;
+      this.isPointerDown = false;
+      this.isDraggingCamera = false;
+      this.lastPinchDist = null;
+      this.lastPinchAngle = null;
+      this.lastPinchMid = null;
+    }
+    this.cancelSculptGesture();
     this.keysDown.clear();
     this.spaceDown = false;
     this.pointerPanOverride = false;
@@ -4877,6 +4931,8 @@ export class PixelWorldRenderer {
   private bindEvents(): void {
     this.canvas.addEventListener("webglcontextlost", this.onContextLost);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("lostpointercapture", this.onPointerCancel);
+    window.addEventListener("pointerdown", this.onOutsidePointerDown, true);
     window.addEventListener("pointermove", this.onPointerMove);
     window.addEventListener("pointerup", this.onPointerUp);
     window.addEventListener("pointercancel", this.onPointerCancel);
@@ -4886,12 +4942,13 @@ export class PixelWorldRenderer {
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onWindowBlur);
     window.addEventListener("resize", this.onResize);
-    document.addEventListener("visibilitychange", this.resetFrameTime);
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
 
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelSculptGesture();
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     window.cancelAnimationFrame(this.frameId);
     if (this.frameFence) gl.deleteSync(this.frameFence);
@@ -4907,6 +4964,8 @@ export class PixelWorldRenderer {
     this.templeLights.dispose();
     this.plumes.dispose();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("lostpointercapture", this.onPointerCancel);
+    window.removeEventListener("pointerdown", this.onOutsidePointerDown, true);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerup", this.onPointerUp);
     window.removeEventListener("pointercancel", this.onPointerCancel);
@@ -4916,7 +4975,7 @@ export class PixelWorldRenderer {
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onWindowBlur);
     window.removeEventListener("resize", this.onResize);
-    document.removeEventListener("visibilitychange", this.resetFrameTime);
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
     this.unitCubeGeo.dispose();
     this.wrenchMat.dispose();
     this.disconnectMat.dispose();
