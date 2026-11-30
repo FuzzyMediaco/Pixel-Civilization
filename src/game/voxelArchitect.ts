@@ -1,3 +1,4 @@
+import { buildRoadBank, deformRoadDeck, roadRim, sampleRoadMeshHeight, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { canDecorateForChristmas } from "./christmasDecorations";
 import { hangChristmasTrim } from "./designs/christmasTrim";
@@ -41,6 +42,8 @@ export interface BuiltRotor {
 
 export interface BuiltVoxelAsset {
   baseGeo: THREE.BufferGeometry;
+  roadRim?: RoadRim;
+  roadBank?: THREE.BufferGeometry;
   /** Additional animated parts (new design system) */
   rotors?: BuiltRotor[];
   /** Smoke/steam emitter points in world-local units (meters) */
@@ -130,7 +133,7 @@ export function buildCorridorVoxels(id:string, level:number, variant:number, mas
   return deck;
 }
 
-export function buildDesignAsset(
+function buildDesignTemplate(
   def: CivElementDef, lv: number, variant: number, spanX: number, spanZ: number, connMask: number,
   appearance: ParcelAppearance = {},
 ): BuiltVoxelAsset {
@@ -143,7 +146,7 @@ export function buildDesignAsset(
     const cut = Math.round(CARRIAGEWAY_TAPER_START / (unit * scale));
     const split = corridor && (corridor.minus !== corridor.width || corridor.plus !== corridor.width)
       ? { axis: corridor.axis === "x" ? 0 as const : 2 as const, cuts: [-cut, cut] } : undefined;
-    const geometry = buildVoxelGeometry(v, unit*scale, split);
+    const geometry = buildVoxelGeometry(v, unit*scale, split, Boolean(appearance.roadGrade));
     if(corridor){
       const pos=geometry.getAttribute("position");
       for(let i=0;i<pos.count;i++){
@@ -161,10 +164,11 @@ export function buildDesignAsset(
     return geometry;
   };
   const corridor=appearance.corridor;
-  let baseGeo: THREE.BufferGeometry;
-  if(corridor) {
-    baseGeo = mesh(buildCorridorVoxels(def.id,lv,variant,connMask,appearance)!, .5);
-  } else baseGeo = mesh(c.v);
+  const deck = corridor ? buildCorridorVoxels(def.id,lv,variant,connMask,appearance)! : c.v;
+  const scale = corridor ? 0.5 : 1;
+  if (appearance.roadGrade) trimGradedRoadVerge(deck);
+  const rim = appearance.roadGrade ? roadRim(deck, unit * scale, connMask, corridor) : undefined;
+  const baseGeo = mesh(deck, scale);
   if (groundShift) baseGeo.translate(0, groundShift, 0);
   if (appearance.shoreHeight) seatBeachProps(baseGeo, c, unit, groundShift, appearance.shoreHeight);
   baseGeo.computeBoundingBox();
@@ -181,6 +185,7 @@ export function buildDesignAsset(
   });
   return {
     baseGeo,
+    roadRim: rim,
     voxelCount: c.v.size + c.rotors.reduce((n, r) => n + r.vox.size, 0),
     topY: Math.max(0.3, topY),
     bobOnWater: c.floating || def.domain === "water",
@@ -189,6 +194,34 @@ export function buildDesignAsset(
     critters: corridor ? [] : buildCritterPens(c.critterPens, unit, groundShift, fit),
     blinkers: (corridor || appearance.lighting === "dark" ? [] : c.blinkers).map(([x, y, z, col]) => [(x + 0.5) * unit, (y + 0.5) * unit + groundShift, (z + 0.5) * unit, col]),
   };
+}
+
+/** Deform only parcel-owned buffers. The shared surface template has no island coordinates. */
+function placedRoadAsset(template: BuiltVoxelAsset, appearance: ParcelAppearance, shared: boolean): BuiltVoxelAsset {
+  const { roadGrade: grade, roadGround, corridor } = appearance;
+  if (!grade || !template.roadRim) return template;
+  const baseGeo = shared ? template.baseGeo.clone() : template.baseGeo;
+  deformRoadDeck(baseGeo, grade, corridor);
+  const rise = (x: number, z: number) => sampleRoadMeshHeight(grade, x, z, corridor) - grade.center;
+  const roadBank = roadGround && buildRoadBank(template.roadRim, grade, roadGround, corridor);
+  const rotors = template.rotors?.map((r) => {
+    const [x, y, z] = r.pivot;
+    const pivot: [number, number, number] = [x, y + rise(x * VOXEL_SIZE, z * VOXEL_SIZE) / VOXEL_SIZE, z];
+    return { ...r, pivot, geo: shared ? r.geo.clone() : r.geo };
+  });
+  return {
+    ...template, baseGeo, roadBank, rotors, siteSpecific: true,
+    topY: Math.max(0.3, baseGeo.boundingBox!.max.y),
+    blinkers: template.blinkers?.map(([x, y, z, color]) => [x, y + rise(x, z), z, color]),
+    smokePoints: template.smokePoints?.map(([x, y, z, kind]) => [x, y + rise(x, z), z, kind]),
+  };
+}
+
+export function buildDesignAsset(
+  def: CivElementDef, lv: number, variant: number, spanX: number, spanZ: number, connMask: number,
+  appearance: ParcelAppearance = {},
+): BuiltVoxelAsset {
+  return placedRoadAsset(buildDesignTemplate(def, lv, variant, spanX, spanZ, connMask, appearance), appearance, false);
 }
 
 const assetCache = new Map<string, BuiltVoxelAsset>();
@@ -263,14 +296,14 @@ export function getOrBuildElementAsset(
   const themed = elementId !== COURTYARD_VILLA_ID &&
     (Boolean(currentProductionArt(era)) || (era === "rome-forum" && currentRomeArt() && romanPilot.has(elementId)));
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
-  const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
+  const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${appearance.roadGrade ? "graded" : "flat"}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
   if (def && (appearance.shoreHeight || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
     const asset = buildDesignAsset(def, clampedLv, clampedVar, spanX, spanZ, connMask, appearance);
     asset.siteSpecific = true;
     return asset;
   }
   const existing = assetCache.get(key);
-  if (existing) return existing;
+  if (existing) return placedRoadAsset(existing, appearance, true);
 
   if (!def) {
     const fallback = new PixelVox(1);
@@ -280,9 +313,9 @@ export function getOrBuildElementAsset(
     return asset;
   }
 
-  const asset = buildDesignAsset(def, clampedLv, clampedVar, spanX, spanZ, def.isNetwork ? connMask : 0,appearance);
-  assetCache.set(key, asset);
-  return asset;
+  const template = buildDesignTemplate(def, clampedLv, clampedVar, spanX, spanZ, def.isNetwork ? connMask : 0, appearance);
+  assetCache.set(key, template);
+  return placedRoadAsset(template, appearance, true);
 }
 
 export function buildPlacedGroupFromAsset(
@@ -298,6 +331,13 @@ export function buildPlacedGroupFromAsset(
   baseMesh.receiveShadow = !ghost;
   baseMesh.userData.isVoxelMesh = true;
   group.add(baseMesh);
+  if (asset.roadBank) {
+    const bank = new THREE.Mesh(asset.roadBank, mat);
+    bank.name = "Road embankment";
+    bank.receiveShadow = bank.castShadow = !ghost;
+    bank.userData.isVoxelMesh = true;
+    group.add(bank);
+  }
 
   if (asset.rotors && asset.rotors.length > 0) {
     const list: MovingPart[] = [];
