@@ -10,11 +10,10 @@ export default mergeConfig(appConfig, {
       const initial = "useState<GameState>(() => unlockSky(initialIsland.city))";
       if (!source.includes(initial)) throw new Error("Could not set the Sculpt check's starting city");
       return source.replace(initial, `useState<GameState>(() => {
-        const city = unlockSky(initialIsland.city);
         const flags = new URLSearchParams(location.search);
-        if (flags.has("godtest")) city.mode = "god";
-        if (flags.has("realtest")) city.mode = "real";
-        if (flags.has("godtest") || flags.has("realtest")) {
+        const mode = flags.has("godtest") ? "god" : flags.has("realtest") ? "real" : undefined;
+        const city = unlockSky(mode ? loadModeState(mode, initialIsland.city.exampleWorldId) : initialIsland.city);
+        if (mode) {
           city.timeOfDay = 11;
           city.timeLocked = true;
           city.weather = "clear";
