@@ -13,6 +13,17 @@
   font-family: var(--ui-font);
 }
 
+dialog.ui-graphics-recovery {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+}
+dialog.ui-graphics-recovery:not([open]) { display: none; }
+
 .ui-graphics-recovery-card {
   display: grid;
   justify-items: start;
