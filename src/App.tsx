@@ -1326,7 +1326,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onInspectTile: (gx,gz)=>{
           setInspectPoint({gx,gz});
           const target=targetRef.current;
-          if(target){commitState(s=>dispatchVessel(s,target,"sail",[gx,gz]));setDispatchTarget(undefined);openTransit();return true;}
+          if (target) {
+            if (!submitShared({ kind: "vessel", id: target, action: "sail", destination: [gx, gz] })) commitState(s => dispatchVessel(s, target, "sail", [gx, gz]));
+            setDispatchTarget(undefined);
+            openTransit();
+            return true;
+          }
         },
         onInfrastructureStroke: (tool,points)=>setPendingWorks({tool:{...tool},points:points.map(p=>({...p}))}),
         onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
@@ -1363,6 +1368,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     handleSelectElement,
     handleEmptyTileTap,
     commitState,
+    submitShared,
     restoreIslandView,
     captureView,
     showToast,
@@ -2490,7 +2496,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const placing=!!(brushDef||movingEl||brush.movingGroupIds||worksTool||pendingWorks||dispatchTarget);
   const mapTile = ({gx,gz}:GridPoint) => {
     if (dispatchTarget) {
-      commitState(draft=>dispatchVessel(draft,dispatchTarget,"sail",[gx,gz]));
+      if (!submitShared({ kind: "vessel", id: dispatchTarget, action: "sail", destination: [gx, gz] })) commitState(draft => dispatchVessel(draft, dispatchTarget, "sail", [gx, gz]));
       setDispatchTarget(undefined);
       openTransit();
       return;
@@ -3349,6 +3355,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           <CitySheet {...sheetProps} height="viewport" state={gameState} tab={cityTab} onTab={t=>{setCityTab(t);if(t==="transit")notifyTutorial("open_transit");}} mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
             onLocateUnconnected={locateUnconnected} onFix={openFix} onShowLayer={showLayer} onShowPanel={showPanel} onMaintainAll={()=>{trackDrawerAction("repair_all",0.5);handleMaintainAll();}}
             transitProps={{
+              sharedEdit: sharedMode ? submitShared : undefined,
               onPickDestination:id=>{setDispatchTarget(id);setSheetState(null);},
               onFollow:id=>{
                 if (rendererRef.current) rendererRef.current.followService(id);
@@ -3438,7 +3445,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():openSheet(id,true)} badges={{city:issues.length}}
         visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={ringOpen}/>}
 
-      {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity}
+      {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity} sharedEdit={sharedMode ? submitShared : undefined}
         onClose={()=>setRailSite(undefined)} onFocus={e=>{setRailSite(undefined);setSheetState(null);focusSite(e.id);}}
         onTrack={e=>{setRailSite(undefined);rendererRef.current?.focusElement(e.id);handleSelectBrushDef("train_tracks");}}/>}
       {examplesOpen && <ExampleIslands current={gameState.exampleWorldId} currentMode={gameState.mode === "real" ? "real" : "god"} onOpen={visitExample} onClose={()=>setExamplesOpen(false)}

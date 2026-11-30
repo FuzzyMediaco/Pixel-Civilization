@@ -1,4 +1,5 @@
 import { TrainFront } from "lucide-react";
+import type { SharedTransportEdit } from "./MobilityPanel";
 import { DialogHeader } from "./ui";
 import { useMemo, useState } from "react";
 import { GameDialog } from "./GameDialog";
@@ -91,12 +92,13 @@ type Props = {
   state: GameState;
   selected: PlacedElement;
   change: (fn: (s: GameState) => void) => void;
+  sharedEdit?: SharedTransportEdit;
   onClose: () => void;
   onTrack: (e: PlacedElement) => void;
   onFocus: (e: PlacedElement) => void;
 };
 type Draft = { key?: string; depot: string; stops: string[]; f: RailFormation };
-export function RailOperations({ state, selected, change, onClose, onTrack, onFocus }: Props) {
+export function RailOperations({ state, selected, change, sharedEdit, onClose, onTrack, onFocus }: Props) {
   const net = getTravelNetwork(state);
   const stations = state.elements.filter((e) => isRailStation(e.defId)),
     depots = stations.filter((e) => e.defId === "train_depots");
@@ -176,6 +178,10 @@ export function RailOperations({ state, selected, change, onClose, onTrack, onFo
   const saveDraft = () => {
     if (!draft) return;
     if (!draft.key) {
+      if (sharedEdit?.({ kind: "transit", mode: "rail", depot: draft.depot, stops: draft.stops, formation: draft.f })) {
+        setDraft(undefined);
+        return;
+      }
       if (apply((s) => void addLine(s, "rail", draft.depot, draft.stops, { ...draft.f, cars: [...draft.f.cars] }), "Line opened — first train leaving the depot."))
         setDraft(undefined);
       return;

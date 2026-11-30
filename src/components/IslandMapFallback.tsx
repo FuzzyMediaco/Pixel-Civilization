@@ -66,6 +66,10 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     let last = 0;
     const opening = data.current;
     const camera = opening.state.cameraView;
+    const uiColors = getComputedStyle(canvas);
+    const markerInk = uiColors.getPropertyValue("--ui-green");
+    const markerPing = uiColors.getPropertyValue("--ui-focus");
+    const markerOutline = uiColors.getPropertyValue("--ui-paper");
     let zoom = camera ? Math.max(3,Math.min(40,1150/camera.radius)) : opening.startAt ? Math.max(4,Math.min(34,1150/opening.startAt.zoom)) : 22;
     changeZoom.current = factor => {
       zoom = Math.max(3, Math.min(60, zoom * factor));
@@ -236,8 +240,8 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y, marker.ping ? 8 : 5, 0, Math.PI * 2);
-        ctx.fillStyle = marker.ping ? "#a45312" : "#235944";
-        ctx.strokeStyle = "#faf9f1";
+        ctx.fillStyle = marker.ping ? markerPing : markerInk;
+        ctx.strokeStyle = markerOutline;
         ctx.lineWidth = 2;
         ctx.fill();
         ctx.stroke();

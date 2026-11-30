@@ -1,7 +1,7 @@
 import { ELEMENT_BY_ID, STAGES, getElementFootprintLimit, getMaxElementLevel, styleCount } from "./catalog";
 import { rememberBuildingEdit, undoBuildingEdit } from "./constructionHistory";
 import { transfer } from "./cityEconomy";
-import { addLine, autoStops, modeNames, type TravelMode } from "./mobility";
+import { addLine, autoStops, dispatchVessel, modeNames, type TravelMode } from "./mobility";
 import { withinMap } from "./mapBounds";
 import {
   checkPlacementValid, createInitialGameState, maintainElement, maintenanceStatus, migrateCenteredHighways,
@@ -23,6 +23,9 @@ import { isLandKind } from "./sculptTools";
 import { readWorldFile } from "./worldTransfer";
 import type { SharedProjectCommand } from "./sharedProtocol";
 
+import { CARS, LOCOMOTIVES, type RailFormation } from "./railOperations";
+import { vesselIds } from "./travelNetwork";
+
 export const SHARED_MODES = ["god", "real", "survival"] as const;
 export type SharedMode = typeof SHARED_MODES[number];
 export type IslandRole = "owner" | "builder" | "visitor";
@@ -42,7 +45,8 @@ export type SharedCommand =
   | { kind: "works"; tool: InfrastructureTool; points: GridPoint[] }
   | { kind: "live-sculpt"; tool: InfrastructureTool; dabs: SharedSculptDab[] }
   | { kind: "aqueduct"; gx: number; gz: number; action: "raise" | "lower" | "shift" | "style" | "remove"; style?: number; delta?: number }
-  | { kind: "transit"; mode: TravelMode; depot: string; stops: string[] }
+  | { kind: "transit"; mode: TravelMode; depot: string; stops: string[]; formation?: RailFormation }
+  | { kind: "vessel"; id: string; action: "sail" | "recall" | "moor"; destination?: [number, number] }
   | { kind: "speed"; value: number }
   | { kind: "era"; era: string }
   | { kind: "weather"; patch: SharedWeather }
@@ -397,10 +401,21 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
   } else if (cmd.kind === "transit") {
     if (!Object.hasOwn(modeNames, cmd.mode) || typeof cmd.depot !== "string" || !Array.isArray(cmd.stops) ||
         cmd.stops.length > 24 || !cmd.stops.every(s => typeof s === "string")) throw Error("Choose a service and valid stops.");
-    const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24));
+    const formation = cmd.formation;
+    if (formation && (cmd.mode !== "rail" || !Object.hasOwn(LOCOMOTIVES, formation.engine) ||
+      !Array.isArray(formation.cars) || formation.cars.length > 24 || !formation.cars.every(car => Object.hasOwn(CARS, car)) ||
+      typeof formation.name !== "string" || formation.name.length > 80)) throw Error("Choose a valid train formation.");
+    const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24), formation);
     if (!line) throw Error("This service cannot be started.");
     recomputeConnectivityAndMetrics(state);
     return { state, label: "Started " + modeNames[cmd.mode] + " service", undoable: false };
+  } else if (cmd.kind === "vessel") {
+    const boat = state.elements.find(el => el.id === cmd.id);
+    if (!boat || !vesselIds.has(boat.defId) || !["sail", "recall", "moor"].includes(cmd.action) ||
+      (cmd.destination && (!Array.isArray(cmd.destination) || cmd.destination.length !== 2 ||
+        !sitePoint({ gx: cmd.destination[0], gz: cmd.destination[1] })))) throw Error("Choose a vessel and a valid destination.");
+    dispatchVessel(state, boat.id, cmd.action, cmd.destination);
+    return { state, label: cmd.action === "recall" ? "Recalled vessel" : cmd.action === "moor" ? "Moored vessel" : "Dispatched vessel", undoable: false };
   } else if (cmd.kind === "group-move") {
     selection(state, cmd.ids);
     if (!sitePoint(cmd) || !relocateGroup(state, cmd.ids, cmd.gx, cmd.gz).valid) throw Error("That group does not fit there.");

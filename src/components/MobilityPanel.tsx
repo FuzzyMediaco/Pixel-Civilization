@@ -17,12 +17,15 @@ import {
   type Point,
   type TravelMode,
 } from "../game/mobility";
+import type { SharedCommand } from "../game/sharedIsland";
 import { vesselHull, vesselIds } from "../game/travelNetwork";
 
 export type ChangeCity = (fn: (s: GameState) => void) => void;
+export type SharedTransportEdit = (command: Extract<SharedCommand, {kind: "transit" | "vessel"}>) => boolean;
 export interface TransportProps {
   state: GameState;
   mutate: ChangeCity;
+  sharedEdit?: SharedTransportEdit;
   selected?: PlacedElement;
   onFocus: (id: string) => void;
   focusLine?: string;
@@ -37,6 +40,7 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 export function MobilityPanel({
   state,
   mutate,
+  sharedEdit,
   selected,
   onFollow,
   following,
@@ -85,6 +89,10 @@ export function MobilityPanel({
     );
   };
   const create = () => {
+    if (!editing && sharedEdit?.({ kind: "transit", mode, depot: chosen, stops })) {
+      setShowBuilder(false);
+      return;
+    }
     mutate((s) => {
       try {
         const id = addLine(s, mode, chosen, stops);
@@ -120,6 +128,9 @@ export function MobilityPanel({
         setMessage(e instanceof Error ? e.message : "This line could not start.");
       }
     });
+  };
+  const dispatch = (id: string, action: "sail" | "recall" | "moor", destination?: Point) => {
+    if (!sharedEdit?.({ kind: "vessel", id, action, destination })) mutate(state => dispatchVessel(state, id, action, destination));
   };
   return (
     <div className="ui-transit-content ui-city-section">
@@ -392,7 +403,7 @@ export function MobilityPanel({
               </p>
               <div className="ui-transit-actions">
                 {(["sail", "recall", "moor"] as const).map((a) => (
-                  <button key={a} onClick={() => mutate((s) => dispatchVessel(s, ship.id, a))}>
+                  <button key={a} onClick={() => dispatch(ship.id, a)}>
                     {a === "sail" ? "Patrol" : a === "recall" ? "Return to berth" : "Hold position"}
                   </button>
                 ))}
@@ -421,7 +432,7 @@ export function MobilityPanel({
               </div>
               <div className="ui-transit-actions">
                 <button onClick={() => onPickDestination(ship.id)}>Choose destination on map</button>
-                <button onClick={() => mutate((s) => dispatchVessel(s, ship.id, "sail", waypoint))}>
+                <button onClick={() => dispatch(ship.id, "sail", waypoint)}>
                   Sail to coordinates
                 </button>
               </div>
