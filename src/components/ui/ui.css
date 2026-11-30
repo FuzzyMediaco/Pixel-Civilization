@@ -2310,6 +2310,7 @@ button.ui-row:hover { border-color: var(--ui-green); }
   z-index: 10;
 }
 .pc-map-controls .pc-map-wide { grid-column: 1 / -1; }
+.island-app:has(.ui-sheet-stage .ui-sheet:not(.is-context)) .pc-map-controls { display: none; }
 
 .pc-mgr-card {
   position: fixed;
@@ -3627,6 +3628,7 @@ button.ui-row:hover { border-color: var(--ui-green); }
   min-height: var(--ui-tap);
   font-size: var(--ui-t-xs);
 }
+.ui-sheet .ui-iconbtn.ui-layer-action { width: var(--ui-tap); }
 .ui-layer-readout { text-align: end; font-size: var(--ui-t-xs); color: var(--ui-muted); }
 .ui-layer-readout.is-bad { color: var(--ui-bad); }
 
