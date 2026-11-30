@@ -722,6 +722,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     openSheet("works", false, preserveSelection);
     setAdvancedWorks(true);
   }, [openSheet]);
+  const closeAdvancedWorks = () => {
+    setWorksTool(null);
+    setAdvancedWorks(false);
+  };
   const openSettings=useCallback(()=>{openSheet("more");setMorePage("settings");},[openSheet]);
   const selectCityTab = useCallback((tab: CityTab) => {
     setCityTab(tab);
@@ -3648,10 +3652,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           <BottomSheet id="sheet-works" title="Works" subtitle={advancedWorks ? "Land & water" : undefined}
             height={advancedWorks ? "half" : "content"}
             headerLead={advancedWorks && <IconButton variant="quiet" aria-label="Back to Works"
-              icon={<ChevronLeft size={18} />} onClick={()=>{setWorksTool(null);setAdvancedWorks(false);}} />}
+              icon={<ChevronLeft size={18} />} onClick={closeAdvancedWorks} />}
+            onBack={advancedWorks ? closeAdvancedWorks : undefined}
             onClose={sheetProps.onClose} closeLabel="Close Works">
             {advancedWorks ? <div className="ui-works-embedded">{worksPanel}</div> : (
-              <div className="ui-stack">
+              <div>
                 <WorksCatalog state={gameState} onPick={kind=>{
                   if (!canManualEdit) return;
                   if (kind === "aqueduct") armAqueduct();

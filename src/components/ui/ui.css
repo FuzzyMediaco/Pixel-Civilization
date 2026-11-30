@@ -3653,7 +3653,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
   }
 }
 .ui-layers-content { display: grid; gap: 6px; }
-#sheet-layers .ui-sheet-body { scrollbar-gutter: stable; }
 .ui-layers-content .ui-legend-card { margin: 0; }
 .ui-layers-content details > .ui-list { margin-top: 5px; }
 .ui-sheet .ui-layer-action {
