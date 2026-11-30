@@ -65,6 +65,7 @@ import { roadBounds, corridorArt, corridorTransform, type CorridorArt } from "./
 import type { RoadGrade } from "./roadGrades";
 import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
 import { planRoadRoute, type RoadConstructionPiece } from "./roadConstruction";
+import { roadPointerPath } from "./roadPointerPath";
 import { planRoadEarthworks } from "./roadEarthworks";
 import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefenseDisplay, type DefenseDisplay } from "./defenseDisplay";
 import { hashStr } from "./designs/kit";
@@ -4335,6 +4336,20 @@ export class PixelWorldRenderer {
     if (this.worksTool?.kind !== "lower") out[1] = out[2] = 0;
   };
 
+  private readonly readRoadPointerColumn = (vx: number, vz: number, out: SculptPointerColumn): void => {
+    const column = sampleVoxelColumn(this.gameState, vx, vz);
+    const ground = column.depth ? Math.max(column.elevation, column.waterLevel) : column.elevation;
+    const gx = Math.floor(vx / VOXELS_PER_TILE), gz = Math.floor(vz / VOXELS_PER_TILE);
+    const street = this.streets.get(tileKey(gx, gz));
+    if (street?.grade) {
+      const x = (vx + 0.5) * VOXEL_PITCH - (gx + 0.5) * TILE_SIZE;
+      const z = (vz + 0.5) * VOXEL_PITCH - (gz + 0.5) * TILE_SIZE;
+      out[0] = Math.max(ground, sampleGradedPavement(street.grade, x, z, street.corridor, street.roadAprons));
+    } else out[0] = ground;
+    // Route through the opening of a natural arch. The planner checks its clearance.
+    out[1] = out[2] = 0;
+  };
+
   private refreshSculptPointer(): void {
     const point = this.sculptPointer;
     if (point && this.worksTool?.live) this.hoverGrid = this.computePointerGrid(point.x, point.y);
@@ -4412,6 +4427,15 @@ export class PixelWorldRenderer {
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const ray = this.raycaster.ray;
       const hit = this.sculptHit = pickSculptPointer(ray.origin, ray.direction, this.readSculptPointerColumn);
+      this.hoverVoxel = hit ? [hit.vx, hit.vz] : null;
+      return hit ? [Math.floor(hit.vx / VOXELS_PER_TILE), Math.floor(hit.vz / VOXELS_PER_TILE)] : null;
+    }
+    if (!this.worksTool && this.brush.kind === "place" && this.brush.defId &&
+        ELEMENT_BY_ID[this.brush.defId]?.isRoadNetwork && this.gameState.infrastructure?.revision) {
+      this.camera.updateMatrixWorld();
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+      const ray = this.raycaster.ray;
+      const hit = pickSculptPointer(ray.origin, ray.direction, this.readRoadPointerColumn);
       this.hoverVoxel = hit ? [hit.vx, hit.vz] : null;
       return hit ? [Math.floor(hit.vx / VOXELS_PER_TILE), Math.floor(hit.vz / VOXELS_PER_TILE)] : null;
     }
@@ -4859,20 +4883,15 @@ export class PixelWorldRenderer {
           this.networkStroke.push({ gx: tx, gz: tz });
           strokeChanged = true;
         } else {
-          let [cx, cz] = this.lastPaintedGrid;
-          let guard = 0;
-          while ((cx !== tx || cz !== tz) && guard < 48) {
-            guard += 1;
-            if (cx !== tx) {
-              cx += Math.sign(tx - cx);
-            } else if (cz !== tz) {
-              cz += Math.sign(tz - cz);
-            }
-            // Keep revisits so the trail stays continuous. Construction charges each tile once.
-            this.networkStroke.push({ gx: cx, gz: cz });
-            strokeChanged = true;
-          }
-          this.lastPaintedGrid = [cx, cz];
+          const [gx, gz] = this.lastPaintedGrid;
+          const step = roadPointerPath({ gx, gz }, { gx: tx, gz: tz }, point => {
+            const site = this.renderLayout.occupancy.get(tileKey(point.gx, point.gz));
+            return Boolean(site && !site.sculptsTerrain && !ELEMENT_BY_ID[site.defId]?.isRoadNetwork);
+          });
+          // Keep revisits so the trail stays continuous. Construction charges each tile once.
+          this.networkStroke.push(...step);
+          strokeChanged ||= step.length > 0;
+          this.lastPaintedGrid = [tx, tz];
         }
         if (strokeChanged) {
           this.rebuildNetworkStrokePreview();
