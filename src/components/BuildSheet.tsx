@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { WORKS_TOOLS, worksToolFor, type LandKind } from "../game/sculptTools";
-import { toolStageAccess } from "../game/terrain";
+import { AQUEDUCT_TILE_COST, toolStageAccess } from "../game/terrain";
 
 import {
   CATEGORY_META,
@@ -118,7 +118,9 @@ export function BuildSheet({
   const searching = query.trim().length > 0;
   const activeCat: BuildCategory = fix?.category ?? cat;
 
-  const isUnlocked = (d: CivElementDef) => god || !buildingLockReason(d, state);
+  const aqueductStage = toolStageAccess(state, worksToolFor("aqueduct"));
+  const aqueductCost = charges ? AQUEDUCT_TILE_COST : 0;
+  const isUnlocked = (d: CivElementDef) => d.id === "aqueduct" ? aqueductStage === 0 : god || !buildingLockReason(d, state);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -147,7 +149,7 @@ export function BuildSheet({
     if (activeCat === "starter") list = list.filter((d) => d.isStarter);
     else if (activeCat !== "all") list = list.filter((d) => d.category === activeCat);
     return list;
-  }, [state, god, wealth, query, activeCat, fix, era]);
+  }, [state, god, wealth, query, activeCat, fix, era, aqueductStage]);
 
   const lockedCount = useMemo(() => {
     if (god || activeCat === "suggested" || activeCat === "custom" || searching) return 0;
@@ -156,7 +158,7 @@ export function BuildSheet({
         (activeCat === "all" || (activeCat === "starter" ? d.isStarter : d.category === activeCat)) &&
         !isUnlocked(d),
     ).length;
-  }, [god, activeCat, searching, state, wealth]);
+  }, [god, activeCat, searching, state, wealth, aqueductStage]);
 
   const activeTitle = fix ? fix.label : searching ? `Search · ${items.length}` : CAT_LABELS[activeCat] ?? "Build";
   const budgetLabel = charges ? `$${COMPACT_MONEY(state.money)}` : undefined;
@@ -292,17 +294,19 @@ export function BuildSheet({
       }
     >
       {activeCat === "works" && !searching && onPickWorks ? (
-        <div className="ui-cards is-compact" role="list" aria-label="Works">
+        <div className="ui-cards is-compact" role="group" aria-label="Works">
           {WORKS_TOOLS.map((t) => {
             const Icon = WORKS_ICONS[t.icon] ?? Construction;
             const stage = toolStageAccess(state, worksToolFor(t.kind));
             const locked = stage > 0;
+            const caption = locked ? "Stage " + stage : t.kind === "aqueduct" && aqueductCost > 0
+              ? "$" + aqueductCost.toLocaleString() + " / tile" : t.desc;
             return (
-              <button key={t.kind} type="button" role="listitem" className="ui-card is-compact" disabled={locked}
-                aria-label={t.label + ", " + (locked ? "unlocks at Stage " + stage : t.desc)} onClick={() => onPickWorks(t.kind)}>
+              <button key={t.kind} type="button" className="ui-card is-compact" disabled={locked}
+                aria-label={t.label + ", " + (locked ? "unlocks at " + caption : caption)} onClick={() => onPickWorks(t.kind)}>
                 <span className="ui-works-ico" aria-hidden="true"><Icon size={20} /></span>
                 <b>{t.label}</b>
-                <small>{locked ? "Stage " + stage : t.desc}</small>
+                <small>{caption}</small>
               </button>
             );
           })}
@@ -315,11 +319,12 @@ export function BuildSheet({
         <>
           <div className={"ui-cards is-compact ui-build-cards" + (god ? " is-god" : "")} role="group" aria-label="Items">
             {items.map((d, i) => {
-              const cost = constructionCost(state, d);
+              const aqueduct = d.id === "aqueduct";
+              const cost = aqueduct ? aqueductCost : constructionCost(state, d);
               const poor = cost > 0 && state.money < cost;
               const selected = brush.kind === "place" && brush.defId === d.id;
               const label = periodName(d.id);
-              const price = cost > 0 ? "$" + cost.toLocaleString() : "Free";
+              const price = cost > 0 ? "$" + cost.toLocaleString() + (aqueduct ? " / tile" : "") : "Free";
               return (
                 <button
                   key={d.id}

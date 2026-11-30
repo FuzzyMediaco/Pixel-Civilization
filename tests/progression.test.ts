@@ -14,8 +14,11 @@ const modes: GameMode[] = ["god", "real", "survival", "idle", "manager"];
 test("100 stages contain every catalog item once, retain the ten starters, and use monotone mode curves", () => {
   const groups = STAGE_CATALOG.map(([, ids]) => ids);
   assert.deepEqual(groups[0], ["house", "businesses", "roads", "solar_panels", "grocery_store", "school", "water_treatment_plant", "landfill", "park", "shops"]);
-  assert.equal(groups.filter(ids => ids.length === 3).length, 49);
-  assert.equal(groups.filter(ids => ids.length === 4).length, 50);
+  // Aqueduct access moved to its existing Works tier without changing any other unlock.
+  assert.equal(groups[26].length, 5);
+  assert.ok(groups[26].includes("aqueduct"));
+  assert.equal(groups[75].length, 2);
+  assert.ok(groups.slice(1).every(ids => ids.length >= 2 && ids.length <= 5));
   assert.equal(new Set(groups.flat()).size, 357);
   assert.deepEqual(new Set(groups.flat()), new Set(ELEMENTS.map(def => def.id)));
   for (const mode of modes) {

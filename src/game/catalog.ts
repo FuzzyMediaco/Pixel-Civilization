@@ -1,3 +1,4 @@
+import { AQUEDUCT_TILE_COST } from "./aqueductLevels";
 import { CATALOG_STAGE_BY_ID, CITY_MILESTONE, legacyPopulationThreshold, stageForPopulation } from "./progression";
 import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS, VILLA_LEVELS, VILLA_STYLES } from "./courtyardVilla";
 import { SKYLINE_ELEMENTS } from "./skylineCatalog";
@@ -1181,7 +1182,7 @@ const LEGACY_ELEMENTS: CivElementDef[] = [
     name: "Aqueduct",
     category: "water_util",
     stage: 13,
-    cost: 140,
+    cost: AQUEDUCT_TILE_COST,
     archetype: "bridge_span",
     domain: "any",
     water: 64,

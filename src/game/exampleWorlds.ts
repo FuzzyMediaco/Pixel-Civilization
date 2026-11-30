@@ -633,7 +633,7 @@ function copperGorge() {
   d.front("townhomes", 10, -1, 1, 1, 0);
   d.front("municipal_reservoir", 5, -1, -1, 3, 0);
   d.front("school", 10, -1, -1, 2, 3);
-  d.place("water_treatment_plant", 10, 2, 3, 1, 2);
+  d.front("water_treatment_plant", 22, -1, 1, 5, 2);
   d.front("open_pit_mine", -10, -6, 1, 4, 1);
   d.front("water_reuse_works", -6, -6, -1, 2, 2);
   d.front("townhomes", -11, -1, 1, 2, 0);
@@ -653,11 +653,12 @@ function copperGorge() {
   d.path("dirt_roads", [-12, -1], [-13, -1], [-13, 2], [-9, 2]);
   d.front("house", -11, 2, 1, 1, 0);
   d.front("gardens", -10, 2, 1, 1, 2);
-  d.works({ kind: "aqueduct", height: 3.5, style: 2 }, [-7, -5], [-7, -3], [-4, -3], [5, -3]);
-  d.works({ kind: "aqueduct", height: 3, style: 1 }, [3, -3], [3, 2], [4, 2]);
-  d.works({ kind: "aqueduct", height: 3, style: 1 }, [4, -3], [4, -5], [5, -5]);
-  d.works({ kind: "aqueduct", height: 2, style: 1 }, [3, 0], [7, 0], [7, 1]);
-  d.works({ kind: "aqueduct", height: 2, style: 1 }, [3, 2], [3, 3], [5, 3]);
+  d.works({ kind: "aqueduct", height: 3.5, style: 2, upgradeLevel: 5, outlet: "east" }, [-7, -5], [-7, -3], [-4, -3], [4, -3]);
+  const extendAqueduct = (...route: Tile[]) => d.works({ kind: "aqueduct", level: true, style: 1 }, ...route);
+  extendAqueduct([3, -3], [3, 2], [4, 2]);
+  extendAqueduct([4, -3], [4, -5], [5, -5]);
+  extendAqueduct([3, 0], [7, 0], [7, 1]);
+  extendAqueduct([3, 2], [3, 3], [5, 3]);
   d.front("teleportation_depot", -7, -1, 1, 1, 3);
   d.front("teleportation_depot", 9, 5, 1, 1, 2);
   const coach = d.front("bus_depots", -8, -6, -1, 1, 0),

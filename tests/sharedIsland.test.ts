@@ -6,6 +6,9 @@ import { planConstruction } from "../src/game/simulation";
 import { createExampleWorld } from "../src/game/exampleWorlds";
 import { lineKey } from "../src/game/mobility";
 import { trainFor } from "../src/game/railOperations";
+import { aqueductRunAt, aqueductSelectionFingerprint, type AqueductScope } from "../src/game/terrain";
+import { makeSharedPatch, applySharedPatch } from "../src/game/sharedPatch";
+import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
 
 test("two players cannot occupy the same parcel and rejected edits leave the accepted city intact", () => {
   const original=sharedWorld("god");
@@ -155,4 +158,85 @@ test("shared rail editing updates the saved service through the solo rail rules"
   assert.equal(result.state.mobility!.lines.find(line => line.id === train.id)?.rail?.name, formation.name);
   assert.notEqual(train.rail?.name, formation.name);
   assert.throws(() => applySharedCommand(city, { ...edit, formation: { ...formation, frequency: -5 } }), /valid train formation/);
+});
+
+test("shared aqueduct strokes compact 2D samples and check the actual tile route length", () => {
+  const state = sharedWorld("god");
+  const tool = { kind: "aqueduct", level: true, height: 3, style: 2, upgradeLevel: 3 } as const;
+  const denseSamples = Array.from({ length: 193 }, (_, n) => ({
+    gx: 4 + Math.floor(n / 16), gz: 8, vx: 64 + n, vz: 128,
+  }));
+  const result = applySharedCommand(state, { kind: "works", tool, points: denseSamples });
+  assert.equal(result.undoKind, "terrain");
+  assert.equal(Object.keys(result.state.infrastructure!.conduits).length, 13);
+  assert.equal(result.state.infrastructure!.conduits["4,8"].upgradeLevel, 3);
+  assert.equal(result.state.infrastructure!.undo.length, 1);
+  assert.throws(() => applySharedCommand(state, {
+    kind: "works", tool, points: [{ gx: -96, gz: -96 }, { gx: 95, gz: 95 }],
+  }), /shorter aqueduct route/);
+  assert.throws(() => applySharedCommand(state, {
+    kind: "works", tool: { ...tool, height: -8 }, points: [{ gx: 0, gz: 0 }],
+  }), /positive height/);
+  assert.equal(state.infrastructure, undefined);
+});
+
+test("a shared aqueduct extension guards the inspected selection and preserves its saved fields", () => {
+  const tool = { kind: "aqueduct", level: true, height: 3, style: 1, upgradeLevel: 3 } as const;
+  const initial = applySharedCommand(sharedWorld("god"), {
+    kind: "works", tool, points: [{ gx: 1, gz: 3 }, { gx: 3, gz: 3 }],
+  }).state;
+  const selected = (world: typeof initial, scope: AqueductScope, gx = 1, gz = 3) => {
+    const keys = aqueductRunAt(world, gx, gz, scope)!;
+    return { kind: "aqueduct", gx, gz, scope, expected: aqueductSelectionFingerprint(world, keys) } as const;
+  };
+  const original = selected(initial, "network");
+  const extended = applySharedCommand(initial, {
+    kind: "works", tool: { ...tool, aqueductAnchor: { gx: 3, gz: 3 }, height: undefined, style: 2, upgradeLevel: 2 },
+    points: [{ gx: 4, gz: 3 }, { gx: 5, gz: 3 }],
+  }).state;
+  assert.equal(Object.keys(extended.infrastructure!.conduits).length, 5);
+  assert.equal(extended.infrastructure!.conduits["3,3"].style, 1);
+  assert.equal(extended.infrastructure!.conduits["5,3"].style, 2);
+  assert.throws(() => applySharedCommand(extended, { ...original, action: "remove" }), /aqueduct changed/);
+  const upgraded = applySharedCommand(extended, { ...selected(extended, "segment"), action: "level", delta: 1 }).state;
+  assert.equal(upgraded.infrastructure!.conduits["1,3"].upgradeLevel, 4);
+  assert.equal(upgraded.infrastructure!.conduits["2,3"].upgradeLevel, 3);
+
+  const styled = applySharedCommand(upgraded, { ...selected(upgraded, "segment"), action: "style", style: 3 }).state;
+  const shifted = applySharedCommand(styled, { ...selected(styled, "segment"), action: "shift", delta: 0.5 }).state;
+  assert.equal(shifted.infrastructure!.conduits["1,3"].height, styled.infrastructure!.conduits["1,3"].height + 0.5);
+  const capped = applySharedCommand(shifted, { ...selected(shifted, "segment"), action: "outlet", outlet: "cap" }).state;
+  const committed = capped.infrastructure!.conduits["1,3"];
+  assert.equal(committed.outlet, "cap");
+  assert.equal(committed.style, 3);
+  assert.equal(committed.upgradeLevel, 4);
+  const before = (world: typeof capped) => {
+    const { constructionHistory, ...copy } = world;
+    return { ...copy, infrastructure: { ...copy.infrastructure!, undo: [], redo: undefined } };
+  };
+  const patch = JSON.parse(JSON.stringify(makeSharedPatch(before(extended), before(capped))));
+  assert.deepEqual(applySharedPatch(before(extended), patch).infrastructure?.conduits, capped.infrastructure?.conduits);
+  assert.deepEqual(readWorldFile(serializeWorld("Aqueduct", capped))[0].state.infrastructure?.conduits, capped.infrastructure?.conduits);
+  assert.deepEqual(sharedWorld("god", capped).infrastructure?.conduits, capped.infrastructure?.conduits);
+
+  const removed = applySharedCommand(capped, { ...selected(capped, "segment"), action: "remove" }).state;
+  assert.equal(Object.keys(removed.infrastructure!.conduits).length, 4);
+  assert.equal(removed.infrastructure!.conduits["1,3"], undefined);
+  const undone = applySharedCommand(removed, { kind: "undo", scope: "terrain" }).state;
+  assert.deepEqual(undone.infrastructure!.conduits, capped.infrastructure!.conduits);
+  const redone = applySharedCommand(undone, { kind: "redo", scope: "terrain" }).state;
+  assert.deepEqual(redone.infrastructure!.conduits, removed.infrastructure!.conduits);
+});
+
+test("shared God facility controls retain their existing target and range rules", () => {
+  const original = sharedWorld("god");
+  const room = applySharedCommand(original, {
+    kind: "place", defId: "wells", level: 1, points: [{ gx: 4, gz: 4 }], rotation: 0,
+  }, () => "well").state;
+  const result = applySharedCommand(room, { kind: "facility", id: "well", key: "pressure", value: 17.5 });
+  assert.equal(result.state.infrastructure?.facilities?.well?.pressure, 17.5);
+  assert.equal(result.undoable, false);
+  assert.throws(() => applySharedCommand(room, { kind: "facility", id: "well", key: "pressure", value: 45 }), /0 to 40/);
+  assert.throws(() => applySharedCommand(room, { kind: "facility", id: "well", key: "fill", value: 20 }), /storage amount/);
+  assert.throws(() => applySharedCommand(sharedWorld("real"), { kind: "facility", id: "well", key: "pressure", value: 10 }), /God mode/);
 });

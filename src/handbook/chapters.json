@@ -74,7 +74,7 @@
         "world": "copper-gorge",
         "summary": "Trace a mountain spring across a canyon to five fields and a reservoir.",
         "steps": [
-          "Start at The blue crossing. Open Land & water and inspect the aqueduct. Read the flow at the bend, across the canyon and at the farm outlets.",
+          "Start at The blue crossing. Tap the aqueduct and open Flow. Trace the water at the bend, across the canyon and at the farm outlets.",
           "Visit Five Fields Farm. Select the farmhouse and its five neighbors. Compare each field’s irrigation and harvest with the grocer’s meals sold. A bus connects the farm district to the mine on the opposite rim.",
           "At The millrace, inspect the dam and hydro plant, open the gate, and compare the available head and power. Use Undo to restore it. Visit Gorge gates to see the paired depots transfer passengers across the canyon.",
           "Visit The east campus and creamery to inspect a dairy, grain fields and a high school beside its sports field. The sanctuary on the ridge has God-mode blessing controls."
@@ -975,7 +975,8 @@
         "steps": [
           "For a brush or a waterway, choose its width and depth first. Use on map lets you trace a bend. Expand the coordinate controls to preview a precise tile or a straight run. Review the price and affected sites, then apply the work.",
           "Open a bay by connecting its cut to the sea. Use a river, spring or pond for fresh water. A canal can serve boats, irrigation or both when it has a freshwater supply.",
-          "To water a high field, start the aqueduct beside a mountain spring or working pump. A branch above the available pressure runs dry. End the channel beside a receiving pond or building, or leave a side spout open.",
+          "Choose Build → Works → Aqueduct. Start beside a mountain spring or working pump and end beside a receiving pond or building. Tap both ends or draw a route, then review the intake, outlet and cost before building. A branch above the available pressure runs dry.",
+          "Tap a built aqueduct and open Route. Segment changes one piece, Section follows the channel to its next junction, and Network selects the connected system. Height changes the grade. Capacity levels change how much water the channel can carry.",
           "Begin and end a bridge on opposite dry banks. Height controls clearance and ramp length. A footbridge carries walkers, rail carries trains and the road decks carry vehicles. An automatic lift holds its traffic while a taller vessel passes.",
           "Use the street tool on an existing road. Apply a junction template on clear, dry ground. Select the affected layer when removing works, and use Undo last works immediately to recover the change."
         ],

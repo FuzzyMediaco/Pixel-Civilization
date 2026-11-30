@@ -1,3 +1,4 @@
+import { aqueductModel } from "./aqueductModel";
 import { INVENTION_STYLES } from "../inventionsCatalog";
 import { SKYLINE_STYLES } from "../skylineCatalog";
 import type { CivElementDef } from "../catalog";
@@ -336,18 +337,7 @@ function retainWorkingModel(c:Ctx,p:Ink,def:CivElementDef,family:ArtFamily,activ
   }else frontage(v,p,x,Math.max(1,y),z,s,lv);
 }
 function aqueduct(c:Ctx,p:Ink,wet:boolean) {
-  const {v,hx,lv,variant:s}=c,top=6+lv*2;
-  const spacing=4+s;
-  for(let x=-hx;x<hx;x++){
-    const k=(x+hx)%spacing,d=Math.min(k,spacing-k);
-    const low=d===0?0:Math.max(2,top-2-Math.max(0,2-d));
-    v.box(x,low,-2,x+1,top,2,p.wall);
-    if(k===0)v.box(x,Math.floor(top/2),-3,x+1,Math.floor(top/2)+1,3,p.rim);
-  }
-  v.box(-hx,top,-2,hx,top+1,3,p.rim);
-  v.box(-hx,top,-1,hx,top+1,2,wet?p.glass:p.floor);
-  for(const z of [-2,2])v.box(-hx,top+1,z,hx,top+2,z+1,p.frame);
-  v.box(-hx+2+s,top+2,-2,-hx+3+s,top+4,3,p.sign);
+  aqueductModel(c,p.era,wet);
 }
 export function buildProduction(c:Ctx,p:Ink,def:CivElementDef,active:boolean,original:()=>void) {
   const family=productionArtFamily(def.id);

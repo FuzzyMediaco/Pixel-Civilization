@@ -117,7 +117,7 @@ export function worksToolFor(kind: LandKind): InfrastructureTool {
     case "bridge":
       return { kind, mode: "road", shape: "arch", height: 2, lift: "auto" };
     case "aqueduct":
-      return { kind, style: 0, outlet: "auto", level: true };
+      return { kind, level: true };
     case "interchange":
       return { kind, layout: "diamond", orientation: 0, lanes: 2, signal: "auto", period: 12 };
     case "street":

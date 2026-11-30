@@ -5744,8 +5744,8 @@
     "name": "Aqueduct",
     "category": "water_util",
     "categoryName": "Water",
-    "cost": 140,
-    "stage": 76,
+    "cost": 28,
+    "stage": 27,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -5754,12 +5754,12 @@
     },
     "description": "Drag a raised stone channel from a mountain spring, lake or reservoir. It arches over roads, rails and rivers and adds fresh water for every flowing tile.",
     "usage": "Choose Aqueduct and drag from a mountain spring, lake, river, well or reservoir. It stays level and arches over roads and rivers; each flowing tile adds water.",
-    "growth": "Stacks tiers of arches (1 → 3) with a flowing channel on top, adding a water wheel and a nymphaeum fountain.",
+    "growth": "A stone channel gains inspection covers, a reinforced walkway, sluice gantries and a monumental tiered arcade. Taller runs reveal the stacked arches beneath the waterline.",
     "maxLevel": 5,
     "levels": [
       {
         "level": 1,
-        "name": "Arched Conduit",
+        "name": "Stone Channel",
         "dimensions": [
           2,
           1
@@ -5768,7 +5768,7 @@
       },
       {
         "level": 2,
-        "name": "Arcade Aqueduct",
+        "name": "Covered Channel",
         "dimensions": [
           2,
           1
@@ -5777,7 +5777,7 @@
       },
       {
         "level": 3,
-        "name": "Two-Tier Aqueduct",
+        "name": "Reinforced Arcade",
         "dimensions": [
           3,
           1
@@ -5786,7 +5786,7 @@
       },
       {
         "level": 4,
-        "name": "Mill-Wheel Aqueduct",
+        "name": "Double Arcade",
         "dimensions": [
           3,
           1
@@ -5795,7 +5795,7 @@
       },
       {
         "level": 5,
-        "name": "Triple-Tier Colossus",
+        "name": "Monumental Aqueduct",
         "dimensions": [
           3,
           1

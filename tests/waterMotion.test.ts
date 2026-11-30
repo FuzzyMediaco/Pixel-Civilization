@@ -40,8 +40,8 @@ test("current highlights follow a fed aqueduct around a bend and down its open o
     assert.ok(applyInfrastructureStroke(state, {kind: "aqueduct", height: 2, outlet: "cap"}, [p(2, 1)]).valid);
     view.sync(state);
     const capped = view.group.getObjectByName("Water current highlights");
-    assert.ok(capped instanceof THREE.InstancedMesh);
-    assert.ok(capped.count < mesh.count);
+    assert.equal(capped, undefined, "a dead end has no moving highlights");
+    assert.ok(hydraulics(state).runs.get("0,0")?.filled, "the intake still holds standing water");
   } finally {
     view.dispose();
   }

@@ -334,7 +334,8 @@ export class SharedIsland extends DurableObject {
 
   snapshot() {
     return { revision: this.revision, world: this.publicWorld(), history: this.history,
-      undoActor: this.undoActor, redoActor: this.redoActor };
+      undoActor: this.undoActor, redoActor: this.redoActor,
+      undoKind: this.undoActor ? this.undoKind : null, redoKind: this.redoActor ? this.undoKind : null };
   }
 
   send(ws, data) {
@@ -466,6 +467,9 @@ export class SharedIsland extends DurableObject {
       }
       if (command.kind === "undo" && this.undoActor !== player.user) return reply("Undo is available for your latest edit if nobody has changed the island since.");
       if (command.kind === "redo" && this.redoActor !== player.user) return reply("Redo is no longer available on this island.");
+      if ((command.kind === "undo" || command.kind === "redo") && command.scope !== undefined && command.scope !== this.undoKind) {
+        return reply("The latest edit is in a different undo history.");
+      }
 
       try {
         await requireSharedProducts(this.env.GAME_ACCOUNTS, player.user, this.world.mode, command.kind === "era" ? command.era : undefined);
@@ -475,7 +479,8 @@ export class SharedIsland extends DurableObject {
         const history = [...this.history.slice(-39), { label: result.label, actor: player.user, by: member.name, at: now, undoable: result.undoable }];
         const revision = this.revision + 1;
         const undoActor = result.undoable ? player.user : null;
-        const redoActor = command.kind === "undo" && this.undoKind === "terrain" ? player.user : null;
+        const hasNewRedo = (result.state.infrastructure?.redo?.length ?? 0) > (this.world.infrastructure?.redo?.length ?? 0);
+        const redoActor = command.kind === "undo" && this.undoKind === "terrain" && hasNewRedo ? player.user : null;
         const undoKind = result.undoKind ?? (redoActor ? this.undoKind : null);
         const previous = this.snapshot();
         const saved = this.prepared(result.state, { revision, history, undoActor, redoActor, undoKind });

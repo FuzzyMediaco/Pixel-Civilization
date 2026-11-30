@@ -35,7 +35,7 @@ import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
 import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
 import { estateSite, levelRects, rotateVec } from "./villaEstate";
-import { markInfrastructureChanged, migrateLegacyAqueducts, CONDUIT_WATER, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Infrastructure } from "./terrain";
+import { markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -460,14 +460,17 @@ export interface GameState {
   survivalGrantUsed?: boolean;
 }
 
-/** True when a site's footprint or its ring of neighbouring cells holds fresh surface water. */
-function touchesFreshWater(state: GameState, el: PlacedElement): boolean {
-  for (let x = el.gx - 1; x <= el.gx + el.spanX; x++)
-    for (let z = el.gz - 1; z <= el.gz + el.spanZ; z++) {
-      const c = getTerrainCell(state, x, z);
-      if (c.depth > 0.1 && c.water === "fresh") return true;
-    }
-  return false;
+const rawWaterSites = new Set([
+  "aqueduct", "water_places", "water_towers", "municipal_reservoir", "water_pumping_station",
+  "hydro_electric_power_plants", "tidal_sluice", "tidal_pool_walk",
+]);
+function potableSiteOutput(state: GameState, el: PlacedElement, nominal: number, water: Hydro) {
+  const def = ELEMENT_BY_ID[el.defId];
+  // Older towns use the ordinary underground network until Public Works is installed.
+  if (def.id === "water_towers" && !state.infrastructure) return nominal;
+  if (def.passiveNature || rawWaterSites.has(def.id)) return 0;
+  const factor = def.id === "water_treatment_plant" ? (state.infrastructure ? 0.5 : 1) : freshWaterFactor(state, el, water);
+  return Math.max(0, nominal * factor - (water.withdrawals.get(el.id) ?? 0));
 }
 
 /** Per-capita service demand shrinks with city size (economies of scale): 1.0 at Stage 1 … 0.5 floor. */
@@ -736,12 +739,17 @@ export function checkPlacementValid(
   if(shoulder)return {valid:false,reason:shoulder};
   let waterAccess = false;
   const estate = def.id === COURTYARD_VILLA_ID;
+  const sharesAqueduct = aqueductAllowsSite(def);
   for (let dx = 0; dx < spanX; dx++) {
     for (let dz = 0; dz < spanZ; dz++) {
       if (estate && !estateClaimsTile(spanX, spanZ, dx, dz)) continue;
       const tx = gx + dx;
       const tz = gz + dz;
-      const existing=occ.get(`${tx},${tz}`);
+      const key = `${tx},${tz}`;
+      if (!sharesAqueduct && state.infrastructure?.conduits[key]) {
+        return { valid: false, reason: "The aqueduct crosses this lot. Choose another site." };
+      }
+      const existing=occ.get(key);
       const terrainLayer=existing?.sculptsTerrain && (!ELEMENT_BY_ID[existing.defId]?.isWaterFeature || def.domain==="water" || def.domain==="coast_or_water");
       if (existing && !terrainLayer) {
         return { valid: false, reason: "Space already occupied" };
@@ -1532,8 +1540,6 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   for (const site of state.elements) if (isSanctuary(site)) {site.onFire = false; site.disrepair = false;}
   const elements = state.elements;
   const parcelOccupancy = buildOccupancyMap(elements);
-  const waterSystem=hydraulics(state);
-  const waterAtSites = waterSystem.services;
   const {edges:parcelEdges,effects:borderEffects,roads} = districtConnections(state,parcelOccupancy);
   let unportedVessels = 0;
   const freeAccess=state.mode==="god"&&effective(state,"access",0)>0;
@@ -1593,8 +1599,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     el.landValue = Math.round(sampleFieldAvg(layout.landValue, el) * 100) / 100;
     // Rail Freight needs a running freight line serving the site, not just nearby track.
     el.synergies = (layout.synergies.get(el.id) ?? []).filter(tag => tag !== "irrigated" && (tag !== "rail_freight" || railServed.has(el.id)));
-    if (def?.category==="agriculture" && (border.bankWater || (waterAtSites.get(el.id)?.irrigation ?? 0)>0))
-      el.synergies.push("irrigated");
+    if (def?.category === "agriculture" && border.bankWater) el.synergies.push("irrigated");
     if (def?.popBase && pol > 1.2) {
       el.nuisancePenalty = Math.round((pol - 1.2) * 3);
     }
@@ -1602,13 +1607,10 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
 
   // 4. Aggregate Supplies, Demands, Population & Happiness
   const m = createEmptyMetrics();
-  m.waterSupply += Math.round(waterSystem.channelDelivery);
-  // Every flowing aqueduct tile adds fresh water to the city.
-  for (const run of waterSystem.runs.values()) if (run.flow > 0) m.waterSupply += CONDUIT_WATER;
+  const waterProviders: { el: PlacedElement; nominal: number }[] = [];
   for (const water of waterUnderlays) {
     const feature = ELEMENT_BY_ID[water.defId];
     const scale = levelMultiplier("output", water.level);
-    m.waterSupply += (feature?.water ?? 0) * scale * freshWaterFactor(state,water);
     m.recreationSupply += (feature?.recreation ?? 0) * scale;
   }
   let baseHousingPop = 0;
@@ -1670,8 +1672,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     // Shared edible beds feed their household. Ceremonial walks and connected habitat are small
     // local amenities, so a ten-tile boundary grants the same benefit as one working gate.
     if (def.recreation || def.id === "graveyards") m.recreationSupply += Math.round(edgeEffect.recreation * serviceHealth);
-    // Wild nature is a land-value and clean-air asset; as a city service it counts at 25%, and it
-    // only supplies drinking water where it touches a fresh river, lake or canal.
+    // Wild nature is a land-value and clean-air asset. Its recreation counts at 25%.
     const wild = def.passiveNature && def.category === "nature_terrain" && !def.isWaterFeature;
     if (def.popBase) {
       // Count access to a river or canal once per home, regardless of the length of its bank.
@@ -1707,14 +1708,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       }
       else m.powerDemand += Math.max(0, lv.powerDraw - edgeEffect.heat);
     }
-    if (def.water) {
-      if (def.water > 0) {
-        const fresh = wild ? (touchesFreshWater(state, el) ? 1 : 0) : freshWaterFactor(state,el);
-        if (def.id === "water_treatment_plant" && fresh > 0 && fresh < 1) m.groundwaterPlants += 1;
-        m.waterSupply += Math.round(lv.water * serviceHealth * fresh);
-      }
-      else m.waterDemand += lv.waterDraw;
-    }
+    if ((def.water ?? 0) > 0) waterProviders.push({ el, nominal: lv.water * serviceHealth });
+    else if ((def.water ?? 0) < 0) m.waterDemand += lv.waterDraw;
     if (def.waste) {
       m.wasteCapacity += Math.round((lv.waste + edgeEffect.waste) * serviceHealth * railFreightBonus(state,el.id,"waste"));
     }
@@ -1792,7 +1787,22 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       if (parcelEdges.get(el.id)!.some(edge => edge.kind === "freight" && tracks.has(cellBeyondEdge(el,edge.side,edge.slot).join(",")))) freightRail.add(el.id);
     }
   }
-  evaluateEconomy(state,m,baseHousingPop,elementRoadComps,service.reachable,borderEffects,service.districts,congestedEls,freightRail);
+  evaluateEconomy(state, m, baseHousingPop, elementRoadComps, service.reachable, borderEffects, service.districts, congestedEls, freightRail, powered => {
+    const water = hydraulics(state, powered);
+    m.waterSupply = Math.round(water.potableDelivery);
+    for (const { el, nominal } of waterProviders) {
+      if (el.defId === "water_treatment_plant" && state.infrastructure && !water.services.get(el.id)?.freshwater) m.groundwaterPlants++;
+      m.waterSupply += Math.round(potableSiteOutput(state, el, nominal, water));
+    }
+    for (const el of elements) {
+      if (ELEMENT_BY_ID[el.defId]?.category === "agriculture" && !el.synergies?.includes("irrigated") &&
+          (water.services.get(el.id)?.irrigation ?? 0) > 0) {
+        el.synergies?.push("irrigated");
+        if (el.connected && !el.onFire) m.synergyCount++;
+      }
+    }
+    return water.services;
+  });
   // Day-average power: same plants and reserve, with the sun averaged over a whole day.
   m.powerSupplySteady = state.mode === "god" ? m.powerSupply : Math.max(0, Math.round(m.powerSupply + steadyPower - instantPower));
   m.populationLimiter = populationLimiterFor(state, m, baseHousingPop, perCapita);
@@ -3315,8 +3325,18 @@ export function computeHeatmapCells(state: GameState, kind: HeatmapKind): Heatma
   }
   if(kind==="flow"||kind==="clearance"||kind==="lanes"){
     const i=state.infrastructure;
-    if(kind==="flow")for(const [k,flow] of hydraulics(state).channels){const [x,z]=k.split(",").map(Number);setSample(x,z,Math.min(1,.5+flow/40));}
-    if(kind==="flow")for(const [k,r] of hydraulics(state).runs){const [x,z]=k.split(",").map(Number);setSample(x,z,r.flow?Math.min(1,.5+r.flow/40):-1);}
+    if (kind === "flow") {
+      const water = hydraulics(state);
+      for (const [k, flow] of water.channels) {
+        const [x, z] = k.split(",").map(Number);
+        setSample(x, z, Math.min(1, 0.5 + flow / 40));
+      }
+      for (const [k, run] of water.runs) {
+        const [x, z] = k.split(",").map(Number);
+        const score = run.flow > 0 ? 0.4 + 0.6 * (run.flow / run.capacity) : run.filled ? 0.15 : -1;
+        samples.set(k, { gx: x, gz: z, score });
+      }
+    }
     if(kind==="clearance"){const water=buildWaterNavigation(state);for(let x=GRID_MIN;x<=GRID_MAX;x++)for(let z=GRID_MIN;z<=GRID_MAX;z++){const c=water.cell(x,z);if(c.depth>0)setSample(x,z,water.canPass(x,z,waterHull.ferry)?Math.min(1,Math.max(0,Math.min(c.width/waterHull.ferry.beam,c.depth/waterHull.ferry.draft,c.clearance/waterHull.ferry.height)-1)*2):-1);}}
     if(kind==="lanes")for(const e of state.elements){const d=ELEMENT_BY_ID[e.defId];if(!d?.isRoadNetwork)continue;const lane=i?.streets[`${e.gx},${e.gz}`]?.lanes??(d.id==="freeways"?6:d.id==="highways"?4:2);setSample(e.gx,e.gz,lane/4-1);}
     return Array.from(samples.values());
@@ -3331,14 +3351,20 @@ export function computeHeatmapCells(state: GameState, kind: HeatmapKind): Heatma
 
   const providers: { el: PlacedElement; rad: number; strength: number }[] = [];
   const consumers: PlacedElement[] = [];
+  const water = kind === "water" ? hydraulics(state) : undefined;
 
   for (const el of state.elements) {
     const def = ELEMENT_BY_ID[el.defId];
     if (!def) continue;
 
     if (kind === "water") {
-      if ((def.water ?? 0) > 0) providers.push({ el, rad: scaledRadius(14, el.level), strength: 1 });
-      else if ((def.water ?? 0) < 0 || def.popBase) consumers.push(el);
+      if ((def.water ?? 0) > 0 && el.connected && !el.onFire && !el.disrepair && water) {
+        const nominal = elementLevelStats(def, el.level).water;
+        if (potableSiteOutput(state, el, nominal, water) > 0 || (def.id === "water_treatment_plant" && (water.services.get(el.id)?.potable ?? 0) > 0)) {
+          providers.push({ el, rad: scaledRadius(14, el.level), strength: 1 });
+        }
+      }
+      if ((def.water ?? 0) < 0 || def.popBase) consumers.push(el);
     } else if (kind === "power") {
       if ((def.power ?? 0) > 0) providers.push({ el, rad: scaledRadius(14, el.level), strength: 1 });
       else if ((def.power ?? 0) < 0 || def.popBase) consumers.push(el);
@@ -3408,11 +3434,12 @@ export function computeHeatmapCells(state: GameState, kind: HeatmapKind): Heatma
   for (const c of consumers) {
     const cx = c.gx + c.spanX * 0.5;
     const cz = c.gz + c.spanZ * 0.5;
-    const coveredLocally = providers.some(
+    const directlyPiped = (water?.services.get(c.id)?.potable ?? 0) > 0;
+    const coveredLocally = directlyPiped || providers.some(
       (p) => Math.hypot(cx - (p.el.gx + p.el.spanX * 0.5), cz - (p.el.gz + p.el.spanZ * 0.5)) <= p.rad,
     );
 
-    let tileScore = coveredLocally && !globalDeficit ? 0.85 : coveredLocally ? -0.25 : -0.95;
+    let tileScore = directlyPiped || (coveredLocally && !globalDeficit) ? 0.85 : coveredLocally ? -0.25 : -0.95;
     if (kind === "police" && state.crimeIncidents?.some((inc) => inc.targetElementId === c.id)) {
       tileScore = -1.0;
     }

@@ -72,7 +72,8 @@ export function buildRomeFixture(d: District, id: RomeWorldId, mode: ExampleMode
     d.front("solar_panels", 1,0,1,mature ? 4 : 2,0);
     d.place("farm_houses", 11,-3,2,0,1);
     d.place("fields", 11,-5,2,0,2);
-    d.works({kind:"aqueduct", height:2.8, style:2}, [3,-7], [6,-7], [6,-2], [3,-2]);
+    // The arcade keeps its fall around both bends so the spring can supply the baths beyond the olive grove.
+    d.works({kind:"aqueduct", level:true, height:1.4, style:2, upgradeLevel:3, outlet:"south"}, [3,-7], [6,-7], [6,-2], [3,-2]);
     d.place("aqueduct", 11,2,2,0,2);
     d.plant("groves_of_olives",1,[[-8,2],[-6,2],[-3,2],[1,3],[4,-4],[11,-6]]);
     d.plant("trees",1,[[-9,1],[-8,3],[-4,3],[0,3],[5,-4],[11,1],[12,1],[13,1]]);
