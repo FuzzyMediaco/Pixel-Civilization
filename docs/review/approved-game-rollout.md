@@ -19,3 +19,11 @@ An isolated local Worker applied migrations 0012 and 0013. Its smoke tests exerc
 A separate hosted Cloudflare Worker and D1 database passed the two-account room and placement flow. The hosted ferry rehearsal required both owners to approve, kept both treasuries unchanged and closed the route on both sides. Turning the flags off blocked access. Restoring the active version recovered the same room and its committed house.
 
 Shared Islands and Region use independent activation controls. The final candidate also routes Quick Sculpt stamps and edits to existing rail routes and formations through room authority. These follow-ups passed local checks. Physical iPhone coverage and a hosted rerun of the final changes remain release checks.
+
+## Shoreline and phone menu follow-up
+
+The ocean now masks individual edited voxels and updates during a stroke, cancellation, undo, and reload. The Sculpt footprint uses the visible surface and the last touch position while edits remain voxel-based. Phone-size checks cover short movements, a held brush on rising terrain, turns, and cancellation when a second finger joins.
+
+City Goals scrolls through all 100 stages. More fits each page, View expands to expose the Advanced controls, and Layers fits both overlay rows without sideways scrolling. The sheets keep their transparent background. [Before and after on a 390px viewport](fixed-sheets/menu-follow-up.webp)
+
+Shared Island invitations keep the same link during sign-in. Deleting an owner account removes its shared worlds and lobby entries. Deleting a guest account removes access while preserving their edits. Apply D1 migrations 0012 through 0014 before enabling rooms. The Worker migration registers the shared room class. Room and ferry flags can each be disabled while preserving saved worlds.
