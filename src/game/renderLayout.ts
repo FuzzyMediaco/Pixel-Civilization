@@ -4,10 +4,62 @@ import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import { BuildingCollisionIndex } from "./buildingCollision";
 import { getParcelEdges, getParcelEdgeKey } from "./parcelEdges";
 import { getParcelSoils } from "./parcelGeometry";
-import { corridorArt } from "./roadCorridors";
+import { corridorArt, roadBounds } from "./roadCorridors";
+import { getRoadGrade, type RoadGrade } from "./roadGrades";
 import { buildOccupancyMap, getNetworkConnMask, gridToWorldCenter, type GameState, type PlacedElement } from "./simulation";
 import { getTerrainCell, tileKey } from "./terrain";
 import { stripsFlatGroundSlabInWorld } from "./terrainInteraction";
+import { sampleTerrainAt, worldToVoxel, type VoxelColumnEdit, type VoxelTilePatch } from "./voxelTerrain";
+
+type RoadRenderSite = Pick<PlacedElement, "gx" | "gz" | "defId" | "spanX" | "spanZ" | "roadAxis">;
+const roadGroundKeys = new WeakMap<VoxelTilePatch, string>();
+
+/** Rebuild a graded road only when its profile or the ground beneath its own footprint changes. */
+export function roadGradeRenderKey(state: GameState, road: RoadRenderSite, grade: RoadGrade): string {
+  const bounds = roadBounds(road);
+  const infrastructure = state.infrastructure;
+  const pieces = [state.islandId, String(state.terrainVersion ?? 1), tileKey(road.gx, road.gz), grade.center, ...grade.edges];
+  for (let z = Math.floor(bounds.minZ); z <= bounds.maxZ; z++) {
+    for (let x = Math.floor(bounds.minX); x <= bounds.maxX; x++) {
+      const key = tileKey(x, z);
+      const patch = infrastructure?.voxels?.[key];
+      if (!patch) {
+        pieces.push(infrastructure?.cells[key]?.elevation ?? "");
+        continue;
+      }
+      let token = roadGroundKeys.get(patch);
+      if (token === undefined) {
+        token = Object.entries(patch.cols).map(([index, column]) => `${index}:${column.y}`).join(",") +
+          "|" + (patch.beach?.join(",") ?? "");
+        roadGroundKeys.set(patch, token);
+      }
+      pieces.push(token, infrastructure?.cells[key]?.elevation ?? "");
+    }
+  }
+  return pieces.join("/");
+}
+
+export function roadPreviewGround(edits: readonly VoxelColumnEdit[]): ReadonlyMap<string, number> {
+  return new Map(edits.map(edit => [tileKey(edit.vx, edit.vz), edit.col.y]));
+}
+
+export function roadGradeAppearance(
+  state: GameState, wx: number, wz: number, roadGrade: RoadGrade | undefined,
+  earthworks?: ReadonlyMap<string, number>,
+) {
+  if (!roadGrade) return {};
+  return {
+    roadGrade,
+    roadGround: (x: number, z: number) => {
+      if (earthworks) {
+        const [vx, vz] = worldToVoxel(wx + x, wz + z);
+        const bed = earthworks.get(tileKey(vx, vz));
+        if (bed !== undefined) return bed;
+      }
+      return sampleTerrainAt(state, wx + x, wz + z).elevation;
+    },
+  };
+}
 
 function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupancy:Map<string,PlacedElement>,
   ground:(def:CivElementDef,x:number,z:number)=>number){
@@ -30,12 +82,14 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   }
   const [wx,wz]=gridToWorldCenter(el.gx,el.gz,el.spanX,el.spanZ);
   // An estate's model is built on its own base level, wherever the parcel's centre falls.
-  const baseY=el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def,wx,wz);
+  const roadGrade = def.isRoadNetwork && !worksSpan ? getRoadGrade(state, el.gx, el.gz, occupancy) : undefined;
+  const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE
+    : el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def, wx, wz);
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
-  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,
+  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),
     el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??""].join("|");
-  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,wx,wz,baseY,key};
+  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,wx,wz,baseY,key};
 }
 /** Render-only cache: simulation object identity may change on ticks or be edited in place. */
 export class RenderLayout {
