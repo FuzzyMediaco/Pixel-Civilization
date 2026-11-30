@@ -8,6 +8,7 @@ import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, type Gam
 import { applyLandformPlacement, beginSculpt, commitSculpt, ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 import { applyRoadRoute, planRoadRoute } from "../src/game/roadConstruction";
+import { suggestSwitchback } from "../src/game/roadSwitchbacks";
 import { getTravelNetwork } from "../src/game/travelNetwork";
 import { getParcelEdges } from "../src/game/parcelEdges";
 import { DEFAULT_BRUSH, landToolFor } from "../src/game/sculptTools";
@@ -261,7 +262,8 @@ test("a contoured dirt road reaches the driveway of a cottage on the native Stro
   const direct = [3,2,1,0].map(gz => ({gx:0,gz}));
   const unsafe = planRoadRoute(state,"dirt_roads",direct,1,0);
   assert.equal(unsafe.valid,false);
-  assert.match(unsafe.reason!,/occupied/);
+  assert.match(unsafe.reason!,/too steep/);
+  assert.deepEqual(unsafe.points,direct.slice(0,-1));
   assert.equal(planRoadRoute(state,"dirt_roads",direct.slice(0,-1),1,0).valid,false);
 
   const close = [[0,3],[1,3],[1,2],[1,1],[0,1]].map(([gx,gz]) => ({gx,gz}));
@@ -271,6 +273,16 @@ test("a contoured dirt road reaches the driveway of a cottage on the native Stro
     assert.ok(reviewed.valid,reviewed.reason);
     assert.ok(reviewed.grades["0,1"].bench);
     assert.deepEqual(planRoadRoute(state,"dirt_roads",[...path].reverse(),1,0,false,{requireComplete:true}).grades,reviewed.grades);
+  }
+
+  for (const destination of [3,4]) {
+    const drawn = Array.from({length:destination+1},(_,gz) => ({gx:0,gz}));
+    const review = planRoadRoute(state,"dirt_roads",drawn,1,0);
+    const suggested = suggestSwitchback(state,"dirt_roads",review.points,1,0,false,192,96);
+    assert.ok(suggested,"the automatic preview finds a contour on the drawn mountain");
+    assert.deepEqual(suggested[0],{gx:0,gz:1});
+    assert.deepEqual(suggested.at(-1),{gx:0,gz:destination});
+    assert.ok(planRoadRoute(state,"dirt_roads",suggested,1,0,false,{requireComplete:true}).valid);
   }
 
   const summit = JSON.stringify(state.infrastructure?.voxels?.["0,0"]);

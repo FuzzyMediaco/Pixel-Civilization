@@ -4,6 +4,7 @@ import { ELEMENT_BY_ID } from "../src/game/catalog";
 import { undoBuildingEdit } from "../src/game/constructionHistory";
 import { applyRoadRoute, planRoadRegrade, planRoadRoute } from "../src/game/roadConstruction";
 import { applySharedCommand } from "../src/game/sharedIsland";
+import { suggestSwitchback } from "../src/game/roadSwitchbacks";
 import { createInitialGameState } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, tileKey } from "../src/game/terrain";
 
@@ -90,4 +91,41 @@ test("a route can retrace a tile without duplicating construction or breaking co
   const plan = applyRoadRoute(state, "roads", bends, 1, 0);
   assert.equal(plan.valid, true, plan.reason);
   assert.equal(plan.placed.length, 4);
+});
+
+test("drawing from a cottage stops at its open driveway in both local and Shared Islands", () => {
+  const {state, points} = roadFixture([.8, .4, 0]);
+  const driveway = {gx:0,gz:-1};
+  const city = applySharedCommand(state, {kind:"place", defId:"cottages", points:[driveway], level:1, rotation:0}, () => "cottage").state;
+  const before = structuredClone(city);
+  const samples = [driveway, ...points];
+  const preview = planRoadRoute(city, "dirt_roads", samples, 1, 0);
+  assert.equal(preview.valid, true, preview.reason);
+  assert.deepEqual(preview.points, points);
+  assert.deepEqual(planRoadRoute(city, "dirt_roads", [...samples].reverse(), 1, 0).points, [...points].reverse());
+  assert.deepEqual(city, before);
+  const shared = applySharedCommand(city, {kind:"place", defId:"dirt_roads", points:samples, level:1, rotation:0});
+  assert.equal(shared.state.elements.length, 4);
+  assert.equal(shared.state.elements.find(site => site.id === "cottage")?.gz, -1);
+  assert.equal(shared.state.elements.some(site => site.defId === "dirt_roads" && site.gz === -1), false);
+
+  city.elements.find(site => site.id === "cottage")!.edgeOverrides = {front:"closed"};
+  const closed = planRoadRoute(city, "dirt_roads", samples, 1, 0);
+  assert.equal(closed.valid, false);
+  assert.match(closed.reason ?? "", /Cottage blocks this endpoint/);
+});
+
+test("a real lot inside a road route stays intact and can be bypassed with a detour", () => {
+  const {state, points} = roadFixture([0, 0, 0, 0]);
+  const city = applySharedCommand(state, {kind:"place", defId:"house", points:[points[1]], level:1, rotation:0}, () => "house").state;
+  const blocked = planRoadRoute(city, "roads", points, 1, 0);
+  assert.equal(blocked.valid, false);
+  assert.equal(blocked.detour, "obstacle");
+  assert.match(blocked.reason ?? "", /House blocks this route/);
+  assert.equal(applyRoadRoute(city, "roads", points, 1, 0).placed.length, 0);
+  const alternate = suggestSwitchback(city, "roads", blocked.points, 1, 0);
+  assert.ok(alternate);
+  assert.equal(alternate.some(({gx,gz}) => gx === 1 && gz === 0), false);
+  assert.equal(applyRoadRoute(city, "roads", alternate, 1, 0).valid, true);
+  assert.equal(city.elements.find(site => site.id === "house")?.defId, "house");
 });

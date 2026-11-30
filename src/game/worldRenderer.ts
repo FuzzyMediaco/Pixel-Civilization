@@ -133,6 +133,7 @@ const TOUCH_SCULPT_DELAY_MS = 90;
 export interface PendingNetworkStroke {
   defId: string;
   points: GridPoint[];
+  switchback?: boolean;
   /** A held road preview is frozen until Apply. Commit revalidates against the current state. */
   roadPlan?: ReturnType<typeof planRoadRoute>;
 }
