@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, sampleRoadGrade,
+  getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged } from "../src/game/terrain";
@@ -111,4 +111,22 @@ test("sparse voxel shoulders find wet obstruction even when the coarse field is 
   assert.equal(plan.valid,false);
   assert.match(plan.reason!,/dry ground/);
   assert.equal(ROAD_PAVEMENT_CLEARANCE,.025);
+});
+
+test("a dry coarse tile still verifies terrain between its centre and mouths", () => {
+  const state = city(), infra = ensureInfrastructure(state);
+  const pitch = VOXELS_PER_TILE;
+  infra.voxels = {"0,0":{cols:{[pitch*4+8]:{y:-.8,w:"fresh",wl:.15}}}};
+  const plan = planRoadGrades(state,[road(0)]);
+  assert.equal(plan.valid,false);
+  assert.match(plan.reason!,/dry ground/);
+});
+
+test("road profile validation rejects malformed, implausibly tall, or impossibly steep saved values", () => {
+  assert.equal(validRoadGrade({center:2,edges:[1.6,2,2.2,2.4]}),true);
+  assert.equal(validRoadGrade({center:2,edges:[1.6,2,2.2,2.9]}),false);
+  assert.equal(validRoadGrade({center:2,edges:[1.6,2,2.2]}),false);
+  assert.equal(validRoadGrade({center:1000,edges:[1000,1000,1000,1000]}),false);
+  assert.equal(validRoadGrade({center:2,edges:[2,2,2,Infinity]}),false);
+  assert.equal(validRoadGrade({center:2,edges:Array(4)}),false);
 });

@@ -27,6 +27,8 @@ export const ROAD_GRADE_CUT = .85;
 export const ROAD_GRADE_FILL = 1.05;
 export const ROAD_PAVEMENT_CLEARANCE = .025;
 const EPSILON = .00001;
+const MAX_ROAD_HEIGHT = 64;
+const TRACK_HALF_RISE = .78;
 const DIRECTIONS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 const DECK_ARCHETYPES = new Set(["bridge_span", "bridge_suspension", "road_overpass", "road_underpass"]);
 const TRACK_IDS = new Set(["country_roads", "dirt_roads", "paths", "walking_paths", "trails"]);
@@ -41,7 +43,7 @@ export function isGradeRoad(state: GameState, site: RoadSite): boolean {
 
 /** Each half tile is two horizontal game metres. Divided roads require the gentlest approaches. */
 export function roadMaxHalfRise(defId: string): number {
-  return roadWidth(defId) > 1 ? .44 : TRACK_IDS.has(defId) ? .78 : .65;
+  return roadWidth(defId) > 1 ? .44 : TRACK_IDS.has(defId) ? TRACK_HALF_RISE : .65;
 }
 
 export function roadNaturalPavementHeight(state: GameState, gx: number, gz: number): number {
@@ -72,10 +74,19 @@ export function sampleRoadMeshHeight(grade: RoadGrade, x: number, z: number, cor
   return sampleRoadGrade(grade, .5 + x / TILE_SIZE, .5 + z / TILE_SIZE);
 }
 
+export function validRoadGrade(value: unknown): value is RoadGrade {
+  if (!value || typeof value !== "object") return false;
+  const grade = value as Partial<RoadGrade>;
+  const validHeight = (height: unknown): height is number =>
+    typeof height === "number" && Number.isFinite(height) && Math.abs(height) <= MAX_ROAD_HEIGHT;
+  const { center, edges } = grade;
+  return validHeight(center) && Array.isArray(edges) && edges.length === 4 &&
+    DIRECTIONS.every((_, side) => validHeight(edges[side]) && Math.abs(edges[side] - center) <= TRACK_HALF_RISE + EPSILON);
+}
+
 function savedGrade(road: PlacedElement): RoadGrade | undefined {
   const grade = (road as PlacedElement & { roadGrade?: RoadGrade }).roadGrade;
-  if (grade && Number.isFinite(grade.center) && Array.isArray(grade.edges) &&
-      grade.edges.length === 4 && grade.edges.every(Number.isFinite)) return grade;
+  return validRoadGrade(grade) ? grade : undefined;
 }
 
 const occupancyCache = new WeakMap<PlacedElement[], { length: number; stamp: number | string; revision: number; map: Occupancy }>();
@@ -151,7 +162,10 @@ export function getRoadGrade(state: GameState, gx: number, gz: number, occupancy
         Math.abs(seam - otherCenter) > roadMaxHalfRise(other.defId)) continue;
     read ??= surfaceReader(state);
     const here = readStation(read, road, side, .46875), there = readStation(read, other, opposite, .46875);
-    if (isDry(here) && fits(here, seam) && isDry(there) && fits(there, seam)) edges[side] = seam;
+    if (!isDry(here) || !fits(here, seam) || !isDry(there) || !fits(there, seam)) continue;
+    const slope = readStation(read, road, side, .25), oppositeSlope = readStation(read, other, opposite, .25);
+    if (isDry(slope) && fits(slope, (center + seam) / 2) &&
+        isDry(oppositeSlope) && fits(oppositeSlope, (otherCenter + seam) / 2)) edges[side] = seam;
   }
   if (edges.some(edge => edge !== center)) return { center, edges };
 }
@@ -292,8 +306,10 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
   for (const [key, { center, edges }] of pieces) {
     const road = center.road, top = heights.get(center)!;
     const profile: RoadGrade = { center: top, edges:[heights.get(edges[0])!, heights.get(edges[1])!, heights.get(edges[2])!, heights.get(edges[3])!] };
+    if (!validRoadGrade(profile)) return fail(STEEP, road);
     const native = roadNaturalPavementHeight(state, road.gx, road.gz);
-    if (Math.abs(top - native) <= EPSILON && profile.edges.every(edge => Math.abs(edge - native) <= EPSILON)) continue;
+    const naturalFlat = Math.abs(top - native) <= EPSILON && profile.edges.every(edge => Math.abs(edge - native) <= EPSILON);
+    if (naturalFlat && !state.infrastructure?.voxels?.[key] && !road.roadAxis) continue;
     for (const [side] of DIRECTIONS.entries()) {
       const samples = readStation(read, road, side, .25);
       if (!isDry(samples)) return fail(WET, road);
@@ -301,7 +317,7 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
       const mid = (profile.center + profile.edges[side]) / 2;
       if (!fits(samples, mid)) return fail(STEEP, road);
     }
-    profiles[key] = profile;
+    if (!naturalFlat) profiles[key] = profile;
   }
   return { valid: true, profiles };
 }
