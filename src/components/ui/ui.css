@@ -3382,6 +3382,9 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-sheet[data-height="content"] .ui-sheet-body { padding-bottom: 10px; }
 .ui-sheet-content { display: flow-root; }
 .ui-sheet[data-height="viewport"] { height: var(--ui-sheet-available); }
+.island-app:has(.ui-tut-card) #sheet-city[data-height="viewport"] {
+  height: min(var(--ui-sheet-available), calc(100dvh - var(--above-nav) - var(--ui-tutorial-bottom, 0px)));
+}
 
 /* Slim floating rail above dock (drag handle + crisp shadowed title over 3D terrain) */
 .ui-sheet-rail {

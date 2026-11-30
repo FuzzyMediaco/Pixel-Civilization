@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { CheckCircle2, ChevronRight, GraduationCap, X } from "lucide-react";
 import type { GameMode } from "../game/catalog";
 import { MODE_TUTORIAL_LABELS, type TutorialStep } from "../game/tutorialFlows";
@@ -22,11 +22,32 @@ export function TutorialOverlay({
   onNext: () => void;
   onExit: () => void;
 }) {
+  const cardRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const island = card?.closest<HTMLElement>(".island-app");
+    if (!card || !island) return;
+    const updateClearance = () => {
+      const top = Number.parseFloat(window.getComputedStyle(card).top) || 0;
+      island.style.setProperty("--ui-tutorial-bottom", `${top + card.offsetHeight + 8}px`);
+    };
+    updateClearance();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(updateClearance);
+    observer?.observe(card);
+    window.addEventListener("resize", updateClearance);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updateClearance);
+      island.style.removeProperty("--ui-tutorial-bottom");
+    };
+  }, [belowHud]);
+
   const isLast = stepIndex >= totalSteps - 1;
   const manual = step.completeOn.length === 0;
 
   return (
     <aside
+      ref={cardRef}
       className={"ui-tut-card" + (belowHud ? " is-below-hud" : "") + (completedStep ? " is-done" : "")}
       role="region"
       aria-label={`${MODE_TUTORIAL_LABELS[mode]} tutorial step ${stepIndex + 1} of ${totalSteps}`}
