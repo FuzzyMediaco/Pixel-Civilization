@@ -1,7 +1,7 @@
 import { withinMap } from "./mapBounds";
 import { corridorArt, roadBounds } from "./roadCorridors";
 import {
-  getRoadGrade, isGradeRoad, ROAD_GRADE_CUT, ROAD_GRADE_FILL, ROAD_PAVEMENT_CLEARANCE,
+  canBenchRoad, getRoadGrade, isGradeRoad, roadEarthworkLimits, ROAD_PAVEMENT_CLEARANCE,
   roadColumnSurfaceHeight, roadPavementContains, roadSubgradeHeight, validRoadGrade, type RoadGrade,
 } from "./roadGrades";
 import { buildOccupancyMap, getNetworkConnMask, type GameState, type PlacedElement } from "./simulation";
@@ -10,10 +10,11 @@ import { TILE_SIZE } from "./voxelCore";
 import { sampleVoxelColumn, VOXEL_PITCH, VOXELS_PER_TILE, voxelToTileLocal, writeVoxelEditsToState, type VoxelColumnEdit } from "./voxelTerrain";
 
 type Profiles = Readonly<Record<string, RoadGrade>>;
+type EarthworkLimits = ReturnType<typeof roadEarthworkLimits>;
 const HALF_TILE = TILE_SIZE / 2;
 const EPSILON = 1e-6;
 
-function columnEdit(state: GameState, vx: number, vz: number, top: number): VoxelColumnEdit | undefined {
+function columnEdit(state: GameState, vx: number, vz: number, top: number, limits: EarthworkLimits): VoxelColumnEdit | undefined {
   const {gx, gz, idx} = voxelToTileLocal(vx, vz), key = tileKey(gx, gz);
   const infra = state.infrastructure, patch = infra?.voxels?.[key], source = patch?.cols[idx];
   if (source?.o || (source?.w && source.w !== "dry") || patch?.beach?.[idx] != null) return;
@@ -24,7 +25,7 @@ function columnEdit(state: GameState, vx: number, vz: number, top: number): Voxe
   // Target the final native step directly. Clipping the delta would let each retry excavate deeper.
   const y = roadSubgradeHeight(top);
   const delta = y - ground.elevation;
-  if (Math.abs(delta) < EPSILON || delta < -ROAD_GRADE_CUT - EPSILON || delta > ROAD_GRADE_FILL + EPSILON || y <= SEA + .35) return;
+  if (Math.abs(delta) < EPSILON || delta < -limits.cut - EPSILON || delta > limits.fill + EPSILON || y <= SEA + .35) return;
   const col = source ? {...source, y} : {y, m: ground.material, ...(ground.form && {form:ground.form})};
   return {vx, vz, gx, gz, idx, tileKey:key, col};
 }
@@ -38,10 +39,11 @@ export function planRoadEarthworks(state: GameState, roads: readonly PlacedEleme
     return isGradeRoad(state, road) && (!other || other.id === road.id || other.sculptsTerrain);
   });
   for (const road of sites) occupied.set(tileKey(road.gx, road.gz), road);
-  const tops = new Map<string, {vx:number; vz:number; top:number}>();
+  const tops = new Map<string, {vx:number; vz:number; top:number; limits:EarthworkLimits}>();
   for (const road of sites) {
     const grade = profiles ? profiles[tileKey(road.gx, road.gz)] : getRoadGrade(state, road.gx, road.gz, occupied);
     if (!validRoadGrade(grade)) continue;
+    const limits = roadEarthworkLimits(grade.bench && canBenchRoad(state, road) ? grade : undefined);
     const corridor = corridorArt(road, occupied);
     const mask = getNetworkConnMask(state.elements, road, occupied, state);
     const {minX, minZ, maxX, maxZ} = roadBounds(road);
@@ -59,13 +61,13 @@ export function planRoadEarthworks(state: GameState, roads: readonly PlacedEleme
         // A flat-topped voxel must clear the low corner of either pavement at an intersection.
         const top = roadColumnSurfaceHeight(grade, x, z, corridor);
         const coord = tileKey(vx, vz), previous = tops.get(coord);
-        if (!previous || top < previous.top) tops.set(coord, {vx, vz, top});
+        if (!previous || top < previous.top) tops.set(coord, {vx, vz, top, limits});
       }
     }
   }
   const edits: VoxelColumnEdit[] = [];
-  for (const {vx, vz, top} of tops.values()) {
-    const edit = columnEdit(state, vx, vz, top);
+  for (const {vx, vz, top, limits} of tops.values()) {
+    const edit = columnEdit(state, vx, vz, top, limits);
     if (edit) edits.push(edit);
   }
   return edits;

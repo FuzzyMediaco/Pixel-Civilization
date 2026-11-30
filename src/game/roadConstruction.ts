@@ -3,6 +3,7 @@ import { transfer } from "./cityEconomy";
 import { withinMap } from "./mapBounds";
 import { strokeRoadAxis } from "./roadCorridors";
 import { applyRoadEarthworks } from "./roadEarthworks";
+import { roadSiteAccess } from "./parcelEdges";
 import { isGradeRoad, planRoadGrades, type RoadGrade } from "./roadGrades";
 import { buildOccupancyMap, getTileTerrainKind, PEDESTRIAN_IDS, planConstruction, type GameState, type PlacedElement } from "./simulation";
 import { settleStreetFacing } from "./streetFacing";
@@ -20,12 +21,13 @@ export interface RoadRoutePlan {
   grades: Record<string, RoadGrade>;
   gradeCritical: boolean;
   blocked?: GridPoint;
+  detour?: "slope" | "obstacle";
 }
 
 export type RoadConstructionResult = RoadRoutePlan & { placed: PlacedElement[] };
 
 export function roadRouteReviewKey(plan: RoadRoutePlan): string {
-  return JSON.stringify([plan.valid, plan.reason, plan.cost, plan.grades, plan.pieces.map(piece => [
+  return JSON.stringify([plan.valid, plan.reason, plan.detour, plan.cost, plan.grades, plan.pieces.map(piece => [
     piece.gx, piece.gz, piece.def.id, piece.level, piece.rotation, piece.roadAxis, piece.replaceId,
   ])]);
 }
@@ -59,20 +61,39 @@ function pendingRoad(id: string, piece: RoadConstructionPiece, variant: number, 
   };
 }
 
-function sameRoadUse(placed: PlacedElement | undefined, def: CivElementDef): placed is PlacedElement {
+function sameRoadUse(placed: PlacedElement | undefined, def: CivElementDef): boolean {
   return Boolean(placed && ELEMENT_BY_ID[placed.defId]?.isRoadNetwork &&
     (PEDESTRIAN_IDS.has(def.id) === (PEDESTRIAN_IDS.has(placed.defId) || placed.pedestrianDeck === true)));
+}
+
+/** A drag can start or finish on a building. Its adjoining open driveway is the route endpoint. */
+function drivewayEndpoint(state: GameState, points: readonly GridPoint[], start: number, end: number, step: 1 | -1,
+  defId: string, occupancy: ReadonlyMap<string, PlacedElement>): number {
+  const ownerAt = (i: number) => occupancy.get(tileKey(points[i].gx, points[i].gz));
+  const lot = ownerAt(start);
+  if (!lot || ELEMENT_BY_ID[lot.defId]?.isNetwork || lot.sculptsTerrain) return start;
+  let edge = start;
+  while (edge !== end && ownerAt(edge) === lot) edge += step;
+  if (ownerAt(edge) === lot) return start;
+  // The grade solver checks the height separately. This check preserves the lot's actual gate and rotation.
+  const point = points[edge];
+  const access = roadSiteAccess({ ...point, defId }, occupancy);
+  return access.some(port => port.site.id === lot.id && port.kind === "drive" &&
+    roadPortOpen(state, point.gx, point.gz, port.dx, port.dz)) ? edge : start;
 }
 
 /** Stage, terrain, occupancy, bridge conversions and grades form a single preview. */
 export function planRoadRoute(state: GameState, defId: string, samples: readonly GridPoint[], level: number, rotation: number,
   faceManually = false, { requireComplete = false, occupancy = buildOccupancyMap(state.elements) }: RoadRouteOptions = {}): RoadRoutePlan {
   const def = ELEMENT_BY_ID[defId];
-  const points = routePoints(samples);
-  const empty: RoadRoutePlan = {valid: false, points: points ?? [], pieces: [], reused: [], cost: 0, grades: {}, gradeCritical: false};
+  const drawn = routePoints(samples);
+  const empty: RoadRoutePlan = {valid: false, points: drawn ?? [], pieces: [], reused: [], cost: 0, grades: {}, gradeCritical: false};
   if (!def?.isRoadNetwork) return {...empty, reason: "Choose a road, path, or bridge."};
-  if (!points?.length) return {...empty, reason: "Draw a continuous route inside the island."};
+  if (!drawn?.length) return {...empty, reason: "Draw a continuous route inside the island."};
   if (state.gameOver) return {...empty, reason: "This island has reached the end of its Survival run."};
+  const start = drawn.length > 1 ? drivewayEndpoint(state, drawn, 0, drawn.length - 1, 1, def.id, occupancy) : 0;
+  const end = drawn.length > 1 ? drivewayEndpoint(state, drawn, drawn.length - 1, start, -1, def.id, occupancy) : 0;
+  const points = drawn.slice(start, end + 1);
 
   const terrainPlan = {...state, economy: state.economy && {...state.economy, raw: {...state.economy.raw}}};
   const planned = new Map(occupancy);
@@ -80,25 +101,31 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
   const pieces: RoadConstructionPiece[] = [];
   const candidates: PlacedElement[] = [];
   const reused: PlacedElement[] = [];
-  let obstruction: {reason: string; blocked: GridPoint} | undefined;
+  let obstruction: {reason: string; blocked: GridPoint; occupied?: boolean; detour?: RoadRoutePlan["detour"]} | undefined;
   for (const [index, point] of points.entries()) {
     const {gx, gz} = point, key = tileKey(gx, gz);
     if (seen.has(key)) continue;
     seen.add(key);
     const existing = occupancy.get(key);
-    if (sameRoadUse(existing, def)) {
+    if (existing && sameRoadUse(existing, def)) {
       reused.push(existing);
       continue;
     }
     const placement = planConstruction(terrainPlan, def, gx, gz, level, rotation, faceManually, strokeRoadAxis(points, index), planned, false);
     const piece = {...placement, gx, gz};
     const candidate = pendingRoad(`route-preview-${index}`, piece, 0);
-    // A locked shoreline crossing is a placement obstruction. Its open water is outside the ground grade solver.
-    if (piece.valid || getTileTerrainKind(gx, gz, state) !== "water") candidates.push(candidate);
     if (!piece.valid) {
-      obstruction ??= {reason: piece.reason || "A tile is unavailable.", blocked: point};
+      if (piece.reason === "Space already occupied" && existing) {
+        const name = ELEMENT_BY_ID[existing.defId]?.name ?? "A placed element";
+        const canDetour = index > 0 && index < points.length - 1;
+        obstruction ??= { reason: `${name} blocks ${canDetour ? "this route. Try a detour." : "this endpoint. Draw beside its driveway or footprint."}`, blocked: point, occupied: true, detour: canDetour ? "obstacle" : undefined };
+      } else {
+        if (getTileTerrainKind(gx, gz, state) !== "water") candidates.push(candidate);
+        obstruction ??= {reason: piece.reason || "A tile is unavailable.", blocked: point};
+      }
       continue;
     }
+    candidates.push(candidate);
     planned.set(key, candidate);
     pieces.push(piece);
   }
@@ -106,9 +133,12 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
   const grade = planRoadGrades(state, candidates, occupancy);
   const gradeCritical = !grade.valid || Object.keys(grade.profiles).length > 0;
   const cost = pieces.reduce((total, piece) => total + piece.cost, 0);
-  const preview = {...empty, pieces, reused, cost, grades: grade.profiles, gradeCritical};
-  if (obstruction && (requireComplete || gradeCritical)) return {...preview, ...obstruction};
-  if (!grade.valid) return {...preview, reason: grade.reason ?? "This road cannot follow the ground safely.", blocked: grade.blocked};
+  const preview = {...empty, points, pieces, reused, cost, grades: grade.profiles, gradeCritical};
+  if (obstruction && (requireComplete || gradeCritical || obstruction.occupied)) {
+    return {...preview, reason: obstruction.reason, blocked: obstruction.blocked, detour: obstruction.detour};
+  }
+  if (!grade.valid) return {...preview, reason: grade.reason ?? "This road cannot follow the ground safely.", blocked: grade.blocked,
+    detour: points.length <= 1 ? undefined : grade.reason?.includes("too steep") ? "slope" : "obstacle"};
   if (!pieces.length) return {...preview, ...obstruction, reason: obstruction?.reason ?? "Extend the route to an empty tile."};
   if (cost <= state.money || cost === 0) return {...preview, valid: true};
   if (requireComplete || gradeCritical) return {...preview, reason: `Need $${cost.toLocaleString()} to build this route.`};

@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Raycaster, Vector3 } from "three";
+import { EngineeringView } from "../src/game/engineeringView";
+import { applyRoadRoute } from "../src/game/roadConstruction";
 import { rememberBuildingEdit, undoBuildingEdit } from "../src/game/constructionHistory";
 import { applyRoadEarthworks, planRoadEarthworks } from "../src/game/roadEarthworks";
 import { planRoadGrades, ROAD_GRADE_CUT, ROAD_GRADE_FILL, sampleRoadMeshHeight, type RoadGrade } from "../src/game/roadGrades";
-import { createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
-import { ensureInfrastructure, getTerrainCell, type Crossing } from "../src/game/terrain";
-import { sampleVoxelColumn, type VoxelColumn } from "../src/game/voxelTerrain";
+import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, type GameState, type PlacedElement } from "../src/game/simulation";
+import { beginSculpt, commitSculpt, ensureInfrastructure, getTerrainCell, type Crossing } from "../src/game/terrain";
+import { DEFAULT_BRUSH, landToolFor } from "../src/game/sculptTools";
+import { buildPlacedGroupFromAsset, getOrBuildElementAsset, releaseParcelGeometry } from "../src/game/voxelArchitect";
+import { sampleTerrainAt, sampleVoxelColumn, type VoxelColumn } from "../src/game/voxelTerrain";
 
 function road(defId = "roads", gx = 0, gz = 0): PlacedElement {
   return {id: defId + gx + "," + gz, defId, gx, gz, spanX:1, spanZ:1, rotation:0, level:1, variant:0, connected:false,
@@ -169,4 +174,100 @@ test("a narrow bump on a flat street receives a localized bench without excavati
   applyRoadEarthworks(state,[site],plan.profiles);
   assert.equal(sampleVoxelColumn(state,7,3).elevation,2);
   assert.equal(sampleVoxelColumn(state,1,3).elevation,2.5);
+});
+
+test("an authored mountain bench cuts and fills to its limits without disturbing a neighboring lot or protected columns", () => {
+  const state = island(), site = road();
+  plateau(state,0,0,3);
+  const infra = ensureInfrastructure(state);
+  const cols: Record<number,VoxelColumn> = Object.fromEntries(Array.from({length:256},(_,i) =>
+    [i,{y:i%16<8 ? 5.25 : 1.25,m:"rock",s:1,p:1}]));
+  cols[7] = {y:5.5,m:"snow"};                    // would require a 2.5 m cut
+  cols[8] = {y:1,m:"clay"};                      // would require a 2 m fill
+  cols[23] = {y:1.25,m:"rock",o:[3.25,5]};
+  cols[24] = {y:1.25,m:"wetland",w:"fresh",wl:2};
+  cols[39] = {y:1.25,m:"sand",wet:true};
+  cols[40] = {y:1.25,m:"sand",beach:true};
+  infra.voxels = {"0,0":{v:1,cols}};
+  const grade = uniform(3.025), bench = {...grade,bench:true as const};
+  const profiles = {"0,0":bench};
+  assert.equal(planRoadEarthworks(state,[site],{"0,0":grade}).length,0);
+  const before = structuredClone(state);
+  const preview = planRoadEarthworks(state,[site],profiles);
+  assert.ok(preview.some(e=>cols[e.idx].y-e.col.y === 2.25));
+  assert.ok(preview.some(e=>e.col.y-cols[e.idx].y === 1.75));
+  assert.ok(preview.every(e=>e.idx%16 >= 4 && e.idx%16 < 12 && e.col.y === 3 && e.col.p === 1 && e.col.s === 1));
+  for (const idx of [7,8,23,24,39,40]) assert.ok(!preview.some(e=>e.idx===idx));
+  assert.deepEqual(before,state);
+
+  const protectedLot = {...road("house"),spanX:2};
+  state.elements.push(protectedLot);
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]);
+  state.elements = [Object.assign(site,{roadGrade:bench})];
+  applyRoadEarthworks(state,[site]);
+  assert.equal(infra.revision,before.infrastructure!.revision+1);
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]);
+  rememberBuildingEdit(before,state,"Build mountain road");
+  assert.ok(undoBuildingEdit(state).ok);
+  assert.deepEqual(infra.voxels,before.infrastructure!.voxels);
+});
+
+test("a mountain bench flag cannot widen ordinary cuts outside a narrow authored dry road tile", () => {
+  const state = island(), site = road();
+  plateau(state,0,0,5);
+  const bench = {...uniform(3.025),bench:true as const}, profiles = {"0,0":bench};
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]); // old, tile-resolution land
+  const infra = ensureInfrastructure(state);
+  infra.voxels = {"0,0":{v:1,cols:Object.fromEntries(Array.from({length:256},(_,i)=>[i,{y:5,m:"clay"}]))}};
+  for (const defId of ["highways","freeways","over_passes","boardwalks"])
+    assert.deepEqual(planRoadEarthworks(state,[road(defId)],profiles),[]);
+  assert.ok(planRoadEarthworks(state,[site],profiles).length > 0);
+  infra.conduits["0,0"] = {height:6,outlet:"east",style:2};
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]);
+  delete infra.conduits["0,0"];
+  infra.cells["0,0"].freeLevel=5.5;
+  assert.deepEqual(planRoadEarthworks(state,[site],profiles),[]);
+});
+
+test("a real Mountain stamp carries a benched road with continuous pavement and retaining stone after reload", () => {
+  const state = island();
+  const stroke = beginSculpt(state,landToolFor("mountain",{...DEFAULT_BRUSH,size:"l",strength:1}),8,8);
+  assert.ok(!("reason" in stroke));
+  stroke.dab([{vx:8,vz:8}],1/30);
+  assert.ok(commitSculpt(state,stroke)>=0);
+  const before = structuredClone(state);
+  const points = Array.from({length:9},(_,index)=>({gx:index-4,gz:-1}));
+  const built = applyRoadRoute(state,"roads",points,1,0);
+  assert.ok(built.valid,built.reason);
+  assert.equal(built.placed.length,points.length);
+  const edits = planRoadEarthworks(before,built.placed,built.grades);
+  assert.ok(edits.some(e=>sampleVoxelColumn(before,e.vx,e.vz).elevation - e.col.y > ROAD_GRADE_CUT));
+  const saved: GameState = JSON.parse(JSON.stringify(state));
+  const view = new EngineeringView();
+  view.sync(saved);
+  view.group.updateMatrixWorld(true);
+  const terrain = view.group.getObjectByName("Edited terrain")!;
+  const occupancy = buildOccupancyMap(saved.elements), ray = new Raycaster();
+  const origin = new Vector3(), down = new Vector3(0,-1,0);
+  let supported = 0, samples = 0;
+  for (const site of saved.elements) {
+    if (!site.roadGrade?.bench) continue;
+    const cx=(site.gx+.5)*4, cz=(site.gz+.5)*4;
+    const mask = getNetworkConnMask(saved.elements,site,occupancy,saved);
+    const model = getOrBuildElementAsset(site.defId,1,0,1,1,mask,{roadGrade:site.roadGrade,
+      roadGround:(x,z)=>sampleTerrainAt(saved,cx+x,cz+z).elevation});
+    if (model.roadBank) supported++;
+    const group = buildPlacedGroupFromAsset(model);
+    group.position.set(cx,site.roadGrade.center-.25,cz);
+    group.updateMatrixWorld(true);
+    for (const x of [-1.875,-.875,.125,1.125,1.875]) for (const z of [-.625,.125,.625]) {
+      ray.set(origin.set(cx+x,30,cz+z),down);
+      const deck = ray.intersectObject(group.children[0])[0].point.y;
+      const ground = ray.intersectObject(terrain,true)[0]?.point.y ?? sampleTerrainAt(saved,cx+x,cz+z).elevation;
+      assert.ok(deck-ground>=.024,`road ${site.gx},${site.gz} at ${x},${z}`);
+      samples++;
+    }
+    releaseParcelGeometry(group);
+  }
+  assert.ok(samples >= 45 && supported > 0);
 });
