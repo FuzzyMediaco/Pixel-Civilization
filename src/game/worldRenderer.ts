@@ -1230,6 +1230,7 @@ export class PixelWorldRenderer {
   public endSculptPreview(): void {
     this.sculptSession = null;
     this.engineering.endSculptPreview();
+    this.updateBrushRing();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
   public setHighlightTiles(keys: string[]): void {
@@ -4098,7 +4099,10 @@ export class PixelWorldRenderer {
     const r = ((tool!.voxelRadius ?? 8) + 0.5) * VOXEL_PITCH;
     const [wx, wz] = voxelCenterWorld(vx, vz);
     const ground = sampleTerrainAt(this.gameState, wx, wz);
-    const top = this.sculptSession ? this.sculptSession.surfaceAt(vx, vz) : Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity);
+    const eroding = tool?.kind === "lower";
+    const top = this.sculptSession
+      ? this.sculptSession.surfaceAt(vx, vz, eroding)
+      : Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity, eroding ? ground.overhang?.[1] ?? -Infinity : -Infinity);
     this.brushRing.position.set(wx, top + 0.12, wz);
     this.brushRing.scale.set(r, 1, r);
     this.brushRing.visible = true;
@@ -4166,6 +4170,7 @@ export class PixelWorldRenderer {
       return null;
     }
     const fineVoxelAim = Boolean(this.worksTool && isVoxelSculptTool(this.worksTool));
+    const targetOverhang = fineVoxelAim && this.worksTool?.kind === "lower";
     if(this.gameState.infrastructure?.revision || fineVoxelAim){
       // Raymarch the 0.25m voxel surface (including natural stepped coastlines, raised hills, and submerged beds).
       const ray=this.raycaster.ray;const topHit=new THREE.Vector3();
@@ -4175,7 +4180,10 @@ export class PixelWorldRenderer {
         for(let d=0;d<Math.min(550,(topHit.y+12)/-ray.direction.y);d+=step){
           const x=topHit.x+ray.direction.x*d,z=topHit.z+ray.direction.z*d;
           const ground=sampleTerrainAt(this.gameState,x,z);
-          if(topHit.y+ray.direction.y*d<=Math.max(ground.elevation,ground.depth?ground.waterLevel:-Infinity)){hit.set(x,ground.elevation,z);break;}
+          const y = topHit.y + ray.direction.y * d;
+          const span = targetOverhang ? ground.overhang : undefined;
+          if (span && y >= span[0] && y <= span[1]) { hit.set(x, span[1], z); break; }
+          if (y <= Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity)) { hit.set(x, ground.elevation, z); break; }
         }
       }
     }
