@@ -47,10 +47,12 @@ import {
 } from "./simulation";
 import { TempleLights } from "./faithVisuals";
 import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE } from "./engineeringView";
-import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint } from "./terrain";
+import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint, type WorksPreview } from "./terrain";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, sampleVoxelColumn, worldToVoxel, type VoxelCoord } from "./voxelTerrain";
 import { isFlowTool, type SculptSession, type SculptTile } from "./sculptEngine";
 import { pickSculptPointer, type SculptPointerColumn, type SculptPointerHit } from "./sculptPointer";
+import { buildAqueductBay } from "./aqueductArt";
+import { aqueductBayAt } from "./aqueductScene";
 import { detectCoastRotation, getTerrainInteractionProfile, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { networkRoadProfile } from "./designs/networks";
 import { planFirstStreetFacing } from "./streetFacing";
@@ -126,10 +128,18 @@ export interface PendingNetworkStroke {
   points: GridPoint[];
 }
 
+export interface AqueductMapDraft {
+  tool: InfrastructureTool;
+  points: GridPoint[];
+  plan: WorksPreview;
+}
+
+const sameTile = (a: GridPoint | null | undefined, b: GridPoint) => a?.gx === b.gx && a.gz === b.gz;
+
 export interface WorldCallbacks {
   onFirstFrame?: () => void;
   onGraphicsFailure?: (error?: unknown) => void;
-  onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[])=>void;
+  onInfrastructureStroke?: (tool:InfrastructureTool,points:GridPoint[],preview?:WorksPreview)=>void;
   /** Live sculpting: a brush gesture starts here; return false to refuse it. */
   onSculptStart?: (vx: number, vz: number) => boolean;
   /** Move the brush along the columns dragged over since the last call, `dt` seconds on. */
@@ -405,6 +415,12 @@ export class PixelWorldRenderer {
   private hoverVoxel:[number,number]|null=null;
   private worksStroke:GridPoint[]=[];
   private worksAnchor:GridPoint|null=null;
+  private aqueductAnchor: GridPoint | null = null;
+  private liveAqueductDraft: AqueductMapDraft | null = null;
+  private pendingAqueductDraft: AqueductMapDraft | null = null;
+  private shownAqueductDraft: AqueductMapDraft | null = null;
+  private aqueductPickGeometry = new Map<string, THREE.Box3[]>();
+  private aqueductPickStamp = "";
   private liveGesture: { pending: VoxelCoord[]; last: VoxelCoord; initial: boolean; lastDab: number; nextDabAt: number } | null = null;
   /** A touch that will start sculpting once it has rested or moved, unless a second finger joins it first. */
   private pendingSculpt: { vox: VoxelCoord; path: VoxelCoord[]; x: number; y: number; timer: number } | null = null;
@@ -1267,7 +1283,19 @@ export class PixelWorldRenderer {
   }
   public setInfrastructureTool(tool:InfrastructureTool|null):void{
     this.cancelSculptGesture();
+    this.liveAqueductDraft = null;
+    if (tool?.kind !== "aqueduct") this.aqueductAnchor = null;
+    else if (this.worksTool?.kind !== "aqueduct" || tool.aqueductAnchor !== this.worksTool.aqueductAnchor)
+      this.aqueductAnchor = tool.aqueductAnchor ?? null;
     this.worksTool=tool;this.worksStroke=[];this.worksAnchor=null;this.updateHoverOverlay();
+  }
+
+  public setPendingAqueductDraft(draft: AqueductMapDraft | null): void {
+    if (this.pendingAqueductDraft === draft) return;
+    if (!draft && this.pendingAqueductDraft) this.hoverGrid = null;
+    if (draft && this.shownAqueductDraft?.plan === draft.plan) this.shownAqueductDraft = draft;
+    this.pendingAqueductDraft = draft;
+    this.updateHoverOverlay();
   }
 
   public setBrush(brush: BuildBrush): void {
@@ -2257,6 +2285,18 @@ export class PixelWorldRenderer {
       this.engineering.showPreview(this.gameState, plan, this.pendingBridgeStroke.tool);
       return;
     }
+    if (this.pendingAqueductDraft) {
+      this.updateCurbPreviews();
+      this.cursorOutline.visible = false;
+      if (this.ghostGroup) this.ghostGroup.visible = false;
+      const draft = this.pendingAqueductDraft;
+      if (this.shownAqueductDraft !== draft) {
+        this.engineering.showPreview(this.gameState, draft.plan, draft.tool);
+        this.shownAqueductDraft = draft;
+      }
+      return;
+    }
+    this.shownAqueductDraft = null;
     this.updateBrushRing();
     if (this.worksTool?.live) {
       this.updateCurbPreviews();
@@ -2273,20 +2313,24 @@ export class PixelWorldRenderer {
       const p: GridPoint = voxelTool && this.hoverVoxel
         ? { gx, gz, vx: this.hoverVoxel[0], vz: this.hoverVoxel[1] }
         : { gx, gz };
-      const points=this.worksStroke.length?[...this.worksStroke,p]:this.worksAnchor?[this.worksAnchor,p]:[p];
+      const anchor = this.worksTool.kind === "aqueduct" ? this.aqueductAnchor : this.worksAnchor;
+      const start = this.worksStroke.length ? this.worksStroke : anchor ? [anchor] : [];
+      const points = this.worksTool.kind === "aqueduct" && sameTile(start.at(-1), p) ? start : [...start, p];
       const plan=planInfrastructureStroke(this.gameState,this.worksTool,points);
       this.engineering.showPreview(this.gameState,plan,this.worksTool,points);
+      if (this.worksTool.kind === "aqueduct") this.liveAqueductDraft = { tool: this.worksTool, points, plan };
       const vr = voxelTool ? effectiveVoxelRadius(this.worksTool) : 0;
       const sizeSummary = voxelTool
         ? (vr === 0 ? "1 vox (0.25m)" : `${vr * 2 + 1} vox (${((vr * 2 + 1) * VOXEL_PITCH).toFixed(2)}m)`)
         : plan.points.length + " span";
       const costSummary = plan.cost > 0 ? " · $" + plan.cost : " · Free";
-      this.callbacks.onHoverInfo?.({gx,gz,valid:plan.valid,reason:plan.reason||sizeSummary+costSummary+(plan.affected.length?" · "+plan.affected.length+" affected":"")});return;
+      const message = this.worksTool.kind === "aqueduct" && this.aqueductAnchor && points.length === 1
+        ? "Intake set. Tap the destination or drag a route."
+        : plan.reason || sizeSummary + costSummary + (plan.affected.length ? " · " + plan.affected.length + " affected" : "");
+      this.callbacks.onHoverInfo?.({ gx, gz, valid: plan.valid, reason: message });return;
     }
-    if (this.highlightKeys.length) {
-      const points = this.highlightKeys.map((k) => { const [gx, gz] = k.split(",").map(Number); return { gx, gz }; });
-      this.engineering.showPreview(this.gameState, { valid: true, reason: "", cost: 0, points, affected: [] });
-    } else this.engineering.showPreview(this.gameState,null);
+    if (this.highlightKeys.length) this.engineering.showAqueductSelection(this.gameState, this.highlightKeys);
+    else this.engineering.showPreview(this.gameState,null);
     if (this.brush.kind === "move" && this.brush.movingGroupIds?.length) {
       this.updateCurbPreviews();
       this.cursorOutline.visible = false;
@@ -4101,22 +4145,71 @@ export class PixelWorldRenderer {
     }
   }
 
-  /** The aqueduct tile under the pointer, found by stepping along the view ray through the channels and arches. */
+  /** The first actual channel or arch in front of the terrain, including narrow or elevated bays. */
   private raycastAqueduct(clientX: number, clientY: number): [number, number] | null {
     const ducts = this.gameState.infrastructure?.conduits;
     if (!ducts || !Object.keys(ducts).length) return null;
     const rect = this.canvas.getBoundingClientRect();
     this.pointerNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const { origin, direction } = this.raycaster.ray;
-    for (let t = 0; t < 900; t += 0.4) {
-      const x = origin.x + direction.x * t, y = origin.y + direction.y * t, z = origin.z + direction.z * t;
-      if (y < -2) break;
-      const [gx, gz] = worldToGrid(x, z);
-      const d = ducts[gx + "," + gz];
-      if (d && y <= d.height + 0.7 && y >= d.height - 3.5) return [gx, gz];
+    const ray = this.raycaster.ray, { origin, direction } = ray;
+    const surface = pickSculptPointer(origin, direction, this.readSculptPointerColumn);
+    let nearest = surface ? Math.hypot(surface.x - origin.x, surface.y - origin.y, surface.z - origin.z) + .12 : this.camera.far;
+    const infra = this.gameState.infrastructure;
+    const stamp = `${this.gameState.islandId}/${infra?.stamp ?? infra?.revision}/${this.appearanceEra}`;
+    if (stamp !== this.aqueductPickStamp) {
+      this.aqueductPickStamp = stamp;
+      this.aqueductPickGeometry.clear();
     }
-    return null;
+    let picked: [number, number] | null = null;
+    let previousX: number | undefined, previousZ: number | undefined;
+    const visited = new Set<string>(), hit = new THREE.Vector3();
+    for (let t = 0; t < nearest + 1; t += TILE_SIZE * .4) {
+      const x = origin.x + direction.x * t, y = origin.y + direction.y * t, z = origin.z + direction.z * t;
+      if (y < -13) break;
+      const [gx, gz] = worldToGrid(x, z);
+      if (gx === previousX && gz === previousZ) continue;
+      previousX = gx;
+      previousZ = gz;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const tx = gx + dx, tz = gz + dz, key = tileKey(tx, tz);
+        if (!ducts[key] || visited.has(key)) continue;
+        visited.add(key);
+        let boxes = this.aqueductPickGeometry.get(key);
+        if (!boxes) {
+          boxes = [];
+          const bay = aqueductBayAt(this.gameState, tx, tz, this.appearanceEra);
+          if (bay) buildAqueductBay({
+            box(x, y, z, width, height, depth) {
+              const box = new THREE.Box3(new THREE.Vector3(x, y, z), new THREE.Vector3(x + width, y + height, z + depth));
+              boxes!.push(box.expandByScalar(.09));
+            },
+          }, bay);
+          this.aqueductPickGeometry.set(key, boxes);
+        }
+        for (const box of boxes) {
+          if (!ray.intersectBox(box, hit)) continue;
+          const distance = hit.distanceTo(origin);
+          if (distance < nearest) { nearest = distance; picked = [tx, tz]; }
+        }
+      }
+    }
+    return picked;
+  }
+
+  private aqueductTileAt(x: number, y: number): [number, number] | null {
+    return this.raycastAqueduct(x, y) ?? this.computePointerGrid(x, y);
+  }
+
+  private updateAqueductStroke(x: number, y: number): void {
+    const grid = this.aqueductTileAt(x, y);
+    if (!grid) return;
+    const point = { gx: grid[0], gz: grid[1] };
+    if (sameTile(this.worksStroke.at(-1), point)) return;
+    this.worksStroke.push(point);
+    this.hoverGrid = grid;
+    this.updateHoverOverlay();
   }
 
   private updateBrushRing(): void {
@@ -4339,6 +4432,11 @@ export class PixelWorldRenderer {
   private onOutsidePointerDown = (e: PointerEvent) => {
     if (e.pointerType === "touch" && e.target !== this.canvas && this.activePointers.size === 1) {
       this.cancelSculptGesture();
+      if (this.worksTool?.kind === "aqueduct") {
+        this.worksStroke = [];
+        this.isPointerDown = false;
+        this.updateHoverOverlay();
+      }
     }
   };
   private onSculptPointerLeave = () => {
@@ -4347,7 +4445,7 @@ export class PixelWorldRenderer {
 
   private onPointerDown = (e: PointerEvent) => {
     // The primary touch may have started on the HUD, outside the canvas.
-    if (this.worksTool?.live && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
+    if ((this.worksTool?.live || this.worksTool?.kind === "aqueduct") && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
     this.stopWatchingConstruction();
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size >= 2) {
@@ -4399,8 +4497,11 @@ export class PixelWorldRenderer {
       this.cancelPendingOnTap = true;
       return;
     }
+    if (this.pendingAqueductDraft) return;
 
-    const g = this.computePointerGrid(e.clientX, e.clientY);
+    const g = this.worksTool?.kind === "aqueduct"
+      ? this.aqueductTileAt(e.clientX, e.clientY)
+      : this.computePointerGrid(e.clientX, e.clientY);
     this.hoverGrid = g;
     this.updateHoverOverlay();
 
@@ -4427,7 +4528,8 @@ export class PixelWorldRenderer {
         isVoxelSculptTool(this.worksTool) && this.hoverVoxel
           ? { gx: g[0], gz: g[1], vx: this.hoverVoxel[0], vz: this.hoverVoxel[1] }
           : { gx: g[0], gz: g[1] };
-      this.worksStroke = this.worksAnchor ? [this.worksAnchor, pt] : [pt];
+      const anchor = this.worksTool.kind === "aqueduct" ? this.aqueductAnchor : this.worksAnchor;
+      this.worksStroke = anchor && !sameTile(anchor, pt) ? [anchor, pt] : [pt];
       this.updateHoverOverlay();
       return;
     }
@@ -4463,7 +4565,7 @@ export class PixelWorldRenderer {
 
   private hoverAt(x: number, y: number) {
     const prevVoxel = this.hoverVoxel;
-    const g = this.computePointerGrid(x, y);
+    const g = this.worksTool?.kind === "aqueduct" ? this.aqueductTileAt(x, y) : this.computePointerGrid(x, y);
     const voxelChanged =
       Boolean(this.worksTool && isVoxelSculptTool(this.worksTool)) &&
       ((!prevVoxel && Boolean(this.hoverVoxel)) ||
@@ -4589,6 +4691,10 @@ export class PixelWorldRenderer {
       this.trackSculptPointer(e.clientX, e.clientY);
       if (this.pendingSculpt && Math.hypot(e.clientX - this.pendingSculpt.x, e.clientY - this.pendingSculpt.y) > 6)
         this.startLiveGesture(this.pendingSculpt.vox);
+      return;
+    }
+    if (this.worksTool?.kind === "aqueduct" && this.worksStroke.length && this.pointerButton === 0) {
+      this.updateAqueductStroke(e.clientX, e.clientY);
       return;
     }
     const isStroke = this.bulkSelectMode || this.worksStroke.length > 0 ||
@@ -4875,7 +4981,27 @@ export class PixelWorldRenderer {
       if (e.pointerType === "touch") this.clearSculptPointer();
       return;
     }
+    if (this.pendingAqueductDraft) return;
     if (this.worksTool && this.worksStroke.length && e.button === 0) {
+      if (this.worksTool.kind === "aqueduct") {
+        this.updateAqueductStroke(e.clientX, e.clientY);
+        const points = this.worksStroke;
+        this.worksStroke = [];
+        if (points.length === 1) {
+          this.aqueductAnchor = points[0];
+          this.updateHoverOverlay();
+        } else {
+          this.aqueductAnchor = this.worksTool.aqueductAnchor ?? null;
+          const live = this.liveAqueductDraft;
+          const draft = live?.tool === this.worksTool && live.points === points
+            ? live : { tool: this.worksTool, points, plan: planInfrastructureStroke(this.gameState, this.worksTool, points) };
+          if (draft === live) this.shownAqueductDraft = draft;
+          this.liveAqueductDraft = null;
+          this.setPendingAqueductDraft(draft);
+          this.callbacks.onInfrastructureStroke?.(draft.tool, draft.points, draft.plan);
+        }
+        return;
+      }
       const points = this.worksStroke;
       this.worksStroke = [];
       if (this.worksTool.kind === "bridge" && points.length === 1 && !this.worksAnchor && !this.gameState.infrastructure?.spans[tileKey(points[0].gx, points[0].gz)]) this.worksAnchor = points[0];

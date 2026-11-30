@@ -1,4 +1,3 @@
-import { buildAqueductBay } from "./aqueductArt";
 import { aqueductBayAt } from "./aqueductScene";
 import type { EraKey } from "./eraStyles";
 import { sharesOceanSurface } from "./coastline";
@@ -9,10 +8,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { bridgeDeckWidth, bridgeRunProfiles, type BridgeRunProfile } from "./bridgeWorks";
 import { stoneBridgeMaterials } from "./stoneBridgeArt";
 import { buildBridgeBay } from "./bridgeBay";
+import { aqueductPalette, buildAqueductBay } from "./aqueductArt";
 import { productionPeriod } from "./periods";
 import * as THREE from "three";
 import {
   DIRECTIONS,
+  aqueductPorts,
+  conduitLevel,
   bridgeGrade,
   conduitHeight,
   conduitProfile,
@@ -167,6 +169,7 @@ export class EngineeringView {
     side: THREE.DoubleSide,
   });
   private stamp = "";
+  private aqueductSelectionStamp = "";
   private terrainStamp = "";
   private beachLayout = "";
   private terrainVersion?: number;
@@ -1169,10 +1172,45 @@ export class EngineeringView {
     tool?: InfrastructureTool,
     rawPoints?: { gx: number; gz: number; vx?: number; vz?: number }[],
   ) {
+    this.aqueductSelectionStamp = "";
     this.clear(this.preview);
     if (!plan) return;
     const blocks = new Blocks();
     const col = plan.valid ? 0xf6ce70 : 0xf07962;
+
+    if (tool?.kind === "aqueduct" && plan.aqueduct) {
+      const planned = plan.aqueduct;
+      const ducts = state.infrastructure?.conduits;
+      const routeHeights = new Map(plan.points.map((point, index) => [tileKey(point.gx, point.gz), planned.heights[index]]));
+      const ghost = {
+        box(x: number, y: number, z: number, width: number, height: number, depth: number) {
+          blocks.box(x, y, z, width, height, depth, col);
+        },
+      };
+      for (const [index, point] of plan.points.entries()) {
+        const { gx, gz } = point;
+        const conduit = planned.changes.get(tileKey(gx, gz));
+        const ports = planned.ports[index];
+        const height = planned.heights[index];
+        const style = conduit?.style ?? tool.style ?? 0;
+        const heights = DIRECTIONS.map(([dx, dz], side) => {
+          if (!(ports & (1 << side))) return undefined;
+          const key = tileKey(gx + dx, gz + dz);
+          return routeHeights.get(key) ?? ducts?.[key]?.height;
+        });
+        buildAqueductBay(ghost, {
+          x: (gx + .5) * TILE_SIZE,
+          z: (gz + .5) * TILE_SIZE,
+          ground: getTerrainCell(state, gx, gz).elevation,
+          height, ports, heights, style,
+          level: conduit ? conduitLevel(conduit) : planned.upgradeLevel,
+          palette: aqueductPalette(style),
+          wet: false,
+        });
+      }
+      if (blocks.positions.length) this.preview.add(blocks.mesh(this.previewMat));
+      return;
+    }
 
     // Pure 0.25m voxel brush preview for all sculpt, shape, and water tools (no 4m tile box!)
     if (tool && isVoxelSculptTool(tool)) {
@@ -1252,6 +1290,42 @@ export class EngineeringView {
         if (horizontal)
           blocks.face([x, start, z + a], [x + 4, end, z + a], [x + 4, end, z + b], [x, start, z + b], col);
         else blocks.face([x + a, start, z], [x + b, start, z], [x + b, end, z + 4], [x + a, end, z + 4], col);
+      }
+    }
+    if (blocks.positions.length) this.preview.add(blocks.mesh(this.previewMat));
+  }
+
+  /** Show the selected conduit segments at channel height, including their actual connected arms. */
+  showAqueductSelection(state: GameState, keys: readonly string[]): void {
+    const stamp = `${state.islandId}/${state.infrastructure?.stamp ?? state.infrastructure?.revision}/${keys.join(";")}`;
+    if (stamp === this.aqueductSelectionStamp) return;
+    this.aqueductSelectionStamp = stamp;
+    this.clear(this.preview);
+    const ducts = state.infrastructure?.conduits;
+    if (!ducts) return;
+    const blocks = new Blocks(), color = 0xffdb83;
+    const half = .54, line = .12, roof = .62;
+    for (const key of keys) {
+      const duct = ducts[key];
+      if (!duct) continue;
+      const [gx, gz] = key.split(",").map(Number);
+      const x = (gx + .5) * TILE_SIZE, z = (gz + .5) * TILE_SIZE;
+      const height = duct.height + roof;
+      const ports = aqueductPorts(ducts, gx, gz);
+      for (const [side, [dx, dz]] of DIRECTIONS.entries()) {
+        if (!(ports & (1 << side))) {
+          blocks.box(x + dx * half - (dx ? line / 2 : half), height, z + dz * half - (dz ? line / 2 : half),
+            dx ? line : 2 * half, .04, dz ? line : 2 * half, color);
+          continue;
+        }
+        const neighbor = ducts[tileKey(gx + dx, gz + dz)];
+        const edgeHeight = neighbor ? (height + neighbor.height + roof) * .5 : height;
+        for (const lateral of [-half, half]) {
+          const sx = x - dz * lateral, sz = z + dx * lateral;
+          const ex = sx + dx * TILE_SIZE / 2, ez = sz + dz * TILE_SIZE / 2;
+          blocks.face([sx - dz * line, height, sz + dx * line], [ex - dz * line, edgeHeight, ez + dx * line],
+            [ex, edgeHeight, ez], [sx, height, sz], color);
+        }
       }
     }
     if (blocks.positions.length) this.preview.add(blocks.mesh(this.previewMat));
