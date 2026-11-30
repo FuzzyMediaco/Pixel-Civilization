@@ -93,10 +93,12 @@ export function SharedRegion({ room, onFocus }: { room: SharedRoom; onFocus: (po
         onClick={() => onFocus(route.local.terminal)} />
       {route.remote && <ListRow icon={<MapPin size={18} />} title={route.remote.terminal.name} subtitle="Other landing" />}
       {route.status === "inviting" && offerCode && <>
-        <label className="ui-field-block">Private connection code<input readOnly value={offerCode}
+        <label className="ui-field-block">Private connection code<input className="ui-select" readOnly value={offerCode}
           onFocus={event => event.currentTarget.select()} /></label>
         <Button icon={<Copy size={18} />} label="Copy code" onClick={() => {
-          void navigator.clipboard.writeText(offerCode).then(
+          const write = navigator.clipboard?.writeText(offerCode);
+          if (!write) { setNotice("Select and copy the connection code above."); return; }
+          void write.then(
             () => setNotice("Code copied."), () => setNotice("Select and copy the connection code above."),
           );
         }} />
@@ -128,7 +130,7 @@ export function SharedRegion({ room, onFocus }: { room: SharedRoom; onFocus: (po
           <option value="">Choose a landing</option>
           {view.terminals.map(site => <option key={site.id} value={site.id}>{site.name} · {site.gx}, {site.gz}</option>)}
         </select></label>
-        {making === "link" && <label className="ui-field-block">Connection code<input required value={joinCode}
+        {making === "link" && <label className="ui-field-block">Connection code<input className="ui-select" required value={joinCode}
           onChange={event => setJoinCode(event.target.value)} maxLength={48} /></label>}
         <Button type="submit" variant="primary" label={making === "offer" ? "Create code" : "Link landing"}
           icon={<Link2 size={18} />} disabled={busy || !terminal} />
