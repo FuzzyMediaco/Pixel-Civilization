@@ -2407,7 +2407,7 @@ export interface Hydro {
   withdrawals: Map<string, number>;
   powered: boolean;
 }
-const hydraulicCache = new WeakMap<GameState, { key: string; values: Map<boolean, Hydro> }>();
+const hydraulicCache = new WeakMap<Infrastructure | GameState, { key: string; values: Map<boolean, Hydro> }>();
 const pumpPowered = (s: GameState) =>
   s.mode === "god" || (s.metrics.powerSupply > 0 && s.metrics.powerSupply >= s.metrics.powerDemand);
 const hydraulicSides = [[0, 0], ...DIRECTIONS] as const;
@@ -2549,13 +2549,15 @@ type Pipe = {
 export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydro {
   const i = state.infrastructure, weather = state.weather;
   const wetWeather = weather === "rain" || weather === "storm";
-  const key = (i?.stamp ?? i?.revision ?? 0) + "|" + weather + "|" +
+  const key = [i?.stamp ?? i?.revision ?? 0, state.islandId, state.terrainVersion, weather].join("|") + "|" +
     Object.entries(i?.storage ?? {}).map(([k, v]) => k + ":" + v).join(";") + "|" +
     state.elements.map(e => [e.id, e.defId, e.gx, e.gz, e.level, e.spanX, e.spanZ, Number(e.connected), Number(e.onFire), Number(e.disrepair)].join("/")).join(";");
-  let cache = hydraulicCache.get(state);
+  // Simulation snapshots replace the city object but keep sharing its unchanged works.
+  const owner = i ?? state;
+  let cache = hydraulicCache.get(owner);
   if (cache?.key !== key) {
     cache = { key, values: new Map() };
-    hydraulicCache.set(state, cache);
+    hydraulicCache.set(owner, cache);
   }
   const cached = cache.values.get(powered);
   if (cached) return cached;

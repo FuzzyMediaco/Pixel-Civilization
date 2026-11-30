@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeHeatmapCells, createInitialGameState, recomputeConnectivityAndMetrics, type PlacedElement } from "../src/game/simulation";
-import { advanceReservoirs, applyInfrastructureStroke, aqueductIntakesAt, ensureInfrastructure, getTerrainCell, hydraulics, hydroHead, markInfrastructureChanged, readWaterService } from "../src/game/terrain";
+import { advanceReservoirs, applyInfrastructureStroke, aqueductIntakesAt, ensureInfrastructure, getTerrainCell, hydraulics, hydroHead, markInfrastructureChanged, readWaterService, setFacilityControl } from "../src/game/terrain";
 
 const point = (gx: number, gz = 0) => ({ gx, gz });
 const city = () => {
@@ -139,4 +139,43 @@ test("branches rejoining a narrower outlet only withdraw the delivered flow", ()
   assert.equal(water.withdrawals.get(storage.id), 12);
   advanceReservoirs(state, 2);
   assert.ok(Math.abs(infra.storage[storage.id] - 49.4) < 0.000001);
+});
+
+
+test("stable works reuse the solver across snapshots but power, fire and occupancy still invalidate flow", () => {
+  const state = city(), infra = ensureInfrastructure(state);
+  const pump = site("water_pumping_station", -1), farm = site("farms", 3);
+  state.elements.push(pump, farm);
+  assert.ok(applyInfrastructureStroke(state, { kind: "pond", depth: 1 }, [point(-1, 1)]).valid);
+  assert.ok(applyInfrastructureStroke(state, { kind: "aqueduct", height: 2 }, [point(0), point(2)]).valid);
+  const before = hydraulics(state);
+  const view = { ...state, elements: state.elements.map(element => ({ ...element })) };
+  assert.equal(hydraulics(view), before);
+  assert.equal(before.services.get(farm.id)?.irrigation, 12);
+  assert.equal(hydraulics(view, false).runs.get("0,0")?.flow, 0);
+  view.elements[0].onFire = true;
+  assert.equal(hydraulics(view).runs.get("0,0")?.flow, 0);
+  view.elements[0].onFire = false;
+  view.elements[1].gx += 1;
+  assert.equal(hydraulics(view).services.get(farm.id), undefined);
+  const copiedWorks = { ...view, infrastructure: { ...infra, conduits: {} } };
+  assert.equal(hydraulics(copiedWorks).runs.size, 0);
+});
+
+test("the shared solver reflects exact storage and changes to a God-mode held volume", () => {
+  const state = city();
+  const reservoir = site("municipal_reservoir", 3);
+  state.elements.push(reservoir);
+  assert.ok(applyInfrastructureStroke(state, { kind: "spring", depth: 1, flow: 12 }, [point(-1)]).valid);
+  assert.ok(applyInfrastructureStroke(state, { kind: "aqueduct", height: 2, level: true, outlet: "east" }, [point(0), point(2)]).valid);
+  setFacilityControl(state, reservoir.id, "heldStorage", 10.25);
+  advanceReservoirs(state, 2);
+  const first = hydraulics(state);
+  assert.equal(first.services.get(reservoir.id)?.stored, 10.25);
+  setFacilityControl(state, reservoir.id, "heldStorage", 10.3);
+  advanceReservoirs(state, 2);
+  const next = { ...state, elements: state.elements.map(element => ({ ...element })) };
+  const second = hydraulics(next);
+  assert.notEqual(second, first);
+  assert.equal(second.services.get(reservoir.id)?.stored, 10.3);
 });
