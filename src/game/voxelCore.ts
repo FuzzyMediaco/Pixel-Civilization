@@ -639,7 +639,7 @@ export function getDimmedVoxelMaterial(): THREE.MeshStandardMaterial {
 
 let greedyMaskScratch = new Int32Array(4096);
 
-export function buildVoxelGeometry(vox: PixelVox, scale = VOXEL_SIZE, split?: { axis: 0 | 2; cuts: readonly number[] }): THREE.BufferGeometry {
+export function buildVoxelGeometry(vox: PixelVox, scale = VOXEL_SIZE, split?: { axis: 0 | 2; cuts: readonly number[] }, preserveGrid = false): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const colors: number[] = [];
@@ -801,7 +801,8 @@ export function buildVoxelGeometry(vox: PixelVox, scale = VOXEL_SIZE, split?: { 
 
       const canMergeU = ai0 === ai1 && ai2 === ai3;
       const canMergeV = ai0 === ai3 && ai1 === ai2;
-      if (canMergeU || canMergeV) {
+      // A graded deck must keep its grid vertices through bends, shoulders and crests.
+      if (!preserveGrid && (canMergeU || canMergeV)) {
         let bucket = faceSlices[fi].get(sliceW);
         if (!bucket) {
           bucket = { minU: u, maxU: u, minV: v, maxV: v, items: [] };

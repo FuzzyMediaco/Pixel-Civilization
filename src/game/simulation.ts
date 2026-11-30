@@ -6,6 +6,8 @@ import { railFreightBonus, railServedSites } from "./railOperations";
 import {syncCatalogBridges} from "./catalogBridge";
 import {chooseRoadAxis,corridorConflict} from "./roadCorridors";
 import {roadWidth,type RoadAxis} from "./roadStandards";
+import { isGradeRoad, planRoadGrades, type RoadGrade } from "./roadGrades";
+import { applyRoadEarthworks } from "./roadEarthworks";
 import {railSpanAllows, crossingPieces, crossingUpgradePrice, bridgeTier} from "./bridgeWorks";
 import { activeBlessing, advanceFaith, BLESSINGS, evacuate, faithServices, isSanctuary, repelInvasion, rehouseResidents, sanctuaryPopulation, type FaithRecord } from "./faith";
 import { advancePatrol, findPatrolDispatch } from "./policeDispatch";
@@ -35,7 +37,7 @@ import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction } from "./terrainInteraction";
 import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
 import { estateSite, levelRects, rotateVec } from "./villaEstate";
-import { markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
+import { markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -171,6 +173,8 @@ export interface PlacedElement {
   /** Saved coastline grade for beach plots and their sandy facilities. */
   beachGrade?: 1 | 2;
   roadAxis?: RoadAxis;
+  /** World-space heights of a graded surface road. */
+  roadGrade?: RoadGrade;
   crossingAxis?: "x" | "z";
   pedestrianDeck?: boolean;
   lockCycleAt?: number;
@@ -930,7 +934,7 @@ export function migrateCenteredHighways(state: GameState): void {
   state.centeredHighways = true;
 }
 
-export function planConstruction(state: GameState, selected: CivElementDef, gx: number, gz: number, brushLevel: number, preferred: number, faceManually=false, strokeAxis?: RoadAxis, occupancy = buildOccupancyMap(state.elements)) {
+export function planConstruction(state: GameState, selected: CivElementDef, gx: number, gz: number, brushLevel: number, preferred: number, faceManually=false, strokeAxis?: RoadAxis, occupancy = buildOccupancyMap(state.elements), checkBudget = true) {
   const network = selected.isNetwork ? planNetworkPlacement(state, selected, gx, gz, occupancy) : undefined;
   const def = ELEMENT_BY_ID[network?.defId ?? selected.id];
   const level = Math.min(getMaxPlacementLevel(def, state.mode), Math.max(1, Math.trunc(brushLevel) || 1));
@@ -938,7 +942,7 @@ export function planConstruction(state: GameState, selected: CivElementDef, gx: 
   const rotation = faceManually && !def.isNetwork ? preferred : def.domain === "coast_or_water" && !def.isNetwork
     ? shoreRotation(state, def, gx, gz, sx, sz, preferred, occupancy)
     : autoFrontageRotation(def, gx, gz, sx, sz, preferred, occupancy,
-      (width,height)=>checkPlacementValid(state,def,gx,gz,width,height,undefined,occupancy).valid);
+      (width,height)=>checkPlacementValid(state,def,gx,gz,width,height,undefined,occupancy).valid, state);
   const [spanX, spanZ] = rotation % 2 ? [sz, sx] : [sx, sz];
   const check = network ? { valid: network.ok, reason: network.reason } : checkPlacementValid(state, def, gx, gz, spanX, spanZ, undefined, occupancy);
   const roadAxis=roadWidth(def.id)>1?(strokeAxis ?? chooseRoadAxis(gx,gz,preferred,occupancy)):undefined;
@@ -949,14 +953,16 @@ export function planConstruction(state: GameState, selected: CivElementDef, gx: 
     check.reason = lock;
   }
   const cost = constructionCost(state, def, level);
-  if (check.valid && cost > 0 && cost > state.money) {
+  if (checkBudget && check.valid && cost > 0 && cost > state.money) {
     check.valid = false;
     check.reason = `Need $${cost.toLocaleString()} to build ${def.name}.`;
   }
   return { ...check, cost, def, level, rotation, spanX, spanZ, roadAxis, overWater: Boolean(network?.overWater), replaceId: network?.replaceId, pedestrianDeck: !!network?.overWater && PEDESTRIAN_IDS.has(selected.id) };
 }
 
-export function planRelocation(state: GameState, el: PlacedElement, gx: number, gz: number) {
+export function planRelocation(state: GameState, el: PlacedElement, gx: number, gz: number): {
+  valid: boolean; reason?: string; underlay?: PlacedElement; roadGrade?: RoadGrade;
+} {
   if(state.infrastructure?.spans[`${el.gx},${el.gz}`])return {valid:false,reason:"Move the entire crossing by removing its deck in Public works and drawing a new run.",underlay:undefined};
   const def = ELEMENT_BY_ID[el.defId];
   const ignore = new Set([el.id]);
@@ -970,7 +976,11 @@ export function planRelocation(state: GameState, el: PlacedElement, gx: number, 
     }
   }
   if(el.roadAxis){const reason=corridorConflict(gx,gz,1,1,el.defId,el.roadAxis,buildOccupancyMap(state.elements,ignore),(x,z,bounds)=>dryRoadSurface(state,x,z,bounds));if(reason)return {valid:false,reason,underlay};}
-  return { ...checkPlacementValid(state, def, gx, gz, el.spanX, el.spanZ, ignore), underlay };
+  const check = checkPlacementValid(state, def, gx, gz, el.spanX, el.spanZ, ignore);
+  const target = { ...el, gx, gz, overWater: Boolean(underlay) || getTileTerrainKind(gx, gz, state) !== "land" };
+  if (!check.valid || !isGradeRoad(state, target)) return { ...check, underlay };
+  const grade = planRoadGrades(state, [target], buildOccupancyMap(state.elements, ignore));
+  return { valid: grade.valid, reason: grade.reason, underlay, roadGrade: grade.profiles[`${gx},${gz}`] };
 }
 
 export function relocatePlacedElement(state: GameState, el: PlacedElement, gx: number, gz: number): boolean {
@@ -983,6 +993,10 @@ export function relocatePlacedElement(state: GameState, el: PlacedElement, gx: n
   el.overWater = Boolean(plan.underlay) || (ELEMENT_BY_ID[el.defId].isRoadNetwork && getTileTerrainKind(gx, gz, state) !== "land");
   el.gx = gx;
   el.gz = gz;
+  if (plan.roadGrade) {
+    el.roadGrade = plan.roadGrade;
+    applyRoadEarthworks(state, [el]);
+  } else delete el.roadGrade;
   moveVesselBerth(state, el);
   el.animProgress = 0.85;
   el.animKind = "place";
@@ -1040,6 +1054,16 @@ export function planGroupRelocation(state: GameState, ids: readonly string[], gx
       (x,z,bounds)=>dryRoadSurface(state,x,z,bounds));
     if (reason) return invalid(reason);
   }
+  const roads = targets.filter(target => isGradeRoad(state, target));
+  if (roads.length) {
+    const grade = planRoadGrades(state, roads, footprint);
+    if (!grade.valid) return invalid(grade.reason ?? "The road cannot fit this terrain.");
+    for (const target of roads) {
+      const profile = grade.profiles[`${target.gx},${target.gz}`];
+      if (profile) target.roadGrade = profile;
+      else delete target.roadGrade;
+    }
+  }
   return { valid: true, reason: undefined, targets };
 }
 
@@ -1064,6 +1088,7 @@ export function relocateGroup(state: GameState, ids: readonly string[], gx: numb
     const target = targets.get(el.id);
     return target ? { ...target, animProgress: 0.85, animKind: "place" } : el;
   });
+  applyRoadEarthworks(state, state.elements.filter(el => targets.has(el.id) && el.roadGrade));
   recomputeConnectivityAndMetrics(state);
   return plan;
 }
@@ -1083,6 +1108,7 @@ export function getNetworkConnMask(
   el: Pick<PlacedElement, "defId" | "gx" | "gz" | "overWater" | "crossingAxis" | "edgeOverrides">,
   occIn?: Map<string, PlacedElement>,
   state?: GameState,
+  gradeAware = true,
 ): number {
   const def = ELEMENT_BY_ID[el.defId];
   if (!def?.isNetwork) return 0;
@@ -1119,7 +1145,9 @@ export function getNetworkConnMask(
     } else if (def.isWaterFeature) {
       if (nbDef.isWaterFeature || nb.waterUnderlay || nb.overWater || nbDef.archetype === "dock_pier") mask |= roadBit;
     } else if (def.isRoadNetwork) {
-      if (nbDef.isRoadNetwork && roadPortOpen(state,el.gx,el.gz,dx,dz)) {
+      if (nbDef.isRoadNetwork && (state && gradeAware
+        ? roadConnectionOpen(state, el.gx, el.gz, dx, dz, occ)
+        : roadPortOpen(state, el.gx, el.gz, dx, dz))) {
         mask |= roadBit;
         if (networkDeckClass(nbDef) !== myDeck) mask |= rampBit;
       }
@@ -1358,7 +1386,8 @@ function analyzeRoadNetwork(elements: PlacedElement[], state?:GameState, occ=bui
           const nx = cx + dx, nz = cz + dz;
           const neighbor = `${nx},${nz}`;
           const next = nodeKey(neighbor, dx);
-          if (!roadTiles.has(neighbor) || component.has(next) || !roadPortOpen(state,cx,cz,dx,dz)) continue;
+          if (!roadTiles.has(neighbor) || component.has(next)) continue;
+          if (state && !roadConnectionOpen(state, cx, cz, dx, dz, occ)) continue;
           component.set(next, sequence);
           queue.push([nx, nz, Math.abs(dx)]);
         }

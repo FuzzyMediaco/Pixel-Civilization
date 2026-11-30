@@ -11,7 +11,7 @@ import {
   type PlacedElement,
   type GameState,
 } from "./simulation";
-import { DIRECTIONS, roadPortOpen, surfaceTravelHeight, tileKey } from "./terrain";
+import { DIRECTIONS, roadConnectionOpen, tileKey } from "./terrain";
 import { travelSignature, type Point } from "./travelNetwork";
 
 export interface RoadGate {
@@ -46,16 +46,6 @@ interface RoadTile {
 const node = (gx: number, gz: number): RoadNode => ({ gx, gz, gates: [], exits: [] });
 export function ambientTrafficFactor(hour: number) {
   return rushHourFactor(hour);
-}
-
-function pavementAtEdge(s: GameState, gx: number, gz: number, dx: number, dz: number) {
-  const span = s.infrastructure?.spans[tileKey(gx, gz)];
-  const axis = dx ? "x" : "z",
-    sign = dx || dz;
-  // Plan the connected, lowered road. Temporary lift openings queue approaching cars at runtime.
-  if (span && !span.run.startsWith("junction-") && span.axis === axis)
-    return span.direction === sign ? span.endHeight : span.startHeight;
-  return surfaceTravelHeight(s, gx, gz, axis, sign > 0 ? 1 : 0);
 }
 
 function buildRoutes(s: GameState): RoadTripNetwork {
@@ -107,11 +97,9 @@ function buildRoutes(s: GameState): RoadTripNetwork {
     const { gx, gz } = tile.vertical;
     for (const [dx, dz] of DIRECTIONS) {
       const other = streets.get(tileKey(gx + dx, gz + dz));
-      if (!other || !roadPortOpen(s, gx, gz, dx, dz)) continue;
+      if (!other || !roadConnectionOpen(s, gx, gz, dx, dz, occ, 1.25)) continue;
       const axis = dx ? "x" : "z";
       if ((tile.axis && tile.axis !== axis) || (other.axis && other.axis !== axis)) continue;
-      if (Math.abs(pavementAtEdge(s, gx, gz, dx, dz) - pavementAtEdge(s, gx + dx, gz + dz, -dx, -dz)) > 1.25)
-        continue;
       // A permanently held signal admits its selected approach only. Automatic signals pause cars during motion.
       const light = s.infrastructure?.streets[tileKey(gx + dx, gz + dz)]?.signal;
       if ((light === "east" && !dx) || (light === "north" && !dz)) continue;

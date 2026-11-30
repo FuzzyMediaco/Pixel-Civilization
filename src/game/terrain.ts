@@ -1,7 +1,8 @@
 import { AQUEDUCT_LEVELS, AQUEDUCT_TILE_COST, AQUEDUCT_UNLOCK_STAGE, type AqueductLevel } from "./aqueductLevels";
 export { AQUEDUCT_LEVELS, AQUEDUCT_TILE_COST, AQUEDUCT_UNLOCK_STAGE, type AqueductLevel } from "./aqueductLevels";
-import {corridorConflict,shoulderAt} from "./roadCorridors";
+import {corridorArt,corridorConflict,shoulderAt} from "./roadCorridors";
 import {roadWidth,standardRoadLanes} from "./roadStandards";
+import { getRoadGrade, isGradeRoad, roadNaturalPavementHeight, sampleRoadMeshHeight, type RoadGrade } from "./roadGrades";
 import {FARM_ANCHOR_IDS,FARM_MODULE_IDS} from "./expansionCatalog";
 import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, type RailBridgeKind} from "./bridgeWorks";
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
@@ -2285,6 +2286,7 @@ export function registerRoadDemand(state: GameState, gx: number, gz: number, dx:
   else if (dz !== 0) plan.north += weight;
 }
 export function roadTravelOpen(state: GameState, gx: number, gz: number, dx: number, dz: number): boolean {
+  if (Math.abs(dx) + Math.abs(dz) === 1 && !roadGradeSeamOpen(state, gx - dx, gz - dz, dx, dz)) return false;
   const i = state.infrastructure,
     k = tileKey(gx, gz),
     s = i?.spans[k],
@@ -2314,9 +2316,10 @@ const streetOccupancy = new WeakMap<
     length: number;
     map: Map<string, PlacedElement>;
     profiles: Map<string, ReturnType<typeof networkRoadProfile>>;
+    grades: Map<string, RoadGrade | undefined>;
   }
 >();
-function builtStreet(state: GameState, x: number, z: number) {
+function streetSnapshot(state: GameState) {
   let cached = streetOccupancy.get(state.elements);
   if (!cached || cached.length !== state.elements.length || cached.revision !== (state.infrastructure?.revision ?? 0)) {
     cached = {
@@ -2324,42 +2327,114 @@ function builtStreet(state: GameState, x: number, z: number) {
       length: state.elements.length,
       map: occupiedMap(state),
       profiles: new Map(),
+      grades: new Map(),
     };
     streetOccupancy.set(state.elements, cached);
   }
+  return cached;
+}
+function builtStreet(state: GameState, x: number, z: number) {
+  const cached = streetSnapshot(state);
   const key = tileKey(x, z);
   if (cached.profiles.has(key)) return cached.profiles.get(key);
   const e = cached.map.get(key);
   if (!e || !["bridges", "stone_bridges", "suspension_bridges", "over_passes", "underpasses"].includes(e.defId)) return;
-  const mask = getNetworkConnMask(state.elements, e, cached.map, state),
+  const mask = getNetworkConnMask(state.elements, e, cached.map, state, false),
     variant = e.defId + ":" + mask;
   if (!roadProfiles.has(variant)) roadProfiles.set(variant, networkRoadProfile(e.defId, mask));
   const p = roadProfiles.get(variant);
   cached.profiles.set(key, p);
   return p;
 }
-export function surfaceTravelHeight(
+function roadSurfaceAt(
   state: GameState,
   gx: number,
   gz: number,
+  localX: number,
+  localZ: number,
   axis: "x" | "z",
-  fraction: number,
+  occupancy: ReadonlyMap<string, PlacedElement> | undefined,
+  nativePavedTop: boolean,
 ): number {
-  const s = state.infrastructure?.spans[tileKey(gx, gz)];
-  if (!s || s.axis !== axis || s.run.startsWith("junction-")) {
-    const c = getTerrainCell(state, gx, gz),
-      profile = builtStreet(state, gx, gz);
-    if (!profile) return c.elevation;
-    const v = Math.max(0, Math.min(15, Math.floor(fraction * 16)));
-    const idx = axis === "x" ? v * 16 + 8 : 8 * 16 + v;
-    const offset =
-      profile.elevatedAxis < 0 || profile.elevatedAxis === (axis === "x" ? 1 : 0)
-        ? profile.heights[idx] * VOXEL_SIZE
-        : 0;
-    return (c.depth ? c.waterLevel + 0.25 : c.elevation + 0.025) + offset;
+  const key = tileKey(gx, gz), span = state.infrastructure?.spans[key];
+  if (span && span.axis === axis && !span.run.startsWith("junction-")) {
+    const fraction = axis === "x" ? localX : localZ;
+    const progress = clip(span.direction < 0 ? 1 - fraction : fraction, 0, 1);
+    return span.startHeight + (span.endHeight - span.startHeight) * progress + liftProgress(state, span) * LIFT_TRAVEL;
   }
-  const progress = clip(s.direction < 0 ? 1 - fraction : fraction, 0, 1);
-  return s.startHeight + (s.endHeight - s.startHeight) * progress + liftProgress(state, s) * LIFT_TRAVEL;
+  if (!span) {
+    const cached = occupancy ? undefined : streetSnapshot(state);
+    const occupied = occupancy ?? cached?.map;
+    const road = occupied?.get(key);
+    const reuse = cached && !road?.roadGrade;
+    if (reuse && !cached.grades.has(key)) cached.grades.set(key, getRoadGrade(state, gx, gz, occupied));
+    const grade = reuse ? cached.grades.get(key) : getRoadGrade(state, gx, gz, occupied);
+    if (grade) {
+      const corridor = road?.roadAxis && occupied ? corridorArt(road, occupied) : undefined;
+      return sampleRoadMeshHeight(grade, (localX - 0.5) * TILE_SIZE, (localZ - 0.5) * TILE_SIZE, corridor);
+    }
+    if (nativePavedTop && road && isGradeRoad(state, road)) return roadNaturalPavementHeight(state, gx, gz);
+  }
+  const cell = getTerrainCell(state, gx, gz), profile = builtStreet(state, gx, gz);
+  if (!profile) return cell.elevation;
+  const x = clip(Math.floor(localX * 16), 0, 15), z = clip(Math.floor(localZ * 16), 0, 15);
+  const offset = profile.elevatedAxis < 0 || profile.elevatedAxis === (axis === "x" ? 1 : 0)
+    ? profile.heights[x * 16 + z] * VOXEL_SIZE : 0;
+  return (cell.depth ? cell.waterLevel + 0.25 : cell.elevation + 0.025) + offset;
+}
+
+/** Road surface at normalized tile coordinates. Profiled ground roads return absolute pavement height. */
+export function roadPavementAt(
+  state: GameState, gx: number, gz: number, localX: number, localZ: number, axis: "x" | "z",
+  occupancy?: ReadonlyMap<string, PlacedElement>,
+): number {
+  return roadSurfaceAt(state, gx, gz, localX, localZ, axis, occupancy, true);
+}
+
+export function surfaceTravelHeight(state: GameState, gx: number, gz: number, axis: "x" | "z", fraction: number): number {
+  return roadSurfaceAt(state, gx, gz, axis === "x" ? fraction : 0.5, axis === "z" ? fraction : 0.5, axis, undefined, false);
+}
+
+function roadEdgeHeight(
+  state: GameState, gx: number, gz: number, dx: number, dz: number,
+  occupancy: ReadonlyMap<string, PlacedElement>, nativePavedTop: boolean,
+): number {
+  const span = state.infrastructure?.spans[tileKey(gx, gz)], axis = dx ? "x" : "z";
+  // Evaluate the landing with a lift lowered. Signals and opening lifts manage queues separately.
+  if (span && !span.run.startsWith("junction-") && span.axis === axis)
+    return span.direction === (dx || dz) ? span.endHeight : span.startHeight;
+  return roadSurfaceAt(state, gx, gz, (dx + 1) * 0.5, (dz + 1) * 0.5, axis, occupancy, nativePavedTop);
+}
+
+/** Static edge height for route planning, with any moving bridge deck in its lowered position. */
+export function roadPavementEdge(
+  state: GameState, gx: number, gz: number, dx: number, dz: number,
+  occupancy: ReadonlyMap<string, PlacedElement>,
+): number {
+  return roadEdgeHeight(state, gx, gz, dx, dz, occupancy, true);
+}
+
+/** Physical continuity is required at any explicitly profiled road, with optional legacy car tolerance. */
+export function roadGradeSeamOpen(
+  state: GameState, gx: number, gz: number, dx: number, dz: number,
+  occupancy = streetSnapshot(state).map as ReadonlyMap<string, PlacedElement>, legacyHeightTolerance?: number,
+): boolean {
+  const nx = gx + dx, nz = gz + dz;
+  const explicitlyGraded = Boolean(occupancy.get(tileKey(gx, gz))?.roadGrade || occupancy.get(tileKey(nx, nz))?.roadGrade);
+  const tolerance = explicitlyGraded ? 0.05 : legacyHeightTolerance;
+  if (tolerance === undefined) return true;
+  const from = roadEdgeHeight(state, gx, gz, dx, dz, occupancy, explicitlyGraded);
+  const to = roadEdgeHeight(state, nx, nz, -dx, -dz, occupancy, explicitlyGraded);
+  return Math.abs(from - to) <= tolerance;
+}
+
+/** Shared road adjacency. Parcel-facing openings still use roadPortOpen directly. */
+export function roadConnectionOpen(
+  state: GameState | undefined, gx: number, gz: number, dx: number, dz: number,
+  occupancy?: ReadonlyMap<string, PlacedElement>, legacyHeightTolerance?: number,
+): boolean {
+  return roadPortOpen(state, gx, gz, dx, dz) &&
+    (!state || roadGradeSeamOpen(state, gx, gz, dx, dz, occupancy, legacyHeightTolerance));
 }
 export interface WaterService {
   freshwater: number;

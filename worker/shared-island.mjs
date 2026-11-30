@@ -462,7 +462,7 @@ export class SharedIsland extends DurableObject {
       const ownerOnly = ["speed", "era", "weather"].includes(command.kind) || (command.kind === "project" && command.action !== "complete");
       if (ownerOnly && member.role !== "owner") return reply("Only the owner controls those settings.");
       if (!Number.isSafeInteger(data.base) || data.base < 0 || data.base > this.revision ||
-        (command.kind !== "place" && data.base !== this.revision)) {
+        ((command.kind !== "place" || command.reviewedRoute === true) && data.base !== this.revision)) {
         return reply("The island changed while you were editing. Try again on the updated map.");
       }
       if (command.kind === "undo" && this.undoActor !== player.user) return reply("Undo is available for your latest edit if nobody has changed the island since.");

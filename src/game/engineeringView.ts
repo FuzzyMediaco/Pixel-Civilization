@@ -136,7 +136,7 @@ const terrainChunkSize = 4;
 const terrainChunkKey = (gx: number, gz: number) =>
   tileKey(Math.floor(gx / terrainChunkSize), Math.floor(gz / terrainChunkSize));
 
-type TerrainTile = { gx: number; gz: number; cell: TerrainCell; signature: string; patch?: VoxelTilePatch };
+type TerrainTile = { gx: number; gz: number; cell: TerrainCell; signature: string; patch?: VoxelTilePatch; gradedRoad: boolean };
 const hasVoxelGround = (patch?: VoxelTilePatch) => Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length));
 const previewableTerrain = (tile: TerrainTile) => hasVoxelGround(tile.patch) || !tile.cell.gateKind;
 
@@ -248,7 +248,14 @@ export class EngineeringView {
   private syncTerrain(state: GameState) {
     const infra = state.infrastructure;
     const version = state.terrainVersion ?? 1;
-    const stamp = [state.islandId, version, infra?.coastlineStamp ?? infra?.stamp ?? infra?.revision].join("/");
+    const coarseRoads = new Set<string>();
+    if (infra?.voxels) for (const road of state.elements) {
+      if (!road.roadGrade) continue;
+      const key = tileKey(road.gx, road.gz);
+      if (infra.cells[key] && !infra.voxels[key]) coarseRoads.add(key);
+    }
+    const stamp = [state.islandId, version, infra?.coastlineStamp ?? infra?.stamp ?? infra?.revision,
+      ...coarseRoads].join("/");
     if ((!infra || infra.coastlineStamp !== undefined) && stamp === this.terrainStamp) return;
     if (stamp !== this.terrainStamp) this.endSculptPreview();
     this.terrainStamp = stamp;
@@ -266,9 +273,9 @@ export class EngineeringView {
     for (const [key, cell] of Object.entries(infra?.cells ?? {})) {
       const [gx, gz] = key.split(",").map(Number);
       const patch = infra?.voxels?.[key], signature = JSON.stringify(cell);
-      const tile = { gx, gz, cell, signature, patch };
+      const tile = { gx, gz, cell, signature, patch, gradedRoad: coarseRoads.has(key) };
       const old = this.terrainTiles.get(key);
-      if (!old || old.signature !== signature || old.patch !== patch || version !== this.terrainVersion ||
+      if (!old || old.signature !== signature || old.patch !== patch || old.gradedRoad !== tile.gradedRoad || version !== this.terrainVersion ||
           (patch?.beach?.length && beachLayout !== this.beachLayout)) markAround(gx, gz);
       next.set(key, tile);
       const chunkKey = terrainChunkKey(gx, gz);
@@ -429,7 +436,7 @@ export class EngineeringView {
     }
     this.mask.needsUpdate = true;
   }
-  private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks) {
+  private meshTerrainTile(state: GameState, { gx, gz, cell, patch, gradedRoad }: TerrainTile, solid: Blocks) {
     const x = gx * 4, z = gz * 4;
     const maskPixel = cellIndex(gx, gz) * 4;
     const hasVoxels = hasVoxelGround(patch);
@@ -550,7 +557,11 @@ export class EngineeringView {
           [dx, dz],
         ])
           if (ox || oz) {
-            const nb = state.infrastructure?.cells[tileKey(gx + ox, gz + oz)];
+            const key = tileKey(gx + ox, gz + oz);
+            const nb = state.infrastructure?.cells[key];
+            // The voxel bank already has a vertical face down to this roadbed.
+            // Its tile-wide average can be higher than the cut below the road mouth.
+            if (gradedRoad && dry && nb && nb.elevation > base && hasVoxelGround(state.infrastructure?.voxels?.[key])) return base;
             if (!nb) return naturalElevation(x + coords[ix], z + coords[iz], state.terrainVersion);
             total += nb.elevation;
             count++;

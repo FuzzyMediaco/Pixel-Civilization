@@ -11,6 +11,7 @@ import {
 import { settleStreetFacing } from "./streetFacing";
 import { crossingPieces } from "./bridgeWorks";
 import { strokeRoadAxis } from "./roadCorridors";
+import { applyRoadRegrade, applyRoadRoute, type RoadRegradeScope } from "./roadConstruction";
 import { restyleGroup, type StyleChoice } from "./bulkStyle";
 import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
@@ -46,7 +47,8 @@ export type SharedFacilityCommand =
   | { kind: "facility"; id: string; key: "heldStorage"; value?: number };
 
 export type SharedCommand =
-  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean }
+  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean; reviewedRoute?: boolean }
+  | { kind: "regrade-road"; id: string; scope: RoadRegradeScope; expected: string }
   | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
   | { kind: "move"; id: string; gx: number; gz: number }
   | { kind: "level"; id: string; level: number }
@@ -157,6 +159,11 @@ function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>,
   const rotation = Number.isInteger(cmd.rotation) && cmd.rotation >= 0 && cmd.rotation <= 3 ? cmd.rotation : 0;
   const level = Number.isInteger(cmd.level) ? cmd.level : 1;
   const manual = cmd.faceManually === true;
+  if (def.isRoadNetwork) {
+    const route = applyRoadRoute(state, def.id, points, level, rotation, manual, cmd.variant, id, true);
+    if (!route.valid) throw Error(route.reason || "This route is unavailable.");
+    return "Built " + def.name + (route.placed.length > 1 ? " ×" + route.placed.length : "");
+  }
   for (const [i, { gx, gz }] of points.entries()) {
     const prior = points[i - 1];
     if (prior && Math.abs(prior.gx - gx) + Math.abs(prior.gz - gz) !== 1) throw Error("The route must be continuous.");
@@ -461,6 +468,13 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
   }
   if (state.gameOver) throw Error("This island has reached the end of its Survival run.");
   if (cmd.kind === "place") label = place(state, cmd, id);
+  else if (cmd.kind === "regrade-road") {
+    if (typeof cmd.id !== "string" || (cmd.scope !== "segment" && cmd.scope !== "connected") ||
+        typeof cmd.expected !== "string" || !/^\d{1,3}:[a-z0-9]{1,8}$/.test(cmd.expected)) throw Error("Select the road again before regrading.");
+    const route = applyRoadRegrade(state, cmd.id, cmd.scope, cmd.expected);
+    if (!route.valid) throw Error(route.reason || "This route cannot be regraded.");
+    label = route.roads.length > 1 ? "Regraded road route" : "Regraded road";
+  }
   else if (cmd.kind === "live-sculpt") return applyLiveSculpt(state, cmd);
   else if (cmd.kind === "sculpt" || cmd.kind === "works") {
     let tool: InfrastructureTool;
