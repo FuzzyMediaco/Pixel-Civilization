@@ -9,7 +9,7 @@ import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, stageForCityCapability, transfer } from "./cityEconomy";
 import { SculptSession, type SculptTile } from "./sculptEngine";
 export { SculptSession } from "./sculptEngine";
-import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
+import { ELEMENT_BY_ID,getMaxElementLevel,type CivElementDef } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { networkRoadProfile } from "./designs/networks";
@@ -900,7 +900,7 @@ function planAqueductRoute(state: GameState, tool: InfrastructureTool, input: Gr
     if (!old || height !== old.height) {
       const element = occupancy.get(key);
       const def = element && ELEMENT_BY_ID[element.defId];
-      if (def && !def.isNetwork && !def.passiveNature && !sourceIds.has(def.id) && !receiverIds.has(def.id))
+      if (!aqueductAllowsSite(def))
         return fail("Aqueducts arch over roads, rails, water and parks, but not over buildings.", points);
       const minimumRise = tool.level || def?.isNetwork ? CONDUIT_CLEARANCE : 0.25;
       const reason = aqueductHeightProblem(state,p.gx,p.gz,height,minimumRise);
@@ -1535,7 +1535,7 @@ function canRestoreAqueducts(
   return restored.every(change => {
     const [gx,gz] = conduitCoords(change.key);
     const def = ELEMENT_BY_ID[occupancy.get(change.key)?.defId ?? ""];
-    if (def && !def.isNetwork && !def.passiveNature && !sourceIds.has(def.id) && !receiverIds.has(def.id)) return false;
+    if (!aqueductAllowsSite(def)) return false;
     return !aqueductHeightProblem(snapshot,gx,gz,change.conduit!.height,def?.isNetwork ? CONDUIT_CLEARANCE : 0.25);
   });
 }
@@ -1969,6 +1969,11 @@ const receiverIds = new Set([
   "rainwater_cathedral",
   "aqueduct",
 ]);
+/** Sites that may share an aqueduct tile without blocking its channel or the ground crossing. */
+export function aqueductAllowsSite(def?: CivElementDef): boolean {
+  return !def || Boolean(def.isNetwork || def.passiveNature || sourceIds.has(def.id) || receiverIds.has(def.id));
+}
+
 const sourcePressure = (id: string) =>
   id === "water_pumping_station" || id === "desalination_plant" ? 20 : id === "mountains" ? 12 : 5;
 function occupiedMap(state: GameState) {
