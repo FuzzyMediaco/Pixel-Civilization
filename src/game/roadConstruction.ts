@@ -61,13 +61,13 @@ function pendingRoad(id: string, piece: RoadConstructionPiece, variant: number, 
   };
 }
 
-function sameRoadUse(placed: PlacedElement | undefined, def: CivElementDef): placed is PlacedElement {
+function sameRoadUse(placed: PlacedElement | undefined, def: CivElementDef): boolean {
   return Boolean(placed && ELEMENT_BY_ID[placed.defId]?.isRoadNetwork &&
     (PEDESTRIAN_IDS.has(def.id) === (PEDESTRIAN_IDS.has(placed.defId) || placed.pedestrianDeck === true)));
 }
 
 /** A drag can start or finish on a building. Its adjoining open driveway is the route endpoint. */
-function drivewayEndpoint(points: readonly GridPoint[], start: number, end: number, step: 1 | -1,
+function drivewayEndpoint(state: GameState, points: readonly GridPoint[], start: number, end: number, step: 1 | -1,
   defId: string, occupancy: ReadonlyMap<string, PlacedElement>): number {
   const ownerAt = (i: number) => occupancy.get(tileKey(points[i].gx, points[i].gz));
   const lot = ownerAt(start);
@@ -76,8 +76,10 @@ function drivewayEndpoint(points: readonly GridPoint[], start: number, end: numb
   while (edge !== end && ownerAt(edge) === lot) edge += step;
   if (ownerAt(edge) === lot) return start;
   // The grade solver checks the height separately. This check preserves the lot's actual gate and rotation.
-  const access = roadSiteAccess({ ...points[edge], defId }, occupancy);
-  return access.some(port => port.site.id === lot.id && port.kind === "drive") ? edge : start;
+  const point = points[edge];
+  const access = roadSiteAccess({ ...point, defId }, occupancy);
+  return access.some(port => port.site.id === lot.id && port.kind === "drive" &&
+    roadPortOpen(state, point.gx, point.gz, port.dx, port.dz)) ? edge : start;
 }
 
 /** Stage, terrain, occupancy, bridge conversions and grades form a single preview. */
@@ -89,8 +91,8 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
   if (!def?.isRoadNetwork) return {...empty, reason: "Choose a road, path, or bridge."};
   if (!drawn?.length) return {...empty, reason: "Draw a continuous route inside the island."};
   if (state.gameOver) return {...empty, reason: "This island has reached the end of its Survival run."};
-  const start = drawn.length > 1 ? drivewayEndpoint(drawn, 0, drawn.length - 1, 1, def.id, occupancy) : 0;
-  const end = drawn.length > 1 ? drivewayEndpoint(drawn, drawn.length - 1, start, -1, def.id, occupancy) : 0;
+  const start = drawn.length > 1 ? drivewayEndpoint(state, drawn, 0, drawn.length - 1, 1, def.id, occupancy) : 0;
+  const end = drawn.length > 1 ? drivewayEndpoint(state, drawn, drawn.length - 1, start, -1, def.id, occupancy) : 0;
   const points = drawn.slice(start, end + 1);
 
   const terrainPlan = {...state, economy: state.economy && {...state.economy, raw: {...state.economy.raw}}};
@@ -105,7 +107,7 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
     if (seen.has(key)) continue;
     seen.add(key);
     const existing = occupancy.get(key);
-    if (sameRoadUse(existing, def)) {
+    if (existing && sameRoadUse(existing, def)) {
       reused.push(existing);
       continue;
     }

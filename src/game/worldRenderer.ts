@@ -134,6 +134,7 @@ export interface PendingNetworkStroke {
   defId: string;
   points: GridPoint[];
   switchback?: boolean;
+  detourSearching?: boolean;
   /** A held road preview is frozen until Apply. Commit revalidates against the current state. */
   roadPlan?: ReturnType<typeof planRoadRoute>;
 }

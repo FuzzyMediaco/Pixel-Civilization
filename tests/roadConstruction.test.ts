@@ -113,6 +113,12 @@ test("drawing from a cottage stops at its open driveway in both local and Shared
   const closed = planRoadRoute(city, "dirt_roads", samples, 1, 0);
   assert.equal(closed.valid, false);
   assert.match(closed.reason ?? "", /Cottage blocks this endpoint/);
+
+  delete city.elements.find(site => site.id === "cottage")!.edgeOverrides;
+  ensureInfrastructure(city).streets["0,0"] = {lanes:2, signal:"yield", period:15, ports:10};
+  const closedPort = planRoadRoute(city, "dirt_roads", samples, 1, 0);
+  assert.equal(closedPort.valid, false);
+  assert.match(closedPort.reason ?? "", /Cottage blocks this endpoint/);
 });
 
 test("a real lot inside a road route stays intact and can be bypassed with a detour", () => {

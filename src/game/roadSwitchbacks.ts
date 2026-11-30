@@ -36,7 +36,7 @@ function alreadyInRoute(point: GridPoint, step: Step, keepLegsApart: boolean): b
 }
 
 /** Try a nearby, gentler alignment and let the normal route planner check the whole road. */
-export function suggestSwitchback(state: GameState, defId: string, points: GridPoint[], level: number, rotation: number, faceManually = false, maxTiles = Infinity, maxFittedCandidates = 220) {
+export function* searchRoadDetour(state: GameState, defId: string, points: GridPoint[], level: number, rotation: number, faceManually = false, maxTiles = Infinity, maxFittedCandidates = 220): Generator<void, GridPoint[] | undefined> {
   const def = ELEMENT_BY_ID[defId];
   const start = points[0], end = points.at(-1);
   if (!def?.isRoadNetwork || !start || !end || distance(start, end) < 1) return;
@@ -75,6 +75,7 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
     const frontier: Step[] = [first];
     const best = new Map([[arrivalKey(first), 0]]);
     for (let visited = 0; frontier.length && visited < 850; visited++) {
+      if (visited && visited % 80 === 0) yield;
       frontier.sort((a, b) => b.estimate - a.estimate);
       const step = frontier.pop()!;
       const key = keyOf(step.point);
@@ -133,6 +134,7 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
       const site = siteAt(point);
       if (!site || Math.abs(height - site.height) > 6.3) continue;
       const next = [...route, point];
+      if (fitted && fitted % 8 === 0) yield;
       fitted++;
       const plan = planRoadRoute(state, defId, next, level, rotation, faceManually, { requireComplete: true, occupancy });
       if (!plan.valid) continue;
@@ -144,5 +146,12 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
       arrivals.set(arrival, count + 1);
       frontier.push({ route: next, height: nextHeight, score: next.length + 1.6 * remaining + 1.3 * Math.abs(targetHeight - nextHeight) });
     }
+  }
+}
+
+export function suggestSwitchback(...args: Parameters<typeof searchRoadDetour>): GridPoint[] | undefined {
+  const search = searchRoadDetour(...args);
+  for (let result = search.next();; result = search.next()) {
+    if (result.done) return result.value;
   }
 }
