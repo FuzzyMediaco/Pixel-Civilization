@@ -1,3 +1,4 @@
+import { aqueductModel } from "./aqueductModel";
 import { archway, bush, person, type Ctx } from "./kit";
 import { PixelVox, packVoxKey } from "../voxelCore";
 import { networkRoadProfile } from "./networks";
@@ -516,18 +517,7 @@ function bridge(c:Ctx,p:Ink,heavy:boolean) {
 
 function waterArcade(c:Ctx,p:Ink,heavy:boolean,wet:boolean) {
   const {v,hx,hz,lv,variant:s}=c;
-  const tiers=lv<3?1:lv<5?2:3;
-  let base=1;
-  for(let i=0;i<tiers;i++){
-    const h=(heavy?8:6)+(lv%2===0?2:0);
-    const thick=heavy && i===0?5:3, z=-Math.floor(thick/2);
-    arcade(v,-hx,hx,z,base,h,p,heavy?(s===1?8:11):(s===1?5:7),thick);
-    if(s===2)for(let x=-hx+1;x<hx;x+=3)v.put(x,base+h-1,z+thick-1,p.brick);
-    base+=h+1;
-  }
-  v.box(-hx,base,-2,hx,base+1,3,p.band);
-  for(const z of [-2,2])v.box(-hx,base+1,z,hx,base+2,z+1,p.stone);
-  v.box(-hx,base, -1,hx,base+1,2,wet?p.water:p.grout);
+  const base=aqueductModel(c,heavy?"rome-aqueduct":"rome-forum",wet);
   // Control gate rises off its dry sill when a supply becomes available.
   const gate=-hx+3+s;
   for(const z of [-2,2])v.box(gate,base+1,z,gate+1,base+5,z+1,p.bronze);

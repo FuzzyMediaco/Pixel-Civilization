@@ -1,3 +1,5 @@
+import { AQUEDUCT_LEVELS } from "../aqueductLevels";
+import { aqueductModel } from "./aqueductModel";
 import {
   type Ctx,
   PixelVox,
@@ -1206,52 +1208,10 @@ function buildAqueduct(c: Ctx): void {
   speckle(c, "grass3", 0.12);
   const st = ["limestone", "granite", "sand", "stone"][s];
   const st2 = ["sandDark", "stone", "brickDark", "moss"][s];
-  const tiers = lv <= 2 ? 1 : lv <= 4 ? 2 : 3;
-  const tierH = lv === 1 ? 8 : 10;
-  const th = Math.min(3, Math.floor(hz / 3)); // half thickness
-  const z0 = -th;
-  const z1 = th;
-  // river/path running under
-  v.box(-hx, 0, -hz, hx, 1, hz, "grass2");
+  const th = Math.max(2, Math.round((0.55 + (lv - 1) * 0.13) * 4));
+  const z0 = -th, z1 = th;
   v.box(-hx, 0, 4, hx, 1, 7, s === 3 ? "water" : "path", s === 3 ? 0.1 : 0);
-  let y = 1;
-  for (let t = 0; t < tiers; t++) {
-    const tz = t === 0 ? 0 : 0;
-    const zt0 = z0 + (t === 0 ? 0 : 1) - tz;
-    const zt1 = z1 - (t === 0 ? 0 : 1) + tz;
-    const h = t === tiers - 1 && tiers === 3 ? 7 : tierH;
-    const span = t === tiers - 1 && tiers >= 2 ? 4 : s === 1 ? 6 : 8; // arch pitch
-    v.box(-hx, y, zt0, hx, y + h, zt1, st);
-    // arches through z
-    const aw = span - (s === 1 ? 2 : 2);
-    for (let x = -hx + span / 2; x < hx + span; x += span) {
-      const ah = h - 2;
-      if (s === 2) {
-        // horseshoe: clear a slightly wider round top
-        archway(v, x, y, zt0, zt1, aw, ah);
-        v.box(Math.floor(x - aw / 2) , y, zt0, Math.floor(x - aw / 2) + 1, y + 1, zt1, st);
-        // striped voussoirs
-        for (let k = -aw / 2 - 1; k <= aw / 2; k++) {
-          const xx = Math.floor(x + k);
-          const d = xx + 0.5 - x;
-          const r = aw / 2;
-          const top = Math.round(y + ah - r + Math.sqrt(Math.max(0, r * r - d * d)));
-          v.put(xx, top, zt1 - 1, (xx & 1) ? "red" : "white");
-          v.put(xx, top, zt0, (xx & 1) ? "red" : "white");
-        }
-      } else archway(v, x, y, zt0, zt1, aw, ah);
-    }
-    // cornice
-    v.box(-hx, y + h - 1, zt0 - 1, hx, y + h, zt1 + 1, st2);
-    y += h;
-  }
-  // water channel on top
-  v.box(-hx, y, z0, hx, y + 2, z1, st);
-  v.box(-hx, y + 1, z0 + 1, hx, y + 2, z1 - 1, "water", 0.25);
-  for (let x = -hx; x < hx; x += 3) v.put(x + ((x * 7) & 1), y + 1, 0, "foam", 0.4);
-  if (s === 0 && lv >= 4) for (let x = -hx; x < hx; x += 4) v.box(x, y + 2, z0, x + 2, y + 3, z0 + 1, st2);
-  if (s === 1 && lv >= 4) v.box(-hx, y + 2, z0, hx, y + 3, z0 + 1, "granite");
-
+  const y = aqueductModel(c, "original", true);
   if (s === 3) {
     // ivy + leaking waterfalls
     for (let i = 0; i < 20 * lv; i++) {
@@ -1501,8 +1461,8 @@ defineDesigns({
   },
   aqueduct: {
     footprints: [[2, 1], [2, 1], [3, 1], [3, 1], [3, 1]],
-    levels: ["Arched Conduit", "Arcade Aqueduct", "Two-Tier Aqueduct", "Mill-Wheel Aqueduct", "Triple-Tier Colossus"],
-    growth: "Stacks tiers of arches (1 → 3) with a flowing channel on top, adding a water wheel and a nymphaeum fountain.",
+    levels: [AQUEDUCT_LEVELS[0].name, AQUEDUCT_LEVELS[1].name, AQUEDUCT_LEVELS[2].name, AQUEDUCT_LEVELS[3].name, AQUEDUCT_LEVELS[4].name],
+    growth: "A stone channel gains inspection covers, a reinforced walkway, sluice gantries and a monumental tiered arcade. Taller runs reveal the stacked arches beneath the waterline.",
     build: buildAqueduct,
   },
   desalination_plant: {

@@ -1,3 +1,5 @@
+import { buildAqueductBay } from "./aqueductArt";
+import { aqueductBayAt } from "./aqueductScene";
 import type { EraKey } from "./eraStyles";
 import { sharesOceanSurface } from "./coastline";
 import { OceanColumnMask, OCEAN_MASK_MIXED } from "./oceanColumnMask";
@@ -775,9 +777,8 @@ export class EngineeringView {
     }
   }
   sync(state: GameState, era:EraKey="original") {
-    const roman=era!=="original", forum=era==="rome-forum";
-    const materials=roman ? productionPeriod(era).materials.map(color=>Number.parseInt(color.slice(1),16)) : [];
-    const [masonry,edge,signal]=materials;
+    const materials=era!=="original" ? productionPeriod(era).materials.map(color=>Number.parseInt(color.slice(1),16)) : [];
+    const [masonry,,signal]=materials;
     const infra = state.infrastructure;
     this.syncTerrain(state);
     const stamp = [state.islandId, era].join("|") + "|" +
@@ -829,96 +830,13 @@ export class EngineeringView {
         cx = gx * 4 + 2,
         cz = gz * 4 + 2,
         h = duct.height,
-        r = hydro.runs.get(k)!,
-        ground = getTerrainCell(state, gx, gz);
-      const stone = roman ? (forum ? 0xd6c69e : masonry) : [0xd9c292, 0x8a8a8d, 0xbb966e, 0x8e9278][duct.style % 4],
-        trim = roman ? (forum ? 0xab7953 : edge) : [0xb19a77, 0x626670, 0x9e5a4d, 0x647361][duct.style % 4];
-      const pts = DIRECTIONS.map(([dx, dz]) => infra.conduits[tileKey(gx + dx, gz + dz)]);
-      const lower = ground.elevation;
-      // Each connected arm supplies half an arcade, so each shared pier supports two arches.
-      for (let side = 0; side < 4; side++)
-        if (pts[side]) {
-          const [dx, dz] = DIRECTIONS[side],
-            ex = cx + dx * 1.82,
-            ez = cz + dz * 1.82;
-          solid.box(ex - 0.27, lower, ez - 0.27, 0.54, Math.max(0.1, h - lower - 0.38), 0.54, stone);
-          solid.box(ex - 0.36, lower, ez - 0.36, 0.72, 0.22, 0.72, trim);
-          const archRise = Math.min(1.9, Math.max(0.4, h - lower - 0.65));
-          for (let step = 0; step < 6; step++) {
-            const dist = ((step + 0.5) * 2) / 6,
-              arch = (1 - Math.sqrt(Math.max(0, 1 - (dist / 2) ** 2))) * archRise + 0.2;
-            const ax = cx + dx * dist,
-              az = cz + dz * dist;
-            solid.box(
-              ax - (dx ? 0.18 : 0.38),
-              h - 0.21 - arch,
-              az - (dz ? 0.18 : 0.38),
-              dx ? 0.36 : 0.76,
-              arch,
-              dz ? 0.36 : 0.76,
-              duct.style === 2 && step % 2 === 0 ? 0xe7c39d : stone,
-            );
-            for (const rim of [-0.41, 0.31])
-              solid.box(
-                ax + (dx ? -0.18 : rim),
-                h - 0.28 - arch,
-                az + (dz ? -0.18 : rim),
-                dx ? 0.36 : 0.1,
-                0.13,
-                dz ? 0.36 : 0.1,
-                duct.style === 2 && step % 2 === 1 ? 0xac5946 : trim,
-              );
-          }
-        }
-      if (pts.filter(Boolean).length < 2)
-        solid.box(cx - 0.3, lower, cz - 0.3, 0.6, Math.max(0.12, h - lower - 0.24), 0.6, stone);
-      solid.box(cx - 0.53, h - 0.3, cz - 0.53, 1.06, 0.3, 1.06, trim);
-      solid.box(cx - 0.42, h, cz - 0.42, 0.84, 0.08, 0.84, r.flow ? 0x5abee0 : stone);
-      for (let side = 0; side < 4; side++) {
-        const adj = pts[side];
-        if (!adj) continue;
-        const [dx, dz] = DIRECTIONS[side],
-          tall = (adj.height - h) / 2;
-        for (let part = 0; part < 4; part++) {
-          const y = h + (tall * (part + 0.5)) / 4,
-            m = 0.25 + part * 0.5,
-            x = cx + dx * m,
-            z = cz + dz * m;
-          solid.box(
-            x - (dx ? 0.26 : 0.54),
-            y - 0.28,
-            z - (dz ? 0.26 : 0.54),
-            dx ? 0.52 : 1.08,
-            0.28,
-            dz ? 0.52 : 1.08,
-            stone,
-          );
-          for (const edge of [-0.52, 0.36])
-            solid.box(
-              x + (dx ? -0.26 : edge),
-              y,
-              z + (dz ? -0.26 : edge),
-              dx ? 0.52 : 0.16,
-              0.26,
-              dz ? 0.52 : 0.16,
-              trim,
-            );
-          if (r.flow)
-            solid.box(
-              x - (dx ? 0.26 : 0.36),
-              y + 0.015,
-              z - (dz ? 0.26 : 0.36),
-              dx ? 0.52 : 0.72,
-              0.06,
-              dz ? 0.52 : 0.72,
-              (part + gx + gz) % 4 ? 0x54b6c8 : 0x9ee1df,
-            );
-        }
-      }
+        r = hydro.runs.get(k)!;
+      const bay = aqueductBayAt(state, gx, gz, era, Boolean(r.flow))!;
+      buildAqueductBay(solid, bay);
       for (let side = 0; side < 4; side++) {
         const [dx, dz] = DIRECTIONS[side],
           neighbor = hydro.runs.get(tileKey(gx + dx, gz + dz));
-        if (r.flow && neighbor?.upstream === (side + 2) % 4) {
+        if ((bay.ports & (1 << side)) && r.flow && neighbor?.upstream === (side + 2) % 4) {
           currents.push({ x: cx, y: h + 0.09, z: cz, dx, dz, phase: (gx * 3 + gz * 5) * 0.21 });
         }
         const feed = r.inlet === side,
@@ -955,8 +873,9 @@ export class EngineeringView {
       }
       if (r.spill) {
         let edge = ["north", "east", "south", "west"].indexOf(duct.outlet);
-        if (edge < 0) edge = pts.findIndex((p) => !p);
+        if (edge < 0) edge = DIRECTIONS.findIndex((_, side) => !(bay.ports & (1 << side)));
         if (edge < 0) edge = 0;
+        const ground = getTerrainCell(state, gx, gz);
         const [dx, dz] = DIRECTIONS[edge],
           x = cx + dx * 0.77,
           z = cz + dz * 0.77,
