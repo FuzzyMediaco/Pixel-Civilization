@@ -5,10 +5,11 @@ import {
   roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, type GameState, type PlacedElement } from "../src/game/simulation";
-import { beginSculpt, commitSculpt, ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
+import { applyLandformPlacement, beginSculpt, commitSculpt, ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 import { applyRoadRoute, planRoadRoute } from "../src/game/roadConstruction";
 import { getTravelNetwork } from "../src/game/travelNetwork";
+import { getParcelEdges } from "../src/game/parcelEdges";
 import { DEFAULT_BRUSH, landToolFor } from "../src/game/sculptTools";
 
 const road = (gx: number, gz = 0, defId = "roads") => ({ gx, gz, defId });
@@ -243,4 +244,40 @@ test("a near-vertical summit still blocks the road at the obstruction", () => {
   assert.match(plan.reason!,/too steep/);
   assert.ok(plan.blocked && Math.abs(plan.blocked.gx) <= 2,JSON.stringify(plan.blocked));
   assert.deepEqual(plan.grades,{});
+});
+
+
+test("a contoured dirt road reaches the driveway of a cottage on the native Strong mountain", () => {
+  const state = city(), session = beginSculpt(state, landToolFor("mountain", {...DEFAULT_BRUSH,size:"xl",strength:3}),8,8);
+  assert.ok(!("reason" in session));
+  session.dab([{vx:8,vz:8}],1/30);
+  commitSculpt(state,session);
+  const cottage = {...placed(0,0,"cottages"),awaitingStreet:true};
+  state.elements.push(cottage);
+  applyLandformPlacement(state,cottage);
+  assert.deepEqual(Array.from({length:5},(_,gz) => sampleVoxelColumn(state,8,gz*VOXELS_PER_TILE+8).elevation),
+    [18.75,15.75,10.5,5.5,.25]);
+
+  const direct = [3,2,1,0].map(gz => ({gx:0,gz}));
+  const unsafe = planRoadRoute(state,"dirt_roads",direct,1,0);
+  assert.equal(unsafe.valid,false);
+  assert.match(unsafe.reason!,/occupied/);
+  assert.equal(planRoadRoute(state,"dirt_roads",direct.slice(0,-1),1,0).valid,false);
+
+  const close = [[0,3],[1,3],[1,2],[1,1],[0,1]].map(([gx,gz]) => ({gx,gz}));
+  const far = [[0,4],[1,4],[1,3],[2,3],[2,2],[2,1],[1,1],[0,1]].map(([gx,gz]) => ({gx,gz}));
+  for (const path of [close, far]) {
+    const reviewed = planRoadRoute(state,"dirt_roads",path,1,0,false,{requireComplete:true});
+    assert.ok(reviewed.valid,reviewed.reason);
+    assert.ok(reviewed.grades["0,1"].bench);
+    assert.deepEqual(planRoadRoute(state,"dirt_roads",[...path].reverse(),1,0,false,{requireComplete:true}).grades,reviewed.grades);
+  }
+
+  const summit = JSON.stringify(state.infrastructure?.voxels?.["0,0"]);
+  const applied = applyRoadRoute(state,"dirt_roads",close,1,0);
+  assert.ok(applied.valid,applied.reason);
+  const occupied = buildOccupancyMap(state.elements);
+  assert.equal(occupied.get("0,0")?.id,cottage.id);
+  assert.ok(getParcelEdges(cottage,occupied,state).some(edge => edge.kind === "drive" && edge.neighbor === "dirt_roads"));
+  assert.equal(JSON.stringify(state.infrastructure?.voxels?.["0,0"]),summit);
 });
