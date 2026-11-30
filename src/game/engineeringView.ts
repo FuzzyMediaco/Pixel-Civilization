@@ -1180,7 +1180,6 @@ export class EngineeringView {
     if (tool?.kind === "aqueduct" && plan.aqueduct) {
       const planned = plan.aqueduct;
       const ducts = state.infrastructure?.conduits;
-      const routeHeights = new Map(plan.points.map((point, index) => [tileKey(point.gx, point.gz), planned.heights[index]]));
       const ghost = {
         box(x: number, y: number, z: number, width: number, height: number, depth: number) {
           blocks.box(x, y, z, width, height, depth, col);
@@ -1192,16 +1191,18 @@ export class EngineeringView {
         const ports = planned.ports[index];
         const height = planned.heights[index];
         const style = conduit?.style ?? tool.style ?? 0;
-        const heights = DIRECTIONS.map(([dx, dz], side) => {
+        const neighbors = DIRECTIONS.map(([dx, dz], side) => {
           if (!(ports & (1 << side))) return undefined;
           const key = tileKey(gx + dx, gz + dz);
-          return routeHeights.get(key) ?? ducts?.[key]?.height;
+          return planned.changes.get(key) ?? ducts?.[key];
         });
         buildAqueductBay(ghost, {
           x: (gx + .5) * TILE_SIZE,
           z: (gz + .5) * TILE_SIZE,
           ground: getTerrainCell(state, gx, gz).elevation,
-          height, ports, heights, style,
+          height, ports, style,
+          heights: neighbors.map(neighbor => neighbor?.height),
+          neighborLevels: neighbors.map(neighbor => neighbor && conduitLevel(neighbor)),
           level: conduit ? conduitLevel(conduit) : planned.upgradeLevel,
           palette: aqueductPalette(style),
           wet: false,
