@@ -1246,6 +1246,13 @@ export class PixelWorldRenderer {
   public endSculptPreview(): void {
     this.sculptSession = null;
     this.engineering.endSculptPreview();
+    for (const [id, offset] of this.sculptNatureOffsets) {
+      const entry = this.placedEntries.get(id);
+      if (!entry) continue;
+      entry.group.position.y -= offset;
+      entry.group.updateMatrix();
+    }
+    this.sculptNatureOffsets.clear();
     this.updateBrushRing();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
