@@ -330,6 +330,11 @@ test("a fitted road clears every unedited native column under a mountain aqueduc
     for (const site of tapped.elements)
       assert.ok(getNetworkConnMask(tapped.elements,site,occupancy,tapped)&5);
   }
+  const old=structuredClone(state), end=placed(0,3,"dirt_roads");
+  end.roadGrade={center:5.5,edges:[5.5,5.5,5.5,5.5]};
+  old.elements.push(end);
+  assert.match(planRoadRoute(old,"dirt_roads",[{gx:0,gz:2}],1,0).reason ?? "",/existing landing/);
+  assert.deepEqual(old.elements,[end]);
   duct.height=12;
   const blocked=planRoadRoute(state,"roads",points,1,0);
   assert.match(blocked.reason ?? "",/aqueduct channel is too low/);

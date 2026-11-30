@@ -346,6 +346,7 @@ function existingMouth(
 
 const REFIT = "The road needs a terrain-following grade.";
 const HEADROOM = "The aqueduct channel is too low for the road above this ground. Raise the channel to make room.";
+const FIXED_BANK = "The existing landing is lower than the protected ground under this aqueduct.";
 const WET = "The road and its shoulders need dry ground. Use a crossing at the water.";
 const ARCH = "A rock overhang obstructs this road. Choose a route around it.";
 
@@ -566,7 +567,10 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
   if (impossible) return fail(REFIT, impossible.highGround);
   const heights = preferredHeights(vertices);
   for (const bed of protectedBeds) {
-    if (!clearAqueductGround(bed, heights, mode === "terrain")) return fail(mode === "terrain" ? HEADROOM : REFIT, bed.road);
+    if (!clearAqueductGround(bed, heights, mode === "terrain")) {
+      const blocked = bed.corners.some(corner => corner.floor > bed.ceiling + EPSILON) ? HEADROOM : FIXED_BANK;
+      return fail(mode === "terrain" ? blocked : REFIT, bed.road);
+    }
   }
   for (const [key, { center, edges, footprint, treatment }] of pieces) {
     const road = center.road, top = heights.get(center)!;
