@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rememberBuildingEdit, undoBuildingEdit } from "../src/game/constructionHistory";
 import { applyRoadEarthworks, planRoadEarthworks } from "../src/game/roadEarthworks";
-import { ROAD_GRADE_CUT, ROAD_GRADE_FILL, type RoadGrade } from "../src/game/roadGrades";
+import { planRoadGrades, ROAD_GRADE_CUT, ROAD_GRADE_FILL, sampleRoadMeshHeight, type RoadGrade } from "../src/game/roadGrades";
 import { createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, type Crossing } from "../src/game/terrain";
 import { sampleVoxelColumn, type VoxelColumn } from "../src/game/voxelTerrain";
@@ -128,4 +128,28 @@ test("flats, missing profiles and infeasible fills remain free of automatic terr
   for (const profiles of [{}, {"0,0":uniform(2.255)}, {"0,0":uniform(4.525)}, {"0,0":uniform(.025)}])
     for (let i=0;i<2;i++) applyRoadEarthworks(state,[site],profiles);
   assert.deepEqual(state,before);
+});
+
+test("a fitted hillside route keeps the road above its terrain at every edited voxel corner", () => {
+  const state = island();
+  const roads = [road(), road("roads",1,0), road("roads",2,0), road("roads",3,0)];
+  for (const {gx} of roads) plateau(state,gx,0,1 + gx*.65);
+  const plan = planRoadGrades(state,roads);
+  assert.ok(plan.valid,plan.reason);
+  assert.equal(Object.keys(plan.profiles).length,roads.length);
+  const edits = planRoadEarthworks(state,roads,plan.profiles);
+  const delta = edits.map(e => e.col.y - sampleVoxelColumn(state,e.vx,e.vz).elevation);
+  assert.ok(delta.some(v => v < 0) && delta.some(v => v > 0));
+  state.elements.push(...roads);
+  applyRoadEarthworks(state,roads,plan.profiles);
+  for (const {idx,gx,gz,vx,vz,tileKey} of edits) {
+    const ground = sampleVoxelColumn(state,vx,vz).elevation;
+    for (const dx of [0,1]) for (const dz of [0,1]) {
+      const localX = (idx%16 + dx)*.25 - 2;
+      const localZ = (Math.floor(idx/16) + dz)*.25 - 2;
+      assert.ok(ground <= sampleRoadMeshHeight(plan.profiles[tileKey],localX,localZ) - .025 + 1e-6);
+    }
+    assert.equal(sampleVoxelColumn(state,gx*16,gz*16).elevation,1 + gx*.65);
+  }
+  assert.deepEqual(planRoadEarthworks(state,roads,plan.profiles),[]);
 });
