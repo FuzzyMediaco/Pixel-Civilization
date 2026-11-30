@@ -490,6 +490,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [dispatchTarget,setDispatchTarget]=useState<string>();
   const targetRef=useRef<string|undefined>(undefined);targetRef.current=dispatchTarget;
   const [inspectPoint,setInspectPoint]=useState<GridPoint>();
+  const [aqueductReviewError, setAqueductReviewError] = useState<string>();
   const [pendingWorks,setPendingWorks]=useState<{tool:InfrastructureTool;points:GridPoint[];captured?:{state:GameState;plan:WorksPreview}}|null>(null);
   const pendingWorksRef = useRef<{tool:InfrastructureTool;points:GridPoint[]}|null>(null);
   pendingWorksRef.current = pendingWorks;
@@ -669,6 +670,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   /** Open a home (or close it if it is already open). Every sheet replaces whatever was open. */
   const openSheet=useCallback((id:NavSheet|null,toggle=false,preserveSelection=false)=>{
     setPendingWorks(null);
+    setAqueductReviewError(undefined);
     if (id !== "sculpt") setWorksTool(null);
     setAqueductSelection(null);
     setDispatchTarget(undefined);
@@ -819,7 +821,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const brushDef = ELEMENT_BY_ID[curBrush.defId];
       if (!brushDef) return;
       if (brushDef.id === "aqueduct") {
-        armAqueduct({ ...worksToolFor("aqueduct"), aqueductAnchor: { gx, gz } });
+        armAqueduct();
         return;
       }
 
@@ -1035,7 +1037,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const qb = quickBuildRef.current;
       if (!qb) return;
       if (defId === "aqueduct") {
-        armAqueduct({ ...worksToolFor("aqueduct"), aqueductAnchor: { gx: qb.gx, gz: qb.gz } });
+        armAqueduct();
         return;
       }
       const brushDef = ELEMENT_BY_ID[defId];
@@ -1359,10 +1361,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             return true;
           }
         },
-        onInfrastructureStroke: (tool,points,preview)=>setPendingWorks({
-          tool:{...tool},points:points.map(point=>({...point})),
-          captured: preview && tool.kind==="aqueduct" ? {state:stateRef.current,plan:preview} : undefined,
-        }),
+        onInfrastructureStroke: (tool,points,preview)=>{
+          setAqueductReviewError(undefined);
+          setPendingWorks({tool:{...tool},points:points.map(point=>({...point})),
+            captured: preview && tool.kind==="aqueduct" ? {state:stateRef.current,plan:preview} : undefined});
+        },
         onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
         onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
         onSculptEnd: (cancelled)=>sculptHandlers.current?.end(cancelled),
@@ -2261,10 +2264,15 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     });
   };
 
-  const editAqueduct = (edit: AqueductEdit) => {
+  const aqueductFingerprint = aqueductKeys ? aqueductSelectionFingerprint(gameState, aqueductKeys) : undefined;
+  const editAqueduct = (edit: AqueductEdit, reviewedFingerprint = aqueductFingerprint) => {
     if (!aqueductSelection || !aqueductKeys || !sharedCanEdit) return;
     const {gx,gz,scope} = aqueductSelection;
-    const expected = aqueductSelectionFingerprint(gameState, aqueductKeys);
+    if (!reviewedFingerprint || reviewedFingerprint !== aqueductFingerprint) {
+      showToast({id:"aqueduct-edit",title:"Aqueduct selection changed",subtitle:"Review the selection before trying again.",tone:"alert"});
+      return;
+    }
+    const expected = reviewedFingerprint;
     const preflight = planAqueductEdit(stateRef.current, aqueductKeys, edit);
     if (!preflight.valid) {
       showToast({ id: "aqueduct-edit", title: "Aqueduct edit unavailable", subtitle: preflight.reason, tone: "alert" });
@@ -2276,8 +2284,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       : edit.kind === "style" ? {...base, action:edit.kind, style:edit.style}
         : edit.kind === "outlet" ? {...base, action:edit.kind, outlet:edit.outlet}
           : {...base, action:edit.kind};
-    if (submitShared(command)) {
-      if (edit.kind === "remove") setAqueductSelection(null);
+    const room = sharedRef.current;
+    if (room) {
+      if (!room.edit(command, undefined, error => {
+        if (!error && edit.kind==="remove") setAqueductSelection(current=>current===aqueductSelection ? null : current);
+      })) showToast({id:"aqueduct-edit",title:"Aqueduct edit unavailable",subtitle:"Wait for the island to reconnect or finish saving.",tone:"alert"});
       return;
     }
     editCity(draft => { applyAqueductEdit(draft, aqueductKeys, edit); });
@@ -2547,6 +2558,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     return aqueductSummary(future, pendingAqueduct.plan.points.map(point => `${point.gx},${point.gz}`));
   }, [gameState, pendingAqueduct]);
   const selectAqueductOptions = (patch: Partial<AqueductOptions>) => {
+    if (sharedRef.current?.pending) return;
+    setAqueductReviewError(undefined);
     const apply = (tool: InfrastructureTool): InfrastructureTool => ({
       ...tool, ...patch, upgradeLevel: (patch.upgradeLevel ?? tool.upgradeLevel) as InfrastructureTool["upgradeLevel"],
     });
@@ -2557,9 +2570,15 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (!pendingAqueduct?.plan.valid || !sharedCanEdit || shared?.pending) return;
     const {tool, points} = pendingAqueduct;
     const route = pendingAqueduct.plan.aqueduct?.route ?? points;
-    if (submitShared({kind:"works", tool, points:compactAqueductPoints(route)}, shared?.snapshot?.revision)) {
-      setPendingWorks(null);
-      setWorksTool(current => current?.kind === "aqueduct" ? {...current, aqueductAnchor: undefined} : current);
+    const room = sharedRef.current;
+    if (room) {
+      setAqueductReviewError(undefined);
+      const sent = room.edit({kind:"works",tool,points:compactAqueductPoints(route)},shared?.snapshot?.revision,error=>{
+        if (error) { setAqueductReviewError(error); return; }
+        setPendingWorks(current=>current?.points===points ? null : current);
+        setWorksTool(current=>current===tool ? {...current,aqueductAnchor:undefined} : current);
+      });
+      if (!sent) setAqueductReviewError("The island is reconnecting or saving. Try again when it is ready.");
       return;
     }
     editCity(draft => {
@@ -3079,7 +3098,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
             sculptRadius={worksTool?.live ? effectiveVoxelRadius(worksTool) : undefined}
             aqueductTool={worksTool?.kind==="aqueduct" ? worksTool : undefined} pendingAqueduct={pendingAqueduct} aqueductSelection={aqueductKeys ?? []}
-            onAqueductDraft={draft=>setPendingWorks({tool:draft.tool,points:draft.points,captured:{state:gameState,plan:draft.plan}})}
+            onAqueductDraft={draft=>{
+              setAqueductReviewError(undefined);
+              setPendingWorks({tool:draft.tool,points:draft.points,captured:{state:gameState,plan:draft.plan}});
+            }}
             onSelectAqueduct={(gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false}
             onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
             sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
@@ -3238,11 +3260,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             if (!key || !aqueductEndpointsForSelection.some(endpoint=>endpoint.key===key)) return;
             const [gx,gz]=key.split(",").map(Number);
             const endpoint=conduits?.[key];
-            if (endpoint) armAqueduct({...worksToolFor("aqueduct"),aqueductAnchor:{gx,gz},style:endpoint.style,outlet:endpoint.outlet,upgradeLevel:endpoint.upgradeLevel});
+            if (endpoint) armAqueduct({...worksToolFor("aqueduct"),aqueductAnchor:{gx,gz},style:endpoint.style,outlet:endpoint.outlet,upgradeLevel:gameState.mode==="god" ? endpoint.upgradeLevel : 1});
           }}
           onLocateSource={aqueductFlow?.sourceId ? ()=>locateAqueductEnd(aqueductFlow.sourceId!) : undefined}
           onLocateDestination={aqueductFlow?.destinationId ? ()=>locateAqueductEnd(aqueductFlow.destinationId!) : undefined}
-          onRemove={()=>editAqueduct({kind:"remove"})}
+          selectionToken={aqueductFingerprint}
+          onRemove={token=>editAqueduct({kind:"remove"},token)}
           onClose={()=>setAqueductSelection(null)}/>
       )}
       {worksTool?.kind==="aqueduct"&&!pendingWorks&&sheet!=="sculpt"&&(
@@ -3317,11 +3340,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       )}
       {pendingAqueduct&&<AqueductConfirmation
         options={pendingAqueduct.tool} onOptions={selectAqueductOptions}
-        onApply={confirmAqueduct} onCancel={()=>setPendingWorks(null)} passage={passagePreview}
+        onApply={confirmAqueduct} onCancel={()=>{setPendingWorks(null);setAqueductReviewError(undefined);}} passage={passagePreview}
+        saving={Boolean(shared?.pending)}
         preview={{
           valid: pendingAqueduct.plan.valid&&sharedCanEdit&&!shared?.pending,
-          reason: shared?.pending ? "The previous edit is saving." : !sharedCanEdit ? "Builder access is required." : pendingAqueduct.plan.reason,
-          note: projectedAqueduct?.detail,
+          reason: shared?.pending ? "Saving this edit…" : shared && shared.status!=="live" ? "Waiting to reconnect to this island."
+            : !sharedCanEdit ? "Builder access is required." : pendingAqueduct.plan.reason,
+          note: aqueductReviewError ?? projectedAqueduct?.detail,
           cost: pendingAqueduct.plan.cost, total: pendingAqueduct.plan.points.length,
           newTiles: pendingAqueduct.plan.aqueduct?.newTiles ?? 0, existingTiles: pendingAqueduct.plan.aqueduct?.reusedTiles ?? 0,
           ...projectedAqueduct,

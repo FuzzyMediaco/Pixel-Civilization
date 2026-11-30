@@ -43,7 +43,7 @@ const TABS: TabItem<DetailTab>[] = [
 
 export function AqueductCard({
   info, scope = "segment", onScope, endpoints, diagnostics, onShift, onStyle, onOutlet, onLevel,
-  onExtend, onRemove, onClose, onLocateSource, onLocateDestination, disabled, shiftBlocked,
+  onExtend, onRemove, selectionToken, onClose, onLocateSource, onLocateDestination, disabled, shiftBlocked,
 }: {
   info: AqueductRunInfo;
   scope?: AqueductScope;
@@ -55,7 +55,8 @@ export function AqueductCard({
   onOutlet?: (outlet: AqueductOutlet) => void;
   onLevel?: (level: AqueductLevel) => void;
   onExtend: (key?: string) => void;
-  onRemove: () => void;
+  onRemove: (selectionToken?: string) => void;
+  selectionToken?: string;
   onClose: () => void;
   onLocateSource?: () => void;
   onLocateDestination?: () => void;
@@ -65,7 +66,7 @@ export function AqueductCard({
   const [tab, setTab] = useState<DetailTab>("flow");
   const [choosingEnd, setChoosingEnd] = useState(false);
   const [selectedEnd, setSelectedEnd] = useState("");
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<{tiles:string;token?:string}>();
   const id = useId();
   const total = info.keys.length;
   const rise = info.rise;
@@ -146,7 +147,7 @@ export function AqueductCard({
               <Button label="Extend" icon={<Waypoints size={16} aria-hidden="true" />} onClick={chooseEndpoint}
                 disabled={disabled || endpoints?.length === 0} aria-expanded={endpoints && endpoints.length > 1 ? choosingEnd : undefined} />
               <Button label="Remove" icon={<Trash2 size={16} aria-hidden="true" />} variant="danger" disabled={disabled}
-                onClick={() => setConfirmRemove(true)} />
+                onClick={() => setConfirmRemove({tiles:tileLabel,token:selectionToken})} />
             </div>
             {endpoints?.length === 0 && <p className="ui-aq-message">Select a section with an endpoint to extend.</p>}
             {choosingEnd && currentEnd && endpoints && (
@@ -181,8 +182,8 @@ export function AqueductCard({
         )}
       </div>
       {confirmRemove && (
-        <ConfirmDialog title="Remove aqueduct?" message={`Remove ${tileLabel} from this aqueduct?`} confirmLabel="Remove"
-          onConfirm={() => { setConfirmRemove(false); onRemove(); }} onCancel={() => setConfirmRemove(false)} />
+        <ConfirmDialog title="Remove aqueduct?" message={`Remove ${confirmRemove.tiles} from this aqueduct?`} confirmLabel="Remove"
+          onConfirm={() => { setConfirmRemove(undefined); onRemove(confirmRemove.token); }} onCancel={() => setConfirmRemove(undefined)} />
       )}
     </section>
   );

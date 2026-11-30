@@ -46,12 +46,13 @@ const OUTLETS: readonly AqueductOutlet[] = ["auto", "north", "east", "south", "w
 const currency = (amount: number) => "$" + amount.toLocaleString();
 export const aqueductTiles = (count: number) => count.toLocaleString() + (count === 1 ? " tile" : " tiles");
 
-export function AqueductHeader({ title, subtitle, onClose, closeLabel, status }: {
+export function AqueductHeader({ title, subtitle, onClose, closeLabel, status, disabled }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
   closeLabel: string;
   status?: React.ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <header className="ui-aq-header ui-aq-surface">
@@ -61,7 +62,7 @@ export function AqueductHeader({ title, subtitle, onClose, closeLabel, status }:
         {subtitle && <p>{subtitle}</p>}
       </div>
       {status}
-      <IconButton aria-label={closeLabel} icon={<X aria-hidden="true" size={19} />} onClick={onClose} />
+      <IconButton aria-label={closeLabel} disabled={disabled} icon={<X aria-hidden="true" size={19} />} onClick={onClose} />
     </header>
   );
 }
@@ -172,12 +173,12 @@ export function AqueductLevelField({ value, onChange, costs, perTile, adjacentOn
   );
 }
 
-function AqueductGradeField({ height, onChange }: { height?: number; onChange: (height?: number) => void }) {
+function AqueductGradeField({ height, onChange, disabled }: { height?: number; onChange: (height?: number) => void; disabled?: boolean }) {
   const isPreset = GRADES.some(grade => grade.rise === height);
   return (
     <label className="ui-field">
       Height
-      <select value={height ?? ""} onChange={event => {
+      <select value={height ?? ""} disabled={disabled} onChange={event => {
         const choice = event.currentTarget.value;
         onChange(choice === "" ? undefined : Number(choice));
       }}>
@@ -200,13 +201,13 @@ export function AqueductPlacement({ options, onOptions, onExit, onWorks, extendi
   return (
     <section className="ui-placebar ui-aqueduct" aria-label="Lay aqueduct">
       <AqueductHeader title={extending ? "Extend aqueduct" : "Lay aqueduct"}
-        subtitle={extending ? "Drag from " + extending + "." : "Drag from a water source toward its destination."}
+        subtitle={extending ? "Tap a destination or drag from " + extending + "." : "Tap both ends or drag from intake to destination."}
         onClose={onExit} closeLabel="Stop placing aqueduct" />
       <div className="ui-aq-surface ui-aq-body">
         <div className="ui-aq-fields">
           <AqueductGradeField height={options.height} onChange={height => onOptions({ height })} />
           <AqueductLevelField value={options.upgradeLevel ?? 1} onChange={upgradeLevel => onOptions({ upgradeLevel })}
-            costs={levelCosts} perTile />
+            costs={levelCosts} disabled={!levelCosts} perTile />
         </div>
         {showOptions && (
           <div className="ui-aq-stack" id="aq-placement-options">
@@ -225,20 +226,21 @@ export function AqueductPlacement({ options, onOptions, onExit, onWorks, extendi
   );
 }
 
-export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, options, passage }: {
+export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, options, passage, saving }: {
   preview: AqueductDraftView;
   onApply: () => void;
   onCancel: () => void;
   onOptions?: (patch: Partial<AqueductOptions>) => void;
   options?: AqueductOptions;
   passage?: readonly string[];
+  saving?: boolean;
 }) {
   const dry = preview.total > 0 && preview.flowingTiles === 0;
   const blocked = !preview.valid;
   const message = blocked ? preview.reason : preview.note || (dry ? "Water will flow once a source can feed this route." : undefined);
   return (
     <section className="ui-placebar ui-aqueduct" aria-label="Confirm aqueduct">
-      <AqueductHeader title="Review aqueduct" subtitle={aqueductTiles(preview.total)} onClose={onCancel} closeLabel="Cancel aqueduct route"
+      <AqueductHeader title="Review aqueduct" subtitle={aqueductTiles(preview.total)} onClose={onCancel} closeLabel="Cancel aqueduct route" disabled={saving}
         status={blocked ? <Tag tone="bad"><CircleHelp size={14} aria-hidden="true" /> Blocked</Tag>
           : preview.flowingTiles === undefined ? undefined : <AqueductFlowTag flowing={preview.flowingTiles} total={preview.total} />} />
       <div className="ui-aq-surface ui-aq-body">
@@ -252,16 +254,16 @@ export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, op
         {passage?.map((notice, index) => <p className="ui-aq-message" key={index}>{notice}</p>)}
         {options && onOptions && (
           <div className="ui-aq-fields">
-            <AqueductGradeField height={options.height} onChange={height => onOptions({ height })} />
+            <AqueductGradeField height={options.height} onChange={height => onOptions({ height })} disabled={saving} />
             <AqueductLevelField value={options.upgradeLevel ?? 1} onChange={upgradeLevel => onOptions({ upgradeLevel })}
-              costs={preview.levelCosts} />
+              costs={preview.levelCosts} disabled={saving || !preview.levelCosts} />
           </div>
         )}
       </div>
       <footer className="ui-aq-actions">
-        <Button label="Cancel" icon={<X size={16} aria-hidden="true" />} onClick={onCancel} />
+        <Button label="Cancel" icon={<X size={16} aria-hidden="true" />} onClick={onCancel} disabled={saving} />
         <Button label={dry ? "Build dry" : "Build route"} icon={<Check size={16} aria-hidden="true" />}
-          variant="primary" disabled={blocked} onClick={onApply} />
+          variant="primary" disabled={blocked || saving} onClick={onApply} />
       </footer>
     </section>
   );

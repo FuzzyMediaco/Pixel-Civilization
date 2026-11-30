@@ -8,7 +8,8 @@ export type SharedConnection = "opening" | "live" | "reconnecting" | "closed";
 export type SharedPoint = { gx: number; gz: number };
 export type SharedMapMarker = SharedPoint & { id: string; label: string; ping?: boolean };
 type PresencePoint = SharedPoint & { user: string; expires: number; ping?: boolean };
-type OutstandingEdit = { request: string; base: number; command: SharedCommand };
+type EditSettlement = (error?: string) => void;
+type OutstandingEdit = { request: string; base: number; command: SharedCommand; onSettled?: EditSettlement };
 
 export function useSharedIsland(id: string | null) {
   const [room, setRoom] = useState<SharedRoom>();
@@ -43,10 +44,12 @@ export function useSharedIsland(id: string | null) {
     let stopped = false;
     let established = false;
 
-    const settle = () => {
+    const settle = (error?: string) => {
+      const edit = outstanding.current;
       confirmed.current = null;
       outstanding.current = null;
       setPending(false);
+      edit?.onSettled?.(error);
     };
     const apply = (value: SharedSnapshot) => {
       if (current.current && value.revision < current.current.revision) return;
@@ -82,7 +85,7 @@ export function useSharedIsland(id: string | null) {
           socket.current = null;
           current.current = null;
           window.clearTimeout(reconnect);
-          settle();
+          settle(value.message);
           setSnapshot(undefined);
           setNotice(value.message);
           setStatus("closed");
@@ -103,7 +106,10 @@ export function useSharedIsland(id: string | null) {
           apply(value);
           setNotice("");
           setStatus("live");
-          if (outstanding.current) ws.send(JSON.stringify({ type: "edit", ...outstanding.current }));
+          if (outstanding.current) {
+            const {request, base, command} = outstanding.current;
+            ws.send(JSON.stringify({type:"edit", request, base, command}));
+          }
         } else if (value.type === "snapshot") apply(value);
         else if (value.type === "delta") {
           const before = current.current;
@@ -130,7 +136,8 @@ export function useSharedIsland(id: string | null) {
           ]);
         } else {
           if (value.request && value.request === outstanding.current?.request) {
-            if (value.type === "error" || (current.current?.revision ?? -1) >= value.revision) settle();
+            if (value.type === "error") settle(value.message);
+            else if ((current.current?.revision ?? -1) >= value.revision) settle();
             else confirmed.current = value.revision;
           }
           setNotice(value.type === "error" ? value.message : value.label);
@@ -141,7 +148,9 @@ export function useSharedIsland(id: string | null) {
         socket.current = null;
         if (event.code === 1008 || (!established && attempts >= 3)) {
           setStatus("closed");
-          setNotice(event.reason || "Your shared island is unavailable. Check your connection and access.");
+          const reason = event.reason || "Your shared island is unavailable. Check your connection and access.";
+          settle(reason);
+          setNotice(reason);
           return;
         }
         setStatus("reconnecting");
@@ -171,12 +180,12 @@ export function useSharedIsland(id: string | null) {
     };
   }, [id]);
 
-  const edit = useCallback((command: SharedCommand, base?: number) => {
+  const edit = useCallback((command: SharedCommand, base?: number, onSettled?: EditSettlement) => {
     const ws = socket.current;
     if (!id || status !== "live" || ws?.readyState !== WebSocket.OPEN || outstanding.current) return false;
     const next = { request: crypto.randomUUID(), base: base ?? current.current?.revision ?? 0, command };
     try { ws.send(JSON.stringify({ type: "edit", ...next })); } catch { return false; }
-    outstanding.current = next;
+    outstanding.current = {...next, onSettled};
     setPending(true);
     return true;
   }, [id, status]);
