@@ -13,6 +13,7 @@ export interface ParcelAppearance {
   corridor?: import("./roadCorridors").CorridorArt;
   /** Absolute pavement elevations. The placed model origin is one voxel below the middle of the road. */
   roadGrade?: import("./roadGrades").RoadGrade;
+  roadAprons?: readonly import("./gradedDriveway").DrivewayApron[];
   /** Actual island surface at a world-aligned offset (metres) from the routing tile's centre. */
   roadGround?: (localX: number, localZ: number) => number;
   edges?: readonly ParcelEdge[];

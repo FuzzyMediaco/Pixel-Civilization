@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { corridorTransform, type CorridorArt } from "./roadCorridors";
-import { sampleRoadMeshHeight, type RoadGrade } from "./roadGrades";
+import type { RoadGrade } from "./roadGrades";
+import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
 export { sampleRoadMeshHeight } from "./roadGrades";
 import { packVoxKey, parseColorLinear, PixelVox, TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 
@@ -69,13 +70,16 @@ const stone = ["#827c70", "#918a7b", "#797971", "#a19b89", "#8d897b"];
 const soil = ["#a38c6c", "#9c8669", "#998265", "#ab9476"];
 
 /** One parcel-owned mesh. Low shoulders slope into the ground. Deeper fills expose courses of stone. */
-export function buildRoadBank(rim: RoadRim, grade: RoadGrade, ground: (x: number, z: number) => number, corridor?: CorridorArt) {
+export function buildRoadBank(
+  rim: RoadRim, grade: RoadGrade, ground: (x: number, z: number) => number,
+  corridor?: CorridorArt, aprons?: readonly DrivewayApron[],
+) {
   const base = grade.center - VOXEL_SIZE;
   const vertices = rim.points.map(({ x, z, nx, nz }) => {
     const length = Math.hypot(nx, nz) || 1;
     nx /= length;
     nz /= length;
-    const top = sampleRoadMeshHeight(grade, x, z, corridor) - VOXEL_SIZE;
+    const top = sampleGradedPavement(grade, x, z, corridor, aprons) - VOXEL_SIZE;
     const edgeGround = ground(x + nx * 0.04, z + nz * 0.04);
     const drop = Math.max(0, top - edgeGround);
     const toe = Math.min(drop, 0.25) * (drop > 0.55 ? 0.3 : 1);
@@ -121,10 +125,12 @@ export function buildRoadBank(rim: RoadRim, grade: RoadGrade, ground: (x: number
   return geometry;
 }
 
-export function deformRoadDeck(geometry: THREE.BufferGeometry, grade: RoadGrade, corridor?: CorridorArt) {
+export function deformRoadDeck(
+  geometry: THREE.BufferGeometry, grade: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[],
+) {
   const pos = geometry.getAttribute("position");
   for (let i = 0; i < pos.count; i++) {
-    const offset = sampleRoadMeshHeight(grade, pos.getX(i), pos.getZ(i), corridor) - grade.center;
+    const offset = sampleGradedPavement(grade, pos.getX(i), pos.getZ(i), corridor, aprons) - grade.center;
     pos.setY(i, pos.getY(i) + offset);
   }
   pos.needsUpdate = true;

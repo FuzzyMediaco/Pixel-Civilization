@@ -2,7 +2,8 @@ import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import { BuildingCollisionIndex } from "./buildingCollision";
-import { getParcelEdges, getParcelEdgeKey } from "./parcelEdges";
+import { getParcelEdges, getParcelEdgeKey, roadSiteAccess } from "./parcelEdges";
+import type { DrivewayApron } from "./gradedDriveway";
 import { getParcelSoils } from "./parcelGeometry";
 import { corridorArt, roadBounds } from "./roadCorridors";
 import { getRoadGrade, type RoadGrade } from "./roadGrades";
@@ -44,13 +45,38 @@ export function roadPreviewGround(edits: readonly VoxelColumnEdit[]): ReadonlyMa
   return new Map(edits.map(edit => [tileKey(edit.vx, edit.vz), edit.col.y]));
 }
 
+type ParcelGround = (def: CivElementDef, x: number, z: number) => number;
+
+export function roadDrivewayAprons(
+  state: GameState, road: Parameters<typeof roadSiteAccess>[0], grade: RoadGrade | undefined,
+  occupancy: ReadonlyMap<string, PlacedElement>, ground: ParcelGround,
+): DrivewayApron[] | undefined {
+  if (!grade) return;
+  const aprons: DrivewayApron[] = [];
+  for (const { site, kind, dx, dz } of roadSiteAccess({ ...road, roadGrade: grade }, occupancy, state)) {
+    const def = ELEMENT_BY_ID[site.defId];
+    if (kind !== "drive" || def?.domain !== "land") continue;
+    const side = dx > 0 ? 1 : dx < 0 ? 3 : dz > 0 ? 2 : 0;
+    const [wx, wz] = gridToWorldCenter(site.gx, site.gz, site.spanX, site.spanZ);
+    const height = site.estate ? site.estate.base + 0.025 : ground(def, wx, wz) + VOXEL_SIZE;
+    const rise = height - grade.edges[side];
+    if (rise > 0.05 && rise <= 1.3) aprons.push({ side, height });
+  }
+  return aprons.length ? aprons : undefined;
+}
+
+export function roadApronRenderKey(aprons?: readonly DrivewayApron[]): string {
+  return aprons?.map(({ side, height }) => `${side}:${height.toFixed(3)}`).join("/") ?? "";
+}
+
 export function roadGradeAppearance(
   state: GameState, wx: number, wz: number, roadGrade: RoadGrade | undefined,
-  earthworks?: ReadonlyMap<string, number>,
+  earthworks?: ReadonlyMap<string, number>, roadAprons?: readonly DrivewayApron[],
 ) {
   if (!roadGrade) return {};
   return {
     roadGrade,
+    roadAprons,
     roadGround: (x: number, z: number) => {
       if (earthworks) {
         const [vx, vz] = worldToVoxel(wx + x, wz + z);
@@ -84,13 +110,14 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const [wx,wz]=gridToWorldCenter(el.gx,el.gz,el.spanX,el.spanZ);
   // An estate's model is built on its own base level, wherever the parcel's centre falls.
   const roadGrade = def.isRoadNetwork && !worksSpan ? getRoadGrade(state, el.gx, el.gz, occupancy) : undefined;
+  const roadAprons = roadDrivewayAprons(state, el, roadGrade, occupancy, ground);
   const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE
     : el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def, wx, wz);
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
-  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),
+  const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),roadApronRenderKey(roadAprons),
     el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??""].join("|");
-  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,wx,wz,baseY,key};
+  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,wx,wz,baseY,key};
 }
 /** Render-only cache: simulation object identity may change on ticks or be edited in place. */
 export class RenderLayout {

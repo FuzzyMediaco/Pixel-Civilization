@@ -1,4 +1,5 @@
-import { buildRoadBank, deformRoadDeck, roadRim, sampleRoadMeshHeight, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
+import { buildRoadBank, deformRoadDeck, roadRim, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
+import { sampleGradedPavement } from "./gradedDriveway";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { canDecorateForChristmas } from "./christmasDecorations";
 import { hangChristmasTrim } from "./designs/christmasTrim";
@@ -198,12 +199,12 @@ function buildDesignTemplate(
 
 /** Deform only parcel-owned buffers. The shared surface template has no island coordinates. */
 function placedRoadAsset(template: BuiltVoxelAsset, appearance: ParcelAppearance, shared: boolean): BuiltVoxelAsset {
-  const { roadGrade: grade, roadGround, corridor } = appearance;
+  const { roadGrade: grade, roadGround, roadAprons, corridor } = appearance;
   if (!grade || !template.roadRim) return template;
   const baseGeo = shared ? template.baseGeo.clone() : template.baseGeo;
-  deformRoadDeck(baseGeo, grade, corridor);
-  const rise = (x: number, z: number) => sampleRoadMeshHeight(grade, x, z, corridor) - grade.center;
-  const roadBank = roadGround && buildRoadBank(template.roadRim, grade, roadGround, corridor);
+  deformRoadDeck(baseGeo, grade, corridor, roadAprons);
+  const rise = (x: number, z: number) => sampleGradedPavement(grade, x, z, corridor, roadAprons) - grade.center;
+  const roadBank = roadGround && buildRoadBank(template.roadRim, grade, roadGround, corridor, roadAprons);
   const rotors = template.rotors?.map((r) => {
     const [x, y, z] = r.pivot;
     const pivot: [number, number, number] = [x, y + rise(x * VOXEL_SIZE, z * VOXEL_SIZE) / VOXEL_SIZE, z];
