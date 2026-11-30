@@ -1,7 +1,7 @@
 import { ELEMENT_BY_ID, STAGES, getElementFootprintLimit, getMaxElementLevel, styleCount } from "./catalog";
 import { rememberBuildingEdit, undoBuildingEdit } from "./constructionHistory";
 import { transfer } from "./cityEconomy";
-import { addLine, autoStops, dispatchVessel, modeNames, type TravelMode } from "./mobility";
+import { addLine, autoStops, dispatchVessel, lineTrains, modeNames, replanRailStops, type TravelMode } from "./mobility";
 import { withinMap } from "./mapBounds";
 import {
   checkPlacementValid, createInitialGameState, maintainElement, maintenanceStatus, migrateCenteredHighways,
@@ -23,7 +23,7 @@ import { isLandKind } from "./sculptTools";
 import { readWorldFile } from "./worldTransfer";
 import type { SharedProjectCommand } from "./sharedProtocol";
 
-import { CARS, LOCOMOTIVES, type RailFormation } from "./railOperations";
+import { CARS, LOCOMOTIVES, changeFormation, type RailFormation } from "./railOperations";
 import { vesselIds } from "./travelNetwork";
 
 export const SHARED_MODES = ["god", "real", "survival"] as const;
@@ -46,6 +46,7 @@ export type SharedCommand =
   | { kind: "live-sculpt"; tool: InfrastructureTool; dabs: SharedSculptDab[] }
   | { kind: "aqueduct"; gx: number; gz: number; action: "raise" | "lower" | "shift" | "style" | "remove"; style?: number; delta?: number }
   | { kind: "transit"; mode: TravelMode; depot: string; stops: string[]; formation?: RailFormation }
+  | { kind: "rail-edit"; line: string; stops: string[]; formation: RailFormation }
   | { kind: "vessel"; id: string; action: "sail" | "recall" | "moor"; destination?: [number, number] }
   | { kind: "speed"; value: number }
   | { kind: "era"; era: string }
@@ -236,6 +237,15 @@ function applyLiveSculpt(state: GameState, command: Extract<SharedCommand, { kin
   return { state, label: "Sculpted " + tool.kind, undoable: true, undoKind: "terrain" };
 }
 
+function validateSharedFormation(formation: RailFormation) {
+  if (!formation || !Object.hasOwn(LOCOMOTIVES, formation.engine) ||
+      !Array.isArray(formation.cars) || formation.cars.length > 24 || !formation.cars.every(car => Object.hasOwn(CARS, car)) ||
+      typeof formation.name !== "string" || formation.name.length > 80 ||
+      !["passenger", "freight", "mixed"].includes(formation.service) || !scalar(formation.frequency, 1, 120) ||
+      !["all", "day", "night"].includes(formation.schedule) || !["circuit", "shuttle"].includes(formation.pattern) ||
+      !["normal", "express"].includes(formation.priority)) throw Error("Choose a valid train formation.");
+}
+
 function selection(state: GameState, ids: string[]) {
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_EDIT_GROUP ||
     !ids.every(id => typeof id === "string") || new Set(ids).size !== ids.length) throw Error("Choose a valid group.");
@@ -402,16 +412,25 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
     if (!Object.hasOwn(modeNames, cmd.mode) || typeof cmd.depot !== "string" || !Array.isArray(cmd.stops) ||
         cmd.stops.length > 24 || !cmd.stops.every(s => typeof s === "string")) throw Error("Choose a service and valid stops.");
     const formation = cmd.formation;
-    if (formation && (cmd.mode !== "rail" || !Object.hasOwn(LOCOMOTIVES, formation.engine) ||
-      !Array.isArray(formation.cars) || formation.cars.length > 24 || !formation.cars.every(car => Object.hasOwn(CARS, car)) ||
-      typeof formation.name !== "string" || formation.name.length > 80 ||
-      !["passenger", "freight", "mixed"].includes(formation.service) || !scalar(formation.frequency, 1, 120) ||
-      !["all", "day", "night"].includes(formation.schedule) || !["circuit", "shuttle"].includes(formation.pattern) ||
-      !["normal", "express"].includes(formation.priority))) throw Error("Choose a valid train formation.");
+    if (formation) {
+      if (cmd.mode !== "rail") throw Error("Choose a railway service for this formation.");
+      validateSharedFormation(formation);
+    }
     const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24), formation);
     if (!line) throw Error("This service cannot be started.");
     recomputeConnectivityAndMetrics(state);
     return { state, label: "Started " + modeNames[cmd.mode] + " service", undoable: false };
+  } else if (cmd.kind === "rail-edit") {
+    if (typeof cmd.line !== "string" || !Array.isArray(cmd.stops) ||
+      cmd.stops.length > 24 || !cmd.stops.every(stop => typeof stop === "string")) throw Error("Choose a railway line and valid stops.");
+    validateSharedFormation(cmd.formation);
+    const trains = lineTrains(state, cmd.line);
+    const lead = trains[0];
+    if (!lead || lead.mode !== "rail") throw Error("Choose an existing railway line.");
+    for (const train of trains) changeFormation(state, train.id, { ...cmd.formation, cars: [...cmd.formation.cars] });
+    if (lead.stops.join() !== cmd.stops.join()) replanRailStops(state, lead, cmd.stops);
+    recomputeConnectivityAndMetrics(state);
+    return { state, label: "Updated railway service", undoable: false };
   } else if (cmd.kind === "vessel") {
     const boat = state.elements.find(el => el.id === cmd.id);
     if (!boat || !vesselIds.has(boat.defId) || !["sail", "recall", "moor"].includes(cmd.action) ||

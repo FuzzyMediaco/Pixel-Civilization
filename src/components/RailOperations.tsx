@@ -186,6 +186,10 @@ export function RailOperations({ state, selected, change, sharedEdit, onClose, o
         setDraft(undefined);
       return;
     }
+    if (sharedEdit?.({ kind: "rail-edit", line: draft.key, stops: draft.stops, formation: draft.f })) {
+      setDraft(undefined);
+      return;
+    }
     if (
       apply((s) => {
         const trains = s.mobility!.lines.filter((l) => lineKey(l) === draft.key);

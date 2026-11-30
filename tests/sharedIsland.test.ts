@@ -3,6 +3,9 @@ import test from "node:test";
 import { applySharedCommand, sharedWorld } from "../src/game/sharedIsland";
 import { ELEMENT_BY_ID } from "../src/game/catalog";
 import { planConstruction } from "../src/game/simulation";
+import { createExampleWorld } from "../src/game/exampleWorlds";
+import { lineKey } from "../src/game/mobility";
+import { trainFor } from "../src/game/railOperations";
 
 test("two players cannot occupy the same parcel and rejected edits leave the accepted city intact", () => {
   const original=sharedWorld("god");
@@ -139,4 +142,17 @@ test("a God room preserves the View slider range and exact inspector levels", ()
   const raised = applySharedCommand(edited, { kind: "level", id, level: 2 }).state;
   assert.equal(raised.elements.find(el => el.id === id)?.level, 2);
   assert.equal(applySharedCommand(raised, { kind: "level", id, level: 1 }).state.elements.find(el => el.id === id)?.level, 1);
+});
+
+test("shared rail editing updates the saved service through the solo rail rules", () => {
+  const city = createExampleWorld("switchyard-city", "god");
+  const train = city.mobility?.lines.find(line => line.mode === "rail");
+  assert.ok(train);
+  const formation = { ...trainFor(train), name: "Shared valley express" };
+  const edit = { kind: "rail-edit" as const, line: lineKey(train), stops: train.stops, formation };
+  const result = applySharedCommand(city, edit);
+  assert.equal(result.label, "Updated railway service");
+  assert.equal(result.state.mobility!.lines.find(line => line.id === train.id)?.rail?.name, formation.name);
+  assert.notEqual(train.rail?.name, formation.name);
+  assert.throws(() => applySharedCommand(city, { ...edit, formation: { ...formation, frequency: -5 } }), /valid train formation/);
 });

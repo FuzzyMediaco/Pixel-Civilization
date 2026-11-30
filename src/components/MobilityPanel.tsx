@@ -21,7 +21,7 @@ import type { SharedCommand } from "../game/sharedIsland";
 import { vesselHull, vesselIds } from "../game/travelNetwork";
 
 export type ChangeCity = (fn: (s: GameState) => void) => void;
-export type SharedTransportEdit = (command: Extract<SharedCommand, {kind: "transit" | "vessel"}>) => boolean;
+export type SharedTransportEdit = (command: Extract<SharedCommand, {kind: "transit" | "rail-edit" | "vessel"}>) => boolean;
 export interface TransportProps {
   state: GameState;
   mutate: ChangeCity;

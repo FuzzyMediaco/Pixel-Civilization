@@ -18,4 +18,4 @@ An isolated local Worker applied migrations 0012 and 0013. Its smoke tests exerc
 
 A separate hosted Cloudflare Worker and D1 database passed the two-account room and placement flow. The hosted ferry rehearsal required both owners to approve, kept both treasuries unchanged and closed the route on both sides. Turning the flags off blocked access. Restoring the active version recovered the same room and its committed house.
 
-Shared Islands and Region use independent activation controls. Physical iPhone coverage and parity for editing existing rail services remain release checks.
+Shared Islands and Region use independent activation controls. The final candidate also routes Quick Sculpt stamps and edits to existing rail routes and formations through room authority. These follow-ups passed local checks. Physical iPhone coverage and a hosted rerun of the final changes remain release checks.
