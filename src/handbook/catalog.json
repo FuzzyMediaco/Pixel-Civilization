@@ -5,7 +5,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 100,
-    "stage": 6,
+    "stage": 34,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -94,7 +94,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 50,
-    "stage": 8,
+    "stage": 50,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1131,7 +1131,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 40,
-    "stage": 2,
+    "stage": 9,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1221,7 +1221,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 35,
-    "stage": 2,
+    "stage": 9,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1402,7 +1402,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 160,
-    "stage": 3,
+    "stage": 17,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1492,7 +1492,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 260,
-    "stage": 4,
+    "stage": 24,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1582,7 +1582,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 340,
-    "stage": 5,
+    "stage": 31,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1672,7 +1672,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 480,
-    "stage": 5,
+    "stage": 31,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1762,7 +1762,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 420,
-    "stage": 6,
+    "stage": 40,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1853,7 +1853,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 680,
-    "stage": 8,
+    "stage": 55,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -1945,7 +1945,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 950,
-    "stage": 9,
+    "stage": 59,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2035,7 +2035,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 1350,
-    "stage": 11,
+    "stage": 70,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2126,7 +2126,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 2200,
-    "stage": 16,
+    "stage": 90,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2218,7 +2218,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 3800,
-    "stage": 16,
+    "stage": 69,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2401,7 +2401,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 90,
-    "stage": 2,
+    "stage": 5,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2492,7 +2492,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 45,
-    "stage": 2,
+    "stage": 4,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2582,7 +2582,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 110,
-    "stage": 3,
+    "stage": 14,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2674,7 +2674,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 140,
-    "stage": 5,
+    "stage": 26,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2766,7 +2766,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 220,
-    "stage": 7,
+    "stage": 43,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2857,7 +2857,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 95,
-    "stage": 2,
+    "stage": 9,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -2947,7 +2947,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 140,
-    "stage": 3,
+    "stage": 15,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3040,7 +3040,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 150,
-    "stage": 4,
+    "stage": 21,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3131,7 +3131,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 110,
-    "stage": 4,
+    "stage": 21,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3223,7 +3223,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 145,
-    "stage": 5,
+    "stage": 26,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3314,7 +3314,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 165,
-    "stage": 5,
+    "stage": 27,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3407,7 +3407,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 175,
-    "stage": 6,
+    "stage": 35,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3499,7 +3499,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 190,
-    "stage": 6,
+    "stage": 35,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3589,7 +3589,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 70,
-    "stage": 7,
+    "stage": 42,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3679,7 +3679,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 420,
-    "stage": 8,
+    "stage": 52,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3770,7 +3770,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 620,
-    "stage": 9,
+    "stage": 58,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3861,7 +3861,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 1200,
-    "stage": 11,
+    "stage": 69,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -3954,7 +3954,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 1850,
-    "stage": 15,
+    "stage": 87,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4045,7 +4045,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 110,
-    "stage": 2,
+    "stage": 3,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4134,7 +4134,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 210,
-    "stage": 4,
+    "stage": 23,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4222,7 +4222,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 280,
-    "stage": 6,
+    "stage": 36,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4313,7 +4313,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 420,
-    "stage": 7,
+    "stage": 46,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4405,7 +4405,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 380,
-    "stage": 7,
+    "stage": 45,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4495,7 +4495,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 520,
-    "stage": 9,
+    "stage": 58,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4584,7 +4584,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 680,
-    "stage": 10,
+    "stage": 62,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4674,7 +4674,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 640,
-    "stage": 11,
+    "stage": 68,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4765,7 +4765,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 860,
-    "stage": 12,
+    "stage": 73,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -4854,7 +4854,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 1100,
-    "stage": 12,
+    "stage": 74,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -4944,7 +4944,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 1250,
-    "stage": 12,
+    "stage": 74,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -5033,7 +5033,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 2100,
-    "stage": 17,
+    "stage": 93,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -5122,7 +5122,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 3600,
-    "stage": 19,
+    "stage": 97,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -5301,7 +5301,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 155,
-    "stage": 3,
+    "stage": 16,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -5389,7 +5389,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 180,
-    "stage": 5,
+    "stage": 28,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -5478,7 +5478,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 55,
-    "stage": 6,
+    "stage": 33,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -5567,7 +5567,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 340,
-    "stage": 8,
+    "stage": 51,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -5656,7 +5656,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 560,
-    "stage": 11,
+    "stage": 67,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -5745,7 +5745,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 140,
-    "stage": 13,
+    "stage": 76,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -5834,7 +5834,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 1950,
-    "stage": 19,
+    "stage": 96,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -5924,7 +5924,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 25,
-    "stage": 2,
+    "stage": 8,
     "domain": "any",
     "isStarter": false,
     "stats": {},
@@ -6010,7 +6010,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 6,
-    "stage": 2,
+    "stage": 3,
     "domain": "land",
     "isStarter": false,
     "stats": {},
@@ -6150,7 +6150,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 8,
-    "stage": 2,
+    "stage": 5,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -6238,7 +6238,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 10,
-    "stage": 3,
+    "stage": 12,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -6326,7 +6326,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 6,
-    "stage": 3,
+    "stage": 11,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -6414,7 +6414,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 10,
-    "stage": 3,
+    "stage": 11,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -6502,7 +6502,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 18,
-    "stage": 4,
+    "stage": 19,
     "domain": "land",
     "isStarter": false,
     "stats": {},
@@ -6642,7 +6642,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 28,
-    "stage": 5,
+    "stage": 26,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -6784,7 +6784,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 22,
-    "stage": 5,
+    "stage": 25,
     "domain": "any",
     "isStarter": false,
     "stats": {},
@@ -6870,7 +6870,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 180,
-    "stage": 5,
+    "stage": 27,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -6960,7 +6960,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 340,
-    "stage": 5,
+    "stage": 31,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -7051,7 +7051,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 45,
-    "stage": 6,
+    "stage": 33,
     "domain": "any",
     "isStarter": false,
     "stats": {},
@@ -7191,7 +7191,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 55,
-    "stage": 6,
+    "stage": 34,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -7333,7 +7333,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 24,
-    "stage": 6,
+    "stage": 32,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -7421,7 +7421,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 85,
-    "stage": 7,
+    "stage": 42,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -7510,7 +7510,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 290,
-    "stage": 7,
+    "stage": 44,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -7601,7 +7601,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 260,
-    "stage": 8,
+    "stage": 50,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -7692,7 +7692,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 35,
-    "stage": 9,
+    "stage": 56,
     "domain": "land",
     "isStarter": false,
     "stats": {},
@@ -7832,7 +7832,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 48,
-    "stage": 15,
+    "stage": 83,
     "domain": "land",
     "isStarter": false,
     "stats": {},
@@ -7972,7 +7972,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 65,
-    "stage": 15,
+    "stage": 84,
     "domain": "any",
     "isStarter": false,
     "stats": {},
@@ -8112,7 +8112,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 65,
-    "stage": 15,
+    "stage": 84,
     "domain": "land",
     "isStarter": false,
     "stats": {},
@@ -8252,7 +8252,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 120,
-    "stage": 16,
+    "stage": 88,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -8394,7 +8394,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 40,
-    "stage": 2,
+    "stage": 4,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -8482,7 +8482,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 70,
-    "stage": 3,
+    "stage": 14,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -8572,7 +8572,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 240,
-    "stage": 3,
+    "stage": 7,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -8581,7 +8581,7 @@
       "water": -2,
       "government": 65
     },
-    "description": "Residents cross a public square to meet the clerk and the council. A clock, carillon, lookout or signal sail marks the entrance. Staff provide government services from Stage 3.",
+    "description": "Residents cross a public square to meet the clerk and the council. A clock, carillon, lookout or signal sail marks the entrance. Staff provide government services as your town grows.",
     "usage": "Place the public grounds against the institution to carry a promenade across the boundary.",
     "growth": "A clerk’s office and a civic beacon grow into a public square with assembly galleries and a skyline landmark.",
     "maxLevel": 5,
@@ -8663,7 +8663,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 160,
-    "stage": 3,
+    "stage": 17,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -8754,7 +8754,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 280,
-    "stage": 3,
+    "stage": 18,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -8845,7 +8845,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 260,
-    "stage": 4,
+    "stage": 7,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -8937,7 +8937,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 240,
-    "stage": 5,
+    "stage": 28,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9029,7 +9029,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 320,
-    "stage": 8,
+    "stage": 51,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9117,7 +9117,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 580,
-    "stage": 9,
+    "stage": 58,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9209,7 +9209,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 840,
-    "stage": 10,
+    "stage": 63,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9300,7 +9300,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 460,
-    "stage": 13,
+    "stage": 76,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9388,7 +9388,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 260,
-    "stage": 5,
+    "stage": 22,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9479,7 +9479,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 220,
-    "stage": 5,
+    "stage": 28,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9570,7 +9570,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 520,
-    "stage": 7,
+    "stage": 48,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9661,7 +9661,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 680,
-    "stage": 9,
+    "stage": 59,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9753,7 +9753,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 980,
-    "stage": 10,
+    "stage": 39,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -9762,7 +9762,7 @@
       "water": -8,
       "military": 140
     },
-    "description": "Barracks, radar, and motor pool defending your nation from Stage 10+ attacks!",
+    "description": "Barracks, radar, and motor pool defending your nation from island raids!",
     "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Tents and sandbags sprawl into barracks rows, a tank motor pool, radar dish, obstacle course and a helipad command bunker.",
     "maxLevel": 5,
@@ -9844,7 +9844,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1450,
-    "stage": 14,
+    "stage": 83,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -9934,7 +9934,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1150,
-    "stage": 17,
+    "stage": 91,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10026,7 +10026,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1950,
-    "stage": 17,
+    "stage": 92,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10116,7 +10116,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 2400,
-    "stage": 19,
+    "stage": 97,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -10206,7 +10206,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 180,
-    "stage": 4,
+    "stage": 22,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10294,7 +10294,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 120,
-    "stage": 6,
+    "stage": 35,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10382,7 +10382,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 310,
-    "stage": 8,
+    "stage": 51,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10470,7 +10470,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 390,
-    "stage": 10,
+    "stage": 60,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10560,7 +10560,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 480,
-    "stage": 13,
+    "stage": 77,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10649,7 +10649,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 480,
-    "stage": 13,
+    "stage": 77,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10738,7 +10738,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 510,
-    "stage": 13,
+    "stage": 77,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10826,7 +10826,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 1250,
-    "stage": 18,
+    "stage": 94,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -10914,7 +10914,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 140,
-    "stage": 6,
+    "stage": 35,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -11005,7 +11005,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 95,
-    "stage": 6,
+    "stage": 34,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -11094,7 +11094,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 135,
-    "stage": 8,
+    "stage": 50,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -11182,7 +11182,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 210,
-    "stage": 11,
+    "stage": 67,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -11271,7 +11271,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 680,
-    "stage": 14,
+    "stage": 80,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -11361,7 +11361,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 920,
-    "stage": 14,
+    "stage": 81,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -11452,7 +11452,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 1300,
-    "stage": 14,
+    "stage": 82,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -11540,7 +11540,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 2600,
-    "stage": 20,
+    "stage": 98,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -11628,7 +11628,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 4200,
-    "stage": 20,
+    "stage": 99,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -11717,7 +11717,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 15,
-    "stage": 2,
+    "stage": 8,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -11805,7 +11805,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 10,
-    "stage": 2,
+    "stage": 7,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -11893,7 +11893,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 10,
-    "stage": 2,
+    "stage": 8,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -11981,7 +11981,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 10,
-    "stage": 2,
+    "stage": 7,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -12069,7 +12069,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 18,
-    "stage": 3,
+    "stage": 12,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -12157,7 +12157,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 35,
-    "stage": 3,
+    "stage": 12,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -12246,7 +12246,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 40,
-    "stage": 4,
+    "stage": 19,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -12334,7 +12334,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 30,
-    "stage": 4,
+    "stage": 19,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -12423,7 +12423,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 15,
-    "stage": 6,
+    "stage": 32,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -12511,7 +12511,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 35,
-    "stage": 6,
+    "stage": 33,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -12599,7 +12599,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 28,
-    "stage": 6,
+    "stage": 32,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -12687,7 +12687,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 65,
-    "stage": 7,
+    "stage": 42,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -12776,7 +12776,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 45,
-    "stage": 8,
+    "stage": 49,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -12865,7 +12865,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 65,
-    "stage": 9,
+    "stage": 56,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -12953,7 +12953,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 120,
-    "stage": 10,
+    "stage": 60,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13042,7 +13042,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 110,
-    "stage": 11,
+    "stage": 67,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13130,7 +13130,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 45,
-    "stage": 11,
+    "stage": 66,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13218,7 +13218,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 15,
-    "stage": 11,
+    "stage": 66,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13306,7 +13306,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 50,
-    "stage": 12,
+    "stage": 70,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -13395,7 +13395,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 75,
-    "stage": 12,
+    "stage": 71,
     "domain": "any",
     "isStarter": false,
     "stats": {
@@ -13483,7 +13483,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1500,
-    "stage": 15,
+    "stage": 87,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13573,7 +13573,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 2200,
-    "stage": 18,
+    "stage": 95,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13663,7 +13663,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 2800,
-    "stage": 18,
+    "stage": 96,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13754,7 +13754,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 2500,
-    "stage": 18,
+    "stage": 95,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13844,7 +13844,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 3600,
-    "stage": 19,
+    "stage": 97,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -13933,7 +13933,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 4200,
-    "stage": 20,
+    "stage": 99,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -14022,7 +14022,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 5000,
-    "stage": 20,
+    "stage": 100,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -14112,7 +14112,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 280,
-    "stage": 1,
+    "stage": 24,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 5000,
@@ -14203,7 +14203,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 240,
-    "stage": 1,
+    "stage": 23,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 5000,
@@ -14295,7 +14295,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 350,
-    "stage": 1,
+    "stage": 25,
     "domain": "coast_or_water",
     "isStarter": false,
     "wealthThreshold": 5000,
@@ -14386,7 +14386,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 340,
-    "stage": 1,
+    "stage": 25,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 5000,
@@ -14477,7 +14477,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 800,
-    "stage": 1,
+    "stage": 49,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 20000,
@@ -14570,7 +14570,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 650,
-    "stage": 1,
+    "stage": 48,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 20000,
@@ -14662,7 +14662,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 850,
-    "stage": 1,
+    "stage": 49,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 20000,
@@ -14753,7 +14753,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 720,
-    "stage": 1,
+    "stage": 49,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 20000,
@@ -14843,7 +14843,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 1800,
-    "stage": 1,
+    "stage": 65,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 60000,
@@ -14935,7 +14935,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 1550,
-    "stage": 1,
+    "stage": 65,
     "domain": "coast_or_water",
     "isStarter": false,
     "wealthThreshold": 60000,
@@ -15026,7 +15026,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 1600,
-    "stage": 1,
+    "stage": 65,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 60000,
@@ -15118,7 +15118,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 1850,
-    "stage": 1,
+    "stage": 66,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 60000,
@@ -15208,7 +15208,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 2850,
-    "stage": 1,
+    "stage": 79,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 150000,
@@ -15299,7 +15299,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 2650,
-    "stage": 1,
+    "stage": 79,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 150000,
@@ -15391,7 +15391,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 2450,
-    "stage": 1,
+    "stage": 79,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 150000,
@@ -15482,7 +15482,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 3600,
-    "stage": 1,
+    "stage": 79,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 150000,
@@ -15575,7 +15575,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 5200,
-    "stage": 1,
+    "stage": 94,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 400000,
@@ -15666,7 +15666,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 4900,
-    "stage": 1,
+    "stage": 94,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 400000,
@@ -15759,7 +15759,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 4800,
-    "stage": 1,
+    "stage": 93,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 400000,
@@ -15850,7 +15850,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 8400,
-    "stage": 1,
+    "stage": 75,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 1000000,
@@ -15946,7 +15946,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 6800,
-    "stage": 1,
+    "stage": 99,
     "domain": "land",
     "isStarter": false,
     "wealthThreshold": 1000000,
@@ -16038,7 +16038,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 7500,
-    "stage": 1,
+    "stage": 100,
     "domain": "water",
     "isStarter": false,
     "wealthThreshold": 1000000,
@@ -16132,9 +16132,9 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 75,
-    "stage": 1,
+    "stage": 3,
     "domain": "land",
-    "isStarter": true,
+    "isStarter": false,
     "stats": {
       "jobs": 5,
       "power": -1,
@@ -16224,9 +16224,9 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 65,
-    "stage": 1,
+    "stage": 3,
     "domain": "land",
-    "isStarter": true,
+    "isStarter": false,
     "stats": {
       "jobs": 4,
       "water": -1,
@@ -16314,7 +16314,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 155,
-    "stage": 2,
+    "stage": 11,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16406,7 +16406,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 230,
-    "stage": 3,
+    "stage": 18,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16498,7 +16498,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 360,
-    "stage": 4,
+    "stage": 25,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16590,7 +16590,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 420,
-    "stage": 5,
+    "stage": 31,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16681,7 +16681,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 480,
-    "stage": 6,
+    "stage": 41,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16773,7 +16773,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 880,
-    "stage": 8,
+    "stage": 55,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16866,7 +16866,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 1550,
-    "stage": 15,
+    "stage": 87,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -16958,7 +16958,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 190,
-    "stage": 4,
+    "stage": 23,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17048,7 +17048,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 690,
-    "stage": 12,
+    "stage": 71,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17140,7 +17140,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 90,
-    "stage": 2,
+    "stage": 5,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17231,7 +17231,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 100,
-    "stage": 2,
+    "stage": 5,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17322,7 +17322,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 155,
-    "stage": 3,
+    "stage": 16,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17413,7 +17413,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 125,
-    "stage": 3,
+    "stage": 15,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17504,7 +17504,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 185,
-    "stage": 4,
+    "stage": 22,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17595,7 +17595,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 165,
-    "stage": 4,
+    "stage": 21,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17687,7 +17687,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 100,
-    "stage": 4,
+    "stage": 20,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17778,7 +17778,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 180,
-    "stage": 5,
+    "stage": 27,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17870,7 +17870,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 190,
-    "stage": 6,
+    "stage": 36,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -17961,7 +17961,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 245,
-    "stage": 7,
+    "stage": 43,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18053,7 +18053,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 860,
-    "stage": 15,
+    "stage": 84,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18145,7 +18145,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 34,
-    "stage": 2,
+    "stage": 6,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18235,7 +18235,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 34,
-    "stage": 2,
+    "stage": 6,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18325,7 +18325,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 48,
-    "stage": 3,
+    "stage": 14,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18415,7 +18415,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 38,
-    "stage": 3,
+    "stage": 13,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18506,7 +18506,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 48,
-    "stage": 3,
+    "stage": 13,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18596,7 +18596,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 39,
-    "stage": 3,
+    "stage": 13,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18686,7 +18686,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 55,
-    "stage": 4,
+    "stage": 20,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18775,7 +18775,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 65,
-    "stage": 4,
+    "stage": 20,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18866,7 +18866,7 @@
     "category": "agriculture",
     "categoryName": "Farms & Food",
     "cost": 88,
-    "stage": 7,
+    "stage": 43,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -18957,7 +18957,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1400,
-    "stage": 13,
+    "stage": 78,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19047,7 +19047,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1300,
-    "stage": 13,
+    "stage": 78,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19137,7 +19137,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 2400,
-    "stage": 15,
+    "stage": 87,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19228,7 +19228,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 3000,
-    "stage": 16,
+    "stage": 91,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19318,7 +19318,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 3100,
-    "stage": 16,
+    "stage": 91,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19408,7 +19408,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 3200,
-    "stage": 17,
+    "stage": 93,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19498,7 +19498,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 3900,
-    "stage": 19,
+    "stage": 98,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19588,7 +19588,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 4600,
-    "stage": 20,
+    "stage": 100,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19679,7 +19679,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 420,
-    "stage": 6,
+    "stage": 41,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19771,7 +19771,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 440,
-    "stage": 6,
+    "stage": 41,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19865,7 +19865,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 520,
-    "stage": 7,
+    "stage": 47,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -19956,7 +19956,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 340,
-    "stage": 5,
+    "stage": 30,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20050,7 +20050,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 310,
-    "stage": 6,
+    "stage": 37,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20142,7 +20142,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 490,
-    "stage": 7,
+    "stage": 47,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20235,7 +20235,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 390,
-    "stage": 6,
+    "stage": 39,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -20329,7 +20329,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 480,
-    "stage": 8,
+    "stage": 53,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20421,7 +20421,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 370,
-    "stage": 6,
+    "stage": 39,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20513,7 +20513,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 430,
-    "stage": 8,
+    "stage": 52,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20605,7 +20605,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 680,
-    "stage": 11,
+    "stage": 68,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20699,7 +20699,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 510,
-    "stage": 9,
+    "stage": 57,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20793,7 +20793,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 620,
-    "stage": 10,
+    "stage": 61,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -20887,7 +20887,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 410,
-    "stage": 7,
+    "stage": 45,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -20979,7 +20979,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 880,
-    "stage": 10,
+    "stage": 63,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -21070,7 +21070,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 760,
-    "stage": 11,
+    "stage": 91,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -21162,7 +21162,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 720,
-    "stage": 11,
+    "stage": 69,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -21253,7 +21253,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 960,
-    "stage": 13,
+    "stage": 77,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -21344,7 +21344,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 810,
-    "stage": 12,
+    "stage": 72,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -21436,7 +21436,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 790,
-    "stage": 12,
+    "stage": 72,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -21529,7 +21529,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1280,
-    "stage": 14,
+    "stage": 82,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -21620,7 +21620,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 740,
-    "stage": 10,
+    "stage": 62,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -21714,7 +21714,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1180,
-    "stage": 14,
+    "stage": 81,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -21805,7 +21805,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 2200,
-    "stage": 19,
+    "stage": 97,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -21896,7 +21896,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1320,
-    "stage": 15,
+    "stage": 85,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -21987,7 +21987,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 420,
-    "stage": 11,
+    "stage": 67,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -22078,7 +22078,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 860,
-    "stage": 14,
+    "stage": 80,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -22167,7 +22167,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 480,
-    "stage": 12,
+    "stage": 71,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -22256,7 +22256,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 920,
-    "stage": 15,
+    "stage": 85,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -22347,7 +22347,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1850,
-    "stage": 17,
+    "stage": 92,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22438,7 +22438,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 2150,
-    "stage": 18,
+    "stage": 95,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22529,7 +22529,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1380,
-    "stage": 14,
+    "stage": 83,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22620,7 +22620,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1420,
-    "stage": 15,
+    "stage": 86,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22712,7 +22712,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1620,
-    "stage": 16,
+    "stage": 89,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22804,7 +22804,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1240,
-    "stage": 16,
+    "stage": 88,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22896,7 +22896,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1760,
-    "stage": 17,
+    "stage": 92,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -22987,7 +22987,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1460,
-    "stage": 15,
+    "stage": 86,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23078,7 +23078,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1050,
-    "stage": 12,
+    "stage": 73,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23169,7 +23169,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1260,
-    "stage": 14,
+    "stage": 82,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -23260,7 +23260,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1580,
-    "stage": 16,
+    "stage": 89,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23351,7 +23351,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 115,
-    "stage": 2,
+    "stage": 10,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23443,7 +23443,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 120,
-    "stage": 2,
+    "stage": 10,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23535,7 +23535,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 145,
-    "stage": 3,
+    "stage": 15,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23628,7 +23628,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 130,
-    "stage": 2,
+    "stage": 11,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23719,7 +23719,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 150,
-    "stage": 3,
+    "stage": 16,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23812,7 +23812,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 110,
-    "stage": 2,
+    "stage": 10,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23904,7 +23904,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 160,
-    "stage": 3,
+    "stage": 17,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -23996,7 +23996,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 320,
-    "stage": 5,
+    "stage": 30,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24088,7 +24088,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 290,
-    "stage": 5,
+    "stage": 29,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24180,7 +24180,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 310,
-    "stage": 6,
+    "stage": 37,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24272,7 +24272,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 380,
-    "stage": 7,
+    "stage": 45,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24363,7 +24363,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 340,
-    "stage": 6,
+    "stage": 38,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24454,7 +24454,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 520,
-    "stage": 8,
+    "stage": 53,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24546,7 +24546,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 460,
-    "stage": 8,
+    "stage": 53,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24639,7 +24639,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 330,
-    "stage": 7,
+    "stage": 44,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24731,7 +24731,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 480,
-    "stage": 9,
+    "stage": 57,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24823,7 +24823,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 820,
-    "stage": 12,
+    "stage": 72,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -24915,7 +24915,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 680,
-    "stage": 10,
+    "stage": 61,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25007,7 +25007,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 280,
-    "stage": 6,
+    "stage": 36,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25100,7 +25100,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 340,
-    "stage": 6,
+    "stage": 39,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -25193,7 +25193,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 45,
-    "stage": 1,
+    "stage": 4,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25285,7 +25285,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 340,
-    "stage": 8,
+    "stage": 40,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25487,7 +25487,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 390,
-    "stage": 7,
+    "stage": 45,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25580,7 +25580,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 1150,
-    "stage": 15,
+    "stage": 85,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25674,7 +25674,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 290,
-    "stage": 6,
+    "stage": 37,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -25765,7 +25765,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 240,
-    "stage": 5,
+    "stage": 29,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -25856,7 +25856,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 640,
-    "stage": 10,
+    "stage": 61,
     "domain": "water",
     "isStarter": false,
     "stats": {
@@ -25948,7 +25948,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 140,
-    "stage": 3,
+    "stage": 15,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26037,7 +26037,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 580,
-    "stage": 11,
+    "stage": 68,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -26126,7 +26126,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 320,
-    "stage": 6,
+    "stage": 38,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26218,7 +26218,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 390,
-    "stage": 8,
+    "stage": 52,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26310,7 +26310,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 110,
-    "stage": 2,
+    "stage": 6,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26399,7 +26399,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 440,
-    "stage": 9,
+    "stage": 56,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -26489,7 +26489,7 @@
     "category": "nature_terrain",
     "categoryName": "Nature & Land",
     "cost": 165,
-    "stage": 4,
+    "stage": 21,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -26578,7 +26578,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 260,
-    "stage": 4,
+    "stage": 24,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26670,7 +26670,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 210,
-    "stage": 3,
+    "stage": 18,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26761,7 +26761,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 480,
-    "stage": 7,
+    "stage": 46,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26854,7 +26854,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 310,
-    "stage": 5,
+    "stage": 29,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -26943,7 +26943,7 @@
     "category": "faith",
     "categoryName": "Faith",
     "cost": 460,
-    "stage": 9,
+    "stage": 57,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27032,7 +27032,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1850,
-    "stage": 12,
+    "stage": 76,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -27124,7 +27124,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1450,
-    "stage": 11,
+    "stage": 70,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27217,7 +27217,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1350,
-    "stage": 10,
+    "stage": 64,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -27310,7 +27310,7 @@
     "category": "maritime",
     "categoryName": "Maritime",
     "cost": 680,
-    "stage": 8,
+    "stage": 55,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -27401,7 +27401,7 @@
     "category": "wealth_projects",
     "categoryName": "Wealth Projects",
     "cost": 3600,
-    "stage": 19,
+    "stage": 98,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27495,7 +27495,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 35,
-    "stage": 1,
+    "stage": 13,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27583,7 +27583,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 20,
-    "stage": 1,
+    "stage": 9,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27671,7 +27671,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 95,
-    "stage": 1,
+    "stage": 47,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27760,7 +27760,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 110,
-    "stage": 1,
+    "stage": 51,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27850,7 +27850,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 70,
-    "stage": 1,
+    "stage": 27,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -27939,7 +27939,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 165,
-    "stage": 2,
+    "stage": 95,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28029,7 +28029,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 90,
-    "stage": 1,
+    "stage": 43,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28118,7 +28118,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 135,
-    "stage": 2,
+    "stage": 75,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28208,7 +28208,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 145,
-    "stage": 2,
+    "stage": 85,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28298,7 +28298,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 85,
-    "stage": 1,
+    "stage": 37,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28388,7 +28388,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 120,
-    "stage": 2,
+    "stage": 61,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28477,7 +28477,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 160,
-    "stage": 2,
+    "stage": 89,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28567,7 +28567,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 50,
-    "stage": 1,
+    "stage": 19,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28655,7 +28655,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 95,
-    "stage": 2,
+    "stage": 57,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28744,7 +28744,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 80,
-    "stage": 1,
+    "stage": 33,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28833,7 +28833,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 130,
-    "stage": 2,
+    "stage": 71,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -28922,7 +28922,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 65,
-    "stage": 1,
+    "stage": 23,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29010,7 +29010,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 120,
-    "stage": 2,
+    "stage": 65,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29098,7 +29098,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 225,
-    "stage": 3,
+    "stage": 99,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29188,7 +29188,7 @@
     "category": "christmas",
     "categoryName": "Christmas Village",
     "cost": 140,
-    "stage": 2,
+    "stage": 81,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29277,7 +29277,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 195,
-    "stage": 3,
+    "stage": 17,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29368,7 +29368,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 330,
-    "stage": 5,
+    "stage": 30,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29460,7 +29460,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 510,
-    "stage": 7,
+    "stage": 47,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29551,7 +29551,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 740,
-    "stage": 10,
+    "stage": 62,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29642,7 +29642,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 2250,
-    "stage": 16,
+    "stage": 90,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29734,7 +29734,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 7800,
-    "stage": 20,
+    "stage": 100,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29827,7 +29827,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 690,
-    "stage": 8,
+    "stage": 55,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -29919,7 +29919,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 2450,
-    "stage": 15,
+    "stage": 88,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30013,7 +30013,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 640,
-    "stage": 8,
+    "stage": 54,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30105,7 +30105,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 1070,
-    "stage": 12,
+    "stage": 73,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30196,7 +30196,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 3200,
-    "stage": 18,
+    "stage": 96,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30287,7 +30287,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 820,
-    "stage": 10,
+    "stage": 63,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30381,7 +30381,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 1180,
-    "stage": 12,
+    "stage": 74,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30475,7 +30475,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1350,
-    "stage": 14,
+    "stage": 83,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30569,7 +30569,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 760,
-    "stage": 9,
+    "stage": 59,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30663,7 +30663,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 940,
-    "stage": 11,
+    "stage": 69,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30757,7 +30757,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 520,
-    "stage": 8,
+    "stage": 53,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30852,7 +30852,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 360,
-    "stage": 6,
+    "stage": 63,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -30945,7 +30945,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 410,
-    "stage": 7,
+    "stage": 46,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31038,7 +31038,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 980,
-    "stage": 13,
+    "stage": 78,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31132,7 +31132,7 @@
     "category": "roads_transit",
     "categoryName": "Roads & Transit",
     "cost": 880,
-    "stage": 12,
+    "stage": 73,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31227,7 +31227,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 1500,
-    "stage": 15,
+    "stage": 86,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31320,7 +31320,7 @@
     "category": "police_military",
     "categoryName": "Police & Military",
     "cost": 1900,
-    "stage": 16,
+    "stage": 89,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31414,7 +31414,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 980,
-    "stage": 9,
+    "stage": 60,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31509,7 +31509,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 520,
-    "stage": 7,
+    "stage": 48,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31603,7 +31603,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1450,
-    "stage": 12,
+    "stage": 75,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31700,7 +31700,7 @@
     "category": "housing",
     "categoryName": "Housing",
     "cost": 520,
-    "stage": 6,
+    "stage": 41,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31795,7 +31795,7 @@
     "category": "commerce",
     "categoryName": "Commerce",
     "cost": 420,
-    "stage": 6,
+    "stage": 40,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31890,7 +31890,7 @@
     "category": "landmarks",
     "categoryName": "Landmarks",
     "cost": 1100,
-    "stage": 10,
+    "stage": 64,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -31986,7 +31986,7 @@
     "category": "civic_parks",
     "categoryName": "Civic & Parks",
     "cost": 640,
-    "stage": 8,
+    "stage": 54,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32082,7 +32082,7 @@
     "category": "water_util",
     "categoryName": "Water",
     "cost": 860,
-    "stage": 14,
+    "stage": 80,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32176,7 +32176,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 360,
-    "stage": 7,
+    "stage": 44,
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
@@ -32270,7 +32270,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 2600,
-    "stage": 17,
+    "stage": 93,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32364,7 +32364,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 260,
-    "stage": 5,
+    "stage": 29,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32458,7 +32458,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 1300,
-    "stage": 12,
+    "stage": 75,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32553,7 +32553,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 2100,
-    "stage": 16,
+    "stage": 90,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32647,7 +32647,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 980,
-    "stage": 10,
+    "stage": 64,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32742,7 +32742,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 640,
-    "stage": 9,
+    "stage": 59,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32836,7 +32836,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 520,
-    "stage": 8,
+    "stage": 54,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -32931,7 +32931,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 1250,
-    "stage": 14,
+    "stage": 81,
     "domain": "land",
     "isStarter": false,
     "stats": {
@@ -33025,7 +33025,7 @@
     "category": "power_waste",
     "categoryName": "Power & Waste",
     "cost": 340,
-    "stage": 6,
+    "stage": 38,
     "domain": "land",
     "isStarter": false,
     "stats": {

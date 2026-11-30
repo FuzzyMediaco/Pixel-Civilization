@@ -11,6 +11,10 @@ import { hydraulics } from "./terrain";
 import { CROP_SITE_IDS, elementOutput, isRetailFoodSite } from "./cityDynamics";
 import { levelMultiplier } from "./levelScaling";
 import { PROJECT_BY_ID } from "./wealthProjects";
+import {
+  CITY_MILESTONE, LEGACY_STAGE_COUNT, STAGE_COUNT, clampStage, legacyPopulationThreshold,
+  legacyTierForPopulation, populationThreshold, stageForPopulation, stageForLegacyTier,
+} from "./progression";
 
 export type Account = "treasury" | "households" | "businesses";
 export interface Entry {
@@ -30,7 +34,7 @@ export const CONTROLS = {
   tax: { label: "Local tax (%)", min: 0, max: 50 },
   upkeep: { label: "Operating cost (%)", min: 0, max: 300 },
   authority: { label: "Civic authority (0/1)", min: 0, max: 1 },
-  stage: { label: "Population stage", min: 1, max: 20 },
+  stage: { label: "Population stage", min: 1, max: STAGE_COUNT },
   water: { label: "Drinking water supply", min: 0, max: 5_000_000 },
   power: { label: "Electric supply", min: 0, max: 5_000_000 },
   jobs: { label: "Reachable workplaces", min: 0, max: 5_000_000 },
@@ -209,12 +213,57 @@ export function allocateWealth(
   setEconomicControl(s, "businesses", (amount * (100 - households - treasury)) / 100, hold);
   economyOf(s).peak = Math.max(peak, cityWealth(s));
 }
-/** Automated cities compress milestones so a watch session can reach the late catalog. */
-export function stagePopulationThreshold(state: GameState, minPopulation: number) {
-  const survivalScale = minPopulation <= 15_000 ? 50 : minPopulation <= 85_000 ? 60 : 70;
-  const scale = state.mode === "idle" || state.mode === "manager" ? 1
-    : state.mode === "survival" ? survivalScale : 100;
-  return Math.ceil(minPopulation * effective(state, "stageScale", scale) / 100);
+function progressionScale(s: GameState) {
+  return s.mode === "god" ? effective(s, "stageScale", 100) : undefined;
+}
+
+export function stagePopulationThreshold(s: GameState, minPopulation: number) {
+  return populationThreshold(minPopulation, s.mode, progressionScale(s));
+}
+
+export function migrateProgression(s: GameState) {
+  if (s.progression?.version === 2) return;
+  const tier = clampStage(s.highestStageReached, LEGACY_STAGE_COUNT);
+  const peakPopulation = Math.max(s.population, legacyPopulationThreshold(tier, s.mode));
+  const legacyWealthPeak = Math.max(s.economy?.peak ?? 0, s.money + (s.economy?.businesses ?? 0));
+  s.progression = { version: 2, peakPopulation, legacyUnlockTier: tier, legacyWealthPeak };
+  const scale = progressionScale(s);
+  for (const control of [...s.economy?.holds ?? [], ...s.economy?.once ?? []]) {
+    if (control.key === "stage") control.value = stageForLegacyTier(control.value, s.mode, scale);
+  }
+  s.currentStage = clampStage(effective(s, "stage", stageForPopulation(s.population, s.mode, scale)));
+  s.highestStageReached = Math.max(s.currentStage, stageForPopulation(peakPopulation, s.mode, scale));
+}
+
+/** Refreshes displayed and earned progress and returns the previous earned stage for notifications. */
+export function advanceProgression(s: GameState) {
+  migrateProgression(s);
+  const previous = s.highestStageReached;
+  const scale = progressionScale(s);
+  s.currentStage = clampStage(effective(s, "stage", stageForPopulation(s.population, s.mode, scale)));
+  s.highestStageReached = Math.max(previous, s.currentStage);
+  const save = s.progression!;
+  save.peakPopulation = Math.max(save.peakPopulation, s.population);
+  return previous;
+}
+
+/** City systems use the same population bands they did before the catalog ladder expanded. */
+export function cityMilestoneTier(s: GameState, peak = true) {
+  const population = peak ? Math.max(s.population, s.progression?.peakPopulation ?? 0) : s.population;
+  // Explicit sandbox stage controls affect the simulation as well as the catalog.
+  const experimentStage = s.mode === "god" ? activeControl(s, "stage") ?? 0 : 0;
+  const experimentPopulation = experimentStage ? STAGES[clampStage(experimentStage) - 1].minPop : 0;
+  return Math.max(
+    legacyTierForPopulation(Math.max(population, experimentPopulation), s.mode),
+    peak ? s.progression?.legacyUnlockTier ?? 1 : 1,
+  );
+}
+
+/** Existing worlds keep capabilities they earned before the ladder expanded. */
+export function stageForCityCapability(s: GameState, legacyTier: number) {
+  const stage = stageForLegacyTier(legacyTier, s.mode, progressionScale(s));
+  if (s.mode === "god" && !effective(s, "stageRules", 0)) return 0;
+  return s.highestStageReached >= stage || (s.progression?.legacyUnlockTier ?? 1) >= legacyTier ? 0 : stage;
 }
 
 export const buildingCharges = (s: GameState) => s.mode !== "god" || effective(s, "charge", 0) > 0;
@@ -269,15 +318,16 @@ export function transfer(s: GameState, from: Entry["from"], to: Entry["to"], val
   return amount;
 }
 const token = (k: ControlKey, site?: string) => (site ? k + "@" + site : k);
-export function effective(s: GameState, k: ControlKey, raw: number, site?: string) {
+function activeControl(s: GameState, key: ControlKey, site?: string): number | undefined {
   const e = economyOf(s);
-  e.raw[token(k, site)] = raw;
-  if (s.mode !== "god") return raw;
-  return (
-    [...e.holds, ...e.once].find(
-      (x) => x.key === k && x.site === site && (x.expires ?? Infinity) > s.activePlaySec,
-    )?.value ?? raw
-  );
+  return [...e.holds, ...e.once].find(
+    setting => setting.key === key && setting.site === site && (setting.expires ?? Infinity) > s.activePlaySec,
+  )?.value;
+}
+
+export function effective(s: GameState, key: ControlKey, raw: number, site?: string) {
+  economyOf(s).raw[token(key, site)] = raw;
+  return s.mode === "god" ? activeControl(s, key, site) ?? raw : raw;
 }
 export function setEconomicControl(s: GameState, k: ControlKey, value: number, hold: boolean, site?: string) {
   if (s.mode !== "god" || !Number.isFinite(value)) return;
@@ -937,10 +987,13 @@ export function advanceEconomy(s: GameState, dt: number) {
   } else r.reservePower = 0;
   if (
     s.mode === "survival" &&
-    s.highestStageReached >= 2 &&
+    cityMilestoneTier(s) >= CITY_MILESTONE.starterGraceEnds &&
     !s.faith?.sheltered &&
     s.happiness < 45 &&
-    s.population < 0.65 * stagePopulationThreshold(s, STAGES[s.highestStageReached - 1]?.minPop ?? 0)
+    s.population < 0.65 * Math.max(
+      legacyPopulationThreshold(cityMilestoneTier(s), s.mode),
+      (s.progression?.peakPopulation ?? 0) >= 1_550_000 ? stagePopulationThreshold(s, STAGES[s.highestStageReached - 1].minPop) : 0,
+    )
   ) {
     e.recovery += t;
     if (e.recovery >= SURVIVAL_RECOVERY_SEC) {

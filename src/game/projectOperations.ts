@@ -1,6 +1,7 @@
+import { CITY_MILESTONE } from "./progression";
 import { activeBlessing, evacuate, faithServices, isSanctuary } from "./faith";
 import { ELEMENT_BY_ID, getStandardFootprintForLevel } from "./catalog";
-import {
+import { cityMilestoneTier,
   closeSites,
   economyOf,
   effective,
@@ -316,7 +317,7 @@ function routeCrew(s: GameState, c: Call, target: PlacedElement) {
       if (path) options.push({ el, kind, path });
     }
   }
-  if (!options.length && (s.highestStageReached < 4 || (!op.rescued && op.fires <= 1))) {
+  if (!options.length && (cityMilestoneTier(s) < CITY_MILESTONE.fireCalls || (!op.rescued && op.fires <= 1))) {
     for (const el of local) {
       const path = net.path(net.connectors(el, "walk"), net.connectors(target, "walk"), "walk");
       if (path) options.push({ el, kind: "volunteer", path });
@@ -431,7 +432,7 @@ export function advanceOperations(s: GameState, dt: number) {
         changed = true;
       }
     }
-    if (s.mode === "god" || s.highestStageReached >= 4) {
+    if (s.mode === "god" || cityMilestoneTier(s) >= CITY_MILESTONE.fireCalls) {
       const risk = baseFireRisk(s);
       if (risk > 0 && op.sinceBoom === undefined) {
         op.sinceBoom = s.activePlaySec;

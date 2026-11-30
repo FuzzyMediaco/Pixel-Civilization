@@ -26,7 +26,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { CRIME_UNLOCK_MIN_POP, CRIME_UNLOCK_STAGE } from "../game/catalog";
+import { CRIME_UNLOCK_MIN_POP } from "../game/catalog";
 import { type GameState, type WeatherKind, formatTimeOfDay, isNightTime } from "../game/simulation";
 import { type CameraMode } from "../game/worldRenderer";
 
@@ -608,13 +608,13 @@ export const ViewEnvPanel: React.FC<ViewEnvPanelProps> = ({
                     <span className="font-mono-num rounded bg-stone-900 px-1.5 py-0.5 text-[10px] text-white">
                       {m.crimeUnlocked
                         ? `${m.crimeRate}% Crime`
-                        : `Stage ${CRIME_UNLOCK_STAGE} (${(CRIME_UNLOCK_MIN_POP / 1000).toFixed(0)}k)`}
+                        : `${CRIME_UNLOCK_MIN_POP.toLocaleString()} residents`}
                     </span>
                   </div>
                   <p className="mt-1 text-[10px] text-stone-500">
                     {m.crimeUnlocked
                       ? "Police Precincts & Jails unlocked — cover homes to keep crime low."
-                      : `No crime or prowlers until Stage ${CRIME_UNLOCK_STAGE} (${CRIME_UNLOCK_MIN_POP.toLocaleString()} pop) when Police unlock.`}
+                      : `Crime can appear after ${CRIME_UNLOCK_MIN_POP.toLocaleString()} residents. Staff police before then.`}
                   </p>
                 </div>
 
@@ -622,17 +622,17 @@ export const ViewEnvPanel: React.FC<ViewEnvPanelProps> = ({
                   <div className="flex items-center justify-between font-bold text-stone-800">
                     <span>Stage Raid Severity</span>
                     <span className="font-mono-num rounded bg-stone-900 px-1.5 py-0.5 text-[10px] text-white">
-                      {state.currentStage >= 10
+                      {m.defenseUnlocked
                         ? `Stage ${state.currentStage} · Sev ${m.stageAttackSeverity.toFixed(1)}`
-                        : "Unlocks Stage 10"}
+                        : "Military readiness"}
                     </span>
                   </div>
                   <p className="mt-1 text-[10px] text-stone-500">
                     {state.activeAttack
                       ? `Active Raid: ${state.activeAttack.units.length} enemies vs ${state.activeAttack.defenders.length} island defenders.`
-                      : state.currentStage >= 10
+                      : m.defenseUnlocked
                         ? "Attack wave severity scales automatically with your current stage."
-                        : "Build military bases and police before Stage 10 raids begin."}
+                        : "Build military bases and police before raids begin."}
                   </p>
                 </div>
               </div>

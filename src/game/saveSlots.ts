@@ -1,3 +1,4 @@
+import { migrateProgression } from "./cityEconomy";
 import { slimEstateSave } from "./villaTerrain";
 import { newIslandId } from "./islandGifts.mjs";
 import { restoreBeachGround } from "./terrainInteraction";
@@ -41,7 +42,14 @@ export function loadSaveSlots(): (CivilizationSaveSlot | null)[] {
       if (i < INITIAL_SAVE_SLOTS || raw !== null || i < previous.length) {
         while (result.length <= i) result.push(null);
         const item: CivilizationSaveSlot | null = raw === null ? (previous[i] as CivilizationSaveSlot | undefined) ?? null : JSON.parse(raw);
-        if (item?.state && Array.isArray(item.state.elements)) result[i] = { ...item, slotIndex: i };
+        if (item?.state && Array.isArray(item.state.elements)) {
+          migrateProgression(item.state);
+          const currentStage = item.state.currentStage;
+          result[i] = {
+            ...item, slotIndex: i, currentStage,
+            stageName: item.mode === "god" ? "Sandbox" : STAGES[currentStage - 1].name,
+          };
+        }
       }
     } catch { /* Keep reading the other slots. */ }
   }

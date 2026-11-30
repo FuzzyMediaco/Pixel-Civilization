@@ -1,3 +1,4 @@
+import { CITY_MILESTONE } from "../game/progression";
 import { COURTYARD_VILLA_ID } from "../game/courtyardVilla";
 import { elementLevelStats } from "../game/cityDynamics";
 import {VEHICLE_ROADS,roadWidth,standardRoadLanes,frontageWidth} from "../game/roadStandards";
@@ -462,7 +463,7 @@ export function CityEconomyPanel({
                 "Routine fires",
                 s.mode === "god"
                   ? (fireService!.chance ? "Sandbox risk enabled" : "Manual triggers")
-                  : s.highestStageReached < 4
+                  : s.metrics.civicTierReached < CITY_MILESTONE.fireCalls
                     ? "At Boomtown"
                     : s.activePlaySec - (op.sinceBoom ?? s.activePlaySec) < 100
                       ? "Settling-in period"

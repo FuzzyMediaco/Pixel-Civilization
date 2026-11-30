@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { productionPeriod } from "./periods";
-import { STAGES } from "./catalog";
+import { clampStage, legacyTierForPopulation, STAGES } from "./progression";
 import { normalizeEra } from "./eraStyles";
 import { PixelVox, buildVoxelGeometry, getPixelVoxelMaterial, TILE_SIZE } from "./voxelCore";
 
@@ -17,8 +17,10 @@ const phases = [
   ["Seat of the Senate","A gilded crest crowns the district gate."],["Eternal City","A laurel crown stands above the pennants."],
 ] as const;
 export function eraStageTreatment(value:unknown, stage:number) {
-  const era=normalizeEra(value), level=Math.max(1,Math.min(20,Math.trunc(stage)||1));
-  if (era === "original") return {era,level,name:STAGES[level-1].name,cue:STAGES[level-1].note};
+  const era = normalizeEra(value);
+  const item = STAGES[clampStage(stage) - 1];
+  const level = legacyTierForPopulation(item.minPop, "real");
+  if (era === "original") return { era, level, name: item.name, cue: item.note };
   if (era === "rome-forum" || era === "rome-aqueduct") {
     const [name,cue] = phases[level-1]; return {era,level,name,cue};
   }

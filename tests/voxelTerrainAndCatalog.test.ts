@@ -1,3 +1,4 @@
+import { stageForLegacyTier } from "../src/game/progression";
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../src/game/designs/index";
@@ -276,8 +277,7 @@ test("base world terrain elevations are natively quantized to 0.25m voxel steps 
 
 test("coordinate-only canal stroke populates 0.25m voxel patches natively with synced water", () => {
   const state = createInitialGameState("real");
-  state.currentStage = 6;
-  state.highestStageReached = 6;
+  state.highestStageReached = stageForLegacyTier(6, "real");
   state.money = 50_000;
   const res = applyInfrastructureStroke(state, { kind: "canal", depth: 1.5, radius: 1 }, [
     { gx: 0, gz: 0 },

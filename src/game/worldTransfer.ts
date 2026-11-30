@@ -1,5 +1,7 @@
 import { slimEstateSave } from "./villaTerrain";
-import { ELEMENT_BY_ID, getElementFootprintLimit, STAGES, type GameMode } from "./catalog";
+import { ELEMENT_BY_ID, getElementFootprintLimit, type GameMode } from "./catalog";
+import { LEGACY_STAGE_COUNT, STAGE_COUNT } from "./progression";
+import { migrateProgression } from "./cityEconomy";
 import { enforceModeBalance, getCustomElementSpec, listCustomElements, registerCustomElement, type CustomElementSpec } from "./customElements";
 import { withinMap } from "./mapBounds";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
@@ -31,9 +33,16 @@ function parseJson(text: string): unknown {
 
 function checkedWorld(raw: unknown, label: unknown, definitions: unknown): TransferWorld {
   const state = record(raw);
+  const progression = record(state?.progression);
+  const stageLimit = progression ? STAGE_COUNT : LEGACY_STAGE_COUNT;
   if (!state || !MODES.includes(state.mode as GameMode) ||
-      !["money", "population", "happiness", "activePlaySec", "growthPool", "currentStage", "highestStageReached"].every(key => Number.isFinite(state[key])) ||
-      Number(state.currentStage) < 1 || Number(state.currentStage) > STAGES.length ||
+      !["money", "population", "happiness", "activePlaySec", "growthPool"].every(key => Number.isFinite(state[key])) ||
+      !["currentStage", "highestStageReached"].every(key => Number.isInteger(state[key]) && Number(state[key]) >= 1 && Number(state[key]) <= stageLimit) ||
+      (state.progression !== undefined && (!progression || progression.version !== 2 ||
+        !Number.isFinite(progression.peakPopulation) || Number(progression.peakPopulation) < 0 ||
+        (progression.legacyUnlockTier !== undefined && (!Number.isInteger(progression.legacyUnlockTier) ||
+          Number(progression.legacyUnlockTier) < 1 || Number(progression.legacyUnlockTier) > LEGACY_STAGE_COUNT)) ||
+        (progression.legacyWealthPeak !== undefined && !Number.isFinite(progression.legacyWealthPeak)))) ||
       !Array.isArray(state.elements) || state.elements.length > 40000 ||
       (state.terrainVersion !== undefined && state.terrainVersion !== 1 && state.terrainVersion !== 2)) {
     throw Error("This world has invalid or unsupported save data.");
@@ -68,9 +77,11 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
     }
   }
 
+  const world = state as unknown as GameState;
+  migrateProgression(world);
   return {
     name: typeof label === "string" && label.trim() ? label.trim().slice(0, 36) : "Imported Civilization",
-    state: state as unknown as GameState,
+    state: world,
     customElements: [...used].map(id => specs.get(id)!),
   };
 }

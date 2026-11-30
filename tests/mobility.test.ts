@@ -1,3 +1,4 @@
+import { ELEMENT_BY_ID } from "../src/game/catalog";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCanalDistrict } from "../src/game/canalDistrict";
@@ -166,8 +167,7 @@ test("the depot, curb orientation and rails govern which stops can actually be r
 });
 test("a ship cannot service a nearby harbor across dry land", () => {
   const s = createInitialGameState("real");
-  s.highestStageReached = 14;
-  s.currentStage = 14;
+  s.highestStageReached = ELEMENT_BY_ID.docks.stage;
   s.money = 10000;
   applyInfrastructureStroke(s, { kind: "pond", depth: 2, radius: 0 }, [{ gx: 0, gz: 0 }]);
   applyInfrastructureStroke(s, { kind: "pond", depth: 2, radius: 0 }, [{ gx: 4, gz: 0 }]);

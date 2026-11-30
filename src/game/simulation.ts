@@ -1,3 +1,4 @@
+import { CITY_MILESTONE, legacyPopulationThreshold, type SavedProgression } from "./progression";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { newIslandId } from "./islandGifts.mjs";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
@@ -13,14 +14,12 @@ import { FARM_MODULE_IDS } from "./expansionCatalog";
 import { GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 export { GRID_MIN, GRID_MAX, GRID_HALF } from "./mapBounds";
 import { hasNavigableHarbor, moveVesselBerth, stepMobility, transitLayer, transitReadout, type MobilityState } from "./mobility";
-import { advanceEconomy, buildingCharges, constructionCost, isFreeSurvivalBusiness, treasuryUpkeepRate, stagePopulationThreshold, cityWealth, unlockWealth, taxRateOf, economyOf, effective, enforceAccountHolds, evaluateEconomy, hasAuthority, professionalStaff, transfer, upgradeReadiness, type Economy } from "./cityEconomy";
+import { advanceEconomy, buildingCharges, constructionCost, isFreeSurvivalBusiness, treasuryUpkeepRate, advanceProgression, migrateProgression, cityMilestoneTier, cityWealth, unlockWealth, taxRateOf, economyOf, effective, enforceAccountHolds, evaluateEconomy, hasAuthority, professionalStaff, transfer, upgradeReadiness, type Economy } from "./cityEconomy";
 import { advanceOperations, type ProjectOps } from "./projectOperations";
 import { vesselIds,waterHull } from "./travelNetwork";
 import {
   CRIME_UNLOCK_MIN_POP,
-  CRIME_UNLOCK_STAGE,
   type CivElementDef,
-  ELEMENTS,
   ELEMENT_BY_ID,
   type GameMode,
   STAGES,
@@ -28,7 +27,7 @@ import {
   getUpgradeCost,
   getMaxElementLevel,
   getMaxPlacementLevel,
-  getElementUnlockStage,
+  getLegacyCatalogAccess,
   isRealModeChristmas,
   styleCount,
 } from "./catalog";
@@ -359,6 +358,7 @@ export interface CityMetrics {
   housingBase: number;
   /** Highest stage reached (mirrors state.highestStageReached for grants and readouts) */
   stageReached: number;
+  civicTierReached: number;
   /** Power supply at day-average sun and wind; drives happiness and growth so night dips don't swing the city */
   powerSupplySteady: number;
   /** Congestion averaged over the day's rush-hour curve (drives happiness) */
@@ -421,8 +421,9 @@ export interface GameState {
   /** Thriving town settlement bonus accumulated smoothly over time when needs are met */
   growthPool: number;
   happiness: number; // 0..100
-  currentStage: number; // 1..20
-  highestStageReached: number; // 1..20
+  currentStage: number;
+  highestStageReached: number;
+  progression?: SavedProgression;
   gameOver: boolean;
   gameOverReason: string;
   activePlaySec: number;
@@ -628,6 +629,7 @@ export function createEmptyMetrics(): CityMetrics {
     populationLimiter: { cap: 0, limitingNeed: "housing" },
     housingBase: 0,
     stageReached: 1,
+    civicTierReached: 1,
     powerSupplySteady: 0,
     congestionDaily: 0,
     crimeDaily: 0,
@@ -648,6 +650,7 @@ export function createInitialGameState(mode: GameMode): GameState {
     happiness: 100,
     currentStage: 1,
     highestStageReached: 1,
+    progression: { version: 2, peakPopulation: 0 },
     gameOver: false,
     gameOverReason: "",
     activePlaySec: 0,
@@ -675,11 +678,17 @@ export function createInitialGameState(mode: GameMode): GameState {
 export function buildingLockReason(def: CivElementDef, state: GameState): string | undefined {
   if (def.giftedDesign || isRealModeChristmas(def, state.mode)) return;
   if (state.mode === "god" && !effective(state, "stageRules", 0)) return;
-  if (def.wealthThreshold) {
-    const threshold = Math.ceil(def.wealthThreshold * effective(state, "wealthScale", 100) / 100);
-    if (Math.max(economyOf(state).peak, unlockWealth(state)) < threshold) return "Reach $" + threshold.toLocaleString() + " in treasury and business capital";
-  } else if (state.highestStageReached === 1 ? !def.isStarter : def.stage > state.highestStageReached) {
+  const previousTier = state.progression?.legacyUnlockTier;
+  const legacyAccess = previousTier !== undefined && getLegacyCatalogAccess(def.id, previousTier);
+  const wealthTarget = def.wealthThreshold
+    ? Math.ceil(def.wealthThreshold * effective(state, "wealthScale", 100) / 100)
+    : 0;
+  const legacyProject = wealthTarget > 0 && (state.progression?.legacyWealthPeak ?? 0) >= wealthTarget;
+  if (!legacyAccess && !legacyProject && def.stage > state.highestStageReached) {
     return "Unlocks at Stage " + def.stage;
+  }
+  if (wealthTarget > 0 && !legacyProject && Math.max(economyOf(state).peak, unlockWealth(state)) < wealthTarget) {
+    return "Reach $" + wealthTarget.toLocaleString() + " in treasury and business capital";
   }
   if ((def.category === "police_military" || def.id === "fire_department") && !hasAuthority(state)) {
     return "Staff a City Office, Government Building, Courthouse or Tax Collecting Office first";
@@ -823,7 +832,8 @@ export function planNetworkPlacement(state: GameState, def: CivElementDef, gx: n
       return d && isElementUnlocked(d, state);
     });
     if (!pick) {
-      return { ok: false, reason: "Water! Bridges unlock at Stage 6 — then roads auto-bridge across", defId: def.id };
+      const crossingStage = Math.min(...prefs.map(id => ELEMENT_BY_ID[id]?.stage ?? Infinity));
+      return { ok: false, reason: `Water! Bridges unlock at Stage ${crossingStage} — then roads auto-bridge across`, defId: def.id };
     }
     bridgeId = pick;
   }
@@ -1505,6 +1515,7 @@ function districtConnections(state:GameState,occupancy:Map<string,PlacedElement>
 }
 
 export function recomputeConnectivityAndMetrics(state: GameState): void {
+  migrateProgression(state);
   syncEstateGrounds(state);
   refreshBeachTides(state);
   migrateLegacyAqueducts(state);
@@ -1734,35 +1745,16 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   state.population = Math.round(effective(state,"population",sanctuaryPopulation(state, state.population)));
   const community = faithServices(state);
 
-  // Update stage progression before evaluating stage-gated systems (Crime & Defense)
-  {
-    let stageNow = 1;
-    for (const s of STAGES) {
-      if (state.population >= stagePopulationThreshold(state,s.minPop)) {
-        stageNow = s.stage;
-      }
-    }
-    stageNow = Math.round(effective(state,"stage",stageNow));
-    state.currentStage = stageNow;
-
-    if (stageNow > state.highestStageReached) {
-      for (let st = state.highestStageReached + 1; st <= stageNow; st++) {
-        const stMeta = STAGES[st - 1];
-        const unlockedCount = ELEMENTS.filter((e) => getElementUnlockStage(e, state.mode) === st).length;
-        if(state.mode !== "god") pushToast(
-          state,
-          "stage",
-          `Stage ${st}: ${stMeta.name} Unlocked!`,
-          `${unlockedCount} new elements unlocked · ${stMeta.note}`,
-        );
-      }
-      state.highestStageReached = stageNow;
-    }
+  const stageBefore = advanceProgression(state);
+  const stageNow = state.highestStageReached;
+  if (stageNow > stageBefore && state.mode !== "god") {
+    const stage = STAGES[stageNow - 1];
+    const range = stageNow === stageBefore + 1 ? `Stage ${stageNow} unlocked` : `Stages ${stageBefore + 1}–${stageNow} unlocked`;
+    pushToast(state, "stage", range, `${stage.name} · See Goals for catalog additions`);
   }
 
-  // Scale citizen service demands gently against active building units so Stage 1..20 feels fair and readable
-  // Per-capita service demand eases as the city grows (economies of scale, floor 50%).
-  const perCapita = perCapitaDemandScale(state.highestStageReached);
+  const civicTier = cityMilestoneTier(state);
+  const perCapita = perCapitaDemandScale(civicTier);
   const citizenUnits = Math.max(0, Math.ceil(state.population / 5*effective(state,"demand",100)/100*perCapita));
   // The basic household draw is already charged per building. Additional residents
   // settling in that housing also need drinking water and electricity.
@@ -1772,13 +1764,14 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   m.wasteDemand = Math.ceil(citizenUnits * WASTE_PER_UNIT);
   m.housingBase = Math.round(baseHousingPop);
   m.stageReached = state.highestStageReached;
+  m.civicTierReached = civicTier;
   m.foodDemand = Math.ceil(citizenUnits * (state.mode==="survival"?1.6:1.4));
   m.educationDemand = Math.ceil(citizenUnits * 1.3);
   m.recreationDemand = Math.ceil(citizenUnits * 1.2);
   const civicDemand = citizenUnits * 1.5 * (1 - community.civicRelief);
   // Estate services take on neighborhood administration without authorizing emergency services.
   const civicRelief = Math.min(civicDemand * .35, estateCivicRelief);
-  m.govDemand = state.highestStageReached >= 3 ? Math.ceil(civicDemand - civicRelief) : 0;
+  m.govDemand = civicTier >= CITY_MILESTONE.civicServices ? Math.ceil(civicDemand - civicRelief) : 0;
 
   m.educationSupply=effective(state,"schools",m.educationSupply);
   m.wasteCapacity=effective(state,"waste",m.wasteCapacity);
@@ -1846,29 +1839,28 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       if (!el.hasPoliceCover) uncoveredBuildings += 1;
     }
   }
-  // Crime strictly unlocks only when Police elements become available (Stage 5 · 85,000 pop) in Real/Survival,
-  // or when explicitly toggled ON via godCrimeEnabled in God Mode.
+  // Keep the crime population milestone and the independent God-mode toggle.
   m.crimeUnlocked =
     state.mode === "god"
       ? Boolean(state.godCrimeEnabled)
-      : state.highestStageReached >= CRIME_UNLOCK_STAGE &&
+      : civicTier >= CITY_MILESTONE.crime &&
         state.population >= CRIME_UNLOCK_MIN_POP;
 
   if (!m.crimeUnlocked && Array.isArray(state.crimeIncidents) && state.crimeIncidents.length > 0) {
     state.crimeIncidents = [];
   }
 
-  // Defense metric unlocks at Stage 10+ in Real/Survival modes (or immediately in God Mode when military/police or combat exists)
+  // Defense starts at the national defense milestone, or when military or combat exists in God mode.
   m.defenseUnlocked =
     state.mode === "god"
-      ? !!state.activeAttack || state.currentStage >= 10 || elements.some(e=>(ELEMENT_BY_ID[e.defId]?.military??0)>0)
-      : state.highestStageReached >= 10;
+      ? !!state.activeAttack || cityMilestoneTier(state, false) >= CITY_MILESTONE.defense || elements.some(e=>(ELEMENT_BY_ID[e.defId]?.military??0)>0)
+      : civicTier >= CITY_MILESTONE.defense;
 
-  // Stage-preset severity for Real & Survival (1.0 at Stage 10 .. 5.0 at Stage 20)
+  // Non-sandbox raid severity keeps the established 1.0–5.0 population scaling.
   m.stageAttackSeverity =
     state.mode === "god"
       ? 1
-      : Math.max(1, Math.min(5, Math.round((1 + Math.max(0, state.highestStageReached - 10) * 0.4) * 10) / 10));
+      : Math.max(1, Math.min(5, Math.round((1 + Math.max(0, civicTier - CITY_MILESTONE.defense) * 0.4) * 10) / 10));
 
   // Count defender roster per security/military building:
   // Military provides the bulk of defense strength; Police & SWAT contribute comparatively little.
@@ -2057,7 +2049,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
         id: "defense",
         severity: m.defenseRating < 40 ? "critical" : "warning",
         title: `National Defense Weak (${m.defenseRating}%)`,
-        detail: "Stage 10+ nations need strong military deterrence.",
+        detail: "Large cities need enough trained defenders to deter raids.",
         fixHint: "Build Military Bases, Naval Bases, Airforce Bases, or Naval Vessels.",
         deltaHappiness: -pen,
       });
@@ -2158,7 +2150,11 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   }
 
   if(ledger.recovery>0)diags.push({id:"recovery",severity:"warning",title:"Population recovery period",detail:Math.ceil(360-ledger.recovery)+" active seconds remain to regain the stage benchmark.",fixHint:"Restore housing, paid work and food access."});
-  if(state.highestStageReached===3)diags.push({id:"fire_preparation",severity:"info",title:"Boomtown fire service",detail:"Routine fire calls begin after settling into Stage 4.",fixHint:"Site a fire department with staffed government, road access and a water supply."});
+  if (civicTier === CITY_MILESTONE.civicServices) diags.push({
+    id: "fire_preparation", severity: "info", title: "Prepare for fire calls",
+    detail: `Routine fire calls begin at ${legacyPopulationThreshold(CITY_MILESTONE.fireCalls, state.mode).toLocaleString()} residents.`,
+    fixHint: "Site a fire department with staffed government, road access and a water supply.",
+  });
   state.metrics = m;
   state.diagnostics = diags;
 }
@@ -2422,10 +2418,10 @@ export function launchIslandAttack(state: GameState, severityInput = 1, random =
     return;
   }
   evacuate(state);
-  // Real & Survival preset severity based on Stage (10..20 -> 1.0..5.0)
+  // Real and Survival raid severity follows established population milestones
   const stagePreset = Math.max(
     1,
-    Math.min(5, 1 + Math.max(0, state.highestStageReached - 10) * 0.4),
+    Math.min(5, 1 + Math.max(0, cityMilestoneTier(state) - CITY_MILESTONE.defense) * 0.4),
   );
   const severity =
     state.mode === "god"
@@ -3129,7 +3125,7 @@ export function stepSimulation(state: GameState, dtSec: number, isTabVisible: bo
         el.maintStaggered = true;
         if (!el.maintTimerSec) {
           el.maintTimerSec = -(hashId(el.id) % 181) -
-            (state.highestStageReached < 2 ? STARTER_MAINTENANCE_BONUS_SEC : 0);
+            (cityMilestoneTier(state) < CITY_MILESTONE.starterGraceEnds ? STARTER_MAINTENANCE_BONUS_SEC : 0);
         }
       }
       const previous = maintenanceStatus(state, el);
@@ -3160,8 +3156,8 @@ export function stepSimulation(state: GameState, dtSec: number, isTabVisible: bo
   if (advanceEconomy(state,dtSec)) dirty = true;
   if (advanceOperations(state,dtSec)) dirty = true;
 
-  // 4. Survival Mode Stage 10+ Periodic Attacks / Raids (launches animated invasion!)
-  if (state.mode === "survival" && state.highestStageReached >= 10 && !state.activeAttack) {
+  // Survival islands above the defense milestone can receive periodic raids.
+  if (state.mode === "survival" && cityMilestoneTier(state) >= CITY_MILESTONE.defense && !state.activeAttack) {
     state.raidCooldownSec -= dtSec;
     if (state.raidCooldownSec <= 0) {
       state.raidCooldownSec = 85;
@@ -3235,8 +3231,11 @@ export function stepSimulation(state: GameState, dtSec: number, isTabVisible: bo
       state.faith.recoveryGrant = true;
       pushToast(state,"stage","Sanctuary rebuilding fund","Emergency aid of $"+Math.ceil(amount)+" is ready for housing and roads.");
     }
-    for (const grant of payEarnedGrants(state)) {
-      pushToast(state, "stage", grant.name, `Public works grant received · +$${grant.reward.toLocaleString()}`);
+    const grants = payEarnedGrants(state);
+    if (grants.length) {
+      const reward = grants.reduce((total, grant) => total + grant.reward, 0);
+      pushToast(state, "stage", grants.length === 1 ? grants[0].name : `${grants.length} public works grants`,
+        `Development funds received · +$${reward.toLocaleString()}`);
       dirty = true;
     }
   }
