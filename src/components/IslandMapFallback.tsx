@@ -41,10 +41,22 @@ interface Props {
 
 export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, drawTool, sculptRadius, aqueductTool, aqueductSelection, pendingAqueduct, onAqueductDraft, onSelectAqueduct, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers }: Props) {
   const layer = useMemo(() => computeHeatmapCells(state, heatmap), [state, heatmap]);
+  const channels = useMemo(() => {
+    const ducts = state.infrastructure?.conduits;
+    if (!ducts) return [];
+    const keys = Object.keys(ducts);
+    if (!keys.length) return [];
+    const water = hydraulics(state).runs;
+    return keys.map(key => {
+      const [gx, gz] = key.split(",").map(Number);
+      return { key, gx, gz, ports: aqueductPorts(ducts, gx, gz), flowing: (water.get(key)?.flow ?? 0) > 0 };
+    });
+  }, [state]);
+  const selectedAqueducts = useMemo(() => new Set(aqueductSelection), [aqueductSelection]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const data = useRef({ state, focus, buildingPulse, draw, drawTool, sculptRadius, aqueductTool, aqueductSelection, pendingAqueduct, onAqueductDraft, onSelectAqueduct, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers });
+  const data = useRef({ state, focus, buildingPulse, draw, drawTool, sculptRadius, aqueductTool, channels, selectedAqueducts, pendingAqueduct, onAqueductDraft, onSelectAqueduct, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers });
   const changeZoom = useRef<(factor: number) => void>(() => {});
-  data.current = { state, focus, buildingPulse, draw, drawTool, sculptRadius, aqueductTool, aqueductSelection, pendingAqueduct, onAqueductDraft, onSelectAqueduct, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers };
+  data.current = { state, focus, buildingPulse, draw, drawTool, sculptRadius, aqueductTool, channels, selectedAqueducts, pendingAqueduct, onAqueductDraft, onSelectAqueduct, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers };
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -264,8 +276,6 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         ctx.stroke();
       };
       for(const line of lines) if (line.position && line.enabled) drawVehicle(line.id,...line.position,line.mode==="rail");
-      const ducts = state.infrastructure?.conduits;
-      const selected = new Set(current.aqueductSelection);
       const drawChannel = (gx: number, gz: number, ports: number, shell: string, bed: string, width: number) => {
         const x = left + (gx + .5) * zoom, y = top + (gz + .5) * zoom;
         if (x < -zoom || y < -zoom || x > w + zoom || y > h + zoom) return;
@@ -288,15 +298,10 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         ctx.stroke();
         ctx.lineWidth = 1;
       };
-      if (ducts && Object.keys(ducts).length) {
-        const water = hydraulics(state).runs;
-        for (const key in ducts) {
-          const [x, z] = key.split(",").map(Number);
-          const marked = selected.has(key);
-          drawChannel(x, z, aqueductPorts(ducts, x, z), marked ? markerPing : markerInk,
-            (water.get(key)?.flow ?? 0) > 0 ? "#78d9ed" : markerOutline,
-            Math.max(marked ? 6 : 4, zoom * (marked ? .28 : .21)));
-        }
+      for (const { key, gx, gz, ports, flowing } of current.channels) {
+        const marked = current.selectedAqueducts.has(key);
+        drawChannel(gx, gz, ports, marked ? markerPing : markerInk, flowing ? "#78d9ed" : markerOutline,
+          Math.max(marked ? 6 : 4, zoom * (marked ? .28 : .21)));
       }
       const draft = current.pendingAqueduct ?? releasedAqueductDraft ?? liveAqueductDraft;
       if (draft) {
