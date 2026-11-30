@@ -27,6 +27,7 @@ export type SharedMessage =
   | { type: "cursor"; user: string; gx: number; gz: number }
   | { type: "ping"; user: string; gx: number; gz: number }
   | { type: "ack"; request: string; label: string; revision: number }
+  | { type: "terminated"; message: string }
   | { type: "error"; request?: string; message: string };
 
 export type SharedProjectCommand =

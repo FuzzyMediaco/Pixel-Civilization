@@ -5,6 +5,7 @@ import { giftTotals, islandGiftRequest, readGiftedSave } from "./island-gifts.mj
 import { accountControls, readGiftDesign } from "./account-rewards.mjs";
 import { isGiftDesignKey } from "../src/game/giftDesignKeys.mjs";
 import { writeSave, listSaves } from "./saves.mjs";
+import { removeSharedAccount } from "./shared-account-lifecycle.mjs";
 
 const DAY = 86_400_000;
 const SESSION_LIFETIME = 30 * DAY;
@@ -139,6 +140,7 @@ export async function accountRequest(request, env) {
       const row=await db.prepare("SELECT password_salt,password_hash FROM game_users WHERE id=?").bind(session.user.id).first();
       if(!row || !matchesHash(await passwordHash(body.password,row.password_salt),row.password_hash)) throw new AccountError(401,"Password is incorrect.","invalid_credentials");
       await cancelWebSubscriptions(env,session.user.id);
+      await removeSharedAccount(env,session.user.id);
       await db.prepare("DELETE FROM game_users WHERE id=?").bind(session.user.id).run();
       return json({user:null,deleted:true},200,{"Set-Cookie":cookie("",0)});
     }

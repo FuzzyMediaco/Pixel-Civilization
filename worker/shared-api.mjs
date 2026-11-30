@@ -1,4 +1,5 @@
 import { currentSession } from "./accounts.mjs";
+import { requireActiveSharedAccount } from "./shared-account-lifecycle.mjs";
 import { regionEnabled, sharedRegionRequest } from "./shared-region.mjs";
 import { AccountError, json, readJson } from "./account-http.mjs";
 import { MAX_SHARED_WORLD_BYTES, SHARED_ID, sharedEnabled } from "./shared-access.mjs";
@@ -34,6 +35,7 @@ export async function sharedRequest(request, env) {
     const session = await currentSession(db, request);
     if (!session) throw new AccountError(401, "Sign in to play together.", "unauthorized");
     const user = session.user.id;
+    await requireActiveSharedAccount(db, user);
     const account = request.headers.get("X-Game-Account");
     if (account && user !== account) throw new AccountError(409, "The signed-in account changed.", "account_changed");
     if (path === "region" || path.startsWith("region/")) {

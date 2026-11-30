@@ -75,12 +75,13 @@ export class SharedIsland extends DurableObject {
     this.sql.exec("INSERT OR REPLACE INTO shared_room(id,data) VALUES(1,?)", JSON.stringify(room));
   }
 
-  commit(prepared, room, receipt) {
+  commit(prepared, room, receipt, forgetPlayer) {
     this.ctx.storage.transactionSync(() => {
       if (prepared) this.writeState(prepared);
       if (room) this.writeRoom(room);
       if (receipt) this.sql.exec("INSERT INTO shared_receipts(player,request,label,revision) VALUES(?,?,?,?)",
         receipt.player, receipt.request, receipt.label, receipt.revision);
+      if (forgetPlayer) this.sql.exec("DELETE FROM shared_receipts WHERE player=?", forgetPlayer);
     });
     if (prepared) {
       Object.assign(this, prepared.next);
@@ -104,17 +105,19 @@ export class SharedIsland extends DurableObject {
     };
   }
 
-  async index(user) {
-    const member = this.member(user);
+  async index(user, room = this.room, world = this.world) {
+    const member = Object.hasOwn(room.members, user) ? room.members[user] : undefined;
     const db = this.env.GAME_ACCOUNTS;
     if (!member) {
-      await db.prepare("DELETE FROM game_shared_islands WHERE room_id=? AND user_id=?").bind(this.room.id, user).run();
+      await db.prepare("DELETE FROM game_shared_islands WHERE room_id=? AND user_id=?").bind(room.id, user).run();
       return;
     }
-    await db.prepare(`INSERT INTO game_shared_islands(room_id,user_id,name,mode,role,joined_at,last_activity,era)
-      VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(room_id,user_id) DO UPDATE SET role=excluded.role,
-      last_activity=excluded.last_activity, era=excluded.era`)
-      .bind(this.room.id, user, this.room.name, this.world.mode, member.role, Date.now(), Date.now(), normalizeEra(this.world.appearanceEra)).run();
+    const { meta } = await db.prepare(`INSERT INTO game_shared_islands(room_id,user_id,name,mode,role,joined_at,last_activity,era)
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM game_users WHERE id=?)
+        AND NOT EXISTS(SELECT 1 FROM game_shared_account_closures WHERE user_id=?)
+      ON CONFLICT(room_id,user_id) DO UPDATE SET role=excluded.role, last_activity=excluded.last_activity, era=excluded.era`)
+      .bind(room.id, user, room.name, world.mode, member.role, Date.now(), Date.now(), normalizeEra(world.appearanceEra), user, user).run();
+    if (!meta.changes) problem(409, "account_closing", "This account is unavailable.");
   }
 
   async repairIndex(user) {
@@ -178,10 +181,13 @@ export class SharedIsland extends DurableObject {
           owner: user, away: false, createdAt: Date.now(), projects: [],
           members: { [user]: { id: user, name: profile, role: "owner", color: COLORS[0] } }, invites: {},
         };
-        this.commit(this.prepared(world), room);
+        const prepared = this.prepared(world);
+        await this.index(user, room, world);
+        this.commit(prepared, room);
+      } else {
+        if (this.room.owner !== user) problem(404, "not_found", "Island unavailable.");
+        await this.repairIndex(user);
       }
-      if (this.room.owner !== user) problem(404, "not_found", "Island unavailable.");
-      await this.repairIndex(user);
       return json({ room: this.roomFor(user) }, 201);
     }
     if (!this.room || !this.world) problem(404, "not_found", "Island unavailable.");
@@ -203,9 +209,9 @@ export class SharedIsland extends DurableObject {
         const room = structuredClone(this.room);
         room.members[user] = { id: user, name: profile, role: invite.role, color: COLORS.find(c => !used.has(c)) };
         room.invites[hash].status = "used";
+        await this.index(user, room);
         this.commit(undefined, room);
-      }
-      await this.repairIndex(user);
+      } else await this.repairIndex(user);
       this.broadcastRooms();
       return json({ room: this.roomFor(user) });
     }
@@ -252,13 +258,46 @@ export class SharedIsland extends DurableObject {
       this.commit(undefined, room);
       if (typeof body.away !== "boolean") await this.repairIndex(body.user);
       if (body.role === "remove") {
-        for (const ws of this.ctx.getWebSockets(body.user)) ws.close(1008, "Access removed");
+        for (const ws of this.ctx.getWebSockets(body.user)) this.terminateSocket(ws, "Access removed.");
         this.broadcastPresence();
       }
       this.broadcastRooms();
       return json({ room: this.roomFor(user) });
     }
     problem(404, "not_found", "Shared island action unavailable.");
+  }
+
+  forgetAccount(user) {
+    return this.serialize(async () => {
+      if (!this.member(user)) return;
+      if (this.room.owner === user) {
+        const sockets = Object.keys(this.room.members).flatMap(member => this.ctx.getWebSockets(member));
+        this.ctx.storage.transactionSync(() => {
+          this.sql.exec("DELETE FROM shared_state; DELETE FROM shared_room; DELETE FROM shared_receipts");
+        });
+        this.room = undefined;
+        this.world = undefined;
+        this.history = undefined;
+        this.revision = undefined;
+        this.undoActor = this.redoActor = this.undoKind = null;
+        await this.ctx.storage.deleteAlarm();
+        for (const ws of sockets) this.terminateSocket(ws, "The island was deleted.");
+        return;
+      }
+      const room = structuredClone(this.room);
+      delete room.members[user];
+      for (const project of room.projects) {
+        if (project.createdBy === user) project.createdBy = "former-player";
+        if (project.completedBy === user) project.completedBy = "former-player";
+      }
+      const history = this.history.map(item => item.actor === user ? { ...item, actor: "former-player", by: "Former player", undoable: false } : item);
+      const undoActor = this.undoActor === user ? null : this.undoActor;
+      const redoActor = this.redoActor === user ? null : this.redoActor;
+      this.commit(this.prepared(this.world, { history, undoActor, redoActor }), room, undefined, user);
+      for (const ws of this.ctx.getWebSockets(user)) this.terminateSocket(ws, "Access removed.");
+      this.broadcastRooms();
+      this.broadcastPresence();
+    });
   }
 
   fetch(request) {
@@ -302,6 +341,12 @@ export class SharedIsland extends DurableObject {
     if (ws.readyState !== 1) return;
     try { ws.send(typeof data === "string" ? data : JSON.stringify(data)); }
     catch { /* Reconnect recovers the latest committed revision. */ }
+  }
+
+  terminateSocket(ws, message) {
+    if (ws.readyState !== 1) return;
+    this.send(ws, { type: "terminated", message });
+    ws.close(1008, message);
   }
 
   broadcast(data, except) {
@@ -349,8 +394,9 @@ export class SharedIsland extends DurableObject {
 
   async sessionValid(player) {
     return Boolean(player && player.expiry > Date.now() && await this.env.GAME_ACCOUNTS
-      .prepare("SELECT 1 FROM game_sessions WHERE token_hash=? AND user_id=? AND expires_at>?")
-      .bind(player.session, player.user, Date.now()).first());
+      .prepare(`SELECT 1 FROM game_sessions WHERE token_hash=? AND user_id=? AND expires_at>?
+        AND NOT EXISTS(SELECT 1 FROM game_shared_account_closures WHERE user_id=?)`)
+      .bind(player.session, player.user, Date.now(), player.user).first());
   }
 
   changeProject(command, actor, now) {
@@ -386,7 +432,7 @@ export class SharedIsland extends DurableObject {
 
   webSocketMessage(ws, raw) {
     return this.serialize(async () => {
-      if (!sharedEnabled(this.env)) return ws.close(1008, "Shared Islands unavailable");
+      if (!sharedEnabled(this.env)) return this.terminateSocket(ws, "Shared Islands unavailable.");
       if (typeof raw !== "string" || raw.length > 120_000) return ws.close(1009, "Message too large");
       let data;
       try { data = JSON.parse(raw); } catch { return this.send(ws, { type: "error", message: "Invalid island message." }); }
@@ -445,8 +491,14 @@ export class SharedIsland extends DurableObject {
     });
   }
 
-  webSocketClose(ws) {
+  webSocketClose(ws, code, reason) {
+    // Hibernating sockets require an explicit acknowledgement to finish a peer-initiated close.
+    if (ws.readyState === 2 && code !== 1006) {
+      if (code >= 1000 && code < 5000 && ![1004, 1005, 1015].includes(code)) ws.close(code, reason);
+      else ws.close();
+    }
     return this.serialize(async () => {
+      if (!this.room || !this.world) return;
       this.broadcastPresence(ws);
       if (!this.activeSockets().some(other => other !== ws)) {
         this.commit(this.prepared(this.world), this.room.away && (this.world.playSpeed ?? 1) > 0 ?
@@ -461,7 +513,11 @@ export class SharedIsland extends DurableObject {
 
   alarm() {
     return this.serialize(async () => {
-      if (!this.world || !sharedEnabled(this.env)) return;
+      if (!this.world) return;
+      if (!sharedEnabled(this.env)) {
+        for (const ws of this.activeSockets()) this.terminateSocket(ws, "Shared Islands unavailable.");
+        return;
+      }
       const now = Date.now();
       for (const ws of this.ctx.getWebSockets()) {
         if (ws.readyState === 1 && !await this.sessionValid(ws.deserializeAttachment())) ws.close(1008, "Sign in again");

@@ -78,6 +78,17 @@ export function useSharedIsland(id: string | null) {
         if (stopped || socket.current !== ws || typeof data !== "string") return;
         let value: SharedMessage;
         try { value = JSON.parse(data); } catch { return; }
+        if (value.type === "terminated") {
+          socket.current = null;
+          current.current = null;
+          window.clearTimeout(reconnect);
+          settle();
+          setSnapshot(undefined);
+          setNotice(value.message);
+          setStatus("closed");
+          ws.close();
+          return;
+        }
         if (value.type === "welcome") {
           if (value.protocol !== SHARED_PROTOCOL) {
             setNotice("Refresh the game to open this shared island.");
