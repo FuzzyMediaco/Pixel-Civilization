@@ -173,6 +173,8 @@ export interface WorldCallbacks {
   onSelectAqueduct?: (gx: number, gz: number) => boolean;
   onTilePlace: (gx: number, gz: number) => void;
   onPendingNetworkStroke?: (stroke: PendingNetworkStroke) => void;
+  requireCompleteRoadRoute?: () => boolean;
+  maxRoadRouteLength?: () => number | undefined;
   onCancelPendingStroke?: () => void;
   onBulkSelectElements?: (ids: string[], mode: "add" | "toggle") => void;
   onGroupMoveTarget?: (gx: number, gz: number) => void;
@@ -2042,6 +2044,16 @@ export class PixelWorldRenderer {
     (tile.outline.material as THREE.Material).dispose();
   }
 
+  private planRoadPreview(defId: string, points: readonly GridPoint[], level = this.brush.level,
+    rotation = this.brush.rotation): ReturnType<typeof planRoadRoute> {
+    const max = this.callbacks.maxRoadRouteLength?.() ?? Infinity;
+    const overLimit = points.length > max;
+    const plan = planRoadRoute(this.gameState, defId, overLimit ? points.slice(0, max) : points,
+      level, rotation, this.brush.faceManually, { requireComplete: this.callbacks.requireCompleteRoadRoute?.() });
+    return overLimit ? { ...plan, valid: false, points: [...points], blocked: points[max],
+      reason: `Shared islands can build up to ${max} road tiles per stroke.` } : plan;
+  }
+
   private rebuildNetworkStrokePreview(): void {
     const drawing = this.networkStroke.length > 0;
     const activeDefId = drawing ? this.brush.defId : this.pendingNetworkStroke?.defId;
@@ -2052,7 +2064,7 @@ export class PixelWorldRenderer {
       return;
     }
     const roadPlan = (drawing ? undefined : this.pendingNetworkStroke?.roadPlan) ??
-      planRoadRoute(this.gameState, activeDefId, points, this.brush.level, this.brush.rotation, this.brush.faceManually);
+      this.planRoadPreview(activeDefId, points);
     this.liveNetworkDraft = drawing ? {defId:activeDefId, points:[...points], roadPlan} : null;
     const occ = buildOccupancyMap(this.gameState.elements);
     const hypothetical = roadPlan.pieces.map(piece => {
@@ -2182,10 +2194,10 @@ export class PixelWorldRenderer {
       if (this.ghostGroup) this.ghostGroup.visible = false;
       this.updateRadiusRing();
       const draft = this.pendingNetworkStroke ?? this.liveNetworkDraft;
-      const noGrade = draft?.roadPlan;
-      const tile = noGrade?.blocked ?? draft?.points.at(-1);
-      if (!this.bulkSelectMode && tile && noGrade && !noGrade.valid) {
-        this.callbacks.onHoverInfo?.({gx:tile.gx, gz:tile.gz, valid:false, reason:noGrade.reason});
+      const plan = draft?.roadPlan;
+      const tile = plan?.blocked ?? draft?.points.at(-1);
+      if (!this.bulkSelectMode && tile && plan && !plan.valid) {
+        this.callbacks.onHoverInfo?.({gx:tile.gx, gz:tile.gz, valid:false, reason:plan.reason});
       } else {
         this.callbacks.onHoverInfo?.(null);
       }
@@ -2292,7 +2304,7 @@ export class PixelWorldRenderer {
       def = ELEMENT_BY_ID[this.brush.defId];
       if (def) {
         singleRoadPlan = def.isRoadNetwork
-          ? planRoadRoute(this.gameState, def.id, [{gx, gz}], level, rotation, this.brush.faceManually)
+          ? this.planRoadPreview(def.id, [{gx, gz}], level, rotation)
           : undefined;
         placement = singleRoadPlan?.pieces[0] ??
           planConstruction(this.gameState, def, gx, gz, level, rotation, this.brush.faceManually);
@@ -2314,7 +2326,7 @@ export class PixelWorldRenderer {
 
     const chk = placement ?? relocation ?? { valid: false, reason: "Select an element" };
     const occupancy = buildOccupancyMap(this.gameState.elements, moving ? new Set([moving.id]) : undefined);
-    const moveGrade = relocation && "roadGrade" in relocation ? relocation.roadGrade as RoadGrade | undefined : undefined;
+    const moveGrade = relocation?.roadGrade;
     const roadGrade = singleRoadPlan?.grades[tileKey(gx, gz)] ?? moveGrade;
     const roadPiece = singleRoadPlan?.pieces[0];
     const roadAxis = placement?.roadAxis ?? moving?.roadAxis;
