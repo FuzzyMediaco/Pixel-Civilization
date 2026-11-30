@@ -1,3 +1,4 @@
+import { stageForLegacyTier } from "./progression";
 import type { District, ExampleMode, ExampleWorld } from "./exampleWorlds";
 import { addLine } from "./mobility";
 import { setEconomicControl } from "./cityEconomy";
@@ -98,7 +99,7 @@ export function buildRomeFixture(d: District, id: RomeWorldId, mode: ExampleMode
   // These two God-mode tours exhibit specific stages using the game's own
   // editable control. Real mode always derives its stage from the population.
   if (mode === "god" && id !== "rome-starter") {
-    setEconomicControl(state, "stage", mature ? 20 : 8, true);
+    setEconomicControl(state, "stage", stageForLegacyTier(mature ? 20 : 8, mode), true);
     recomputeConnectivityAndMetrics(state);
   }
   state.appearanceEra = "rome-aqueduct";

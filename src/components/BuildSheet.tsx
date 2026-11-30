@@ -6,7 +6,7 @@ import {
   Lock, Route, Search, Shield, Ship, SlidersHorizontal, Sparkles, Sprout, Store, Trees, Waypoints, Wheat, X, Zap,
 } from "lucide-react";
 import { WORKS_TOOLS, worksToolFor, type LandKind } from "../game/sculptTools";
-import { requiredToolStage } from "../game/terrain";
+import { toolStageAccess } from "../game/terrain";
 
 const WORKS_ICONS: Record<string, typeof Waypoints> = { Waypoints, Landmark, SlidersHorizontal, GitFork, Lock, Shield, Eraser };
 import {
@@ -279,8 +279,8 @@ export function BuildSheet({
         <div className="ui-cards is-compact" role="list" aria-label="Works">
           {WORKS_TOOLS.map((t) => {
             const Icon = WORKS_ICONS[t.icon] ?? Construction;
-            const stage = requiredToolStage(worksToolFor(t.kind));
-            const locked = (!god || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage;
+            const stage = toolStageAccess(state, worksToolFor(t.kind));
+            const locked = stage > 0;
             return (
               <button key={t.kind} type="button" role="listitem" className="ui-card is-compact" disabled={locked}
                 aria-label={t.label + ", " + (locked ? "unlocks at Stage " + stage : t.desc)} onClick={() => onPickWorks(t.kind)}>

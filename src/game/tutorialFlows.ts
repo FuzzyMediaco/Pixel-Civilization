@@ -277,7 +277,7 @@ export const TUTORIAL_FLOWS: Record<GameMode, TutorialStep[]> = {
     {
       id: "idle-watch",
       title: "Watch Your Island Grow Automatically",
-      body: "In Idle mode, the algorithmic city planner lays connected roads, bridges, homes, utilities, shops, safety bases, and landmarks from Stage 1 to Stage 20 while you watch.",
+      body: "In Idle mode, the algorithmic city planner lays connected roads, bridges, homes, utilities, shops, safety bases, and landmarks from Stage 1 to Stage 100 while you watch.",
       demoHint: "Demo: Tap any placed structure on the island to inspect its live stats",
       visibleNav: ["layers", "city"],
       showHud: true,

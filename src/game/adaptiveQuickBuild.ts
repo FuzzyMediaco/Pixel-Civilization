@@ -1,3 +1,5 @@
+import { CITY_MILESTONE } from "./progression";
+import { cityMilestoneTier } from "./cityEconomy";
 import { readPlayerItem, writePlayerItem } from "./deviceSaves";
 /**
  * Adaptive & Context-Aware Quick-Build Recommendation Engine.
@@ -244,8 +246,8 @@ export function analyzeTileContext(state: GameState, gx: number, gz: number): Ti
   }
 
   const inhabitedNearby = nearbyHousing + nearbyCommerce >= 2;
-  const needsLocalPolice = inhabitedNearby && !coveredPolice && (state.mode === "god" || state.currentStage >= 4);
-  const needsLocalFire = inhabitedNearby && !coveredFire && (state.mode === "god" || state.currentStage >= 3);
+  const needsLocalPolice = inhabitedNearby && !coveredPolice && (state.mode === "god" || cityMilestoneTier(state) >= CITY_MILESTONE.fireCalls);
+  const needsLocalFire = inhabitedNearby && !coveredFire && (state.mode === "god" || cityMilestoneTier(state) >= CITY_MILESTONE.civicServices);
 
   const contextTag = isWater
     ? "on_water"
@@ -414,7 +416,7 @@ export function recommendQuickCategories(
   const ctx = analyzeTileContext(state, gx, gz);
   const { categoryBoost } = collectCityNeedSignals(state);
   const charges = buildingCharges(state);
-  const stage = state.currentStage;
+  const stage = cityMilestoneTier(state, false);
   const pop = state.population;
   const isFresh = state.elements.length === 0;
   const placeLevel = 1;
@@ -760,7 +762,7 @@ export function recommendQuickElements(
 
     // 4. Stage & Population Fit
     const unlockStage = getElementUnlockStage(def, state.mode);
-    const stageDelta = Math.abs(unlockStage - stage);
+    const stageDelta = Math.abs(unlockStage - stage) / 4;
     if (state.mode === "god") {
       if (def.isStarter) score += 8;
       // Gently favor iconic / versatile builds across stages

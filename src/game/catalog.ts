@@ -1,3 +1,4 @@
+import { CATALOG_STAGE_BY_ID, CITY_MILESTONE, legacyPopulationThreshold, stageForPopulation } from "./progression";
 import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS, VILLA_LEVELS, VILLA_STYLES } from "./courtyardVilla";
 import { SKYLINE_ELEMENTS } from "./skylineCatalog";
 import { INVENTION_ELEMENTS } from "./inventionsCatalog";
@@ -114,35 +115,7 @@ export type VoxelArchetype =
   | "landmark_obelisk"
   | "landmark_smithsonian";
 
-export interface CivStage {
-  stage: number;
-  name: string;
-  minPop: number;
-  note: string;
-}
-
-export const STAGES: CivStage[] = [
-  { stage: 1, name: "Village", minPop: 0, note: "10 core starter elements" },
-  { stage: 2, name: "Small Town", minPop: 1_000, note: "Farms, cottages & country roads" },
-  { stage: 3, name: "Town", minPop: 15_000, note: "Government & civic offices required" },
-  { stage: 4, name: "Boomtown", minPop: 45_000, note: "Townhomes, fire stations & wind turbines" },
-  { stage: 5, name: "Market Borough", minPop: 85_000, note: "Crime & Police Precincts unlock, apartments & rail" },
-  { stage: 6, name: "Harbor District", minPop: 135_000, note: "Docks, bridges & coastal boardwalks" },
-  { stage: 7, name: "Industrial Hub", minPop: 200_000, note: "Factories, power grid & freight" },
-  { stage: 8, name: "Garden City", minPop: 280_000, note: "Villas, Italian gardens & churches" },
-  { stage: 9, name: "Regional Capital", minPop: 380_000, note: "Courthouses, banks & highways" },
-  { stage: 10, name: "Sovereign Nation", minPop: 500_000, note: "National Defense & Military active" },
-  { stage: 11, name: "Commerce Metropolis", minPop: 650_000, note: "Malls, condos & bus networks" },
-  { stage: 12, name: "Clean Energy Era", minPop: 820_000, note: "Wind farms, hydro & geothermal" },
-  { stage: 13, name: "Cultural Heartland", minPop: 900_000, note: "Temples, synagogues, mosques & parks" },
-  { stage: 14, name: "Maritime Power", minPop: 980_000, note: "Shipyards, naval bases & vessels" },
-  { stage: 15, name: "High-Tech Corridor", minPop: 1_060_000, note: "Data centers, freeways & overpasses" },
-  { stage: 16, name: "Skyline Era", minPop: 1_150_000, note: "Skyscrapers, mansions & suspension bridges" },
-  { stage: 17, name: "Atomic Age", minPop: 1_240_000, note: "Micro reactors, airforce & SWAT HQ" },
-  { stage: 18, name: "Monumental Capital", minPop: 1_340_000, note: "White House, Smithsonian & National Mall" },
-  { stage: 19, name: "Global Superpower", minPop: 1_440_000, note: "Nuclear power, desalination & Eiffel Tower" },
-  { stage: 20, name: "Eternal Civilization", minPop: 1_550_000, note: "Great Pyramids, London Eye, Submarines & Carriers" },
-];
+export { STAGES, STAGE_COUNT, type CivStage } from "./progression";
 
 export interface CivElementDef {
   id: string;
@@ -209,7 +182,7 @@ export const CATEGORY_META: { id: ElementCategory; label: string }[] = [
   { id: "wealth_projects", label: "Wealth Projects" },
 ];
 
-export const ELEMENTS: CivElementDef[] = [
+const LEGACY_ELEMENTS: CivElementDef[] = [
   { id:"ferry_landings",name:"Ferry Landing",category:"maritime",stage:6,cost:100,archetype:"dock_pier",domain:"coast_or_water",jobs:6,recreation:8,accentHex:"#287e79",description:"A waterside landing with a walkable entrance. Connect two landings to run passenger boats." },
   { id:"taxi_ranks",name:"Taxi Rank",category:"roads_transit",stage:8,cost:50,archetype:"transit_stop",domain:"land",jobs:3,accentHex:"#dbb552",description:"A compact curbside pickup point for routes from a taxi depot." },
 
@@ -1608,7 +1581,7 @@ export const ELEMENTS: CivElementDef[] = [
     power: -3,
     water: -2,
     accentHex: "#4c82d4",
-    description: "Residents cross a public square to meet the clerk and the council. A clock, carillon, lookout or signal sail marks the entrance. Staff provide government services from Stage 3.",
+    description: "Residents cross a public square to meet the clerk and the council. A clock, carillon, lookout or signal sail marks the entrance. Staff provide government services as your town grows.",
   },
   {
     id: "post_offices",
@@ -1828,7 +1801,7 @@ export const ELEMENTS: CivElementDef[] = [
     baseSpan: [2, 2],
     maxSpan: [3, 3],
     accentHex: "#4b6b3c",
-    description: "Barracks, radar, and motor pool defending your nation from Stage 10+ attacks!",
+    description: "Barracks, radar, and motor pool defending your nation from island raids!",
   },
   {
     id: "naval_base",
@@ -2570,22 +2543,26 @@ export const ELEMENTS: CivElementDef[] = [
   ...INVENTION_ELEMENTS,
 ];
 
+const LEGACY_ELEMENT_BY_ID = new Map(LEGACY_ELEMENTS.map(def => [def.id, def]));
+
+export const ELEMENTS: CivElementDef[] = LEGACY_ELEMENTS.map(def => {
+  const stage = CATALOG_STAGE_BY_ID.get(def.id);
+  if (stage === undefined) throw Error(`Missing catalog stage for ${def.id}`);
+  return { ...def, stage, isStarter: stage === 1 };
+});
+
+export function getLegacyCatalogAccess(id: string, tier: number) {
+  const def = LEGACY_ELEMENT_BY_ID.get(id);
+  return !!def && !def.wealthThreshold && (tier === 1 ? !!def.isStarter : def.stage <= tier);
+}
+
 export const ELEMENT_BY_ID: Record<string, CivElementDef> = Object.fromEntries(
   ELEMENTS.map((el) => [el.id, el]),
 );
 
-/**
- * Dynamic stage & population threshold at which Police elements first unlock and Crime begins
- * in Real Mode and Survival Mode (Stage 5 · 85,000 population).
- */
-export const CRIME_UNLOCK_STAGE: number = Math.min(
-  ...ELEMENTS.filter((el) => (el.police ?? 0) > 0 || (el.policeRadius ?? 0) > 0).map(
-    (el) => el.stage,
-  ),
-);
-
-export const CRIME_UNLOCK_MIN_POP: number =
-  STAGES[Math.max(0, Math.min(STAGES.length - 1, CRIME_UNLOCK_STAGE - 1))]?.minPop ?? 85_000;
+/** Crime still starts at its original population milestone. */
+export const CRIME_UNLOCK_MIN_POP = legacyPopulationThreshold(CITY_MILESTONE.crime, "real");
+export const CRIME_UNLOCK_STAGE = stageForPopulation(CRIME_UNLOCK_MIN_POP, "real");
 
 export const MAX_FOOTPRINT = 4;
 

@@ -5,8 +5,7 @@ import {
   Sparkles, Spline, Undo2, Waves,
 } from "lucide-react";
 import { brushMetres, BRUSH_SIZES, LAND_TOOLS, landTool, landToolFor, type BrushSettings, type LandKind } from "../game/sculptTools";
-import { requiredToolStage, type Material } from "../game/terrain";
-import { effective } from "../game/cityEconomy";
+import { toolStageAccess, type Material } from "../game/terrain";
 import type { GameState } from "../game/simulation";
 
 const ICONS: Record<string, typeof ArrowUp> = {
@@ -24,9 +23,7 @@ const SWATCHES: { id: Material; label: string; hex: string }[] = [
 const DEPTHS: BrushSettings["depth"][] = ["shallow", "medium", "deep"];
 
 export function sculptLockStage(state: GameState, kind: LandKind, brush: BrushSettings): number {
-  const gated = state.mode !== "god" || effective(state, "stageRules", 0) > 0;
-  const stage = requiredToolStage(landToolFor(kind, brush));
-  return gated && state.highestStageReached < stage ? stage : 0;
+  return toolStageAccess(state, landToolFor(kind, brush));
 }
 
 export function SculptBar({

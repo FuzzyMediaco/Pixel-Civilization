@@ -189,6 +189,8 @@ test("wealth balances internal transfers, limits spending and retains earned pro
   const before = economyOf(s).ledger.length;
   transfer(s, "outside", "businesses", 5000, "Visitors");
   assert.equal(economyOf(s).ledger.length, before + 1);
+  assert.ok(!isElementUnlocked(ELEMENT_BY_ID.growers_exchange, s));
+  s.highestStageReached = ELEMENT_BY_ID.growers_exchange.stage;
   assert.ok(isElementUnlocked(ELEMENT_BY_ID.growers_exchange, s));
   transfer(s, "businesses", "outside", 5000, "Imports");
   const copy = cloneGameStateSnapshot(s);
@@ -358,7 +360,7 @@ test("paired sky and portal services actually complete journeys, and a single ai
 });
 test("Survival gives a sustained recovery window and either population or happiness can save the run", () => {
   const s = neighborhood("survival");
-  s.highestStageReached = 2;
+  s.progression!.peakPopulation = 500;
   recalc(s);
   assert.ok(!s.gameOver);
   s.population = 300;
@@ -446,9 +448,13 @@ test("a funded Real starter town can earn its first wealth milestone from ordina
   }
   recalc(s);
   assert.ok(!isElementUnlocked(ELEMENT_BY_ID.growers_exchange, s));
-  for (let tick = 0; tick < 480 && !isElementUnlocked(ELEMENT_BY_ID.growers_exchange, s); tick++)
+  const project = ELEMENT_BY_ID.growers_exchange;
+  for (let tick = 0; tick < 480 && economyOf(s).peak < project.wealthThreshold!; tick++)
     stepSimulation(s, 3, true);
-  assert.ok(isElementUnlocked(ELEMENT_BY_ID.growers_exchange, s), "peak wealth " + economyOf(s).peak);
+  assert.ok(economyOf(s).peak >= project.wealthThreshold!, "peak wealth " + economyOf(s).peak);
+  assert.match(buildingLockReason(project, s) ?? "", /^Unlocks at Stage /);
+  s.highestStageReached = project.stage;
+  assert.ok(isElementUnlocked(project, s));
   assert.ok(s.money >= ELEMENT_BY_ID.growers_exchange.cost);
   assert.ok(economyOf(s).ledger.some((entry) => entry.label === "Local exports"));
 });
@@ -728,7 +734,7 @@ test("growth raises household utility demand, gardens draw water and connected c
 test("public safety needs a government and its crew requirement follows residents, staffing and coverage", () => {
   for (const mode of ["real","survival"] as const) {
     const town = neighborhood(mode);
-    town.highestStageReached = 20;
+    town.highestStageReached = Math.max(...["fire_department", "police_departments", "military_base"].map(id => ELEMENT_BY_ID[id].stage));
     for (const id of ["fire_department","police_departments","military_base"]) {
       assert.match(buildingLockReason(ELEMENT_BY_ID[id],town) ?? "", /Staff a City Office/);
     }

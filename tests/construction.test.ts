@@ -69,7 +69,7 @@ test("locked routes stay locked over water and auto-bridges use the price of the
   const st = createInitialGameState("real");
   st.elements.push(piece("rivers", 0, 0));
   assert.equal(planConstruction(st, defs.roads, 0, 0, 1, 0).valid, false);
-  st.highestStageReached = 6;
+  st.highestStageReached = defs.bridges.stage;
   assert.equal(planConstruction(st, defs.freeways, 0, 0, 1, 0).valid, false);
   st.money = defs.roads.cost;
   const plan = planConstruction(st, defs.roads, 0, 0, 1, 0);

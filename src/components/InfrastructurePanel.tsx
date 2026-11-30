@@ -37,7 +37,7 @@ import {
   registerRoadDemand,
   getTerrainCell,
   hydraulics,
-  requiredToolStage,
+  toolStageAccess,
   tileKey,
   undoInfrastructure,
   type GridPoint,
@@ -417,10 +417,8 @@ export function InfrastructurePanel({
       {/* Tactile icon-first tool grid */}
       <div className="ui-works-tool-grid" role="group" aria-label="Tools">
         {familyTools.map(({ kind: type, label, short, Icon }) => {
-          const stage = requiredToolStage({ kind: type });
-          const locked =
-            (state.mode !== "god" || effective(state, "stageRules", 0) > 0) &&
-            state.highestStageReached < stage;
+          const stage = toolStageAccess(state, { kind: type });
+          const locked = stage > 0;
           const on = kind === type;
           return (
             <button

@@ -1,3 +1,4 @@
+import { cityMilestoneTier } from "./cityEconomy";
 import { readPlayerItem, writePlayerItem } from "./deviceSaves";
 /**
  * Adaptive & Manual Top-Right Quick Drawer + Simplified Feature/Settings Catalog.
@@ -598,7 +599,7 @@ export function recommendQuickDrawerActions(
   const disrepairCount =
     state.mode === "survival" ? state.elements.filter((e) => e.disrepair || e.onFire).length : 0;
   const isGod = state.mode === "god";
-  const stage = state.currentStage;
+  const stage = cityMilestoneTier(state, false);
 
   // Fresh-start weight fades gently as the player develops personal usage habits,
   // so the starter 6 starts exactly as expected and becomes fully adaptive over time.

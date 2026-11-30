@@ -514,7 +514,7 @@ export function CitySheet({
           {state.mode === "god" ? (
             <div className="ui-panel-card">
               <div className="ui-card-head">
-                <strong>Sandbox · All 20 Stages Open</strong>
+                <strong>Sandbox · All {STAGES.length} Stages Open</strong>
                 <span className="ui-card-sub">{state.population.toLocaleString()} pop</span>
               </div>
               <p className="ui-card-meta">Every element, level, and landmark is unlocked in God mode.</p>
@@ -546,7 +546,7 @@ export function CitySheet({
           ) : (
             <div className="ui-panel-card">
               <div className="ui-card-head">
-                <strong>Stage 20 · {eraStageTreatment(era,stage.stage).name}</strong>
+                <strong>Stage {stage.stage} · {eraStageTreatment(era,stage.stage).name}</strong>
                 <span className="ui-card-sub">Max stage reached</span>
               </div>
               <p className="ui-card-meta">Your island has reached the highest civilization stage.</p>

@@ -1,5 +1,7 @@
 import {transfer} from "./cityEconomy";
 import type { CityMetrics, GameState } from "./simulation";
+import { legacyPopulationThreshold } from "./progression";
+import type { GameMode } from "./catalog";
 
 interface GrantTarget {
   label: string;
@@ -58,9 +60,9 @@ export const CITY_GRANTS: CityGrant[] = [
     [9, 40_000], [10, 60_000], [12, 90_000], [15, 150_000], [20, 250_000],
   ] as const).map(([stage, reward]): CityGrant => ({
     id: "stage_" + stage,
-    name: "Stage " + stage + " Development Grant",
+    name: "Development Grant",
     reward,
-    targets: [{ label: "Stage reached", metric: "stageReached", minimum: stage }],
+    targets: [{ label: "Peak population", metric: "civicTierReached", minimum: stage }],
   })),
 ];
 
@@ -68,11 +70,15 @@ function required(target: GrantTarget, metrics: CityMetrics): number {
   return Math.max(target.minimum, target.demand ? Number(metrics[target.demand]) || 0 : 0);
 }
 
-export function grantProgress(grant: CityGrant, metrics: CityMetrics) {
+export function grantProgress(grant: CityGrant, metrics: CityMetrics, mode: GameMode = "real") {
   return grant.targets.map((target) => ({
     label: target.label,
-    current: Number(metrics[target.metric]) || 0,
-    goal: required(target, metrics),
+    current: target.metric === "civicTierReached"
+      ? legacyPopulationThreshold(metrics.civicTierReached, mode)
+      : Number(metrics[target.metric]) || 0,
+    goal: target.metric === "civicTierReached"
+      ? legacyPopulationThreshold(target.minimum, mode)
+      : required(target, metrics),
     unit: target.unit ?? "",
   }));
 }
