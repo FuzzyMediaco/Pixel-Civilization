@@ -6,6 +6,7 @@ import { SHARED_PROTOCOL, type SharedMessage, type SharedRoom, type SharedSnapsh
 
 export type SharedConnection = "opening" | "live" | "reconnecting" | "closed";
 export type SharedPoint = { gx: number; gz: number };
+export type SharedMapMarker = SharedPoint & { id: string; label: string; ping?: boolean };
 type PresencePoint = SharedPoint & { user: string; expires: number; ping?: boolean };
 type OutstandingEdit = { request: string; base: number; command: SharedCommand };
 

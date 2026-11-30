@@ -9,6 +9,7 @@ import { computeHeatmapCells, maintenanceStatus, type GameState, type HeatmapKin
 import { getTerrainCell, type GridPoint } from "../game/terrain";
 import { TILE_SIZE, VOXELS_PER_TILE } from "../game/voxelCore";
 
+import type { SharedMapMarker } from "../game/useSharedIsland";
 import type { SelectionRingBox, SelectionRingProjection } from "../game/worldRenderer";
 
 interface Props {
@@ -28,6 +29,7 @@ interface Props {
   ringTarget?: Pick<SelectionRingBox, "gx" | "gz" | "spanX" | "spanZ">;
   onRingProjection: (projection: SelectionRingProjection | null) => void;
   onInspect: (point: GridPoint) => void;
+  sharedMarkers?: SharedMapMarker[];
 }
 
 function paintTerrain(map: HTMLCanvasElement, state: GameState) {
@@ -46,12 +48,12 @@ function paintTerrain(map: HTMLCanvasElement, state: GameState) {
   }
 }
 
-export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, drawTool, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection }: Props) {
+export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, drawTool, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers }: Props) {
   const layer = useMemo(() => computeHeatmapCells(state, heatmap), [state, heatmap]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const data = useRef({ state, focus, buildingPulse, draw, drawTool, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection });
+  const data = useRef({ state, focus, buildingPulse, draw, drawTool, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers });
   const changeZoom = useRef<(factor: number) => void>(() => {});
-  data.current = { state, focus, buildingPulse, draw, drawTool, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection };
+  data.current = { state, focus, buildingPulse, draw, drawTool, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers };
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -226,6 +228,20 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         ctx.strokeStyle = "#e9fcaa";
         ctx.stroke();
         ctx.lineWidth = 1;
+      }
+      for (const marker of current.sharedMarkers ?? []) {
+        const x = left + (marker.gx + 0.5) * zoom;
+        const y = top + (marker.gz + 0.5) * zoom;
+        if (x < 0 || y < 0 || x > w || y > h) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, marker.ping ? 8 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = marker.ping ? "#a45312" : "#235944";
+        ctx.strokeStyle = "#faf9f1";
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
       const ring = current.ringTarget;
       if (ring) {

@@ -35,7 +35,8 @@ import { GameDialog } from "./components/GameDialog";
 import { SharedIslandSession, type SharedIslandNavigation } from "./components/SharedIslandSession";
 import { SharedIslandsLobby } from "./components/SharedIslandsLobby";
 import { SharedIslandCrew } from "./components/SharedIslandCrew";
-import type { SharedIslandConnection, SharedPoint } from "./game/useSharedIsland";
+import { SharedIslandMarkers } from "./components/SharedIslandMarkers";
+import type { SharedIslandConnection, SharedMapMarker, SharedPoint } from "./game/useSharedIsland";
 import type { SharedCommand, SharedSculptDab } from "./game/sharedIsland";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
 import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
@@ -218,6 +219,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   sharedRef.current = shared;
   const [sharedLobbyOpen, setSharedLobbyOpen] = useState(false);
   const [sharedCrewOpen, setSharedCrewOpen] = useState(false);
+  const [showPlayerMarkers, setShowPlayerMarkers] = useState(true);
   const sharedMode = Boolean(shared);
   const sharedNotice = shared?.notice;
   const sharedCanEdit = !shared || (shared.status === "live" && !shared.pending && shared.room?.role !== "visitor");
@@ -2858,6 +2860,16 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const openSharedLobby = () => { setSheetState(null); setSavesModalOpen(false); setSharedLobbyOpen(true); };
   const sharedPoint: SharedPoint | null = selected ? { gx: selected.gx, gz: selected.gz } : inspectPoint ?? hoverInfo;
 
+  const sharedMarkers: SharedMapMarker[] = [
+    ...(showPlayerMarkers ? shared?.points.map(point => ({
+      ...point, id: point.user + (point.ping ? "-ping" : "-cursor"),
+      label: shared.room?.members.find(member => member.id === point.user)?.name ?? "Player",
+    })) ?? [] : []),
+    ...(shared?.room?.projects.filter(project => !project.completedAt).map(project => ({
+      id: project.id, label: project.title, gx: project.gx, gz: project.gz, ping: true,
+    })) ?? []),
+  ];
+
   const activeSheetKey = showInspector && selected && selectedDef
     ? `inspector:${selected.id}`
     : sheet
@@ -2876,8 +2888,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap}
             draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
             onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
-            ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
+            sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
 
+      {!mapFallback && sharedMarkers.length > 0 && <SharedIslandMarkers markers={sharedMarkers} renderer={rendererRef} />}
       {showHud && (
         <Hud
           state={gameState}
@@ -2910,6 +2923,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           icon={<Users size={18} />} onClick={() => setSharedCrewOpen(true)} />
       </div>}
       {shared && sharedCrewOpen && <SharedIslandCrew connection={shared} regionEnabled={sharedNavigation.regionEnabled} point={sharedPoint}
+        showPlayerMarkers={showPlayerMarkers} onTogglePlayerMarkers={() => setShowPlayerMarkers(value => !value)}
         onFocus={point => {
           if (rendererRef.current) rendererRef.current.focusGrid(point.gx, point.gz, 33);
           else setMapFocus([point.gx, point.gz]);

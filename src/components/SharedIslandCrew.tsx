@@ -9,9 +9,11 @@ import { Button, DialogHeader, ListRow, Tabs } from "./ui";
 import { SharedRegion } from "./SharedRegion";
 import { sharedRoleName } from "./SharedIslandsLobby";
 
-export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose, regionEnabled }: {
+export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose, regionEnabled, showPlayerMarkers, onTogglePlayerMarkers }: {
   connection: SharedIslandConnection;
   regionEnabled: boolean;
+  showPlayerMarkers: boolean;
+  onTogglePlayerMarkers: () => void;
   point: SharedPoint | null;
   onFocus: (point: SharedPoint) => void;
   onLeave: () => void;
@@ -29,7 +31,6 @@ export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose,
   const [projectTitle, setProjectTitle] = useState("");
   const [projectGoal, setProjectGoal] = useState<SharedGoal | "">("");
   const [projectTarget, setProjectTarget] = useState("");
-  const [remotePoints, setRemotePoints] = useState(true);
   const { room, snapshot, online, status, points, pending } = connection;
   if (!room) return null;
   const roomRoute = `rooms/${room.id}`;
@@ -69,7 +70,7 @@ export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose,
       {tab === "crew" && <>
         <div className="ui-list">
           {room.members.map(member => {
-            const position = remotePoints ? points.find(marker => marker.user === member.id) : undefined;
+            const position = showPlayerMarkers ? points.find(marker => marker.user === member.id) : undefined;
             return <div key={member.id} className="ui-list">
               <ListRow icon={<UserRound size={18} />} title={member.name}
                 subtitle={`${sharedRoleName[member.role]} · ${online.includes(member.id) ? "Online" : "Away"}`}
@@ -97,7 +98,7 @@ export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose,
           {isOwner && <Button label="Invite" icon={<Link2 size={17} />} aria-expanded={invite} onClick={() => setInvite(value => !value)} />}
           <Button label="Ping tile" icon={<MapPin size={17} />} disabled={!point || status !== "live"}
             onClick={() => { if (point && connection.broadcastPoint(point, true)) setFeedback("Ping sent."); }} />
-          <Button label="Player markers" variant="quiet" aria-pressed={remotePoints} onClick={() => setRemotePoints(value => !value)} />
+          <Button label="Player markers" variant="quiet" aria-pressed={showPlayerMarkers} onClick={onTogglePlayerMarkers} />
         </div>
         {isOwner && invite && <div className="ui-list pc-shared-form">
           <label className="ui-field">Invite role<select value={role} onChange={event => setRole(event.target.value as typeof role)}>

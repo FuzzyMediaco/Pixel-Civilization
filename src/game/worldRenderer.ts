@@ -1321,6 +1321,15 @@ export class PixelWorldRenderer {
     this.projectSelectionRing();
   }
 
+  /** Screen position of a room marker. Camera movement stays local to this viewer. */
+  public projectSharedTile(gx: number, gz: number) {
+    const cell = getTerrainCell(this.gameState, gx, gz);
+    const elevation = Math.max(cell.elevation, cell.waterLevel ?? SEA);
+    const point = this.projVec.set((gx + 0.5) * TILE_SIZE, elevation + 0.65, (gz + 0.5) * TILE_SIZE).project(this.camera);
+    if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) return null;
+    return { x: (point.x + 1) * this.canvas.clientWidth / 2, y: (1 - point.y) * this.canvas.clientHeight / 2 };
+  }
+
   private projectSelectionRing(): void {
     if (!this.selectionRingObserver) return;
     let minX = Infinity;
