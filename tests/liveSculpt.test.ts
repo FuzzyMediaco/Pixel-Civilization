@@ -526,3 +526,22 @@ test("a brush cannot alias an off-map column onto an existing tile on the opposi
   assert.ok(session.tile(GRID_MIN, 1));
   assert.equal(session.tile(GRID_MAX + 1, 0), null);
 });
+
+test("a river crossing a deep notch keeps a downhill centerline in either draw direction", () => {
+  for (const reverse of [false, true]) {
+    const s = god(), infra = ensureInfrastructure(s);
+    for (let x = -20; x <= -10; x++) {
+      infra.cells[x + ",0"] = { ...getTerrainCell(s, x, 0), elevation: x >= -16 && x <= -14 ? -4 : 2, water: "dry", kind: "land", depth: 0 };
+    }
+    const points = line([-308, 8], [-172, 8], 72);
+    if (reverse) points.reverse();
+    gesture(s, "river", { size: "s", depth: "shallow" }, points, 3);
+    let previous = Infinity;
+    for (const p of points) {
+      const col = at(s, p);
+      assert.ok(col.depth > 0, "wet at " + p.join(", "));
+      assert.ok(col.waterLevel <= previous + 0.01, "water does not climb after the notch");
+      previous = col.waterLevel;
+    }
+  }
+});

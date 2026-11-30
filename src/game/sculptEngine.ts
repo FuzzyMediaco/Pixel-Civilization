@@ -175,6 +175,8 @@ export class SculptSession {
   private readonly scale: number;
   private readonly strengthIndex: number;
   private lastCourseTile: [number, number] | null = null;
+  /** River surface sampled along the channel centerline, one entry per column of travel. */
+  private readonly riverProfile: number[] = [];
   /** Raised or dug ground that has not finished settling. */
   private restless = false;
   /** Columns of working room kept around a flow brush for ground to settle into. */
@@ -272,6 +274,7 @@ export class SculptSession {
     const Wd = x1 - x0 + 1, Dp = z1 - z0 + 1, n = Wd * Dp;
     reserve(n);
     this.gather(x0, z0, x1, z1, Wd);
+    if (this.kind === "river") this.extendRiverProfile(path);
     this.weights(path, x0, z0, Wd, Dp, R);
     const wasRestless = this.restless;
     if (flow) {
@@ -839,6 +842,28 @@ export class SculptSession {
   }
 
   // ---------- Water brushes ----------
+  private extendRiverProfile(path: readonly VoxelCoord[]) {
+    const levels = this.riverProfile, lowest = MIN_ELEVATION + 0.25;
+    if (!levels.length) levels.push(Math.max(lowest, this.waterLevel));
+    let distance = this.travelled;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      const dx = b.vx - a.vx, dz = b.vz - a.vz;
+      const span = Math.hypot(dx, dz);
+      const end = distance + span;
+      if (span > 0) {
+        for (let step = levels.length; step <= end; step++) {
+          const fraction = (step - distance) / span;
+          const vx = Math.round(a.vx + dx * fraction), vz = Math.round(a.vz + dz * fraction);
+          const bed = snapVoxelY(this.startHeightAt(vx, vz));
+          const describedGrade = this.waterLevel - Math.min(0.8, step * 0.004);
+          levels.push(Math.max(lowest, Math.min(levels[step - 1], describedGrade, bed - 0.25)));
+        }
+      }
+      distance = end;
+    }
+  }
+
   private water(x0: number, z0: number, Wd: number, Dp: number, R: number) {
     const kind = this.kind, depth = clamp(this.tool.depth ?? 1.5, 0.25, 8), seed = this.seed;
     const big = 1 / Math.max(3, R * 0.6);
@@ -849,21 +874,15 @@ export class SculptSession {
       if (!cov || !FREE[i]) continue;
       const wx = x + x0, wz = z + z0;
       if (kind === "river") {
-        // Sample the bed under the nearest point on the stroke. A canyon wall beside the
-        // stroke must not raise the water level at one edge of the same cross section.
-        const dist = (1 - cov) * (R + 0.5);
-        const bx = Math.floor(wx + 0.5 - dist * Math.cos(ANG[i]));
-        const bz = Math.floor(wz + 0.5 - dist * Math.sin(ANG[i]));
-        const ix = bx - x0, iz = bz - z0;
-        const bed = ix >= 0 && ix < Wd && iz >= 0 && iz < Dp
-          ? H0[iz * Wd + ix]
-          : this.startHeightAt(bx, bz);
-        const level = Math.round(Math.min(this.waterLevel - Math.min(0.8, ALONG[i] * 0.004), snapVoxelY(bed) - 0.25) * 100) / 100;
+        // Columns across the same cross section read the same grade. The centerline
+        // follows the bed without borrowing height from the banks or rising after a dip.
+        const index = Math.min(this.riverProfile.length - 1, Math.floor(ALONG[i]));
+        const level = Math.round(this.riverProfile[index] * 100) / 100;
         const base = H0[i];
         const floor = level - depth * smoothstep(0.25, 0.63, cov);
         // A dry shoulder tapers into the original bank instead of ending in a narrow earth wall.
         H[i] = clamp(snapVoxelY(Math.min(base, base + (floor - base) * smoothstep(0, 0.26, cov))), MIN_ELEVATION, MAX_ELEVATION);
-        if (cov > 0.25 && H[i] < level - 0.02) {
+        if (cov > 0.25 && H[i] <= level - 0.02) {
           W[i] = FRESH;
           WL[i] = level;
           FORM[i] = FORM_RIVER;
