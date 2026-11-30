@@ -72,7 +72,9 @@ export function buildAqueductBay(out: AqueductBoxes, bay: AqueductBay) {
   const curb = level === 1 ? 0.22 : 0.32;
   const rise = Math.max(0.25, height - bed - ground);
   // High runs have full rows of arcades. Low runs keep a clear opening under the channel.
-  const rows = Math.min(level === 5 ? 3 : level >= 3 ? 2 : 1, Math.max(1, Math.floor(rise / 1.7)));
+  const rows = Math.min(level === 5 ? 3 : level >= 3 ? 2 : 1, 1 + Math.floor(Math.max(0, rise - 1.6) / 0.85));
+  const lowerFraction = Math.min(1, Math.max(1 / rows, 1.6 / rise));
+  const upperFraction = rows > 1 ? (1 - lowerFraction) / (rows - 1) : 0;
   const width = half * 2;
   const portCount = dirs.reduce((count, _, side) => count + Number(Boolean(ports & (1 << side))), 0);
   out.box(x - half, height - bed, z - half, width, bed, width, trim);
@@ -112,13 +114,14 @@ export function buildAqueductBay(out: AqueductBoxes, bay: AqueductBay) {
     box(pierAt, 0, ground, pierWidth, width - 0.23, pierRise, stone);
     box(pierAt, 0, ground, pierWidth, width + 0.03, 0.22, trim);
     for (let row = 0; row < rows; row++) {
-      const topFraction = (row + 1) / rows;
-      const archRise = Math.min(1.6, pierRise / rows * 0.87);
+      const topFraction = lowerFraction + row * upperFraction;
+      const rowFraction = row === 0 ? lowerFraction : upperFraction;
+      const archRise = Math.min(1.6, pierRise * rowFraction * 0.87);
       const archHalfWidth = Math.max(0.3, half - 0.13 - 0.05 * row);
       if (row > 0) {
         // Two smaller upper openings spring from the crown of the large arcade below.
-        const sill = ground + rise * row / rows;
-        box(0.11, 0, sill, 0.22, archHalfWidth * 2, rise / rows, stone);
+        const sill = ground + rise * (topFraction - rowFraction);
+        box(0.11, 0, sill, 0.22, archHalfWidth * 2, rise * rowFraction, stone);
       }
       for (let step = 0; step < 6; step++) {
         const dist = (step + 0.5) / 3;

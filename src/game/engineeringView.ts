@@ -806,7 +806,7 @@ export class EngineeringView {
     this.stamp = stamp;
     this.clear(this.group, new Set([this.terrainGroup, ...this.bridgeMeshes]));
     this.syncBridges(state, era, masonry, signal);
-    const currents: { x: number; y: number; z: number; dx: number; dz: number; phase: number; drop?: number }[] = [];
+    const currents: { x: number; y: number; z: number; dx: number; dz: number; phase: number; drop?: number; grade?: number }[] = [];
     if (this.streamMarks) {
       (this.streamMarks.material as THREE.Material).dispose();
       this.streamMarks.dispose();
@@ -834,13 +834,13 @@ export class EngineeringView {
         cz = gz * 4 + 2,
         h = duct.height,
         r = hydro.runs.get(k)!;
-      const bay = aqueductBayAt(state, gx, gz, era, Boolean(r.flow))!;
+      const bay = aqueductBayAt(state, gx, gz, era, r.filled)!;
       buildAqueductBay(solid, bay);
       for (let side = 0; side < 4; side++) {
-        const [dx, dz] = DIRECTIONS[side],
-          neighbor = hydro.runs.get(tileKey(gx + dx, gz + dz));
-        if ((bay.ports & (1 << side)) && r.flow && neighbor?.upstream === (side + 2) % 4) {
-          currents.push({ x: cx, y: h + 0.09, z: cz, dx, dz, phase: (gx * 3 + gz * 5) * 0.21 });
+        const [dx, dz] = DIRECTIONS[side];
+        if ((r.downstream ?? 0) & (1 << side)) {
+          const grade = ((bay.heights[side] ?? h) - h) / 4;
+          currents.push({ x: cx, y: h + 0.10, z: cz, dx, dz, grade, phase: (gx * 3 + gz * 5) * 0.21 });
         }
         const feed = r.inlet === side,
           delivery = Boolean(((r.deliveries ?? 0) | (r.waterOutlets ?? 0)) & (1 << side));
@@ -875,11 +875,8 @@ export class EngineeringView {
         }
       }
       if (r.spill) {
-        let edge = ["north", "east", "south", "west"].indexOf(duct.outlet);
-        if (edge < 0) edge = DIRECTIONS.findIndex((_, side) => !(bay.ports & (1 << side)));
-        if (edge < 0) edge = 0;
         const ground = getTerrainCell(state, gx, gz);
-        const [dx, dz] = DIRECTIONS[edge],
+        const [dx, dz] = r.spillSide === undefined ? [0, 0] : DIRECTIONS[r.spillSide],
           x = cx + dx * 0.77,
           z = cz + dz * 0.77,
           bottom = ground.depth ? ground.waterLevel : ground.elevation;
@@ -962,9 +959,11 @@ export class EngineeringView {
       this.streamMarks = new THREE.InstancedMesh(geometry, color, currents.length);
       this.streamMarks.name = "Water current highlights";
       const matrix = new THREE.Matrix4();
+      const forward = new THREE.Vector3(1, 0, 0), direction = new THREE.Vector3();
+      const rotation = new THREE.Quaternion();
       currents.forEach((p, index) => {
         if (p.drop) matrix.makeRotationZ(-Math.PI / 2);
-        else matrix.makeRotationY(-Math.atan2(p.dz, p.dx));
+        else matrix.makeRotationFromQuaternion(rotation.setFromUnitVectors(forward, direction.set(p.dx, p.grade ?? 0, p.dz).normalize()));
         matrix.setPosition(p.x, p.y, p.z);
         this.streamMarks!.setMatrixAt(index, matrix);
         paths.set([p.phase, p.drop ?? 1.8, p.drop ? 3.4 / p.drop : 0.6], index * 3);
