@@ -871,6 +871,8 @@ function planAqueductRoute(state: GameState, tool: InfrastructureTool, input: Gr
     ({ valid: false, reason, cost: 0, points, affected: [] });
   if (anchor && (!inBounds(anchor.gx, anchor.gz) || !ducts[anchorKey!]))
     return fail("The extension point changed. Select the aqueduct again.");
+  if (anchor && !isAqueductEndpoint(ducts,anchor.gx,anchor.gz))
+    return fail("Choose an endpoint to extend this aqueduct.");
   if (anchor && Math.abs(input[0].gx - anchor.gx) + Math.abs(input[0].gz - anchor.gz) > 1)
     return fail("Start on or beside the selected aqueduct segment.");
   const level = tool.upgradeLevel ?? 1;
@@ -1740,17 +1742,18 @@ export function aqueductRunAt(
   return [...seen].sort((a, b) => ducts[b].height - ducts[a].height || a.localeCompare(b));
 }
 
+function isAqueductEndpoint(ducts: Readonly<Record<string,Conduit>>, gx: number, gz: number): boolean {
+  const ports = aqueductPorts(ducts,gx,gz);
+  return DIRECTIONS.filter((_, direction) => (ports & (1 << direction)) !== 0).length <= 1;
+}
+
 export function aqueductEndpoints(state: GameState, keys: readonly string[]): GridPoint[] {
   const ducts = state.infrastructure?.conduits;
   if (!ducts) return [];
-  const selected = new Set(keys);
   return keys.flatMap(key => {
     if (!ducts[key]) return [];
     const [gx,gz] = conduitCoords(key);
-    const ports = aqueductPorts(ducts,gx,gz);
-    const degree = DIRECTIONS.filter(([dx,dz], direction) =>
-      (ports & (1 << direction)) && selected.has(tileKey(gx+dx,gz+dz))).length;
-    return degree < 2 ? [{gx,gz}] : [];
+    return isAqueductEndpoint(ducts,gx,gz) ? [{gx,gz}] : [];
   });
 }
 
