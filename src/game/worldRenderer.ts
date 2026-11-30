@@ -407,6 +407,7 @@ export class PixelWorldRenderer {
   /** A touch that will start sculpting once it has rested or moved, unless a second finger joins it first. */
   private pendingSculpt: { vox: { vx: number; vz: number }; x: number; y: number; timer: number } | null = null;
   private sculptSession: SculptSession | null = null;
+  private readonly sculptNatureOffsets = new Map<string, number>();
   private brushRing: THREE.Group | null = null;
   private highlightKeys: string[] = [];
   private islandGroup = new THREE.Group();
@@ -1224,6 +1225,21 @@ export class PixelWorldRenderer {
   public previewSculpt(session: SculptSession, dirty: readonly SculptTile[]): void {
     this.sculptSession = session;
     this.engineering.previewSculpt(session, dirty);
+    for (const tile of dirty) {
+      const element = this.renderLayout.occupancy.get(tile.key);
+      const def = element && ELEMENT_BY_ID[element.defId];
+      if (!element || !def?.passiveNature || def.isWaterFeature || element.sculptsTerrain) continue;
+      const entry = this.placedEntries.get(element.id);
+      if (!entry) continue;
+      const [vx, vz] = worldToVoxel(entry.wx, entry.wz);
+      const saved = sampleTerrainAt(this.gameState, entry.wx, entry.wz);
+      const surface = Math.max(saved.elevation, saved.depth ? saved.waterLevel : -Infinity);
+      const offset = session.surfaceAt(vx, vz) - surface;
+      const previous = this.sculptNatureOffsets.get(element.id) ?? 0;
+      this.sculptNatureOffsets.set(element.id, offset);
+      entry.group.position.y += offset - previous;
+      entry.group.updateMatrix();
+    }
     this.updateBrushRing();
   }
   /** Stop drawing a gesture's working ground. Call just before the finished city is synced, so no frame shows the gap. */
@@ -1559,7 +1575,7 @@ export class PixelWorldRenderer {
             shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY) : undefined },
         );
         const group = buildPlacedGroupFromAsset(asset, false);
-        group.position.set(wx, baseY, wz);
+        group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
         group.rotation.y = def.isNetwork ? 0 : (el.rotation * Math.PI) / 2;
         const voyage = state.mobility?.voyages[el.id];
         if (voyage) {
@@ -1646,9 +1662,10 @@ export class PixelWorldRenderer {
       } else {
         if (!state.mobility?.voyages[el.id]) {
           const angle = def.isNetwork ? 0 : (el.rotation * Math.PI) / 2;
-          if (entry.group.position.x!==wx || entry.group.position.z!==wz || entry.group.rotation.y!==angle){
+          if (entry.group.position.x!==wx || entry.group.position.z!==wz || entry.group.rotation.y!==angle || entry.baseY!==baseY){
             entry.group.position.x=wx;
             entry.group.position.z=wz;
+            entry.group.position.y+=baseY-entry.baseY;
             entry.group.rotation.y=angle;
             entry.group.updateMatrix();
           }
@@ -2888,7 +2905,7 @@ export class PixelWorldRenderer {
       }
 
       const previousY=grp.position.y, wasScaling=grp.scale.y!==1 || grp.scale.x!==1;
-      const baseY = (grp.userData.baseY as number) || 0;
+      const baseY = ((grp.userData.baseY as number) || 0) + (this.sculptNatureOffsets.get(el.id) ?? 0);
       if (grp.userData.bobOnWater) {
         grp.position.y = baseY + Math.sin(elapsed * 1.9 + el.gx * 0.7 + el.gz * 0.5) * 0.09;
       } else {
