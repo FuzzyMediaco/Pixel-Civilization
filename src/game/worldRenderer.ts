@@ -557,6 +557,7 @@ export class PixelWorldRenderer {
   private cursorOutline!: THREE.LineSegments;
   private flatCursorEdges?: THREE.BufferGeometry;
   private cursorGradeKey = "";
+  private roadPreviewMaterial?: THREE.Material;
   private groupOutline = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ transparent: true, opacity: 0.92 }));
   private selectionOutlines: THREE.LineSegments[] = [];
@@ -2106,6 +2107,7 @@ export class PixelWorldRenderer {
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks),
       });
       const ghost = buildPlacedGroupFromAsset(asset, true, roadPlan.valid);
+      if (roadGrade && roadPlan.valid) this.showRoadPreviewAboveGround(ghost);
       ghost.position.set(wx, baseY + .04, wz);
       let edges: THREE.BufferGeometry;
       if (roadGrade) {
@@ -2118,6 +2120,7 @@ export class PixelWorldRenderer {
       const outline = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
         color: roadPlan.valid ? 0x64f5df : 0xff5a5f, transparent: true, opacity: .92, depthTest: !roadGrade,
       }));
+      if (roadGrade) outline.renderOrder = 21;
       outline.position.set(wx, roadGrade ? 0 : baseY + VOXEL_SIZE + .08, wz);
       this.networkPreviewGroup.add(ghost, outline);
       this.networkPreviewTiles.set(tile, {key, ghost, outline});
@@ -2140,11 +2143,23 @@ export class PixelWorldRenderer {
     return 0;
   }
 
+  private showRoadPreviewAboveGround(ghost: THREE.Group): void {
+    // Before Apply the existing hillside can still cover the proposed deck.
+    // Only the deck gets this overlay. Terrain and the bank preview keep ordinary depth testing.
+    const deck = ghost.children[0];
+    if (!(deck instanceof THREE.Mesh) || Array.isArray(deck.material)) return;
+    const material = this.roadPreviewMaterial ??= deck.material.clone();
+    material.depthTest = false;
+    deck.material = material;
+    deck.renderOrder = 20;
+  }
+
   private setGradedCursor(key: string, grade?: RoadGrade, corridor?: CorridorArt): void {
     if (this.cursorGradeKey === key) return;
     if (this.cursorOutline.geometry !== this.flatCursorEdges) this.cursorOutline.geometry.dispose();
     this.cursorOutline.geometry = grade ? this.gradedRoadOutline(grade, corridor) : this.flatCursorEdges!;
     (this.cursorOutline.material as THREE.LineBasicMaterial).depthTest = !grade;
+    this.cursorOutline.renderOrder = grade ? 21 : 0;
     this.cursorGradeKey = key;
   }
 
@@ -2403,6 +2418,7 @@ export class PixelWorldRenderer {
         shoreSeaLevel: SEA - baseY,
         shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined });
       this.ghostGroup = buildPlacedGroupFromAsset(asset, true, chk.valid);
+      if (roadGrade && chk.valid) this.showRoadPreviewAboveGround(this.ghostGroup);
       this.overlayGroup.add(this.ghostGroup);
       this.ghostKey = wantedGhostKey;
     }
@@ -5288,6 +5304,7 @@ export class PixelWorldRenderer {
       (this.cursorOutline.material as THREE.Material).dispose();
     }
     this.flatCursorEdges?.dispose();
+    this.roadPreviewMaterial?.dispose();
     this.groupOutline.geometry.dispose();
     this.groupOutline.material.dispose();
     this.buildingPulse.geometry.dispose();
