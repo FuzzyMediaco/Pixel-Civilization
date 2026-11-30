@@ -3,13 +3,14 @@ import { ArrowRight, Compass, Globe2, LogIn, Plus, Users } from "lucide-react";
 import { currentPlayer } from "../game/deviceSaves";
 import { islandProductAvailable } from "../game/islandLicenses";
 import { productForEra, productForMode } from "../game/storeCatalog.mjs";
-import { sharedRequest } from "../game/sharedClient";
+import { SharedRequestError, sharedRequest } from "../game/sharedClient";
 import { SHARED_MODES, sharedMode, type SharedMode } from "../game/sharedIsland";
 import { type SharedAccess } from "../game/sharedProtocol";
 import { readSharedInvitation, type SharedRoute } from "../game/sharedNavigation";
 import type { CivilizationSaveSlot } from "../game/saveSlots";
 import type { GameState } from "../game/simulation";
 import { GameDialog } from "./GameDialog";
+import { PlayerAccount } from "./PlayerAccount";
 import { Button, DialogHeader, ListRow } from "./ui";
 import "./sharedIslands.css";
 
@@ -155,12 +156,22 @@ export function SharedInvitationDialog({ route, onAccept, onDismiss }: {
   const [profile, setProfile] = useState("");
   const [error, setError] = useState("");
   const [tryCount, setTryCount] = useState(0);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const showRequestError = (err: unknown) => {
+    if (err instanceof SharedRequestError && (err.status === 401 || err.code === "account_changed")) {
+      setError("");
+      setInvite(undefined);
+      setNeedsSignIn(true);
+    } else {
+      setError(message(err));
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
     sharedRequest<{ invitation: Invitation }>(`rooms/${route.id}/invitation`, { token: route.token }, controller.signal)
       .then(reply => { if (!controller.signal.aborted) setInvite(reply.invitation); })
-      .catch(err => { if (!controller.signal.aborted) setError(message(err)); });
+      .catch(err => { if (!controller.signal.aborted) showRequestError(err); });
     return () => controller.abort();
   }, [route.id, route.token, tryCount]);
 
@@ -172,7 +183,7 @@ export function SharedInvitationDialog({ route, onAccept, onDismiss }: {
       await sharedRequest(`rooms/${route.id}/join`, { token: route.token, profile: profile.trim() });
       onAccept();
     } catch (err) {
-      setError(message(err));
+      showRequestError(err);
     } finally {
       setBusy(false);
     }
@@ -182,7 +193,12 @@ export function SharedInvitationDialog({ route, onAccept, onDismiss }: {
     <GameDialog label="Shared island invitation" className="ui-dialog pc-shared-dialog" onDismiss={onDismiss}>
       <DialogHeader icon={<Users size={20} />} title={invite?.name ?? "Island invitation"} onClose={onDismiss} closeLabel="Close invitation" />
       <div className="ui-dialog-body pc-shared-content">
-        {invite ? <form className="ui-list pc-shared-form" onSubmit={event => { event.preventDefault(); void accept(); }}>
+        {needsSignIn ? <>
+          <p>Sign in to review this invitation.</p>
+          <PlayerAccount entry
+            saveNow={() => window.dispatchEvent(new Event("pixel-save-before-switch", { cancelable: true }))}
+            onEntryReady={() => location.reload()} />
+        </> : invite ? <form className="ui-list pc-shared-form" onSubmit={event => { event.preventDefault(); void accept(); }}>
           <ListRow icon={<Globe2 size={18} />} title={`Invited by ${invite.host}`}
             subtitle={`${sharedModeName[invite.mode]} mode · ${sharedRoleName[invite.role]}`} />
           <label className="ui-field-block">Display name <small>Optional</small><input value={profile} onChange={event => setProfile(event.target.value)} maxLength={22} /></label>

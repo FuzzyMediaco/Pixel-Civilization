@@ -1457,7 +1457,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   useEffect(() => {
     if (sharedRef.current) return;
     let lastMs = performance.now(), lastSave=lastMs;
-    const flush=()=>saveActiveMode(stateRef.current);
+    const flush = (event?: Event) => {
+      const saved = saveActiveMode(stateRef.current);
+      if (!saved && event?.cancelable) event.preventDefault();
+      return saved;
+    };
     const closeSave = () => { if (flush()) void autosync(); };
     const visibility=()=>{if(document.hidden)closeSave();};
     window.addEventListener("pagehide",closeSave);
