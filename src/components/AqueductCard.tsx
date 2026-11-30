@@ -1,6 +1,6 @@
 import React, { useId, useState } from "react";
 import { ArrowDown, ArrowUp, GitBranch, Layers3, Minus, Palette, Plus, SquareDashed, Trash2, Waypoints, Waves } from "lucide-react";
-import { AQUEDUCT_RISE, CONDUIT_WATER, type AqueductRunInfo } from "../game/terrain";
+import { AQUEDUCT_RISE, type AqueductRunInfo } from "../game/terrain";
 import {
   AqueductEnds, AqueductFlowTag, AqueductHeader, AqueductLevelField, AqueductOutletField, AqueductStones, aqueductTiles,
   type AqueductLevel, type AqueductOutlet,
@@ -70,7 +70,7 @@ export function AqueductCard({
   const id = useId();
   const total = info.keys.length;
   const rise = info.rise;
-  const flowing = Math.min(total, diagnostics?.flowingTiles ?? Math.floor(info.water / CONDUIT_WATER));
+  const flowing = Math.min(total, diagnostics?.flowingTiles ?? info.flowingTiles);
   const dry = total - flowing;
   const tileLabel = aqueductTiles(total);
   const heightNotice = [shiftBlocked?.lower, shiftBlocked?.raise].filter(Boolean);
