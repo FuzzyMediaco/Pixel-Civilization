@@ -33,19 +33,19 @@ import { GRID_MIN, GRID_MAX } from "../game/mapBounds";
 import type { GameState, PlacedElement } from "../game/simulation";
 import {
   buildWaterNavigation,
-  setFacilityControl,
   registerRoadDemand,
   getTerrainCell,
   hydraulics,
   toolStageAccess,
   tileKey,
-  undoInfrastructure,
   type GridPoint,
   type InfrastructureTool,
   type Material,
 } from "../game/terrain";
 import { VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, worldToVoxel } from "../game/voxelTerrain";
 import { TILE_SIZE } from "../game/voxelCore";
+import { worksToolFor } from "../game/sculptTools";
+import { AQUEDUCT_STONES } from "./AqueductPlacement";
 
 type Props = {
   state: GameState;
@@ -55,6 +55,10 @@ type Props = {
   onPreview: (tool: InfrastructureTool, points: GridPoint[]) => void;
   onClose: () => void;
   onUseMap: (tool: InfrastructureTool) => void;
+  canEdit: boolean;
+  canUndo: boolean;
+  onUndo: () => void;
+  onFacilityEdit: (id: string, key: "pressure"|"fill"|"heldStorage", value?: number) => void;
   selected?: PlacedElement;
   inspectPoint?: GridPoint;
 };
@@ -155,7 +159,7 @@ export function defaultSculptTool(kind: Kind): InfrastructureTool {
     case "bridge":
       return { kind, mode: "foot", shape: "arch", height: 2, lift: "auto" };
     case "aqueduct":
-      return { kind, height: 3, style: 0, outlet: "auto" };
+      return worksToolFor("aqueduct");
     case "interchange":
       return { kind, layout: "diamond", orientation: 0, lanes: 2, signal: "auto", period: 12 };
     case "street":
@@ -211,6 +215,10 @@ export function InfrastructurePanel({
   onToolChange,
   onPreview,
   onUseMap,
+  canEdit,
+  canUndo,
+  onUndo,
+  onFacilityEdit,
   selected,
   inspectPoint,
 }: Props) {
@@ -255,9 +263,9 @@ export function InfrastructurePanel({
       setFamily("works");
     } else if (duct) {
       setDraft({
-        ...preset,
-        kind: "aqueduct",
+        ...worksToolFor("aqueduct"),
         style: duct.style,
+        upgradeLevel: duct.upgradeLevel,
         height: duct.height - Math.max(0, ground.depth ? ground.waterLevel : ground.elevation),
         outlet: duct.outlet,
       });
@@ -374,12 +382,6 @@ export function InfrastructurePanel({
   const pieces = span ? crossingPieces(state, point) : [];
   const road = span && state.elements.find((e) => e.gx === point.gx && e.gz === point.gz);
   const nav = buildWaterNavigation(state).cell(point.gx, point.gz);
-  const art = [
-    ["0", "Travertine arcade"],
-    ["1", "Granite piers"],
-    ["2", "Striped stone"],
-    ["3", "Mossy ruins"],
-  ];
   const familyTools = TOOL_GROUPS.find((g) => g.family === family)?.entries ?? [];
   const activeEntry = ALL_ENTRIES.find((e) => e.kind === kind);
   const isBrushTool = isVoxelSculptTool(current);
@@ -453,14 +455,10 @@ export function InfrastructurePanel({
         <button
           type="button"
           className="ui-works-sub-btn"
-          disabled={!infra?.undo.length}
+          disabled={!canEdit || !canUndo}
           title="Undo last terrain edit"
           aria-label="Undo last terrain edit"
-          onClick={() =>
-            mutate((d) =>
-              setFeedback(undoInfrastructure(d) ? "Last sculpt undone." : "A later building occupies this edit."),
-            )
-          }
+          onClick={onUndo}
         >
           <Undo2 size={14} aria-hidden="true" />
           <span>Undo</span>
@@ -566,16 +564,14 @@ export function InfrastructurePanel({
           </>
         )}
         {["canal", "pond", "lake", "bay", "river", "spring"].includes(kind) && num("depth", "Depth (m)", 0.25, 8, 0.25)}
-        {["raise", "lower", "mountain", "valley", "canyon", "peninsula", "bridge", "aqueduct"].includes(kind) &&
+        {["raise", "lower", "mountain", "valley", "canyon", "peninsula", "bridge"].includes(kind) &&
           num(
             "height",
             kind === "bridge"
               ? "Deck rise (m)"
-              : kind === "aqueduct"
-                ? "Support height (m)"
-                : kind === "canyon" || kind === "valley"
-                  ? "Cut depth (m)"
-                  : "Height change (m)",
+              : kind === "canyon" || kind === "valley"
+                ? "Cut depth (m)"
+                : "Height change (m)",
             0.25,
             9,
             0.25,
@@ -596,20 +592,35 @@ export function InfrastructurePanel({
         {kind === "aqueduct" && (
           <>
             <label className="ui-works-field">
-              <span>Masonry</span>
+              <span>Height above terrain (m)</span>
+              <input type="number" className="ui-works-select" min="0.5" max="12" step="0.25" placeholder="Auto grade"
+                value={current.height ?? ""}
+                onChange={event=>set({height: Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : undefined})} />
+            </label>
+            {state.mode==="god" && (
+              <label className="ui-works-field">
+                <span>Capacity level</span>
+                <select className="ui-works-select" value={current.upgradeLevel ?? 1}
+                  onChange={event=>set({upgradeLevel:Number(event.target.value) as InfrastructureTool["upgradeLevel"]})}>
+                  {[1,2,3,4,5].map(level=><option key={level} value={level}>Level {level}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="ui-works-field">
+              <span>Stone finish</span>
               <select
                 className="ui-works-select"
                 value={current.style ?? 0}
                 onChange={(e) => set({ style: Number(e.target.value) })}
               >
-                {art.map(([v, name]) => (
-                  <option key={v} value={v}>
-                    {name}
+                {AQUEDUCT_STONES.map(stone => (
+                  <option key={stone.id} value={stone.id}>
+                    {stone.label}
                   </option>
                 ))}
               </select>
             </label>
-            {choice("outlet", "Side spout", groups(["auto", "north", "east", "south", "west", "cap"]))}
+            {choice("outlet", "Outlet", groups(["auto", "north", "east", "south", "west", "cap"]))}
           </>
         )}
         {["street", "interchange"].includes(kind) && (
@@ -745,10 +756,13 @@ export function InfrastructurePanel({
                 min="0"
                 max="40"
                 step=".5"
-                value={infra?.facilities?.[selected.id]?.pressure ?? (selected.defId === "wells" ? 5 : 20)}
-                onChange={(ev) => {
-                  const n = Number(ev.target.value);
-                  mutate((d) => setFacilityControl(d, selected.id, "pressure", n));
+                key={selected.id+":pressure"}
+                defaultValue={infra?.facilities?.[selected.id]?.pressure ?? (selected.defId === "wells" ? 5 : 20)}
+                disabled={!canEdit}
+                onKeyDown={event=>{if (event.key==="Enter") event.currentTarget.blur();}}
+                onBlur={event=>{
+                  const value=event.currentTarget.valueAsNumber;
+                  if (Number.isFinite(value) && value!==Number(event.currentTarget.defaultValue)) onFacilityEdit(selected.id,"pressure",value);
                 }}
               />
             </label>
@@ -761,10 +775,13 @@ export function InfrastructurePanel({
               type="number"
               min="0"
               max={100 * selected.level}
-              value={Math.round(infra?.storage[selected.id] ?? 0)}
-              onChange={(ev) => {
-                const n = Number(ev.target.value);
-                mutate((d) => setFacilityControl(d, selected.id, "fill", n));
+              key={selected.id+":storage"}
+              defaultValue={Math.round(infra?.storage[selected.id] ?? 0)}
+              disabled={!canEdit}
+              onKeyDown={event=>{if (event.key==="Enter") event.currentTarget.blur();}}
+              onBlur={event=>{
+                const value=event.currentTarget.valueAsNumber;
+                if (Number.isFinite(value) && value!==Number(event.currentTarget.defaultValue)) onFacilityEdit(selected.id,"fill",value);
               }}
             />
           </label>
@@ -772,18 +789,9 @@ export function InfrastructurePanel({
         {state.mode === "god" && selected && ["municipal_reservoir", "water_towers"].includes(selected.defId) && (
           <button
             className={btn}
-            onClick={() =>
-              mutate((d) =>
-                setFacilityControl(
-                  d,
-                  selected.id,
-                  "heldStorage",
-                  infra?.facilities?.[selected.id]?.heldStorage === undefined
-                    ? (infra?.storage[selected.id] ?? 0)
-                    : undefined,
-                ),
-              )
-            }
+            disabled={!canEdit}
+            onClick={()=>onFacilityEdit(selected.id,"heldStorage",
+              infra?.facilities?.[selected.id]?.heldStorage === undefined ? (infra?.storage[selected.id] ?? 0) : undefined)}
           >
             {infra?.facilities?.[selected.id]?.heldStorage === undefined ? "Hold current fill" : "Release held fill"}
           </button>

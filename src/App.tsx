@@ -16,10 +16,11 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductRunAt, aqueductRunInfo, shiftAqueductRun, styleAqueductRun, removeAqueductRun, type GridPoint, type InfrastructureTool, type SculptSession } from "./game/terrain";
+import { applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, conduitLevel, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, type AqueductEdit, type AqueductScope, type GridPoint, type InfrastructureTool, type SculptSession } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
-import { AqueductCard, AQUEDUCT_STONES } from "./components/AqueductCard";
+import { AqueductCard } from "./components/AqueductCard";
+import { AqueductConfirmation, AqueductPlacement, type AqueductOptions } from "./components/AqueductPlacement";
 import { BulkBar } from "./components/BulkBar";
 import { restyleGroup, type StyleChoice } from "./game/bulkStyle";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool } from "./game/voxelTerrain";
@@ -37,7 +38,7 @@ import { SharedIslandsLobby } from "./components/SharedIslandsLobby";
 import { SharedIslandCrew } from "./components/SharedIslandCrew";
 import { SharedIslandMarkers } from "./components/SharedIslandMarkers";
 import type { SharedIslandConnection, SharedMapMarker, SharedPoint } from "./game/useSharedIsland";
-import type { SharedCommand, SharedSculptDab } from "./game/sharedIsland";
+import { compactAqueductPoints, type SharedCommand, type SharedSculptDab } from "./game/sharedIsland";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
 import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
 import { BottomNav, type NavSheet } from "./components/BottomNav";
@@ -172,6 +173,7 @@ import {
   relocateGroup,
 } from "./game/simulation";
 import {
+  type AqueductMapDraft,
   type BuildBrush,
   type BulkSelectFilter,
   type CameraMode,
@@ -504,7 +506,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const liveRoomStroke = useRef<{ revision: number; tool: InfrastructureTool; dabs: SharedSculptDab[] } | null>(null);
   const sculptCostShown=useRef(0);
   const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],dt:number)=>void;end:(cancelled:boolean)=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
-  const [aqueductKeys,setAqueductKeys]=useState<string[]|null>(null);
+  const [aqueductSelection, setAqueductSelection] = useState<(GridPoint & { scope: AqueductScope }) | null>(null);
   const openSculptRef=useRef<()=>void>(()=>{});
   const [pendingRoadStroke, setPendingRoadStroke] = useState<PendingNetworkStroke | null>(null);
   const pendingRoadStrokeRef = useRef<PendingNetworkStroke | null>(null);
@@ -668,7 +670,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const openSheet=useCallback((id:NavSheet|null,toggle=false,preserveSelection=false)=>{
     setPendingWorks(null);
     if (id !== "sculpt") setWorksTool(null);
-    setAqueductKeys(null);
+    setAqueductSelection(null);
     setDispatchTarget(undefined);
     setPendingRoadStroke(null);
     setBulkSelectMode(false);
@@ -692,7 +694,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     else if (next === "more") notifyTutorial("open_more");
     else if (next === "sculpt") notifyTutorial("open_sculpt");
   },[notifyTutorial]);
-  const openWorks=useCallback(()=>{openSheet("sculpt");},[openSheet]);
+  const openWorks=useCallback((preserveSelection = false)=>{openSheet("sculpt",false,preserveSelection);},[openSheet]);
   const openSettings=useCallback(()=>{openSheet("more");setMorePage("settings");},[openSheet]);
   const openTransit=useCallback(()=>{setCityTab("transit");openSheet("city",false,true);notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
   const openCity=useCallback((tab:CityTab)=>{setCityTab(tab);openSheet("city",false,tab==="transit");if(tab==="transit")notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
@@ -734,6 +736,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     }
     return true;
   }, [showToast]);
+
+  const armAqueduct = useCallback((tool = worksToolFor("aqueduct")) => {
+    const room = sharedRef.current;
+    if (stateRef.current.gameOver || (room && (room.status !== "live" || room.pending || room.room?.role === "visitor"))) return;
+    const stage = toolStageAccess(stateRef.current, tool);
+    if (stage) {
+      showToast({ id: "aqueduct-locked", title: "Aqueduct locked", subtitle: `Unlocks at Stage ${stage}.`, tone: "alert" });
+      return;
+    }
+    openSheet(null);
+    setSelectedIds([]);
+    setWorksTool(tool);
+  }, [openSheet, showToast]);
 
   const commitState = useCallback((mutator: (draft: GameState) => void) => {
     if (sharedRef.current) {
@@ -803,6 +818,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (curBrush.kind !== "place" || !curBrush.defId) return;
       const brushDef = ELEMENT_BY_ID[curBrush.defId];
       if (!brushDef) return;
+      if (brushDef.id === "aqueduct") {
+        armAqueduct({ ...worksToolFor("aqueduct"), aqueductAnchor: { gx, gz } });
+        return;
+      }
 
       const cur = stateRef.current;
       if (cur.gameOver) return;
@@ -876,7 +895,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         selectAfterPlacement(placedId);
       }
     },
-    [commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement,submitShared],
+    [armAqueduct,commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement,submitShared],
   );
 
   // Move commit callback
@@ -1015,6 +1034,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     (defId: string) => {
       const qb = quickBuildRef.current;
       if (!qb) return;
+      if (defId === "aqueduct") {
+        armAqueduct({ ...worksToolFor("aqueduct"), aqueductAnchor: { gx: qb.gx, gz: qb.gz } });
+        return;
+      }
       const brushDef = ELEMENT_BY_ID[defId];
       if (!brushDef) return;
       const cur = stateRef.current;
@@ -1089,7 +1112,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       setQuickBuild(null);
       selectAfterPlacement(placedId);
     },
-    [commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
+    [armAqueduct, commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
   );
 
   // Dragging 2+ road/bridge tiles holds the stretch in place with a floating checkmark to confirm (click elsewhere to cancel).
@@ -1652,7 +1675,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [openSheet,rotateSelected,commitBuildingEdit, submitShared]);
 
-  const resetTools=()=>{setFollowedService(undefined);setMapFocus(undefined);setDispatchTarget(undefined);setPendingWorks(null);setPendingRoadStroke(null);setBulkSelectMode(false);setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
+  const resetTools=()=>{setFollowedService(undefined);setMapFocus(undefined);setDispatchTarget(undefined);setPendingWorks(null);setAqueductSelection(null);setPendingRoadStroke(null);setBulkSelectMode(false);setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
 
   // UI Handlers
   const handleSwitchMode = (mode: GameMode) => {
@@ -1725,9 +1748,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (!defId) {setBrush(idleBrush);return;}
     if (!sharedCanEdit) return;
     if (defId === "aqueduct") {
-      // Aqueducts are traced like roads: drag from a spring, lake or reservoir and they arch over what they cross.
-      setBrush(idleBrush);setSelectedIds([]);setInspectorDetailOpen(false);setSheetState(null);
-      setWorksTool(worksToolFor("aqueduct"));
+      armAqueduct();
       return;
     }
     setSelectedIds([]);
@@ -2221,8 +2242,100 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     else commitState(update);
   };
   // ---------- Live sculpting and aqueduct runs ----------
-  const aqueductInfo=useMemo(()=>aqueductKeys&&aqueductKeys.every(k=>gameState.infrastructure?.conduits[k])?aqueductRunInfo(gameState,aqueductKeys):null,[aqueductKeys,gameState]);
-  useEffect(()=>{rendererRef.current?.setHighlightTiles(aqueductInfo?aqueductInfo.keys:[]);},[render3D,aqueductInfo]);
+  const conduits = gameState.infrastructure?.conduits;
+  const aqueductKeys = useMemo(() => {
+    if (!aqueductSelection || !conduits) return null;
+    return aqueductRunAt(gameState, aqueductSelection.gx, aqueductSelection.gz, aqueductSelection.scope);
+  }, [aqueductSelection, conduits]);
+  const aqueductInfo = useMemo(() => aqueductKeys ? aqueductRunInfo(gameState, aqueductKeys) : null, [aqueductKeys, gameState]);
+  useEffect(() => { rendererRef.current?.setHighlightTiles(aqueductKeys ?? []); }, [render3D, aqueductKeys]);
+
+  const undoWorks = (scope: "undo" | "redo" = "undo") => {
+    if (submitShared({ kind: scope, scope: "terrain" })) return;
+    editCity(draft => {
+      const changed = scope === "undo" ? undoInfrastructure(draft) : redoInfrastructure(draft);
+      if (!changed) pushToast(draft, "alert", "Aqueduct", "That terrain edit no longer fits the island or its budget.");
+    });
+  };
+
+  const editAqueduct = (edit: AqueductEdit) => {
+    if (!aqueductSelection || !aqueductKeys || !sharedCanEdit) return;
+    const {gx,gz,scope} = aqueductSelection;
+    const expected = aqueductSelectionFingerprint(gameState, aqueductKeys);
+    const preflight = planAqueductEdit(stateRef.current, aqueductKeys, edit);
+    if (!preflight.valid) {
+      showToast({ id: "aqueduct-edit", title: "Aqueduct edit unavailable", subtitle: preflight.reason, tone: "alert" });
+      return;
+    }
+    const {kind: action, ...details} = edit;
+    if (submitShared({kind:"aqueduct", gx, gz, scope, expected, action, ...details})) {
+      if (action === "remove") setAqueductSelection(null);
+      return;
+    }
+    editCity(draft => { applyAqueductEdit(draft, aqueductKeys, edit); });
+    if (action === "remove") {
+      setAqueductSelection(null);
+      showToast({ id: "aqueduct-removed", title: "Aqueduct removed", subtitle: `${aqueductKeys.length} ${aqueductKeys.length === 1 ? "tile" : "tiles"} cleared.`, action: { label: "Undo", run: () => undoWorks() } });
+    }
+  };
+  const aqueductLabel = (id: string | undefined) => {
+    if (!id) return undefined;
+    const site = gameState.elements.find(element => element.id === id);
+    if (site) return displayName(site.defId);
+    const [kind, key] = id.split(":");
+    if ((kind === "spring" || kind === "terrain") && key) {
+      const [gx, gz] = key.split(",").map(Number);
+      const form = getTerrainCell(gameState, gx, gz).form;
+      if (form === "spring") return "Spring";
+      if (form === "lake") return "Lake";
+      if (form === "pond") return "Pond";
+      if (form === "river") return "River";
+      return "Freshwater source";
+    }
+    if (kind === "basin") return "Receiving basin";
+    if (kind === "spill") return "Open outfall";
+    return undefined;
+  };
+  const aqueductSummary = (state: GameState, keys: readonly string[]) => {
+    const hydro = hydraulics(state);
+    const flows = keys.map(key => hydro.runs.get(key));
+    const conveying = flows.filter(flow => (flow?.flow ?? 0) > 0);
+    const sources = [...new Set(flows.flatMap(flow => flow?.source ? [flow.source] : []))];
+    const destinations = [...new Set(flows.flatMap(flow => flow?.target ? [flow.target] : []))];
+    const source = sources.length === 1 ? sources[0] : undefined;
+    const destination = destinations.length === 1 ? destinations[0] : undefined;
+    return {
+      flowingTiles: conveying.length,
+      source: sources.length > 1 ? `${sources.length} intakes` : aqueductLabel(source),
+      destination: destinations.length > 1 ? `${destinations.length} outlets` : aqueductLabel(destination),
+      sourceId: source, destinationId: destination,
+      detail: flows.find(flow => flow?.reason && !flow.flow)?.reason,
+    };
+  };
+  const locateAqueductEnd = (id: string) => {
+    const site = gameState.elements.find(element => element.id === id);
+    const [gx, gz] = id.split(":")[1]?.split(",").map(Number) ?? [];
+    const point = site ?? (Number.isFinite(gx) && Number.isFinite(gz) ? {gx, gz} : undefined);
+    if (!point) return;
+    setInspectPoint({gx: point.gx, gz: point.gz});
+    if (rendererRef.current) rendererRef.current.focusGrid(point.gx, point.gz, 34);
+    else setMapFocus([point.gx, point.gz]);
+  };
+  const aqueductFlow = aqueductKeys?.length ? aqueductSummary(gameState, aqueductKeys) : undefined;
+  const firstDuct = aqueductKeys?.[0] ? conduits?.[aqueductKeys[0]] : undefined;
+  const uniformAqueductLevel = firstDuct && aqueductKeys?.every(key => conduitLevel(conduits?.[key]) === conduitLevel(firstDuct))
+    ? conduitLevel(firstDuct) : null;
+  const aqueductEndpointsForSelection = aqueductKeys?.length && aqueductSelection
+    ? aqueductEndpoints(gameState, aqueductKeys).map(({gx,gz}) => ({key: `${gx},${gz}`, label: `Endpoint · ${gx}, ${gz}`}))
+    : [];
+  const aqueductEditLevelCosts = uniformAqueductLevel && aqueductKeys ? Array.from({length:5}, (_, index) => {
+    if (index + 1 !== uniformAqueductLevel + 1) return 0;
+    return planAqueductEdit(gameState, aqueductKeys, {kind:"level",delta:1}).cost;
+  }) : undefined;
+  const blockedAqueductShift = aqueductKeys?.length ? {
+    lower: planAqueductEdit(gameState, aqueductKeys, {kind:"shift",delta:-0.5}).reason,
+    raise: planAqueductEdit(gameState, aqueductKeys, {kind:"shift",delta:0.5}).reason,
+  } : undefined;
   /** Arm the live brush with a land tool, stepping down to a size the current stage allows. */
   const armSculpt=(kind:LandKind=sculptKind,b:BrushSettings=sculptBrush)=>{
     const cur=stateRef.current;
@@ -2302,10 +2415,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     },
     aqueduct:(gx,gz)=>{
       if(worksToolRef.current||bulkSelectMode)return false;
-      const keys=aqueductRunAt(stateRef.current,gx,gz);
-      if(!keys)return false;
+      if(!stateRef.current.infrastructure?.conduits[`${gx},${gz}`])return false;
       openSheet(null);
-      setAqueductKeys(keys);
+      setSelectedIds([]);
+      setAqueductSelection({gx,gz,scope:"segment"});
       return true;
     },
   };
@@ -2408,7 +2521,43 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     delete sandbox.exampleViewpoint;
     activateSandbox(sandbox);
   };
-  const worksPreview=pendingWorks?planInfrastructureStroke(gameState,pendingWorks.tool,pendingWorks.points):null;
+  const worksPreview = useMemo(() => pendingWorks
+    ? planInfrastructureStroke(gameState, pendingWorks.tool, pendingWorks.points) : null, [gameState, pendingWorks]);
+  const pendingAqueduct = useMemo<AqueductMapDraft | null>(() => pendingWorks?.tool.kind === "aqueduct" && worksPreview
+    ? {...pendingWorks, plan: worksPreview} : null, [pendingWorks, worksPreview]);
+  useEffect(() => { rendererRef.current?.setPendingAqueductDraft(pendingAqueduct); }, [render3D, pendingAqueduct]);
+  const projectedAqueduct = useMemo(() => {
+    if (!pendingAqueduct?.plan.valid || !pendingAqueduct.plan.aqueduct) return null;
+    const future: GameState = {...gameState, infrastructure: gameState.infrastructure
+      ? {...gameState.infrastructure, conduits: {...gameState.infrastructure.conduits}} : undefined};
+    const infra = ensureInfrastructure(future);
+    for (const [key, conduit] of pendingAqueduct.plan.aqueduct.changes) infra.conduits[key] = conduit;
+    return aqueductSummary(future, pendingAqueduct.plan.points.map(point => `${point.gx},${point.gz}`));
+  }, [gameState, pendingAqueduct]);
+  const selectAqueductOptions = (patch: Partial<AqueductOptions>) => {
+    const apply = (tool: InfrastructureTool): InfrastructureTool => ({
+      ...tool, ...patch, upgradeLevel: (patch.upgradeLevel ?? tool.upgradeLevel) as InfrastructureTool["upgradeLevel"],
+    });
+    setWorksTool(current => current?.kind === "aqueduct" ? apply(current) : current);
+    setPendingWorks(current => current?.tool.kind === "aqueduct" ? {...current, tool: apply(current.tool)} : current);
+  };
+  const confirmAqueduct = () => {
+    if (!pendingAqueduct?.plan.valid || !sharedCanEdit || shared?.pending) return;
+    const {tool, points} = pendingAqueduct;
+    const route = pendingAqueduct.plan.aqueduct?.route ?? points;
+    if (submitShared({kind:"works", tool, points:compactAqueductPoints(route)}, shared?.snapshot?.revision)) {
+      setPendingWorks(null);
+      setWorksTool(current => current?.kind === "aqueduct" ? {...current, aqueductAnchor: undefined} : current);
+      return;
+    }
+    editCity(draft => {
+      const plan = applyInfrastructureStroke(draft, tool, route);
+      if (!plan.valid) pushToast(draft, "alert", "Aqueduct", plan.reason);
+    });
+    setPendingWorks(null);
+    setWorksTool(current => current?.kind === "aqueduct" ? {...current, aqueductAnchor: undefined} : current);
+    showToast({id:"aqueduct-built",title:"Aqueduct built",action:{label:"Undo",run:()=>undoWorks()}});
+  };
   const passagePreview=useMemo(()=>pendingWorks?previewWaterPassage(stateRef.current,pendingWorks.tool,pendingWorks.points):[],[pendingWorks,gameState.infrastructure?.stamp,gameState.elements.length]);
   const savedCount = saveSlots.filter(Boolean).length;
 
@@ -2672,10 +2821,24 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setBulkSelectMode(true);
   };
 
+  const canUndoTerrain = shared ? shared.snapshot?.undoActor === shared.room?.self && shared.snapshot?.undoKind==="terrain"
+    : Boolean(gameState.infrastructure?.undo.length);
   const worksPanel=<>
     {returnLine&&<Button variant="quiet" small label={"← Back to "+returnLine.replace("line-","service #")} onClick={openTransit}/>}
-    <InfrastructurePanel onUseMap={t=>{setWorksTool(t);setSheetState(null);}} state={gameState} mutate={editCity} selected={selected}
-      onPreview={(tool,points)=>{setPendingWorks({tool,points});setSheetState(null);}} inspectPoint={inspectPoint} tool={worksTool}
+    <InfrastructurePanel onUseMap={tool=>{
+      if (tool.kind==="aqueduct") armAqueduct(tool);
+      else { setWorksTool(tool); setSheetState(null); }
+    }} state={gameState} mutate={editCity} selected={selected}
+      onPreview={(tool,points)=>{
+        if (!sharedCanEdit) return;
+        if (tool.kind==="aqueduct") armAqueduct(tool);
+        setPendingWorks({tool,points});
+        setSheetState(null);
+      }} inspectPoint={inspectPoint} tool={worksTool}
+      canEdit={sharedCanEdit} canUndo={canUndoTerrain} onUndo={()=>undoWorks()}
+      onFacilityEdit={(id,key,value)=>{
+        if (!submitShared({kind:"facility",id,key,value})) editCity(draft=>setFacilityControl(draft,id,key,value));
+      }}
       onToolChange={t=>{setPendingWorks(null);setWorksTool(t);}} onClose={()=>openSheet(null)}/>
   </>;
 
@@ -2901,6 +3064,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap}
             draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
             sculptRadius={worksTool?.live ? effectiveVoxelRadius(worksTool) : undefined}
+            aqueductTool={worksTool?.kind==="aqueduct" ? worksTool : undefined} pendingAqueduct={pendingAqueduct} aqueductSelection={aqueductKeys ?? []}
+            onAqueductDraft={draft=>setPendingWorks({tool:draft.tool,points:draft.points})}
+            onSelectAqueduct={(gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false}
             onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
             sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
 
@@ -3025,8 +3191,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       {worksTool?.live&&!pendingWorks&&sheet!=="sculpt"&&(
         <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} runningCost={sculptDrag?.cost??0}
           perTile={buildingCharges(gameState)?3+2*(worksTool.depth??1):0}
-          canUndo={shared ? shared.snapshot?.undoActor === shared.room?.self : Boolean(gameState.infrastructure?.undo.length)}
-          canRedo={shared ? shared.snapshot?.redoActor === shared.room?.self : canRedoInfrastructure(gameState)} notice={sculptNotice}
+          canUndo={canUndoTerrain}
+          canRedo={shared ? shared.snapshot?.redoActor === shared.room?.self && shared.snapshot?.redoKind==="terrain" : canRedoInfrastructure(gameState)} notice={sculptNotice}
           onKind={k=>armSculpt(k,sculptBrush)} onBrush={setBrushPart}
           onUndo={()=>{if (!submitShared({ kind: "undo", scope: "terrain" })) editCity(d=>{if(!undoInfrastructure(d))pushToast(d,"alert","Undo","Something was built on that ground since, so it can't be undone.");});}}
           onRedo={()=>{if (!submitShared({ kind: "redo", scope: "terrain" })) editCity(d=>{if(!redoInfrastructure(d))pushToast(d,"alert","Redo","Not enough money to redo that.");});}}
@@ -3034,27 +3200,44 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onAdvanced={gameState.mode==="god"?()=>{setWorksTool(null);openWorks();}:undefined}
           onNotice={(text,bad)=>setSculptNotice({text,bad})}/>
       )}
-      {aqueductInfo&&aqueductKeys&&!worksTool&&!sheet&&(
-        <AqueductCard info={aqueductInfo}
-          onShift={delta=>{
-            const [gx, gz] = aqueductKeys[0].split(",").map(Number);
-            if (!submitShared({ kind: "aqueduct", gx, gz, action: "shift", delta })) editCity(d=>{shiftAqueductRun(d,aqueductKeys,delta);});
+      {aqueductInfo&&aqueductKeys&&aqueductSelection&&!worksTool&&!sheet&&(
+        <AqueductCard info={aqueductInfo} scope={aqueductSelection.scope}
+          onScope={scope=>setAqueductSelection({...aqueductSelection,scope})}
+          endpoints={aqueductEndpointsForSelection}
+          diagnostics={{
+            ...aqueductFlow,
+            outlet: aqueductKeys.every(key=>conduits?.[key]?.outlet===firstDuct?.outlet) ? firstDuct?.outlet : null,
+            mixedStone: aqueductKeys.some(key=>conduits?.[key]?.style!==firstDuct?.style),
+            upgradeLevel: uniformAqueductLevel,
+            levelCosts: aqueductEditLevelCosts,
           }}
-          onStyle={style=>{
-            const [gx, gz] = aqueductKeys[0].split(",").map(Number);
-            if (!submitShared({ kind: "aqueduct", gx, gz, action: "style", style })) editCity(d=>{styleAqueductRun(d,aqueductKeys,style);});
+          disabled={!sharedCanEdit||Boolean(shared?.pending)} shiftBlocked={blockedAqueductShift}
+          onShift={delta=>editAqueduct({kind:"shift",delta})}
+          onStyle={style=>editAqueduct({kind:"style",style})}
+          onLevel={level=>{
+            if (uniformAqueductLevel && Math.abs(level-uniformAqueductLevel)===1) {
+              editAqueduct({kind:"level",delta:level>uniformAqueductLevel?1:-1});
+            }
           }}
-          onExtend={()=>{setAqueductKeys(null);setWorksTool({...worksToolFor("aqueduct"),style:aqueductInfo.style});}}
-          onRemove={()=>{
-            const keys=aqueductKeys;
-            const [gx, gz] = keys[0].split(",").map(Number);
-            setAqueductKeys(null);
-            if (submitShared({ kind: "aqueduct", gx, gz, action: "remove" })) return;
-            editCity(d=>{removeAqueductRun(d,keys);});
-            showToast({id:"aqueduct-removed",title:"Aqueduct removed",subtitle:keys.length+" tiles cleared.",action:{label:"Undo",run:()=>editCity(d=>{undoInfrastructure(d);})}});}}
-          onClose={()=>setAqueductKeys(null)}/>
+          onOutlet={outlet=>editAqueduct({kind:"outlet",outlet})}
+          onExtend={key=>{
+            if (!key || !aqueductEndpointsForSelection.some(endpoint=>endpoint.key===key)) return;
+            const [gx,gz]=key.split(",").map(Number);
+            const endpoint=conduits?.[key];
+            if (endpoint) armAqueduct({...worksToolFor("aqueduct"),aqueductAnchor:{gx,gz},style:endpoint.style,outlet:endpoint.outlet,upgradeLevel:endpoint.upgradeLevel});
+          }}
+          onLocateSource={aqueductFlow?.sourceId ? ()=>locateAqueductEnd(aqueductFlow.sourceId!) : undefined}
+          onLocateDestination={aqueductFlow?.destinationId ? ()=>locateAqueductEnd(aqueductFlow.destinationId!) : undefined}
+          onRemove={()=>editAqueduct({kind:"remove"})}
+          onClose={()=>setAqueductSelection(null)}/>
       )}
-      {worksTool&&!worksTool.live&&!pendingWorks&&sheet!=="sculpt"&&(()=>{
+      {worksTool?.kind==="aqueduct"&&!pendingWorks&&sheet!=="sculpt"&&(
+        <AqueductPlacement options={worksTool} onOptions={selectAqueductOptions} onExit={()=>setWorksTool(null)}
+          extending={worksTool.aqueductAnchor ? `${worksTool.aqueductAnchor.gx}, ${worksTool.aqueductAnchor.gz}` : undefined}
+          levelCosts={gameState.mode==="god" ? [0,0,0,0,0] : undefined}
+          onWorks={()=>{setBuildCat("works");openSheet("build");}}/>
+      )}
+      {worksTool&&worksTool.kind!=="aqueduct"&&!worksTool.live&&!pendingWorks&&sheet!=="sculpt"&&(()=>{
         const isVoxelBrush = isVoxelSculptTool(worksTool);
         const radius = isVoxelBrush ? effectiveVoxelRadius(worksTool) : 0;
         const diam = radius * 2 + 1;
@@ -3093,24 +3276,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
                 <IconButton variant="quiet" aria-label="Larger brush" icon={<Plus size={15} />} disabled={radius >= 32} onClick={() => stepRadius(1)} />
               </span>
             )}
-            {worksTool.kind === "aqueduct" && (
-              <span className="ui-sb-seg" role="group" aria-label="Aqueduct height">
-                {([["Auto", undefined], ["Low", 2], ["Mid", 5], ["High", 9]] as const).map(([label, rise]) => (
-                  <button key={label} type="button" className={worksTool.height === rise ? "is-on" : ""} aria-pressed={worksTool.height === rise}
-                    onClick={() => setWorksTool((t) => (t ? { ...t, height: rise } : t))}>{label}</button>
-                ))}
-              </span>
-            )}
-            {worksTool.kind === "aqueduct" && (
-              <span className="ui-sb-swatches" role="group" aria-label="Stone">
-                {AQUEDUCT_STONES.map((st) => (
-                  <button key={st.id} type="button" className={"ui-sb-swatch" + ((worksTool.style ?? 0) === st.id ? " is-on" : "")} aria-pressed={(worksTool.style ?? 0) === st.id}
-                    aria-label={st.label} title={st.label} onClick={() => setWorksTool((t) => (t ? { ...t, style: st.id } : t))}>
-                    <i style={{ background: st.hex }} aria-hidden="true" />
-                  </button>
-                ))}
-              </span>
-            )}
             <IconButton
               variant="quiet"
               aria-label="Undo last sculpt"
@@ -3136,7 +3301,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             : `${worksPreview.reason} · Tap anywhere to cancel`}
         </p>
       )}
-      {pendingWorks&&worksPreview&&!isBridgeConfirm&&<div className="ui-placebar is-works" role="toolbar" aria-label="Confirm works">
+      {pendingAqueduct&&<AqueductConfirmation
+        options={pendingAqueduct.tool} onOptions={selectAqueductOptions}
+        onApply={confirmAqueduct} onCancel={()=>setPendingWorks(null)} passage={passagePreview}
+        preview={{
+          valid: pendingAqueduct.plan.valid&&sharedCanEdit&&!shared?.pending,
+          reason: shared?.pending ? "The previous edit is saving." : !sharedCanEdit ? "Builder access is required." : pendingAqueduct.plan.reason,
+          note: projectedAqueduct?.detail,
+          cost: pendingAqueduct.plan.cost, total: pendingAqueduct.plan.points.length,
+          newTiles: pendingAqueduct.plan.aqueduct?.newTiles ?? 0, existingTiles: pendingAqueduct.plan.aqueduct?.reusedTiles ?? 0,
+          ...projectedAqueduct,
+          levelCosts: gameState.mode==="god" ? [0,0,0,0,0] : undefined,
+        }}/>}
+      {pendingWorks&&worksPreview&&!isBridgeConfirm&&!pendingAqueduct&&<div className="ui-placebar is-works" role="toolbar" aria-label="Confirm works">
         <span className="ui-icard-body"><span className="ui-icard-title">{worksToolLabel(pendingWorks.tool.kind)} · {worksPreview.points.length} tiles</span>
           <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?(worksPreview.note?"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.note:"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>
         <Button label="Cancel" small onClick={()=>setPendingWorks(null)}/>
@@ -3353,7 +3530,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             onRailOps={()=>setRailSite(selected.id)}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:catalogBridgeStyle(gameState, selected)+1})}
             onFix={openFix} onShowLayer={showLayer}
-            links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks()):undefined}/>}
+            links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks(true)):undefined}/>}
             info={<CityEconomyPanel state={gameState} mutate={editCity} selected={selected} onFocus={focusSite} initialPanel="site" compactSite/>}/>
         ) : sheet==="build" ? (
           <BuildSheet key={buildOpening} {...sheetProps} state={gameState} brush={brush} cat={buildCat} onCat={setBuildCat}
