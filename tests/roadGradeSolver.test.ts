@@ -104,7 +104,7 @@ test("sparse voxel shoulders find wet obstruction even when the coarse field is 
   const state=city(), infra=ensureInfrastructure(state);
   const pitch=VOXELS_PER_TILE;
   infra.voxels={
-    "0,0":{cols:{[pitch*8+1]:{y:-.9,w:"fresh",wl:.25}}},
+    "0,0":{cols:{[pitch*8+4]:{y:-.9,w:"fresh",wl:.25}}},
   };
   assert.equal(getTerrainCell(state,0,0).depth,0);
   const plan=planRoadGrades(state,[road(0)]);
@@ -116,7 +116,7 @@ test("sparse voxel shoulders find wet obstruction even when the coarse field is 
 test("a dry coarse tile still verifies terrain between its centre and mouths", () => {
   const state = city(), infra = ensureInfrastructure(state);
   const pitch = VOXELS_PER_TILE;
-  infra.voxels = {"0,0":{cols:{[pitch*4+8]:{y:-.8,w:"fresh",wl:.15}}}};
+  infra.voxels = {"0,0":{cols:{[pitch*3+7]:{y:-.8,w:"fresh",wl:.15}}}};
   const plan = planRoadGrades(state,[road(0)]);
   assert.equal(plan.valid,false);
   assert.match(plan.reason!,/dry ground/);
@@ -129,4 +129,18 @@ test("road profile validation rejects malformed, implausibly tall, or impossibly
   assert.equal(validRoadGrade({center:1000,edges:[1000,1000,1000,1000]}),false);
   assert.equal(validRoadGrade({center:2,edges:[2,2,2,Infinity]}),false);
   assert.equal(validRoadGrade({center:2,edges:Array(4)}),false);
+});
+
+test("a rock obstruction anywhere on the carriageway blocks, but a wet far verge remains undisturbed", () => {
+  const state = city(), infra = ensureInfrastructure(state);
+  const pitch = VOXELS_PER_TILE;
+  const point = "0,0";
+  infra.voxels = {[point]:{cols:{[pitch*3+7]:{y:0,o:[.3,1.7]}}}};
+  const blocked = planRoadGrades(state,[road(0)]);
+  assert.equal(blocked.valid,false);
+  assert.match(blocked.reason!,/rock overhang/);
+  infra.voxels = {[point]:{cols:{[pitch*3+1]:{y:-.8,w:"fresh",wl:.15}}}};
+  const before = JSON.stringify(infra.voxels);
+  assert.deepEqual(planRoadGrades(state,[road(0)]),{valid:true,profiles:{}});
+  assert.equal(JSON.stringify(infra.voxels),before);
 });
