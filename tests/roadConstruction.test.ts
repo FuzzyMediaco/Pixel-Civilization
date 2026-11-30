@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ELEMENT_BY_ID } from "../src/game/catalog";
 import { undoBuildingEdit } from "../src/game/constructionHistory";
-import { applyRoadRoute, planRoadRegrade, planRoadRoute } from "../src/game/roadConstruction";
+import { applyNetworkStroke, planRoadRegrade, planNetworkStroke } from "../src/game/roadConstruction";
 import { applySharedCommand } from "../src/game/sharedIsland";
 import { createInitialGameState, getNetworkConnMask } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, tileKey } from "../src/game/terrain";
@@ -19,11 +19,11 @@ function roadFixture(heights: readonly number[], mode: "god" | "real" = "god") {
 
 test("a gentle road route shares paved mouths, reuses existing pieces, and pays once for each new tile", () => {
   const {state, points} = roadFixture([0, .4, .8], "real");
-  const first = applyRoadRoute(state, "roads", points.slice(0, 1), 1, 0, false, undefined, () => "old");
+  const first = applyNetworkStroke(state, "roads", points.slice(0, 1), 1, 0, false, undefined, () => "old");
   assert.equal(first.placed.length, 1);
   const old = structuredClone(first.placed[0]);
   const before = structuredClone(state);
-  const preview = planRoadRoute(state, "roads", points, 1, 0);
+  const preview = planNetworkStroke(state, "roads", points, 1, 0);
   assert.equal(preview.valid, true, preview.reason);
   assert.equal(preview.gradeCritical, true);
   assert.equal(preview.reused[0]?.id, "old");
@@ -44,33 +44,37 @@ test("a gentle road route shares paved mouths, reuses existing pieces, and pays 
   assert.deepEqual(built.state.infrastructure?.cells, before.infrastructure?.cells);
 });
 
-test("direct steep road grades match in solo and Shared Islands while budgets still apply", () => {
+test("direct steep road grades and affordable partial strokes match in solo and Shared Islands", () => {
   const steep = roadFixture([0, 5, 5]);
   const poor = roadFixture([0, .4, .8], "real");
   poor.state.money = ELEMENT_BY_ID.roads.cost;
 
-  const route = planRoadRoute(steep.state, "roads", steep.points, 1, 0);
+  const route = planNetworkStroke(steep.state, "roads", steep.points, 1, 0);
   assert.ok(route.valid, route.reason);
   assert.deepEqual(route.points, steep.points);
   assert.ok(Object.values(route.grades).some(grade => grade.terrain));
-  const solo = applyRoadRoute(structuredClone(steep.state), "roads", steep.points, 1, 0);
+  const solo = applyNetworkStroke(structuredClone(steep.state), "roads", steep.points, 1, 0);
   const shared = applySharedCommand(steep.state, {kind:"place",defId:"roads",points:steep.points,level:1,rotation:0});
   assert.equal(solo.placed.length, steep.points.length);
   assert.deepEqual(shared.state.elements.map(site => site.roadGrade), solo.placed.map(site => site.roadGrade));
 
   const before = structuredClone(poor.state);
-  const preview = planRoadRoute(poor.state, "roads", poor.points, 1, 0);
-  assert.equal(preview.valid, false);
-  assert.equal(preview.gradeCritical, true);
-  assert.match(preview.reason ?? "", /Need \$/);
-  assert.equal(applyRoadRoute(poor.state, "roads", poor.points, 1, 0).placed.length, 0);
-  assert.throws(() => applySharedCommand(poor.state, {kind:"place",defId:"roads",points:poor.points,level:1,rotation:0}), /Need \$/);
-  assert.deepEqual(poor.state, before);
+  const preview = planNetworkStroke(poor.state, "roads", poor.points, 1, 0);
+  assert.ok(preview.valid);
+  assert.deepEqual(preview.pieces.map(({gx})=>gx),[0]);
+  assert.equal(preview.skipped.length,2);
+  assert.deepEqual(poor.state,before);
+  const affordable = applyNetworkStroke(structuredClone(poor.state),"roads",poor.points,1,0);
+  assert.deepEqual(affordable.placed.map(({gx})=>gx),[0]);
+  const room = applySharedCommand(poor.state,{kind:"place",defId:"roads",points:poor.points,level:1,rotation:0});
+  assert.deepEqual(room.state.elements.map(({gx})=>gx),[0]);
+  assert.equal(room.state.money,0);
+  assert.deepEqual(poor.state,before);
 });
 
 test("Shared regrade validates the reviewed network before recording a building edit", () => {
   const {state, points} = roadFixture([0, 0, 0]);
-  const road = applyRoadRoute(state, "roads", points, 1, 0, false, undefined, (() => {
+  const road = applyNetworkStroke(state, "roads", points, 1, 0, false, undefined, (() => {
     let n = 0;
     return () => `legacy-${++n}`;
   })()).placed[0];
@@ -94,7 +98,7 @@ test("Shared regrade validates the reviewed network before recording a building 
 test("a route can retrace a tile without duplicating construction or breaking continuity", () => {
   const {state, points} = roadFixture([0, 0, 0]);
   const bends = [...points, points[1], {gx:1,gz:1}];
-  const plan = applyRoadRoute(state, "roads", bends, 1, 0);
+  const plan = applyNetworkStroke(state, "roads", bends, 1, 0);
   assert.equal(plan.valid, true, plan.reason);
   assert.equal(plan.placed.length, 4);
 });
@@ -105,10 +109,10 @@ test("drawing from a cottage stops at its open driveway in both local and Shared
   const city = applySharedCommand(state, {kind:"place", defId:"cottages", points:[driveway], level:1, rotation:0}, () => "cottage").state;
   const before = structuredClone(city);
   const samples = [driveway, ...points];
-  const preview = planRoadRoute(city, "dirt_roads", samples, 1, 0);
+  const preview = planNetworkStroke(city, "dirt_roads", samples, 1, 0);
   assert.equal(preview.valid, true, preview.reason);
   assert.deepEqual(preview.points, points);
-  assert.deepEqual(planRoadRoute(city, "dirt_roads", [...samples].reverse(), 1, 0).points, [...points].reverse());
+  assert.deepEqual(planNetworkStroke(city, "dirt_roads", [...samples].reverse(), 1, 0).points, [...points].reverse());
   assert.deepEqual(city, before);
   const shared = applySharedCommand(city, {kind:"place", defId:"dirt_roads", points:samples, level:1, rotation:0});
   assert.equal(shared.state.elements.length, 4);
@@ -116,14 +120,14 @@ test("drawing from a cottage stops at its open driveway in both local and Shared
   assert.equal(shared.state.elements.some(site => site.defId === "dirt_roads" && site.gz === -1), false);
 
   city.elements.find(site => site.id === "cottage")!.edgeOverrides = {front:"closed"};
-  const closed = planRoadRoute(city, "dirt_roads", samples, 1, 0);
+  const closed = planNetworkStroke(city, "dirt_roads", samples, 1, 0);
   assert.ok(closed.valid,closed.reason);
   assert.deepEqual(closed.pieces.map(({gx,gz})=>({gx,gz})),points);
   assert.match(closed.skipped[0].reason, /Cottage/);
 
   delete city.elements.find(site => site.id === "cottage")!.edgeOverrides;
   ensureInfrastructure(city).streets["0,0"] = {lanes:2, signal:"yield", period:15, ports:10};
-  const closedPort = planRoadRoute(city, "dirt_roads", samples, 1, 0);
+  const closedPort = planNetworkStroke(city, "dirt_roads", samples, 1, 0);
   assert.ok(closedPort.valid,closedPort.reason);
   assert.deepEqual(closedPort.pieces.map(({gx,gz})=>({gx,gz})),points);
   assert.match(closedPort.skipped[0].reason, /Cottage/);
@@ -133,18 +137,17 @@ test("a steep road stroke skips a lot, grades both sides, and charges only the o
   const {state, points} = roadFixture([.5, 9, 14, 7, .5], "real");
   const city = applySharedCommand(state, {kind:"place",defId:"house",points:[points[2]],level:1,rotation:0}, () => "house").state;
   const before = structuredClone(city);
-  const preview = planRoadRoute(city,"roads",points,1,0,false,{requireBudget:true});
+  const preview = planNetworkStroke(city,"roads",points,1,0);
   assert.ok(preview.valid,preview.reason);
   assert.deepEqual(preview.pieces.map(({gx})=>gx),[0,1,3,4]);
   assert.deepEqual(preview.skipped.map(({gx,gz})=>({gx,gz})),[points[2]]);
   assert.match(preview.skipped[0].reason,/House/);
   assert.ok(preview.grades["0,0"]?.terrain && preview.grades["3,0"]?.terrain);
   assert.equal(preview.grades["2,0"],undefined);
-  assert.equal(preview.detour,undefined);
   assert.equal(preview.cost,4*ELEMENT_BY_ID.roads.cost);
   assert.deepEqual(city,before);
 
-  const solo = applyRoadRoute(structuredClone(city),"roads",points,1,0);
+  const solo = applyNetworkStroke(structuredClone(city),"roads",points,1,0);
   const shared = applySharedCommand(city,{kind:"place",defId:"roads",points,level:1,rotation:0});
   const roads = shared.state.elements.filter(site=>site.defId==="roads");
   assert.deepEqual(roads.map(site=>site.gx),[0,1,3,4]);
@@ -163,22 +166,23 @@ test("a path ignores an occupied Spring House endpoint and a single blocked tap 
   const {state, points} = roadFixture([.5, 7, 12]);
   const city = applySharedCommand(state,{kind:"place",defId:"spring_house",points:[points[2]],level:1,rotation:0},()=>"spring").state;
   for (const samples of [points,[...points].reverse()]) {
-    const plan = planRoadRoute(city,"paths",samples,1,0);
+    const plan = planNetworkStroke(city,"paths",samples,1,0);
     assert.ok(plan.valid,plan.reason);
     assert.deepEqual(plan.pieces.map(({gx})=>gx).sort(),[0,1]);
     assert.deepEqual(plan.skipped.map(({gx})=>gx),[2]);
   }
   const before=structuredClone(city);
-  const blocked = applyRoadRoute(city,"paths",[points[2]],1,0);
+  const blocked = applyNetworkStroke(city,"paths",[points[2]],1,0);
   assert.equal(blocked.valid,false);
-  assert.match(blocked.reason??"",/Artisan Spring House/);
+  assert.equal(blocked.reason,undefined);
+  assert.match(blocked.skipped[0].reason,/Artisan Spring House/);
   assert.deepEqual(city,before);
 });
 
 test("a divided road skips an occupied shoulder on a steep stroke", () => {
   const {state, points} = roadFixture([1, 6, 10, 14]);
   const city = applySharedCommand(state,{kind:"place",defId:"house",points:[{gx:1,gz:1}],level:1,rotation:0},()=>"shoulder-house").state;
-  const plan = applyRoadRoute(city,"highways",points,1,0);
+  const plan = applyNetworkStroke(city,"highways",points,1,0);
   assert.ok(plan.valid,plan.reason);
   assert.deepEqual(plan.placed.map(({gx})=>gx),[0,2,3]);
   assert.match(plan.skipped[0].reason,/shoulder/i);

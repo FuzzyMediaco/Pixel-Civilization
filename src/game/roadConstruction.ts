@@ -7,38 +7,32 @@ import { roadSiteAccess } from "./parcelEdges";
 import { isGradeRoad, planRoadGrades, type RoadGrade } from "./roadGrades";
 import { buildOccupancyMap, PEDESTRIAN_IDS, planConstruction, type GameState, type PlacedElement } from "./simulation";
 import { settleStreetFacing } from "./streetFacing";
-import { DIRECTIONS, roadPortOpen, tileKey, type GridPoint } from "./terrain";
+import { applyLandformPlacement, DIRECTIONS, roadPortOpen, tileKey, type GridPoint } from "./terrain";
 
-export type RoadConstructionPiece = ReturnType<typeof planConstruction> & GridPoint;
+// Shared rooms encode one character per step, within their socket message limit.
+export const MAX_NETWORK_STROKE_POINTS = 80_000;
 
-export type SkippedRoadTile = GridPoint & {reason: string};
+export type NetworkStrokePiece = ReturnType<typeof planConstruction> & GridPoint;
 
-export interface RoadRoutePlan {
+export type SkippedNetworkTile = GridPoint & {reason: string};
+
+export interface NetworkStrokePlan {
   valid: boolean;
   reason?: string;
   points: GridPoint[];
-  pieces: RoadConstructionPiece[];
+  pieces: NetworkStrokePiece[];
   reused: PlacedElement[];
-  skipped: SkippedRoadTile[];
+  skipped: SkippedNetworkTile[];
   cost: number;
   grades: Record<string, RoadGrade>;
   gradeCritical: boolean;
-  blocked?: GridPoint;
-  detour?: "obstacle";
 }
 
-export type RoadConstructionResult = RoadRoutePlan & { placed: PlacedElement[] };
+export type NetworkStrokeResult = NetworkStrokePlan & { placed: PlacedElement[] };
 
-export function roadRouteReviewKey(plan: RoadRoutePlan): string {
-  return JSON.stringify([plan.valid, plan.reason, plan.detour, plan.cost, plan.grades, plan.skipped, plan.pieces.map(piece => [
-    piece.gx, piece.gz, piece.def.id, piece.level, piece.rotation, piece.roadAxis, piece.replaceId,
-  ])]);
-}
-
-interface RoadRouteOptions {
-  /** Used for alternatives that must connect the two ends without a gap. */
-  requireComplete?: boolean;
-  requireBudget?: boolean;
+export interface NetworkStrokeOptions {
+  maxSpend?: number;
+  elementLimit?: number;
   occupancy?: ReadonlyMap<string, PlacedElement>;
 }
 
@@ -55,7 +49,7 @@ function routePoints(samples: readonly GridPoint[]): GridPoint[] | undefined {
   return points;
 }
 
-function pendingRoad(id: string, piece: RoadConstructionPiece, variant: number, roadGrade?: RoadGrade): PlacedElement {
+export function networkStrokeSite(id: string, piece: NetworkStrokePiece, variant: number, roadGrade?: RoadGrade): PlacedElement {
   const {gx, gz, def, spanX, spanZ, rotation, level, overWater, roadAxis, pedestrianDeck} = piece;
   return {
     id, gx, gz, defId: def.id, spanX, spanZ, rotation, level, variant,
@@ -66,8 +60,10 @@ function pendingRoad(id: string, piece: RoadConstructionPiece, variant: number, 
   };
 }
 
-function sameRoadUse(placed: PlacedElement | undefined, def: CivElementDef): boolean {
-  return Boolean(placed && ELEMENT_BY_ID[placed.defId]?.isRoadNetwork &&
+function reusesNetworkTile(placed: PlacedElement | undefined, def: CivElementDef): placed is PlacedElement {
+  if (!placed) return false;
+  if (!def.isRoadNetwork) return placed.defId === def.id;
+  return Boolean(ELEMENT_BY_ID[placed.defId]?.isRoadNetwork &&
     (PEDESTRIAN_IDS.has(def.id) === (PEDESTRIAN_IDS.has(placed.defId) || placed.pedestrianDeck === true)));
 }
 
@@ -110,8 +106,8 @@ function connectedRoadPieces(sites: PlacedElement[]): PlacedElement[][] {
 }
 
 /** Fit all selected neighbors together. Remove an actual obstruction before refitting either side's exposed mouths. */
-function fitRoadStroke(state: GameState, pieces: RoadConstructionPiece[], occupancy: ReadonlyMap<string,PlacedElement>, skipped: Map<string,SkippedRoadTile>) {
-  const pending = connectedRoadPieces(pieces.map((piece,index) => pendingRoad("route-preview-" + index,piece,0)));
+function fitRoadStroke(state: GameState, pieces: NetworkStrokePiece[], occupancy: ReadonlyMap<string,PlacedElement>, skipped: Map<string,SkippedNetworkTile>) {
+  const pending = connectedRoadPieces(pieces.map((piece,index) => networkStrokeSite("route-preview-" + index,piece,0)));
   const grades: Record<string,RoadGrade> = {};
   while (pending.length) {
     const segment = pending.pop()!;
@@ -136,20 +132,21 @@ function fitRoadStroke(state: GameState, pieces: RoadConstructionPiece[], occupa
   return {grades,pieces:pieces.filter(piece => !skipped.has(pointKey(piece)))};
 }
 
-/** Stage, terrain, occupancy, bridge conversions and grades form a single preview. */
-export function planRoadRoute(state: GameState, defId: string, samples: readonly GridPoint[], level: number, rotation: number,
-  faceManually = false, {requireComplete = false, requireBudget = false, occupancy = buildOccupancyMap(state.elements)}: RoadRouteOptions = {}): RoadRoutePlan {
+/** Plan a catalog network stroke in draw order. Local placement failures leave gaps in the route. */
+export function planNetworkStroke(state: GameState, defId: string, samples: readonly GridPoint[], level: number, rotation: number,
+  faceManually = false, {maxSpend = Infinity, elementLimit = Infinity, occupancy = buildOccupancyMap(state.elements)}: NetworkStrokeOptions = {}): NetworkStrokePlan {
   const def = ELEMENT_BY_ID[defId];
   const drawn = routePoints(samples);
-  const empty: RoadRoutePlan = {valid:false, points:drawn ?? [], pieces:[], reused:[], skipped:[], cost:0, grades:{}, gradeCritical:false};
-  if (!def?.isRoadNetwork) return {...empty, reason: "Choose a road, path, or bridge."};
+  const empty: NetworkStrokePlan = {valid:false, points:drawn ?? [], pieces:[], reused:[], skipped:[], cost:0, grades:{}, gradeCritical:false};
+  if (!def?.isNetwork) return {...empty, reason: "Choose a network element."};
   if (!drawn?.length) return {...empty, reason: "Draw a continuous route inside the island."};
   if (state.gameOver) return {...empty, reason: "This island has reached the end of its Survival run."};
-  const start = drawn.length > 1 ? drivewayEndpoint(state, drawn, 0, drawn.length - 1, 1, def.id, occupancy) : 0;
-  const end = drawn.length > 1 ? drivewayEndpoint(state, drawn, drawn.length - 1, start, -1, def.id, occupancy) : 0;
-  const points = drawn.slice(start, end + 1);
 
-  const terrainPlan = {...state, economy: state.economy && {...state.economy, raw: {...state.economy.raw}}};
+  const meetDriveway = def.isRoadNetwork && drawn.length > 1;
+  const start = meetDriveway ? drivewayEndpoint(state, drawn, 0, drawn.length - 1, 1, def.id, occupancy) : 0;
+  const end = meetDriveway ? drivewayEndpoint(state, drawn, drawn.length - 1, start, -1, def.id, occupancy) : drawn.length - 1;
+  const points = drawn.slice(start, end + 1);
+  const terrain = {...state, economy: state.economy && {...state.economy, raw: {...state.economy.raw}}};
   const seen = new Set<string>();
   const reused: PlacedElement[] = [];
   const drawnPieces: {point:GridPoint; index:number; key:string}[] = [];
@@ -158,109 +155,115 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
     if (seen.has(key)) continue;
     seen.add(key);
     const existing = occupancy.get(key);
-    if (existing && sameRoadUse(existing,def)) reused.push(existing);
+    if (reusesNetworkTile(existing,def)) reused.push(existing);
     else drawnPieces.push({point,index,key});
   }
 
-  const gradeRejected = new Map<string,SkippedRoadTile>();
-  let skipped: Map<string,SkippedRoadTile>, pieces: RoadConstructionPiece[], grades: Record<string,RoadGrade>;
-  // A provisional highway can reserve a shoulder before the fitter discovers a blocked
-  // aqueduct or rock bay. Recheck draw order after releasing such a reservation.
+  const gradeRejected = new Map<string,SkippedNetworkTile>();
+  let skipped: Map<string,SkippedNetworkTile>, pieces: NetworkStrokePiece[], grades: Record<string,RoadGrade>;
+  // If a rejected grade reserved a shoulder, budget or slot, try the later tiles again
+  // using only the reservations that survived. Every retry eliminates at least one tile.
   for (;;) {
     const planned = new Map(occupancy);
-    const candidates: RoadConstructionPiece[] = [];
-    let provisionalShoulders = false;
+    const candidates: NetworkStrokePiece[] = [];
+    let remaining = Math.min(maxSpend, state.money);
+    let slots = elementLimit - state.elements.length;
+    let checkReservations = false;
     skipped = new Map(gradeRejected);
     for (const {point,index,key} of drawnPieces) {
       if (gradeRejected.has(key)) continue;
       const {gx,gz} = point;
-      const placement = planConstruction(terrainPlan,def,gx,gz,level,rotation,faceManually,strokeRoadAxis(points,index),planned,false);
+      const placement = planConstruction(terrain,def,gx,gz,level,rotation,faceManually,strokeRoadAxis(points,index),planned,false);
       if (!placement.valid) {
-        const existing = occupancy.get(key);
-        const name = existing && ELEMENT_BY_ID[existing.defId]?.name;
-        const interior = index > 0 && index < points.length - 1;
-        const reason = name && placement.reason === "Space already occupied"
-          ? name + (interior ? " blocks this route." : " blocks this endpoint.")
-          : placement.reason ?? "This tile is unavailable.";
-        skipped.set(key,{gx,gz,reason});
-        if (placement.roadAxis && candidates.length) provisionalShoulders = true;
+        const occupant = occupancy.get(key);
+        const name = occupant && ELEMENT_BY_ID[occupant.defId]?.name;
+        const reason = name && placement.reason === "Space already occupied" ? name + " occupies this tile." : placement.reason;
+        skipped.set(key,{gx,gz,reason:reason ?? "This tile is unavailable."});
+        checkReservations ||= !!placement.roadAxis && candidates.length > 0;
+        continue;
+      }
+      if (placement.cost > 0 && placement.cost > remaining || slots <= 0 && !placement.replaceId) {
+        skipped.set(key,{gx,gz,reason:slots <= 0 && !placement.replaceId ? "Island element limit" : "Outside the construction budget"});
+        checkReservations = true;
         continue;
       }
       const piece = {...placement,gx,gz};
       candidates.push(piece);
-      planned.set(key,pendingRoad("route-preview-"+index,piece,0));
+      planned.set(key,networkStrokeSite("route-preview-" + index,piece,0));
+      remaining -= piece.cost;
+      if (!piece.replaceId) slots--;
+    }
+    if (!def.isRoadNetwork) {
+      pieces = candidates;
+      grades = {};
+      break;
     }
     ({pieces,grades} = fitRoadStroke(state,candidates,occupancy,skipped));
-    if (!provisionalShoulders || pieces.length === candidates.length) break;
+    if (!checkReservations || pieces.length === candidates.length) break;
     for (const candidate of candidates) {
       const key = pointKey(candidate), blocked = skipped.get(key);
       if (blocked) gradeRejected.set(key,blocked);
     }
   }
 
-  let cost = pieces.reduce((total,piece) => total + piece.cost,0);
-  let budgetIssue: string | undefined;
-  if (cost > 0 && cost > state.money) {
-    if (requireBudget || requireComplete || Object.keys(grades).length) {
-      budgetIssue = `Need $${cost.toLocaleString()} to build this route.`;
-    } else {
-      // Flat solo painting can still buy the affordable tiles in draw order. Grade exactly
-      // those tiles because omitting a neighbor can change a road mouth or bridge landing.
-      let remaining = state.money;
-      const affordable = pieces.filter(piece => {
-        if (!piece.cost || piece.cost <= remaining) {
-          remaining -= piece.cost;
-          return true;
-        }
-        skipped.set(pointKey(piece),{gx:piece.gx,gz:piece.gz,reason:`Need $${piece.cost.toLocaleString()} to build ${piece.def.name}.`});
-        return false;
-      });
-      ({pieces,grades} = fitRoadStroke(state,affordable,occupancy,skipped));
-      cost = pieces.reduce((total,piece) => total + piece.cost,0);
-    }
-  }
-  const orderedSkips = Array.from(seen,key => skipped.get(key)).filter((tile): tile is SkippedRoadTile => tile !== undefined);
-  const preview = {...empty, points, pieces, grades, cost, reused, skipped:orderedSkips, gradeCritical:Object.keys(grades).length > 0};
-  const first = orderedSkips[0];
-  if (first && (requireComplete || !pieces.length)) {
-    const interior = points.slice(1,-1).some(point => pointKey(point) === pointKey(first));
-    return {...preview,reason:first.reason,blocked:{gx:first.gx,gz:first.gz},detour:interior ? "obstacle" : undefined};
-  }
-  if (budgetIssue) return {...preview,reason:budgetIssue};
-  if (!pieces.length) return {...preview,reason:"Extend the route to an empty tile."};
-  return {...preview,valid:true};
+  const orderedSkips = Array.from(seen,key => skipped.get(key)).filter((tile): tile is SkippedNetworkTile => tile !== undefined);
+  const cost = pieces.reduce((total,piece) => total + piece.cost,0);
+  return {...empty, valid:pieces.length > 0, points, pieces, grades, cost, reused, skipped:orderedSkips, gradeCritical:Object.keys(grades).length > 0};
 }
 
 const variantDirections = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
-/** Revalidate immediately before any mutations. One charge and one set of earthworks cover the route. */
-export function applyRoadRoute(state: GameState, defId: string, points: readonly GridPoint[], level: number, rotation: number,
-  faceManually = false, variant?: number, makeId: () => string = () => crypto.randomUUID(), requireBudget = false): RoadConstructionResult {
-  const occupancy = buildOccupancyMap(state.elements);
-  const plan = planRoadRoute(state, defId, points, level, rotation, faceManually, {requireBudget, occupancy});
-  if (!plan.valid) return {...plan, placed: []};
+export function networkStrokeVariant(mode: GameState["mode"], piece: NetworkStrokePiece, variant: number | undefined,
+  occupancy: ReadonlyMap<string, PlacedElement>): number {
+  const count = styleCount(piece.def.id);
+  if (mode === "god" && variant !== undefined && Number.isInteger(variant) && variant >= 0 && variant < count) return variant;
+  for (const [dx,dz] of variantDirections) {
+    const neighbor = occupancy.get(tileKey(piece.gx + dx, piece.gz + dz));
+    if (neighbor && (neighbor.defId === piece.def.id || (piece.def.isRoadNetwork && ELEMENT_BY_ID[neighbor.defId]?.isRoadNetwork))) {
+      return neighbor.variant % count;
+    }
+  }
+  return 0;
+}
 
+/** Use a plan computed from this edit's current state. The entire stroke is one charge and one undo. */
+export function placeNetworkStroke(state: GameState, plan: NetworkStrokePlan, variant: number | undefined,
+  makeId: () => string, occupancy = buildOccupancyMap(state.elements)): PlacedElement[] {
+  if (!plan.valid) return [];
   const replaced = new Set<string>();
   const placed = plan.pieces.map(piece => {
-    const count = styleCount(piece.def.id);
-    const selected = state.mode === "god" && Number.isInteger(variant) && variant! >= 0 && variant! < count;
-    const inherited = variantDirections.map(([dx, dz]) => occupancy.get(tileKey(piece.gx + dx, piece.gz + dz)))
-      .find(neighbor => neighbor && ELEMENT_BY_ID[neighbor.defId]?.isRoadNetwork)?.variant ?? 0;
-    const key = tileKey(piece.gx, piece.gz);
-    const road = pendingRoad(makeId(), piece, selected ? variant! : inherited % count, plan.grades[key]);
+    const key = pointKey(piece);
+    const site = networkStrokeSite(makeId(),piece,networkStrokeVariant(state.mode,piece,variant,occupancy),plan.grades[key]);
     if (piece.replaceId) {
-      road.waterUnderlay = occupancy.get(key);
+      site.waterUnderlay = occupancy.get(key);
       replaced.add(piece.replaceId);
     }
-    occupancy.set(key, road);
-    return road;
+    occupancy.set(key,site);
+    return site;
   });
 
-  state.elements = [...state.elements.filter(road => !replaced.has(road.id)), ...placed];
+  state.elements = [...state.elements.filter(site => !replaced.has(site.id)), ...placed];
   if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Construction");
   if (plan.gradeCritical) applyRoadEarthworks(state, placed, plan.grades);
-  for (const road of placed) settleStreetFacing(state, road, faceManually, occupancy);
-  return {...plan, placed};
+  for (const site of placed) {
+    if (ELEMENT_BY_ID[site.defId].isWaterFeature) {
+      applyLandformPlacement(state,site,(gx,gz) => {
+        if (gx === site.gx && gz === site.gz) return false;
+        const key = tileKey(gx,gz), neighbor = occupancy.get(key);
+        return Boolean((neighbor && !ELEMENT_BY_ID[neighbor.defId]?.isWaterFeature) ||
+          state.infrastructure?.conduits[key] || state.infrastructure?.spans[key]);
+      });
+    }
+    settleStreetFacing(state,site,false,occupancy);
+  }
+  return placed;
+}
+
+export function applyNetworkStroke(state: GameState, defId: string, points: readonly GridPoint[], level: number, rotation: number,
+  faceManually = false, variant?: number, makeId: () => string = () => crypto.randomUUID(), options: NetworkStrokeOptions = {}): NetworkStrokeResult {
+  const occupancy = buildOccupancyMap(state.elements);
+  const plan = planNetworkStroke(state, defId, points, level, rotation, faceManually, {...options, occupancy});
+  return {...plan, placed:placeNetworkStroke(state,plan,variant,makeId,occupancy)};
 }
 
 export type RoadRegradeScope = "segment" | "connected";
@@ -301,7 +304,7 @@ export function planRoadRegrade(state: GameState, id: string, scope: RoadRegrade
     for (const road of roads) {
       for (const [dx, dz] of DIRECTIONS) {
         const next = occupancy.get(tileKey(road.gx + dx, road.gz + dz));
-        if (!surfaceRoad(state, next) || next.roadGrade || seen.has(next.id) || !sameRoadUse(next, ELEMENT_BY_ID[start.defId]) ||
+        if (!surfaceRoad(state, next) || next.roadGrade || seen.has(next.id) || !reusesNetworkTile(next, ELEMENT_BY_ID[start.defId]) ||
             !roadPortOpen(state, road.gx, road.gz, dx, dz)) continue;
         if (roads.length === ROAD_REGRADE_LIMIT) return {...empty, reason: "Choose one segment for a network this large."};
         roads.push(next);

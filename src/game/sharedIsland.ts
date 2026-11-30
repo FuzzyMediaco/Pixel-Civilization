@@ -10,8 +10,7 @@ import {
 } from "./simulation";
 import { settleStreetFacing } from "./streetFacing";
 import { crossingPieces } from "./bridgeWorks";
-import { strokeRoadAxis } from "./roadCorridors";
-import { applyRoadRegrade, applyRoadRoute, type RoadRegradeScope } from "./roadConstruction";
+import { applyRoadRegrade, applyNetworkStroke, MAX_NETWORK_STROKE_POINTS, type RoadRegradeScope } from "./roadConstruction";
 import { restyleGroup, type StyleChoice } from "./bulkStyle";
 import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
@@ -47,7 +46,7 @@ export type SharedFacilityCommand =
   | { kind: "facility"; id: string; key: "heldStorage"; value?: number };
 
 export type SharedCommand =
-  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean; reviewedRoute?: boolean }
+  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean; reviewedRoute?: boolean; steps?: string; maxSpend?: number }
   | { kind: "regrade-road"; id: string; scope: RoadRegradeScope; expected: string }
   | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
   | { kind: "move"; id: string; gx: number; gz: number }
@@ -71,7 +70,7 @@ export type SharedCommand =
 
 type SharedResult = { state: GameState; label: string; undoable: boolean; undoKind?: SharedUndoKind };
 export const sharedMode = (value: unknown): value is SharedMode => SHARED_MODES.some(mode => mode === value);
-const MAX_ELEMENTS = 8_000;
+export const MAX_SHARED_ELEMENTS = 8_000;
 export const MAX_SHARED_ROUTE_LENGTH = 192;
 const MAX_AQUEDUCT_SAMPLES = 12_000;
 const MAX_EDIT_GROUP = 500;
@@ -92,7 +91,7 @@ export function sharedWorld(mode: SharedMode, raw?: GameState, starter?: "blank"
     }
     return state;
   }
-  if (raw.mode !== mode || !Array.isArray(raw.elements) || raw.elements.length > MAX_ELEMENTS) throw Error("This copy has unsupported game data.");
+  if (raw.mode !== mode || !Array.isArray(raw.elements) || raw.elements.length > MAX_SHARED_ELEMENTS) throw Error("This copy has unsupported game data.");
   const [checked] = readWorldFile(JSON.stringify({ format: "pixel_civ_world_v1", state: raw }));
   if (!Number.isInteger(raw.currentStage) || !Number.isInteger(raw.highestStageReached) ||
     raw.highestStageReached < raw.currentStage || raw.highestStageReached > STAGES.length ||
@@ -151,44 +150,71 @@ function sharedWorksPoints(tool: InfrastructureTool, samples: GridPoint[]): Grid
   return points;
 }
 
+const networkSteps = [[0,-1], [1,0], [0,1], [-1,0]] as const;
+
+/** The full gesture stays in one edit, including turns, revisits and gaps that remain unbuilt. */
+export function packNetworkStroke(points: GridPoint[]): Pick<Extract<SharedCommand, {kind:"place"}>, "points" | "steps"> {
+  if (points.length < 2) return {points};
+  const steps = points.slice(1).map(({gx,gz},i) =>
+    networkSteps.findIndex(([dx,dz]) => gx - points[i].gx === dx && gz - points[i].gz === dz));
+  return {points:[points[0]], steps:steps.join("")};
+}
+
+function sharedNetworkPoints(cmd: Extract<SharedCommand, {kind:"place"}>) {
+  if (cmd.steps === undefined) return commandPoints(cmd.points, MAX_SHARED_ROUTE_LENGTH);
+  const points = commandPoints(cmd.points,1);
+  if (typeof cmd.steps !== "string" || cmd.steps.length >= MAX_NETWORK_STROKE_POINTS || !/^[0-3]+$/.test(cmd.steps)) {
+    throw Error("Choose a continuous route inside the island.");
+  }
+  let {gx,gz} = points[0];
+  for (const step of cmd.steps) {
+    const [dx,dz] = networkSteps[Number(step)];
+    gx += dx;
+    gz += dz;
+    if (!withinMap(gx,gz)) throw Error("Choose a continuous route inside the island.");
+    points.push({gx,gz});
+  }
+  return points;
+}
+
 function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>, id: () => string) {
   if (!Object.hasOwn(ELEMENT_BY_ID, cmd.defId) || cmd.defId.startsWith("custom_")) throw Error("Choose a catalog element.");
   const def = ELEMENT_BY_ID[cmd.defId];
-  const points = commandPoints(cmd.points, def.isNetwork ? MAX_SHARED_ROUTE_LENGTH : 1);
   const rotation = Number.isInteger(cmd.rotation) && cmd.rotation >= 0 && cmd.rotation <= 3 ? cmd.rotation : 0;
   const level = Number.isInteger(cmd.level) ? cmd.level : 1;
   const manual = cmd.faceManually === true;
-  if (def.isRoadNetwork) {
-    const route = applyRoadRoute(state, def.id, points, level, rotation, manual, cmd.variant, id, true);
-    if (!route.valid) throw Error(route.reason || "This route is unavailable.");
-    if (state.elements.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
+  if (def.isNetwork) {
+    if (cmd.maxSpend !== undefined && (!Number.isFinite(cmd.maxSpend) || cmd.maxSpend < 0)) throw Error("Invalid construction budget.");
+    const route = applyNetworkStroke(state, def.id, sharedNetworkPoints(cmd), level, rotation, manual, cmd.variant, id,
+      {maxSpend:cmd.maxSpend, elementLimit:MAX_SHARED_ELEMENTS});
+    if (route.reason) throw Error(route.reason);
+    if (!route.placed.length) return;
     return "Built " + def.name + (route.placed.length > 1 ? " ×" + route.placed.length : "");
   }
-  if (state.elements.length + points.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
-  for (const [i, { gx, gz }] of points.entries()) {
-    const prior = points[i - 1];
-    if (prior && Math.abs(prior.gx - gx) + Math.abs(prior.gz - gz) !== 1) throw Error("The route must be continuous.");
-    const plan = planConstruction(state, def, gx, gz, level, rotation, manual, strokeRoadAxis(points, i));
-    if (!plan.valid) throw Error(plan.reason || "This space is already occupied or unsuitable.");
-    const variant = state.mode === "god" && Number.isInteger(cmd.variant) && cmd.variant! >= 0 && cmd.variant! < styleCount(plan.def.id)
-      ? cmd.variant! : randomVariant(plan.def.id);
-    const placed: PlacedElement = {
-      id: id(), defId: plan.def.id, gx, gz, level: plan.level, rotation: plan.rotation,
-      spanX: plan.spanX, spanZ: plan.spanZ, variant,
-      connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
-      maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 1, animKind: "place",
-      overWater: plan.overWater, roadAxis: plan.roadAxis, pedestrianDeck: plan.pedestrianDeck,
-    };
-    if (plan.replaceId) {
-      placed.waterUnderlay = state.elements.find(e => e.id === plan.replaceId);
-      state.elements = state.elements.filter(e => e.id !== plan.replaceId);
-    }
-    if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Construction");
-    state.elements.push(placed);
-    applyLandformPlacement(state, placed);
-    settleStreetFacing(state, placed, manual);
+
+  if (cmd.steps !== undefined) throw Error("Choose one lot for this element.");
+  const [{gx,gz}] = commandPoints(cmd.points,1);
+  const plan = planConstruction(state, def, gx, gz, level, rotation, manual);
+  if (!plan.valid) throw Error(plan.reason || "This space is already occupied or unsuitable.");
+  if (state.elements.length >= MAX_SHARED_ELEMENTS && !plan.replaceId) throw Error("This shared island has reached its element limit.");
+  const variant = state.mode === "god" && Number.isInteger(cmd.variant) && cmd.variant! >= 0 && cmd.variant! < styleCount(plan.def.id)
+    ? cmd.variant! : randomVariant(plan.def.id);
+  const placed: PlacedElement = {
+    id: id(), defId: plan.def.id, gx, gz, level: plan.level, rotation: plan.rotation,
+    spanX: plan.spanX, spanZ: plan.spanZ, variant,
+    connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
+    maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 1, animKind: "place",
+    overWater: plan.overWater, roadAxis: plan.roadAxis, pedestrianDeck: plan.pedestrianDeck,
+  };
+  if (plan.replaceId) {
+    placed.waterUnderlay = state.elements.find(e => e.id === plan.replaceId);
+    state.elements = state.elements.filter(e => e.id !== plan.replaceId);
   }
-  return "Built " + def.name + (points.length > 1 ? " ×" + points.length : "");
+  if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Construction");
+  state.elements.push(placed);
+  applyLandformPlacement(state, placed);
+  settleStreetFacing(state, placed, manual);
+  return "Built " + def.name;
 }
 
 const scalar = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
@@ -468,8 +494,11 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
     return { state, label: "Undid " + (result.label ?? "an edit"), undoable: false };
   }
   if (state.gameOver) throw Error("This island has reached the end of its Survival run.");
-  if (cmd.kind === "place") label = place(state, cmd, id);
-  else if (cmd.kind === "regrade-road") {
+  if (cmd.kind === "place") {
+    const built = place(state, cmd, id);
+    if (!built) return { state: before, label: "", undoable: false };
+    label = built;
+  } else if (cmd.kind === "regrade-road") {
     if (typeof cmd.id !== "string" || (cmd.scope !== "segment" && cmd.scope !== "connected") ||
         typeof cmd.expected !== "string" || !/^\d{1,3}:[a-z0-9]{1,8}$/.test(cmd.expected)) throw Error("Select the road again before regrading.");
     const route = applyRoadRegrade(state, cmd.id, cmd.scope, cmd.expected);
