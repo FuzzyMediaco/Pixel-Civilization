@@ -524,27 +524,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
 }
 .ui-cat-icon-btn:hover { border-color: var(--ui-green); transform: translateY(-1px); }
 .ui-cat-icon-btn.is-active { background: var(--ui-green); border-color: var(--ui-green); color: #ffffff; }
-.ui-layer-pill {
-  flex: none;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(207, 216, 201, 0.92);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--ui-ink);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font: 700 11.5px/1 var(--ui-font);
-  cursor: pointer;
-  white-space: nowrap;
-  box-shadow: 0 3px 9px rgba(17, 42, 35, 0.13);
-}
-.ui-layer-pill.is-icon-only { width: 32px; padding: 0; justify-content: center; }
-.ui-layer-pill:hover { border-color: var(--ui-green); }
-.ui-layer-pill.is-active { background: var(--ui-green); border-color: var(--ui-green); color: #ffffff; }
 .ui-legend-card {
   padding: 7px 10px;
   margin-bottom: 6px;
@@ -3604,28 +3583,35 @@ button.ui-row:hover { border-color: var(--ui-green); }
 }
 .ui-build-cards .ui-card:focus-visible { outline-offset: -3px; }
 
-.ui-layer-main {
+/* All overlay controls fit in a single row at each depth. */
+.ui-layer-tools {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.14fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
-  padding: 3px 4px 4px;
 }
-.ui-layer-main .ui-layer-pill {
+.ui-layer-tools[hidden] { display: none; }
+.ui-sheet .ui-layer-tools .ui-layer-tool {
+  width: 100%;
+  height: var(--ui-tap);
   min-height: var(--ui-tap);
   min-width: 0;
-  justify-content: center;
-  gap: 3px;
-  padding: 0 2px;
-  font-size: var(--ui-t-xs);
+  padding: 0;
+  border-radius: var(--ui-radius-sm);
 }
-@media (max-width: 359px) {
-  .ui-layer-main .ui-layer-pill { flex-direction: column; }
+.ui-layer-tool:focus-visible { outline-offset: -3px; }
+@media (max-width: 396px) {
+  /* The eight service tools need the side gutters to keep full touch targets at 360px. */
+  .ui-layer-tools[data-layer-group="services"] {
+    margin-inline: calc(-1 * var(--ui-gap));
+    padding-inline: 4px;
+    gap: 0;
+  }
 }
 .ui-layers-content { display: grid; gap: 6px; }
 #sheet-layers .ui-sheet-body { scrollbar-gutter: stable; }
 .ui-layers-content .ui-legend-card { margin: 0; }
 .ui-layers-content details > .ui-list { margin-top: 5px; }
-.ui-layers-groups { display: flex; flex-wrap: wrap; gap: 4px; }
 .ui-sheet .ui-layer-action {
   min-height: var(--ui-tap);
   font-size: var(--ui-t-xs);
