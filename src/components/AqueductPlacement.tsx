@@ -156,7 +156,7 @@ export function AqueductLevelField({ value, onChange, costs, perTile, adjacentOn
   return (
     <label className="ui-field">
       Level
-      <select value={value ?? ""} onChange={event => {
+      <select aria-label="Level" value={value ?? ""} onChange={event => {
         const level = LEVELS.find(option => option === Number(event.currentTarget.value));
         if (level !== undefined && (!adjacentOnly || value === null || Math.abs(value - level) <= 1)) onChange(level);
       }} disabled={disabled}>
@@ -178,7 +178,7 @@ function AqueductGradeField({ height, onChange, disabled }: { height?: number; o
   return (
     <label className="ui-field">
       Height
-      <select value={height ?? ""} disabled={disabled} onChange={event => {
+      <select aria-label="Height" value={height ?? ""} disabled={disabled} onChange={event => {
         const choice = event.currentTarget.value;
         onChange(choice === "" ? undefined : Number(choice));
       }}>
