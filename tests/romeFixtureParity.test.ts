@@ -7,7 +7,7 @@ import { islandSaveKey, readExampleRoute } from "../src/game/activeIsland";
 import { normalizeEra } from "../src/game/eraStyles";
 import { PRODUCTION_ERAS } from "../src/game/periods";
 import { recomputeConnectivityAndMetrics, stepSimulation, type GameState } from "../src/game/simulation";
-import { hydraulics, readWaterService } from "../src/game/terrain";
+import { applyInfrastructureStroke, hydraulics, readWaterService, undoInfrastructure } from "../src/game/terrain";
 import { getTravelNetwork, travelSignature } from "../src/game/travelNetwork";
 
 function canonical(state: GameState) {
@@ -30,7 +30,16 @@ test("Rome tours have separate save slots, stage bookmarks and working transport
     if (!i) continue;
     const waterworks = state.elements.find(e=>e.defId==="water_treatment_plant")!;
     assert.ok(readWaterService(state, waterworks).potable>0);
-    assert.ok([...hydraulics(state).runs.values()].some(run=>run.target===waterworks.id && run.flow>0));
+    const outlet = hydraulics(state).runs.get("3,-2");
+    assert.equal(outlet?.target, waterworks.id);
+    assert.ok(outlet.deliveredPotable > 0);
+    if (world.id === "rome-district") {
+      assert.equal(outlet.deliveredPotable, 13);
+      assert.ok(applyInfrastructureStroke(state, {kind:"erase", eraseLayer:"aqueduct"}, [{gx:3,gz:-2}]).valid);
+      assert.equal(readWaterService(state, waterworks).potable, 0);
+      assert.ok(undoInfrastructure(state));
+      assert.equal(readWaterService(state, waterworks).potable, 13);
+    }
     const span = state.infrastructure!.spans["8,0"];
     assert.equal(span.mode,"road");
     assert.equal(span.shape,"arch");
