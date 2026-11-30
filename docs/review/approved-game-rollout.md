@@ -4,7 +4,7 @@ The menu and progression changes merged in #88 and #86. The production Worker se
 
 ## Sculpt
 
-The candidate fixes gesture cancellation, exact charges, river grading, natural arch clearance, legacy terrain preservation, and passive landscaping. The test harness checks all 22 browser cases, including a compound edit followed by an IndexedDB reload. A local Worker round-tripped the exact world and named-slot bytes containing arches and strata. The connected Android phone formed a hill, mountain, and arch. The same three shapes were visible after the browser reopened the updated private candidate.
+The candidate fixes gesture cancellation, exact charges, river grading, natural arch clearance, legacy terrain preservation, and passive landscaping. The test harness checks all 22 browser cases, including a compound edit followed by an IndexedDB reload. A local Worker round-tripped the exact world and named-slot bytes containing arches and strata. The connected Android phone formed a hill, mountain, and arch. The same three shapes were visible after the browser reopened the updated private candidate. Raise also completed on the 328-element Switchyard City fixture on Android.
 
 All twelve formations were built through the Sculpt engine and captured using the game renderer at two angles. The canyon test follows the visible floor from overhead. Narrow river strokes benefit from that camera angle. Busy-city frame timings in the local synthetic profile cover CPU phases. They leave physical device frame pacing and iPhone Safari/WebView checks open.
 
@@ -14,6 +14,8 @@ All twelve formations were built through the Sculpt engine and captured using th
 
 The current editor opens authenticated rooms with owner, builder, and visitor roles. It supports invitations, connection recovery, revision-fenced edits, compact terrain deltas, group operations, live Sculpt, activity, project markers, and service starts. The Region pilot validates both ferry landings and requires the two owners to approve the shared timetable. The islands retain their own treasuries and passenger simulation.
 
-An isolated local Worker applied migrations 0012 and 0013. Its smoke tests exercised membership, role changes, invite expiry and revocation, conflicting edits, reconnect receipts, paid Sculpt, projects, and both ferry approvals. The integrated browser test exercised the existing game menus, room creation, invitation, a builder placing a house, owner activity, and the Region tab.
+An isolated local Worker applied migrations 0012 and 0013. Its smoke tests exercised membership, role checks, single-use invites and revocation, conflicting edits, reconnect receipts, paid Sculpt, projects, and both ferry approvals. The integrated browser test exercised the existing game menus, room creation, invitation, a builder placing a house, owner activity, and the Region tab.
 
-Shared Islands and Region use independent activation controls. Complete the hosted staging, rollback, and shared editing parity checks before activation.
+A separate hosted Cloudflare Worker and D1 database passed the two-account room and placement flow. The hosted ferry rehearsal required both owners to approve, kept both treasuries unchanged and closed the route on both sides. Turning the flags off blocked access. Restoring the active version recovered the same room and its committed house.
+
+Shared Islands and Region use independent activation controls. Physical iPhone coverage and parity for editing existing rail services remain release checks.
