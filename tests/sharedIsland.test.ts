@@ -272,3 +272,24 @@ test("bulk aqueduct edits apply to exactly the reviewed tiles and undo as one ed
   assert.deepEqual(restored.infrastructure!.conduits,upgraded.infrastructure!.conduits);
   assert.deepEqual(original.infrastructure!.conduits,before);
 });
+
+test("manual aqueduct connections survive room patches, exact-selection guards and world transfer", () => {
+  const original = applySharedCommand(sharedWorld("god"), {kind:"works",
+    tool:{kind:"aqueduct", height:3, level:true, aqueductIntake:{end:"start", setting:{kind:"tile", side:3}}},
+    points:[{gx:1,gz:3},{gx:5,gz:3}],
+  }).state;
+  const keys = ["5,3"];
+  const selected = {kind:"aqueduct", keys, expected:aqueductSelectionFingerprint(original, keys), action:"connection"} as const;
+  assert.throws(() => applySharedCommand(original, {...selected, role:"intake", setting:"cap"}), /valid aqueduct action/);
+  const outlet = {kind:"spill", side:1} as const;
+  const changed = applySharedCommand(original, {...selected, role:"discharge", setting:outlet});
+  assert.equal(changed.undoKind, "terrain");
+  const patched = applySharedPatch(original, makeSharedPatch(original, changed.state));
+  assert.deepEqual(patched.infrastructure!.conduits["5,3"].discharge, outlet);
+  assert.throws(() => applySharedCommand(patched, {...selected, role:"discharge", setting:"closed"}), /aqueduct changed/);
+  const [copy] = readWorldFile(serializeWorld("Aqueduct connections", patched));
+  assert.deepEqual(copy.state.infrastructure!.conduits["1,3"].intake, {kind:"tile", side:3});
+  assert.deepEqual(copy.state.infrastructure!.conduits["5,3"].discharge, outlet);
+  const house = applySharedCommand(changed.state, {kind:"undo", scope:"terrain"});
+  assert.deepEqual(house.state.infrastructure!.conduits, original.infrastructure!.conduits);
+});

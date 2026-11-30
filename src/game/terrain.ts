@@ -93,6 +93,13 @@ export interface Crossing {
   clearDelay?: number;
 }
 export type AqueductScope = "segment" | "section" | "network";
+export type AqueductConnectionRole = "intake" | "discharge";
+export type AqueductSide = -1 | 0 | 1 | 2 | 3;
+export type AqueductConnection = { side: AqueductSide } & (
+  { kind: "water" | "spill" | "tile" } | { kind: "facility"; id: string }
+);
+export type AqueductConnectionSetting = "auto" | "closed" | "cap" | AqueductConnection;
+export type AqueductRouteConnection = { end: "start" | "finish"; setting: AqueductConnectionSetting };
 export interface Conduit {
   height: number;
   outlet: "auto" | "north" | "east" | "south" | "west" | "cap";
@@ -100,6 +107,8 @@ export interface Conduit {
   /** A reciprocal north/east/south/west mask. Omitted on older adjacency-based routes. */
   ports?: number;
   upgradeLevel?: AqueductLevel;
+  intake?: "closed" | AqueductConnection;
+  discharge?: "closed" | AqueductConnection;
 }
 export interface StreetControl {
   lanes: number;
@@ -189,6 +198,8 @@ export interface InfrastructureTool {
   upgradeLevel?: AqueductLevel;
   /** The existing segment at which an extension starts. */
   aqueductAnchor?: GridPoint;
+  aqueductIntake?: AqueductRouteConnection;
+  aqueductDischarge?: AqueductRouteConnection;
   /** Painted live by the sculpt bar: applied dab by dab while dragging. */
   live?: boolean;
 }
@@ -824,6 +835,82 @@ function aqueductHeightProblem(state: GameState, gx: number, gz: number, height:
   return "";
 }
 
+export function validAqueductConnection(role: AqueductConnectionRole, value: unknown): value is AqueductConnectionSetting {
+  if (value === "auto" || value === "closed") return true;
+  if (value === "cap") return role === "discharge";
+  if (!value || typeof value !== "object") return false;
+  const {kind, side, id} = value as {kind?: unknown; side?: unknown; id?: unknown};
+  if (side !== -1 && side !== 0 && side !== 1 && side !== 2 && side !== 3) return false;
+  return kind === "facility" ? typeof id === "string" && id.length > 0 && id.length <= 100 :
+    kind === "water" || (role === "intake" ? kind === "tile" : kind === "spill");
+}
+
+export function validAqueductRouteConnection(role: AqueductConnectionRole, value: unknown): value is AqueductRouteConnection {
+  if (!value || typeof value !== "object") return false;
+  const {end, setting} = value as Partial<AqueductRouteConnection>;
+  return (end === "start" || end === "finish") && validAqueductConnection(role, setting);
+}
+
+function withAqueductConnection(duct: Conduit, role: AqueductConnectionRole, setting: AqueductConnectionSetting): Conduit {
+  const next = {...duct};
+  if (role === "discharge") next.outlet = setting === "cap" ? "cap" : "auto";
+  if (setting === "auto" || setting === "cap") delete next[role];
+  else if (setting === "closed") next[role] = setting;
+  else {
+    const {side} = setting;
+    next[role] = setting.kind === "facility" ? {kind: "facility", side, id: setting.id} : {kind: setting.kind, side};
+  }
+  return next;
+}
+
+export function aqueductConnectionPoint(point: GridPoint, side: AqueductSide): GridPoint {
+  const [dx, dz] = hydraulicSides[side + 1];
+  return {gx: point.gx + dx, gz: point.gz + dz};
+}
+
+function aqueductConnectionProblem(point: GridPoint, duct: Conduit): string {
+  for (const role of ["intake", "discharge"] as const) {
+    const connection = duct[role];
+    if (!connection || typeof connection !== "object") continue;
+    if (!validAqueductConnection(role, connection)) return "Choose a valid connection.";
+    const {gx, gz} = aqueductConnectionPoint(point, connection.side);
+    if (!inBounds(gx, gz)) return "Choose a connection inside the map.";
+  }
+  if (typeof duct.intake === "object" && typeof duct.discharge === "object" && duct.intake.side === duct.discharge.side)
+    return "Choose separate sides for the intake and outlet.";
+  return "";
+}
+
+function aqueductDestinationHeight(state: GameState, point: GridPoint, connection: AqueductConnection) {
+  const target = aqueductConnectionPoint(point, connection.side);
+  const cell = getTerrainCell(state, target.gx, target.gz);
+  return cell.depth > 0.15 ? cell.waterLevel : cell.elevation;
+}
+
+/** A downhill profile that preserves the preferred elevation where clearance and head allow it. */
+function gravityProfile(state: GameState, points: GridPoint[], head: number, destination: number, preferred: number,
+  bounds?: (point: GridPoint) => Pick<AqueductClearance, "minimum" | "maximum">): number[] | undefined {
+  const limits = points.map(point => bounds?.(point) ?? aqueductClearance(state, point.gx, point.gz));
+  const heights = limits.map(limit => limit.minimum);
+  const end = heights.length - 1;
+  heights[end] = Math.max(heights[end], destination);
+  for (let index = end - 1; index >= 0; index--) {
+    heights[index] = Math.max(heights[index], heights[index + 1] + CONDUIT_GRADE);
+    limits[index].maximum = Math.min(limits[index].maximum, limits[index + 1].maximum + AQUEDUCT_EDGE_GAP);
+  }
+  if (heights[0] > head + EPS) return;
+  heights[0] = Math.max(heights[0], Math.min(head, preferred, limits[0].maximum));
+  for (let index = 1; index <= end; index++) {
+    const upper = heights[index - 1] - CONDUIT_GRADE;
+    const preferred = Math.min(upper, limits[index].maximum);
+    heights[index] = Math.max(heights[index], preferred, heights[index - 1] - AQUEDUCT_EDGE_GAP);
+  }
+  if (heights.some((height, index) => height > limits[index].maximum + EPS)) return;
+  const profile = heights.map(heightPrecision);
+  if (points.some(({gx, gz}, index) => aqueductHeightProblem(state, gx, gz, profile[index]))) return;
+  return profile;
+}
+
 /** Stable channel heights. An extension takes its datum from the chosen segment, never incidental adjacency. */
 export function conduitProfile(
   state: GameState, points: GridPoint[], tool: InfrastructureTool, occupancy?: Map<string, PlacedElement>,
@@ -836,9 +923,17 @@ export function conduitProfile(
   const chooseIntake = !startingTile && !tool.aqueductAnchor && tool.height === undefined;
   const readIntakes = chooseIntake ? aqueductIntakeReader(state, occupancy) : undefined;
   const end = points.at(-1)!;
-  const sourceAtStart = readIntakes?.(first.gx, first.gz).find(intake => intake.rate > 0)?.head ?? -Infinity;
-  const sourceAtEnd = readIntakes?.(end.gx, end.gz).find(intake => intake.rate > 0)?.head ?? -Infinity;
-  const reverse = sourceAtEnd > sourceAtStart;
+  const intake = tool.aqueductIntake;
+  const outlet = tool.aqueductDischarge;
+  const sourceAt = (point: GridPoint, position: AqueductRouteConnection["end"]) => {
+    const setting = intake?.end === position ? intake.setting : undefined;
+    if (setting === "closed" || (typeof intake?.setting === "object" && intake.end !== position)) return -Infinity;
+    const chosen = typeof setting === "object" ? setting : undefined;
+    return readIntakes?.(point.gx, point.gz, chosen).find(candidate => candidate.rate > 0)?.head ?? -Infinity;
+  };
+  const sourceAtStart = sourceAt(first, "start"), sourceAtEnd = sourceAt(end, "finish");
+  const reverse = !startingTile && !tool.aqueductAnchor && (typeof intake?.setting === "object" ? intake.end === "finish" :
+    typeof outlet?.setting === "object" ? outlet.end === "start" : sourceAtEnd > sourceAtStart);
   const route = reverse ? [...points].reverse() : points;
   const startGround = Math.max(0, surfaceAt(state, route[0].gx, route[0].gz));
   const naturalHead = reverse ? sourceAtEnd : sourceAtStart;
@@ -846,6 +941,13 @@ export function conduitProfile(
     ? startingTile.height
     : startGround + (tool.height ?? 3);
   if (!startingTile && tool.height === undefined && naturalHead > -Infinity) start = Math.min(start, naturalHead - 0.05);
+  if (chooseIntake && (typeof intake?.setting === "object" || typeof outlet?.setting === "object") &&
+      !points.some(point => ducts[tileKey(point.gx, point.gz)])) {
+    const atEnd = outlet?.end === (reverse ? "start" : "finish");
+    const destination = atEnd && typeof outlet.setting === "object" ? aqueductDestinationHeight(state, route.at(-1)!, outlet.setting) : -Infinity;
+    const profile = gravityProfile(state, route, naturalHead === -Infinity ? Infinity : naturalHead, destination, start);
+    if (profile) return reverse ? profile.reverse() : profile;
+  }
   if (!startingTile && tool.height === undefined) {
     for (const [index, p] of route.entries()) {
       const clearance = aqueductClearance(state, p.gx, p.gz);
@@ -877,6 +979,10 @@ function planAqueductRoute(state: GameState, tool: InfrastructureTool, input: Gr
   if (tool.style !== undefined && (!Number.isInteger(tool.style) || tool.style < 0 || tool.style > 3))
     return fail("Choose one of the four stone finishes.");
   if (tool.outlet !== undefined && !AQUEDUCT_OUTLETS.includes(tool.outlet)) return fail("Choose a valid outlet.");
+  if (tool.aqueductIntake !== undefined && !validAqueductRouteConnection("intake", tool.aqueductIntake))
+    return fail("Choose a valid intake.");
+  if (tool.aqueductDischarge !== undefined && !validAqueductRouteConnection("discharge", tool.aqueductDischarge))
+    return fail("Choose a valid outlet.");
   const route = aqueductRoutePoints(input, anchor);
   const points = [...new Map(route.map(p => [tileKey(p.gx, p.gz), p])).values()];
   const occupancy = buildOccupancyMap(state.elements);
@@ -885,6 +991,8 @@ function planAqueductRoute(state: GameState, tool: InfrastructureTool, input: Gr
   const affected = new Set<string>();
   const last = route.at(-1)!;
   const lastKey = tileKey(last.gx, last.gz);
+  const startKey = tileKey(route[0].gx, route[0].gz);
+  const connectionKey = (choice: AqueductRouteConnection) => choice.end === "start" ? startKey : lastKey;
   for (const [index,p] of points.entries()) {
     const key = tileKey(p.gx, p.gz);
     const old = ducts[key];
@@ -900,14 +1008,21 @@ function planAqueductRoute(state: GameState, tool: InfrastructureTool, input: Gr
       if (reason) return fail(reason, points);
       if (element) affected.add(element.id);
     }
-    change.set(key, {
+    let next: Conduit = {
       ...old,
       height,
       outlet: (anchor && old ? old.outlet : key === lastKey ? tool.outlet ?? old?.outlet : old?.outlet) ?? "auto",
       style: (anchor && old ? old.style : tool.style ?? old?.style ?? (anchorKey ? ducts[anchorKey]?.style : undefined)) ?? 0,
       ports: old ? aqueductPorts(ducts,p.gx,p.gz) : 0,
       upgradeLevel: old ? conduitLevel(old) : level,
-    });
+    };
+    if (tool.aqueductIntake && key === connectionKey(tool.aqueductIntake))
+      next = withAqueductConnection(next, "intake", tool.aqueductIntake.setting);
+    if (tool.aqueductDischarge && key === connectionKey(tool.aqueductDischarge))
+      next = withAqueductConnection(next, "discharge", tool.aqueductDischarge.setting);
+    const connectionProblem = aqueductConnectionProblem(p, next);
+    if (connectionProblem) return fail(connectionProblem, points);
+    change.set(key, next);
   }
   for (let index = 1; index < route.length; index++) {
     const a = route[index - 1], b = route[index];
@@ -1504,7 +1619,7 @@ function canRestoreAqueducts(
   state: GameState, elements: PlacedElement[], previous: Change[], target: Change[],
 ): boolean {
   const previousByKey = new Map(previous.map(change=>[change.key,change]));
-  const restored = target.filter(change => change.conduit && !sameConduit(previousByKey.get(change.key)?.conduit,change.conduit));
+  const restored = target.filter(change => change.conduit && previousByKey.get(change.key)?.conduit?.height !== change.conduit.height);
   if (!restored.length) return true;
   const infra = state.infrastructure!;
   const snapshot: GameState = {
@@ -1755,7 +1870,10 @@ export function aqueductSelectionFingerprint(state: GameState, keys: readonly st
   const ordered = [...new Set(keys)].sort();
   const payload = JSON.stringify(ordered.map(key => {
     const duct = ducts?.[key];
-    return duct ? [key, duct.height, duct.style, duct.outlet, conduitLevel(duct), duct.ports] : [key];
+    const payload = duct ? [key, duct.height, duct.style, duct.outlet, conduitLevel(duct), duct.ports] : [key];
+    if (duct?.intake !== undefined || duct?.discharge !== undefined)
+      payload.push(aqueductConnectionKey(duct.intake), aqueductConnectionKey(duct.discharge));
+    return payload;
   }));
   let left = 2166136261, right = 0x85ebca77;
   for (let index = 0; index < payload.length; index++) {
@@ -1838,6 +1956,8 @@ export type AqueductEdit =
   | { kind: "style"; style: number }
   | { kind: "level"; delta: -1 | 1 }
   | { kind: "outlet"; outlet: Conduit["outlet"] }
+  | { kind: "connection"; role: AqueductConnectionRole; setting: AqueductConnectionSetting }
+  | { kind: "fit" }
   | { kind: "remove" };
 
 export interface AqueductEditPreview {
@@ -1847,9 +1967,67 @@ export interface AqueductEditPreview {
   changes: ReadonlyMap<string, Conduit | undefined>;
 }
 
+function aqueductFit(state: GameState, keys: readonly string[]): { heights?: Map<string, number>; reason?: string } {
+  const ducts = state.infrastructure!.conduits;
+  const intakes = keys.filter(key => ducts[key].intake && typeof ducts[key].intake === "object");
+  const outlets = keys.filter(key => ducts[key].discharge && typeof ducts[key].discharge === "object");
+  if (intakes.length !== 1 || outlets.length !== 1) return {reason: "Set one intake and one outlet before fitting the grade."};
+  const [start] = intakes, [end] = outlets;
+  const queue = [start], from = new Map<string, string | undefined>([[start, undefined]]);
+  const links = (key: string) => {
+    const [gx, gz] = conduitCoords(key), mask = aqueductPorts(ducts, gx, gz);
+    return DIRECTIONS.flatMap(([dx, dz], side) => mask & (1 << side) ? [tileKey(gx + dx, gz + dz)] : []);
+  };
+  for (let index = 0; index < queue.length && !from.has(end); index++) {
+    const key = queue[index];
+    if (ducts[key].outlet === "cap") continue;
+    for (const neighbor of links(key)) {
+      if (from.has(neighbor)) continue;
+      from.set(neighbor, key);
+      queue.push(neighbor);
+    }
+  }
+  if (!from.has(end)) return {reason: "Connect the selected intake and outlet with an open channel."};
+  const [gx, gz] = conduitCoords(start);
+  const intake = ducts[start].intake as AqueductConnection, discharge = ducts[end].discharge as AqueductConnection;
+  if (!validAqueductConnection("intake", intake) || !validAqueductConnection("discharge", discharge))
+    return {reason: "Pick valid intake and outlet connections."};
+  const options = aqueductIntakeReader(state)(gx, gz, intake);
+  const active = options.find(option => option.rate > 0);
+  if (!active) return {reason: options.find(option => option.reason)?.reason ?? "No water source at the selected intake."};
+  const route: string[] = [];
+  for (let key: string | undefined = end; key; key = from.get(key)) route.push(key);
+  route.reverse();
+  const path = new Set(route);
+  const points = route.map(key => {
+    const [gx, gz] = conduitCoords(key);
+    return {gx, gz};
+  });
+  const destination = aqueductDestinationHeight(state, points.at(-1)!, discharge);
+  const heights = gravityProfile(state, points, active.head, destination, ducts[start].height, ({gx, gz}) => {
+    const key = tileKey(gx, gz), limit = aqueductClearance(state, gx, gz);
+    for (const neighbor of links(key)) {
+      if (path.has(neighbor)) continue;
+      const gap = Math.max(AQUEDUCT_EDGE_GAP, Math.abs(ducts[key].height - ducts[neighbor].height));
+      limit.minimum = Math.max(limit.minimum, ducts[neighbor].height - gap);
+      limit.maximum = Math.min(limit.maximum, ducts[neighbor].height + gap);
+    }
+    return limit;
+  });
+  return heights ? {heights: new Map(route.map((key, index) => [key, heights[index]]))} :
+    {reason: "This route cannot carry water downhill within its supports. Try a higher intake or lower outlet."};
+}
+
+export function aqueductConnectionKey(value: AqueductConnectionSetting | undefined): string {
+  if (!value || typeof value !== "object") return value ?? "auto";
+  return `${value.side}:${value.kind}:${value.kind === "facility" ? value.id : ""}`;
+}
+
 function sameConduit(a?: Conduit, b?: Conduit): boolean {
   return a === b || Boolean(a && b && a.height === b.height && a.style === b.style &&
-    a.outlet === b.outlet && a.ports === b.ports && a.upgradeLevel === b.upgradeLevel);
+    a.outlet === b.outlet && a.ports === b.ports && a.upgradeLevel === b.upgradeLevel &&
+    aqueductConnectionKey(a.intake) === aqueductConnectionKey(b.intake) &&
+    aqueductConnectionKey(a.discharge) === aqueductConnectionKey(b.discharge));
 }
 
 export function planAqueductEdit(state: GameState, keys: readonly string[], edit: AqueductEdit): AqueductEditPreview {
@@ -1860,7 +2038,23 @@ export function planAqueductEdit(state: GameState, keys: readonly string[], edit
   if (edit.kind === "style" && (!Number.isInteger(edit.style) || edit.style < 0 || edit.style > 3))
     return fail("Choose one of the four stone finishes.");
   if (edit.kind === "outlet" && !AQUEDUCT_OUTLETS.includes(edit.outlet)) return fail("Choose a valid outlet.");
+  if (edit.kind === "connection" && (points.length !== 1 ||
+      (edit.role !== "intake" && edit.role !== "discharge") || !validAqueductConnection(edit.role, edit.setting)))
+    return fail("Choose a connection on one aqueduct segment.");
   if (edit.kind === "level" && edit.delta !== 1 && edit.delta !== -1) return fail("Choose a single level step.");
+  if (edit.kind === "fit") {
+    const [gx, gz] = conduitCoords(points[0]);
+    const network = aqueductRunAt(state, gx, gz) ?? [];
+    const selected = new Set(points);
+    if (network.length !== points.length || network.some(key => !selected.has(key))) return fail("Select the full aqueduct network to fit its grade.");
+    const fit = aqueductFit(state, network);
+    if (!fit.heights) return fail(fit.reason ?? "The route has no downhill grade.");
+    const changes = new Map<string, Conduit>();
+    for (const [key, height] of fit.heights) {
+      if (ducts[key].height !== height) changes.set(key, {...ducts[key], height});
+    }
+    return changes.size ? {valid: true, reason: "", cost: 0, changes} : fail("The aqueduct already has this grade.");
+  }
   let shift = 0;
   if (edit.kind === "shift") {
     if (!Number.isFinite(edit.delta) || !edit.delta) return fail("Choose a nonzero height change.");
@@ -1881,14 +2075,22 @@ export function planAqueductEdit(state: GameState, keys: readonly string[], edit
   let cost = 0;
   for (const key of points) {
     const old = ducts[key];
-    const next = { ...old };
+    let next = { ...old };
     if (edit.kind === "shift") {
       const [x,z] = conduitCoords(key);
       next.height = heightPrecision(old.height + shift);
       const reason = aqueductHeightProblem(state,x,z,next.height);
       if (reason) return fail(reason);
     } else if (edit.kind === "style") next.style = edit.style;
-    else if (edit.kind === "outlet") next.outlet = edit.outlet;
+    else if (edit.kind === "outlet") {
+      next.outlet = edit.outlet;
+      delete next.discharge;
+    } else if (edit.kind === "connection") {
+      next = withAqueductConnection(next, edit.role, edit.setting);
+      const [gx, gz] = conduitCoords(key);
+      const reason = aqueductConnectionProblem({gx, gz}, next);
+      if (reason) return fail(reason);
+    }
     else if (edit.kind === "level") {
       const level = conduitLevel(old);
       const target = clip(level + edit.delta, 1, 5) as AqueductLevel;
@@ -2533,13 +2735,17 @@ function freshBasins(state: GameState, occ: ReturnType<typeof occupiedMap>) {
 function sourceIntakes(
   state: GameState, gx: number, gz: number, powered: boolean,
   occ: ReturnType<typeof occupiedMap>, basinAt: (key: string) => Basin | undefined,
+  connection?: AqueductConnection,
 ) {
   const found = new Map<string, AqueductIntake>();
   for (const [n, [dx, dz]] of hydraulicSides.entries()) {
+    const side = n - 1;
+    if (connection && connection.side !== side) continue;
     const x = gx + dx, z = gz + dz, key = tileKey(x, z);
     const base = getTerrainCell(state, x, z), el = occ.get(key);
-    const side = n - 1;
-    const add = (source: string, kind: AqueductIntake["kind"], rate: number, head: number, reason?: string) => {
+    const add = (source: string, kind: AqueductIntake["kind"], rate: number, head: number, reason?: string, facility?: string) => {
+      if (connection?.kind === "facility" && facility !== connection.id) return;
+      if (connection?.kind === "water" && facility) return;
       const before = found.get(source);
       if (!before || (rate > 0 && (!before.rate || head > before.head))) found.set(source, { source, kind, rate, head, side, reason });
     };
@@ -2572,7 +2778,7 @@ function sourceIntakes(
     const pressure = kind === "river" ? base.waterLevel :
       base.elevation + (state.infrastructure?.facilities?.[el.id]?.pressure ?? sourcePressure(el.defId));
     const source = kind === "river" ? (basinAt(key)?.source ?? "water:" + key) : el.id;
-    add(source, kind, reason ? 0 : rate, pressure, reason);
+    add(source, kind, reason ? 0 : rate, pressure, reason, el.id);
   }
   return [...found.values()].sort((a, b) => b.head - a.head || b.rate - a.rate || a.source.localeCompare(b.source));
 }
@@ -2588,11 +2794,11 @@ function hasWaterIntake(state: GameState, e: PlacedElement, salt: boolean) {
 /** Preview and committed runs share these intake rules, including failed sources and their reasons. */
 export function aqueductIntakeReader(
   state: GameState, occupancy = occupiedMap(state),
-): (gx: number, gz: number) => AqueductIntake[] {
+): (gx: number, gz: number, connection?: AqueductConnection) => AqueductIntake[] {
   const powered = pumpPowered(state);
   let basins: Map<string, Basin> | undefined;
   const basinAt = (key: string) => (basins ??= freshBasins(state, occupancy).byCell).get(key);
-  return (gx, gz) => sourceIntakes(state, gx, gz, powered, occupancy, basinAt);
+  return (gx, gz, connection) => sourceIntakes(state, gx, gz, powered, occupancy, basinAt, connection);
 }
 export function aqueductIntakesAt(state: GameState, gx: number, gz: number): AqueductIntake[] {
   return aqueductIntakeReader(state)(gx, gz);
@@ -2604,6 +2810,79 @@ const flowReceiver = (el: PlacedElement) => {
 };
 const EPS = 0.000001;
 type Discharge = { id: string; side: number; basin?: Basin; building?: PlacedElement };
+
+function selectedDischarge(
+  state: GameState, point: GridPoint, height: number, connection: AqueductConnection,
+  occ: ReturnType<typeof occupiedMap>, basinAt: (key: string) => Basin | undefined,
+): { outlet?: Discharge; reason?: string } {
+  const {gx, gz} = aqueductConnectionPoint(point, connection.side);
+  if (!inBounds(gx, gz)) return {reason: "The outlet is outside the map"};
+  const key = tileKey(gx, gz), cell = getTerrainCell(state, gx, gz);
+  if (height + EPS < (cell.depth > 0.15 ? cell.waterLevel : cell.elevation))
+    return {reason: "The outlet is below its destination"};
+  if (connection.kind === "spill") return {outlet: {id: "spill:" + key, side: connection.side}};
+  if (connection.kind === "facility") {
+    const site = occ.get(key);
+    if (!site || site.id !== connection.id || !flowReceiver(site)) return {reason: "The selected destination is no longer here"};
+    if (site.onFire || site.disrepair) return {reason: "The selected destination needs service"};
+    return {outlet: {id: site.id, side: connection.side, building: site}};
+  }
+  if (cell.gate === "closed") return {reason: "The outlet's water gate is closed"};
+  const basin = basinAt(key);
+  if (cell.depth <= 0.15 || (cell.water !== "salt" && !basin)) return {reason: "The selected outlet has no receiving water"};
+  return {outlet: {id: basin ? "basin:" + basin.keys[0] : "ocean:" + key, side: connection.side, basin}};
+}
+
+const aqueductSideLabels = ["Below", "North", "East", "South", "West"] as const;
+
+export function aqueductConnectionSideLabel(side: AqueductSide) {
+  return aqueductSideLabels[side + 1];
+}
+
+export function aqueductConnectionOptions(state: GameState, point: GridPoint, role: AqueductConnectionRole) {
+  const occ = occupiedMap(state);
+  const read = role === "intake" ? aqueductIntakeReader(state, occ) : undefined;
+  const options: {setting: AqueductConnection; point: GridPoint}[] = [];
+  for (const side of [-1, 0, 1, 2, 3] as const) {
+    const target = aqueductConnectionPoint(point, side);
+    if (!inBounds(target.gx, target.gz)) continue;
+    const key = tileKey(target.gx, target.gz), site = occ.get(key);
+    const facility = site && {kind: "facility" as const, side, id: site.id};
+    const water = {kind: "water" as const, side};
+    if (read) {
+      if (facility && read(point.gx, point.gz, facility).length) options.push({setting: facility, point: target});
+      if (read(point.gx, point.gz, water).length) options.push({setting: water, point: target});
+      if (!options.some(option => option.setting.side === side)) options.push({setting: {kind: "tile", side}, point: target});
+    } else {
+      const cell = getTerrainCell(state, target.gx, target.gz);
+      if (facility && site && flowReceiver(site)) options.push({setting: facility, point: target});
+      if (cell.depth > 0.15) options.push({setting: water, point: target});
+      options.push({setting: {kind: "spill", side}, point: target});
+    }
+  }
+  return options;
+}
+
+/** Manual terminals opt their connected run out of automatic connections of the same kind. */
+function manualAqueductNetworks(state: GameState, ducts: Readonly<Record<string, Conduit>>) {
+  const intake = new Set<string>(), discharge = new Set<string>(), seen = new Set<string>();
+  const hasIntake = (duct: Conduit) => duct.intake && typeof duct.intake === "object" && validAqueductConnection("intake", duct.intake);
+  const hasOutlet = (duct: Conduit) => duct.discharge && typeof duct.discharge === "object" && validAqueductConnection("discharge", duct.discharge);
+  for (const [key, duct] of Object.entries(ducts)) {
+    if (seen.has(key) || (!hasIntake(duct) && !hasOutlet(duct))) continue;
+    const [gx, gz] = conduitCoords(key);
+    const run = aqueductRunAt(state, gx, gz) ?? [];
+    const manualIntake = run.some(tile => hasIntake(ducts[tile]));
+    const manualOutlet = run.some(tile => hasOutlet(ducts[tile]));
+    for (const tile of run) {
+      seen.add(tile);
+      if (manualIntake) intake.add(tile);
+      if (manualOutlet) discharge.add(tile);
+    }
+  }
+  return {intake, discharge};
+}
+
 type Pipe = {
   key: string;
   height: number;
@@ -2647,11 +2926,16 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
   const { byCell, basins } = freshBasins(state, occ);
   const basinAt = (key: string) => byCell.get(key);
   const pipes = new Map<string, Pipe>();
+  const manual = manualAqueductNetworks(state, ducts);
   for (const [k, conduit] of Object.entries(ducts)) {
     const [gx, gz] = k.split(",").map(Number);
-    const outletSide = AQUEDUCT_OUTLETS.indexOf(conduit.outlet) - 1;
-    const candidates = sourceIntakes(state, gx, gz, powered, occ, basinAt)
-      .filter(intake => outletSide < 0 || intake.side !== outletSide);
+    const exactIntake = conduit.intake && typeof conduit.intake === "object" && validAqueductConnection("intake", conduit.intake)
+      ? conduit.intake : undefined;
+    const outletSide = conduit.discharge && typeof conduit.discharge === "object" ? conduit.discharge.side :
+      conduit.outlet === "auto" || conduit.outlet === "cap" ? undefined : AQUEDUCT_OUTLETS.indexOf(conduit.outlet) - 1;
+    const useAutomatic = conduit.intake !== "closed" && !manual.intake.has(k);
+    const candidates = exactIntake || useAutomatic ? sourceIntakes(state, gx, gz, powered, occ, basinAt, exactIntake)
+      .filter(intake => intake.side !== outletSide) : [];
     const inlet = candidates.filter(intake => intake.rate > 0 && intake.head + EPS >= conduit.height);
     const activeHead = candidates.find(candidate => candidate.rate > 0)?.head;
     const capacity = AQUEDUCT_LEVELS[conduitLevel(conduit) - 1].capacity;
@@ -2659,7 +2943,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       flow: 0, head: -Infinity, ports: 0, spill: false, capacity, filled: false, deliveredRaw: 0, deliveredPotable: 0,
       intakeShortfall: !inlet.length && activeHead !== undefined ? conduit.height - activeHead : undefined,
       reason: !inlet.length && activeHead !== undefined ? "Channel is above the source head" :
-        candidates.find(candidate => candidate.reason)?.reason,
+        candidates.find(candidate => candidate.reason)?.reason ?? (exactIntake ? "No source at the selected intake" : undefined),
     };
     runs.set(k, result);
     pipes.set(k, { key: k, height: conduit.height, capacity, inlet, edges: [], from: [], outlets: [],
@@ -2679,7 +2963,14 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       pipe.edges.push({ to: other, side });
       other.from.push({ pipe, side });
     }
-    if (conduit.outlet === "cap") continue;
+    if (conduit.outlet === "cap" || conduit.discharge === "closed") continue;
+    if (conduit.discharge && typeof conduit.discharge === "object" && validAqueductConnection("discharge", conduit.discharge)) {
+      const {outlet, reason} = selectedDischarge(state, {gx: x, gz: z}, pipe.height, conduit.discharge, occ, basinAt);
+      if (outlet) pipe.outlets.push(outlet);
+      else pipe.result.reason = reason;
+      continue;
+    }
+    if (manual.discharge.has(pipe.key)) continue;
     const direction = AQUEDUCT_OUTLETS.indexOf(conduit.outlet) - 1;
     const seen = new Set<string>();
     for (const [n, [dx, dz]] of hydraulicSides.entries()) {
@@ -2797,10 +3088,10 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       } else if (outlet.basin) {
         outlet.basin.received += use;
         result.deliveredRaw += use;
-        result.waterOutlets = (result.waterOutlets ?? 0) | (1 << outlet.side);
+        if (outlet.side >= 0) result.waterOutlets = (result.waterOutlets ?? 0) | (1 << outlet.side);
         result.target ??= outlet.id;
       } else if (outlet.id.startsWith("ocean:")) {
-        result.waterOutlets = (result.waterOutlets ?? 0) | (1 << outlet.side);
+        if (outlet.side >= 0) result.waterOutlets = (result.waterOutlets ?? 0) | (1 << outlet.side);
         result.target ??= outlet.id;
       } else {
         result.spill = true;

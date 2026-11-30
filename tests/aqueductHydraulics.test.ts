@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeHeatmapCells, createInitialGameState, recomputeConnectivityAndMetrics, type PlacedElement } from "../src/game/simulation";
-import { advanceReservoirs, applyInfrastructureStroke, aqueductIntakesAt, ensureInfrastructure, getTerrainCell, hydraulics, hydroHead, markInfrastructureChanged, readWaterService, setFacilityControl } from "../src/game/terrain";
+import { advanceReservoirs, applyAqueductEdit, applyInfrastructureStroke, aqueductIntakeReader, aqueductIntakesAt, ensureInfrastructure, getTerrainCell, hydraulics, hydroHead, markInfrastructureChanged, readWaterService, redoInfrastructure, setFacilityControl, undoInfrastructure } from "../src/game/terrain";
 
 const point = (gx: number, gz = 0) => ({ gx, gz });
 const city = () => {
@@ -14,6 +14,83 @@ const site = (defId: string, gx: number, gz = 0): PlacedElement => ({
   id: defId, defId, gx, gz, spanX: 1, spanZ: 1, level: 1, variant: 0, rotation: 0, connected: true,
   hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0, maintTimerSec: 0, disrepair: false,
   onFire: false, animProgress: 0, animKind: "place",
+});
+
+test("manual terminals take only the picked source and send all flow to the picked destination", () => {
+  const state = city();
+  const well = site("wells", -1), other = {...site("wells", 0, -1), id: "other-well", level: 2};
+  const farm = site("farms", 4), otherFarm = {...site("farms", 2, -1), id: "other-farm"};
+  state.elements = [well, other, farm, otherFarm];
+  assert.ok(applyInfrastructureStroke(state, {kind:"aqueduct", height: 2, level: true}, [point(0), point(3)]).valid);
+  const change = (key: string, edit: Parameters<typeof applyAqueductEdit>[2]) => {
+    const result = applyAqueductEdit(state, [key], edit);
+    assert.ok(result.valid, result.reason);
+  };
+  change("0,0", {kind:"connection", role:"intake", setting:{kind:"facility", side:3, id:well.id}});
+  change("3,0", {kind:"connection", role:"discharge", setting:{kind:"facility", side:1, id:farm.id}});
+  assert.deepEqual([...hydraulics(state).withdrawals], [[well.id, 12]]);
+  assert.equal(readWaterService(state, farm).irrigation, 12);
+  assert.equal(readWaterService(state, otherFarm).irrigation, 0);
+  assert.equal(hydraulics(state).runs.get("0,0")?.inlet, 3);
+  assert.equal(hydraulics(state).runs.get("3,0")?.target, farm.id);
+  change("3,0", {kind:"connection", role:"discharge", setting:"closed"});
+  assert.equal(readWaterService(state, farm).irrigation, 0);
+  assert.ok(undoInfrastructure(state));
+  assert.equal(readWaterService(state, farm).irrigation, 12);
+  assert.ok(redoInfrastructure(state));
+  assert.equal(readWaterService(state, farm).irrigation, 0);
+  assert.ok(undoInfrastructure(state));
+  state.elements = [well, other, otherFarm];
+  assert.equal(hydraulics(state).withdrawals.size, 0);
+  assert.match(hydraulics(state).runs.get("3,0")?.reason ?? "", /destination is no longer here/);
+  change("3,0", {kind:"connection", role:"discharge", setting:{kind:"spill", side:2}});
+  assert.equal(hydraulics(state).runs.get("3,0")?.target, "spill:3,1");
+  change("0,0", {kind:"connection", role:"intake", setting:"auto"});
+  assert.ok(hydraulics(state).withdrawals.has(other.id));
+});
+
+test("a picked side can use a basin that the automatic intake deduplicated from another side", () => {
+  const state = city();
+  const infra = ensureInfrastructure(state);
+  for (const [gx, gz, source] of [[0,-1,9],[1,-1,0],[1,0,0]]) {
+    infra.cells[`${gx},${gz}`] = {...getTerrainCell(state, gx, gz), water:"fresh", form:"river", depth: 1,
+      elevation: 1.5, waterLevel: 2.5, source};
+  }
+  const read = aqueductIntakeReader(state);
+  assert.equal(read(0, 0).find(candidate => candidate.rate > 0)?.side, 0);
+  assert.equal(read(0, 0, {kind:"water", side:1}).find(candidate => candidate.rate > 0)?.side, 1);
+});
+
+test("route review can reverse auto grade and connect a well to the exact chosen spill tile", () => {
+  const state = city();
+  const well = site("wells", 4);
+  state.elements = [well];
+  const route = applyInfrastructureStroke(state, {kind:"aqueduct", level:true,
+    aqueductIntake:{end:"finish", setting:{kind:"facility", side:1, id:well.id}},
+    aqueductDischarge:{end:"start", setting:{kind:"spill", side:3}},
+  }, [point(0), point(3)]);
+  assert.ok(route.valid, route.reason);
+  assert.ok(state.infrastructure!.conduits["3,0"].height > state.infrastructure!.conduits["0,0"].height);
+  assert.equal(hydraulics(state).runs.get("0,0")?.target, "spill:-1,0");
+  assert.equal(hydraulics(state).withdrawals.get(well.id), 12);
+});
+
+test("fit restores flow downhill on an existing reversed run and can be undone in one edit", () => {
+  const state = city();
+  const well = site("wells", 4);
+  state.elements = [well];
+  assert.ok(applyInfrastructureStroke(state, {kind:"aqueduct", level:true, height:3}, [point(0), point(3)]).valid);
+  const ducts = state.infrastructure!.conduits, original = Object.values(ducts).map(duct => duct.height);
+  assert.ok(applyAqueductEdit(state, ["3,0"], {kind:"connection", role:"intake", setting:{kind:"facility", side:1, id:well.id}}).valid);
+  assert.ok(applyAqueductEdit(state, ["0,0"], {kind:"connection", role:"discharge", setting:{kind:"spill", side:3}}).valid);
+  assert.equal(hydraulics(state).withdrawals.size, 0);
+  const fit = applyAqueductEdit(state, Object.keys(ducts), {kind:"fit"});
+  assert.ok(fit.valid, fit.reason);
+  assert.equal(hydraulics(state).withdrawals.get(well.id), 12);
+  assert.equal(hydraulics(state).runs.get("0,0")?.target, "spill:-1,0");
+  assert.ok(undoInfrastructure(state));
+  assert.deepEqual(Object.values(ducts).map(duct => duct.height), original);
+  assert.deepEqual(ducts["0,0"].discharge, {kind:"spill", side:3});
 });
 
 for (const length of [3, 12]) test(`a closed ${length}-tile run retains water at the intake without creating drinking water`, () => {

@@ -17,10 +17,11 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, conduitLevel, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, type AqueductEdit, type AqueductScope, type GridPoint, type InfrastructureTool, type SculptSession, type WorksPreview } from "./game/terrain";
+import { AQUEDUCT_OUTLETS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductConnectionKey, aqueductConnectionOptions, aqueductConnectionPoint, aqueductConnectionSideLabel, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, conduitLevel, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, validAqueductConnection, type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool, type SculptSession, type WorksPreview } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { AqueductCard } from "./components/AqueductCard";
+import { AqueductConnectionEditor, type AqueductConnectionChoice } from "./components/AqueductConnectionEditor";
 import { AqueductConfirmation, AqueductPlacement, type AqueductOptions } from "./components/AqueductPlacement";
 import { BulkBar } from "./components/BulkBar";
 import { restyleGroup, type StyleChoice } from "./game/bulkStyle";
@@ -511,6 +512,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const sculptCostShown=useRef(0);
   const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],dt:number)=>void;end:(cancelled:boolean)=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
   const [aqueductSelection, setAqueductSelection] = useState<(GridPoint & { scope: AqueductScope }) | null>(null);
+  const [aqueductPicker, setAqueductPicker] = useState<({context: "placed"; point: GridPoint; expected: string} |
+    {context: "draft"; end: "start" | "finish"}) & {
+      role: AqueductConnectionRole; setting: AqueductConnectionSetting; changed?: boolean; error?: string;
+    }>();
+  const aqueductPickRef = useRef<(gx: number, gz: number, facility?: string) => void>(null);
   const openSculptRef=useRef<()=>void>(()=>{});
   const [pendingNetworkStroke, setPendingNetworkStroke] = useState<PendingNetworkStroke | null>(null);
   const pendingNetworkStrokeRef = useRef<PendingNetworkStroke | null>(null);
@@ -678,6 +684,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const openSheet=useCallback((id:NavSheet|null,toggle=false,preserveSelection=false)=>{
     setPendingWorks(null);
     setAqueductReviewError(undefined);
+    setAqueductPicker(undefined);
     setWorksTool(null);
     setAqueductSelection(null);
     setDispatchTarget(undefined);
@@ -1474,6 +1481,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
         onSculptEnd: (cancelled)=>sculptHandlers.current?.end(cancelled),
         onSelectAqueduct: (gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false,
+        isPickingAqueductConnection: () => Boolean(aqueductPickRef.current),
+        onPickAqueductConnection: (gx,gz,facility) => aqueductPickRef.current?.(gx,gz,facility),
       }, graphicsAttempt.reduced);
       rendererRef.current = world;
       world.setAppearanceEra(displayedEraRef.current);
@@ -1717,6 +1726,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       }
       if(e.key==="Escape") {
         const ui=navigation.current;
+        if(aqueductPickRef.current) {setAqueductPicker(undefined);return;}
         if(ui.quickDrawerOpen) {setQuickDrawerOpen(false);return;}
         if(ui.quickBuild) {
           if (ui.quickBuild.treeSubId) setQuickBuild({ ...ui.quickBuild, treeSubId: null });
@@ -1728,6 +1738,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         if(ui.pendingNetworkStroke) {setPendingNetworkStroke(null);return;}
         if(ui.pendingWorks || ui.dispatchTarget) {
           if (ui.pendingWorks?.tool.kind==="aqueduct" && sharedRef.current?.pending) return;
+          if (ui.pendingWorks?.tool.kind==="aqueduct") setWorksTool(current => current?.kind === "aqueduct"
+            ? {...current, aqueductIntake: undefined, aqueductDischarge: undefined} : current);
           setPendingWorks(null);setDispatchTarget(undefined);return;
         }
         if(brushRef.current.movingGroupIds){setBrush(idleBrush);return;}
@@ -1782,7 +1794,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [openSheet, openCity, openTransit, toggleCityHome, rotateSelected, commitBuildingEdit, submitShared]);
 
-  const resetTools=()=>{setFollowedService(undefined);setDispatchTarget(undefined);setPendingWorks(null);setAqueductSelection(null);setPendingNetworkStroke(null);stopBulkSelect();setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
+  const resetTools=()=>{setFollowedService(undefined);setDispatchTarget(undefined);setPendingWorks(null);setAqueductSelection(null);setAqueductPicker(undefined);setPendingNetworkStroke(null);stopBulkSelect();setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
 
   // UI Handlers
   const handleSwitchMode = (mode: GameMode) => {
@@ -2378,7 +2390,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
 
   const applyAqueductSelection = (keys: string[], target: SharedAqueductTarget, edit: AqueductEdit, expected: string | undefined,
-    onApplied: () => void): string | undefined => {
+    onApplied: () => void, onRejected?: (error: string) => void): string | undefined => {
     if (!sharedCanEdit) return "Wait for the island to finish saving.";
     const cur = stateRef.current;
     if (!expected || expected !== aqueductSelectionFingerprint(cur, keys)) return "The selection changed. Review it before trying again.";
@@ -2392,11 +2404,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       case "shift": command = {...base, action:"shift", delta:edit.delta}; break;
       case "style": command = {...base, action:"style", style:edit.style}; break;
       case "outlet": command = {...base, action:"outlet", outlet:edit.outlet}; break;
+      case "connection": command = {...base, action:"connection", role:edit.role, setting:edit.setting}; break;
+      case "fit": command = {...base, action:"fit"}; break;
       case "remove": command = {...base, action:"remove"}; break;
     }
     const room = sharedRef.current;
     if (room) {
-      if (!room.edit(command, undefined, error => { if (!error) onApplied(); })) return "Wait for the island to reconnect or finish saving.";
+      if (!room.edit(command, undefined, error => { if (error) onRejected?.(error); else onApplied(); })) return "Wait for the island to reconnect or finish saving.";
     } else {
       editCity(draft => { applyAqueductEdit(draft, keys, edit); });
       onApplied();
@@ -2454,6 +2468,30 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (kind === "ocean") return "Sea outfall";
     return undefined;
   };
+  const connectionLabel = (role: AqueductConnectionRole, setting: AqueductConnectionSetting, point: GridPoint) => {
+    if (setting === "auto") return "Automatic";
+    if (setting === "closed") return role === "intake" ? "Closed intake" : "Pass through";
+    if (setting === "cap") return "Cap channel";
+    const side = aqueductConnectionSideLabel(setting.side);
+    if (setting.kind === "facility") {
+      const site = gameState.elements.find(element => element.id === setting.id);
+      return `${site ? displayName(site.defId) : "Missing facility"} · ${side}`;
+    }
+    if (setting.kind === "spill") return `Spill · ${side}`;
+    if (setting.kind === "tile") return `Intake tile · ${side}`;
+    const {gx, gz} = aqueductConnectionPoint(point, setting.side);
+    const cell = getTerrainCell(gameState, gx, gz);
+    const name = cell.water === "salt" ? "Sea" : cell.form === "spring" ? "Spring" : cell.form === "lake" ? "Lake" :
+      cell.form === "river" ? "River" : cell.form === "canal" ? "Canal" :
+        cell.form === "bank" && role === "intake" ? "Mountain runoff" : "Water";
+    return `${name} · ${side}`;
+  };
+  const configuredConnection = (role: AqueductConnectionRole, duct: Conduit | undefined, point: GridPoint) => {
+    const setting = duct?.[role];
+    if (setting && validAqueductConnection(role, setting)) return connectionLabel(role, setting, point);
+    if (role === "discharge" && duct?.outlet && duct.outlet !== "auto")
+      return duct.outlet === "cap" ? "Cap channel" : `Outlet · ${duct.outlet[0].toUpperCase()}${duct.outlet.slice(1)}`;
+  };
   const aqueductSummary = (state: GameState, keys: readonly string[]) => {
     const hydro = hydraulics(state);
     const flows = keys.map(key => hydro.runs.get(key));
@@ -2479,6 +2517,22 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     rendererRef.current?.focusGrid(point.gx, point.gz, 34);
   };
   const aqueductFlow = aqueductKeys?.length ? aqueductSummary(gameState, aqueductKeys) : undefined;
+  const aqueductNetwork = useMemo(() => aqueductSelection && conduits
+    ? aqueductRunAt(gameState, aqueductSelection.gx, aqueductSelection.gz) : null, [aqueductSelection, conduits]);
+  const aqueductNetworkEnds = useMemo(() => aqueductNetwork ? aqueductEndpoints(gameState, aqueductNetwork) : [], [aqueductNetwork, conduits]);
+  const canFitAqueduct = aqueductNetwork && conduits &&
+    aqueductNetwork.filter(key => typeof conduits[key].intake === "object").length === 1 &&
+    aqueductNetwork.filter(key => typeof conduits[key].discharge === "object").length === 1;
+  const fitAqueduct = () => {
+    if (!aqueductSelection || !aqueductNetwork) return;
+    const {gx, gz} = aqueductSelection;
+    const report = (error: string) => showToast({id: "aqueduct-fit", title: "Aqueduct grade", subtitle: error, tone: "alert"});
+    const error = applyAqueductSelection(aqueductNetwork, {gx, gz, scope: "network"}, {kind: "fit"},
+      aqueductSelectionFingerprint(gameState, aqueductNetwork), () => {
+        if (!shared) showToast({id: "aqueduct-fit", title: "Aqueduct grade fitted", action: {label: "Undo", run: () => undoWorks()}});
+      }, report);
+    if (error) report(error);
+  };
   const firstDuct = aqueductKeys?.[0] ? conduits?.[aqueductKeys[0]] : undefined;
   const uniformAqueductLevel = firstDuct && aqueductKeys?.every(key => conduitLevel(conduits?.[key]) === conduitLevel(firstDuct))
     ? conduitLevel(firstDuct) : null;
@@ -2678,14 +2732,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const pendingAqueduct = useMemo<AqueductMapDraft | null>(() => pendingWorks?.tool.kind === "aqueduct" && worksPreview
     ? {...pendingWorks, plan: worksPreview} : null, [pendingWorks, worksPreview]);
   useEffect(() => { rendererRef.current?.setPendingAqueductDraft(pendingAqueduct); }, [graphicsAttempt, pendingAqueduct]);
-  const projectedAqueduct = useMemo(() => {
-    if (!pendingAqueduct?.plan.valid || !pendingAqueduct.plan.aqueduct) return null;
+  const previewAqueduct = (changes: ReadonlyMap<string, Conduit | undefined>, keys: string[]) => {
     const future: GameState = {...gameState, infrastructure: gameState.infrastructure
       ? {...gameState.infrastructure, conduits: {...gameState.infrastructure.conduits}} : undefined};
     const infra = ensureInfrastructure(future);
-    for (const [key, conduit] of pendingAqueduct.plan.aqueduct.changes) infra.conduits[key] = conduit;
-    return aqueductSummary(future, pendingAqueduct.plan.points.map(point => `${point.gx},${point.gz}`));
-  }, [gameState, pendingAqueduct]);
+    for (const [key, conduit] of changes) {
+      if (conduit) infra.conduits[key] = conduit;
+      else delete infra.conduits[key];
+    }
+    return aqueductSummary(future, keys);
+  };
+  const projectedAqueduct = useMemo(() => pendingAqueduct?.plan.valid && pendingAqueduct.plan.aqueduct
+    ? previewAqueduct(pendingAqueduct.plan.aqueduct.changes, pendingAqueduct.plan.points.map(point => `${point.gx},${point.gz}`)) : null,
+    [gameState, pendingAqueduct]);
   const selectAqueductOptions = (patch: Partial<AqueductOptions>) => {
     if (sharedRef.current?.pending) return;
     setAqueductReviewError(undefined);
@@ -2697,6 +2756,113 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
   const aqueductRoomLimit = shared && pendingAqueduct && (pendingAqueduct.plan.aqueduct?.route.length ?? 0) > MAX_SHARED_ROUTE_LENGTH;
   const sharedAqueductInSync = !shared || (sharedWorld === gameState && sharedRef.current?.snapshot?.world === gameState);
+  const draftEnds = pendingAqueduct?.plan.aqueduct?.route ?? pendingAqueduct?.plan.points;
+  const draftPoint = (end: "start" | "finish") => end === "start" ? draftEnds?.[0] : draftEnds?.at(-1);
+  const storedConnection = (role: AqueductConnectionRole, point: GridPoint, duct?: Conduit): AqueductConnectionSetting => {
+    const saved = duct?.[role];
+    if (saved && validAqueductConnection(role, saved)) return saved;
+    if (role === "discharge" && duct?.outlet === "cap") return "cap";
+    const direction = role === "discharge" && duct?.outlet ? AQUEDUCT_OUTLETS.indexOf(duct.outlet) - 1 : -1;
+    return direction >= 0 ? aqueductConnectionOptions(gameState, point, role).find(option => option.setting.side === direction)?.setting ?? "auto" : "auto";
+  };
+  const focusAqueductConnection = ({gx, gz}: GridPoint) => {
+    const cell = getTerrainCell(gameState, gx, gz);
+    const elevation = cell.depth > 0.15 ? cell.waterLevel : cell.elevation;
+    rendererRef.current?.focusGrid(gx, gz, 30, elevation + 0.8);
+  };
+  const openPlacedConnection = (role: AqueductConnectionRole, point: GridPoint) => {
+    const key = `${point.gx},${point.gz}`;
+    if (!conduits?.[key]) return;
+    setAqueductPicker({context: "placed", role, point, expected: aqueductSelectionFingerprint(gameState, [key]),
+      setting: storedConnection(role, point, conduits[key])});
+    focusAqueductConnection(point);
+  };
+  const openSelectedConnection = (role: AqueductConnectionRole, point: GridPoint) => {
+    const key = `${point.gx},${point.gz}`;
+    if (conduits?.[key]?.[role] || aqueductNetworkEnds.some(end => end.gx === point.gx && end.gz === point.gz)) {
+      openPlacedConnection(role, point);
+      return;
+    }
+    const flow = hydraulics(gameState);
+    const terminal = aqueductNetwork?.find(key => typeof conduits?.[key]?.[role] === "object") ?? aqueductNetwork?.find(key => {
+      const run = flow.runs.get(key);
+      return role === "intake" ? run?.inlet !== undefined : Boolean(run?.target);
+    });
+    if (terminal) {
+      const [gx, gz] = terminal.split(",").map(Number);
+      openPlacedConnection(role, {gx, gz});
+    } else openPlacedConnection(role, (role === "intake" ? aqueductNetworkEnds[0] : aqueductNetworkEnds.at(-1)) ?? point);
+  };
+  const openDraftConnection = (role: AqueductConnectionRole, end?: "start" | "finish") => {
+    const saved = role === "intake" ? pendingAqueduct?.tool.aqueductIntake : pendingAqueduct?.tool.aqueductDischarge;
+    const position = end ?? saved?.end ?? (role === "intake" ? "start" : "finish");
+    const point = draftPoint(position);
+    if (!point) return;
+    const setting = saved?.end === position ? saved.setting : storedConnection(role, point, conduits?.[`${point.gx},${point.gz}`]);
+    setAqueductPicker({context: "draft", role, end: position, setting});
+    focusAqueductConnection(point);
+  };
+  const pickerPoint = aqueductPicker?.context === "placed" ? aqueductPicker.point : aqueductPicker && draftPoint(aqueductPicker.end);
+  const pickerKey = pickerPoint && `${pickerPoint.gx},${pickerPoint.gz}`;
+  const pickerRole = aqueductPicker?.role;
+  const pickerChoices: AqueductConnectionChoice[] = aqueductPicker && pickerPoint ? [
+    {setting: "auto", label: "Automatic"},
+    {setting: "closed", label: pickerRole === "intake" ? "Closed intake" : "Pass through"},
+    ...(pickerRole === "discharge" ? [{setting: "cap" as const, label: "Cap channel"}] : []),
+    ...aqueductConnectionOptions(gameState, pickerPoint, aqueductPicker.role).map(option => ({...option,
+      label: connectionLabel(aqueductPicker.role, option.setting, pickerPoint)})),
+  ] : [];
+  if (aqueductPicker && pickerPoint && !pickerChoices.some(choice => aqueductConnectionKey(choice.setting) === aqueductConnectionKey(aqueductPicker.setting))) {
+    const {role, setting} = aqueductPicker;
+    pickerChoices.push({setting, label: connectionLabel(role, setting, pickerPoint)});
+  }
+  const chooseConnection = (setting: AqueductConnectionSetting) => setAqueductPicker(current => current &&
+    ({...current, setting, changed: true, error: undefined}));
+  aqueductPickRef.current = aqueductPicker && pickerPoint ? (gx, gz, facility) => {
+    if (sharedRef.current?.pending) return;
+    const choice = pickerChoices.find(option => typeof option.setting === "object" && option.setting.kind === "facility" && option.setting.id === facility &&
+      option.point?.gx === gx && option.point.gz === gz) ?? pickerChoices.find(option => typeof option.setting === "object" &&
+      option.setting.kind === "facility" && option.setting.id === facility) ??
+      pickerChoices.find(option => option.point?.gx === gx && option.point.gz === gz);
+    if (choice) chooseConnection(choice.setting);
+    else setAqueductPicker(current => current && ({...current, error: "Pick a marked connection beside this segment."}));
+  } : null;
+  const draftConnectionOptions = aqueductPicker?.context === "draft" ? {
+    [aqueductPicker.role === "intake" ? "aqueductIntake" : "aqueductDischarge"]: {end: aqueductPicker.end, setting: aqueductPicker.setting},
+  } : undefined;
+  const pickerEdit = aqueductPicker && {kind: "connection" as const, role: aqueductPicker.role, setting: aqueductPicker.setting};
+  const pickerPreview = useMemo(() => {
+    if (!aqueductPicker?.changed || !pickerEdit || !pickerKey) return undefined;
+    const current = aqueductPicker.context === "placed" ? planAqueductEdit(gameState, [pickerKey], pickerEdit) : undefined;
+    if (current && !current.valid) return {error: current.reason};
+    const draft = draftConnectionOptions && pendingAqueduct && planInfrastructureStroke(gameState,
+      {...pendingAqueduct.tool, ...draftConnectionOptions}, pendingAqueduct.points);
+    if (draft && !draft.valid) return {error: draft.reason};
+    const changes = current?.changes ?? draft?.aqueduct?.changes;
+    const keys = current ? aqueductNetwork ?? [pickerKey] : draft?.points.map(point => `${point.gx},${point.gz}`);
+    if (!changes || !keys) return undefined;
+    const flow = previewAqueduct(changes, keys);
+    return {flowing: flow.flowingTiles, total: keys.length, detail: flow.detail};
+  }, [aqueductPicker, pickerKey, gameState, pendingAqueduct, aqueductNetwork]);
+  const saveAqueductConnection = () => {
+    if (!aqueductPicker?.changed || !pickerEdit || !pickerPoint || !pickerKey) return;
+    if (pickerPreview?.error && aqueductPicker.context === "placed") return;
+    if (aqueductPicker.context === "draft") {
+      if (draftConnectionOptions) selectAqueductOptions(draftConnectionOptions);
+      setAqueductPicker(undefined);
+    } else {
+      const close = () => setAqueductPicker(undefined);
+      const reject = (error: string) => setAqueductPicker(current => current && ({...current, error}));
+      const error = applyAqueductSelection([pickerKey], {...pickerPoint, scope: "segment"}, pickerEdit, aqueductPicker.expected, close, reject);
+      if (error) reject(error);
+    }
+  };
+  const clearDraftConnections = (tool: InfrastructureTool): InfrastructureTool => ({...tool, aqueductIntake: undefined, aqueductDischarge: undefined});
+  const cancelAqueductDraft = () => {
+    setPendingWorks(null);
+    setAqueductReviewError(undefined);
+    setWorksTool(current => current?.kind === "aqueduct" ? clearDraftConnections(current) : current);
+  };
   const confirmAqueduct = () => {
     if (!pendingAqueduct?.plan.valid || !sharedCanEdit || !sharedAqueductInSync || aqueductRoomLimit) return;
     const {tool, points} = pendingAqueduct;
@@ -2708,7 +2874,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         if (error) { setAqueductReviewError(error); return; }
         setPendingWorks(current=>current?.points===points ? null : current);
         setWorksTool(current=>current?.kind==="aqueduct" && current.aqueductAnchor===tool.aqueductAnchor
-          ? {...current,aqueductAnchor:undefined} : current);
+          ? {...clearDraftConnections(current),aqueductAnchor:undefined} : current);
       });
       if (!sent) setAqueductReviewError("The island is reconnecting or saving. Try again when it is ready.");
       return;
@@ -2718,7 +2884,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (!plan.valid) pushToast(draft, "alert", "Aqueduct", plan.reason);
     });
     setPendingWorks(null);
-    setWorksTool(current => current?.kind === "aqueduct" ? {...current, aqueductAnchor: undefined} : current);
+    setWorksTool(current => current?.kind === "aqueduct" ? {...clearDraftConnections(current), aqueductAnchor: undefined} : current);
     showToast({id:"aqueduct-built",title:"Aqueduct built",action:{label:"Undo",run:()=>undoWorks()}});
   };
   const passagePreview=useMemo(()=>pendingWorks?previewWaterPassage(stateRef.current,pendingWorks.tool,pendingWorks.points):[],[pendingWorks,gameState.infrastructure?.stamp,gameState.elements.length]);
@@ -3267,13 +3433,14 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onAdvanced={gameState.mode==="god"?()=>{setWorksTool(null);openWorks();}:undefined}
           onNotice={(text,bad)=>setSculptNotice({text,bad})}/>
       )}
-      {aqueductInfo&&aqueductKeys&&aqueductSelection&&!worksTool&&!sheet&&!bulkSelectMode&&(
+      {aqueductInfo&&aqueductKeys&&aqueductSelection&&!worksTool&&!sheet&&!bulkSelectMode&&!aqueductPicker&&(
         <AqueductCard info={aqueductInfo} scope={aqueductSelection.scope}
           onScope={scope=>setAqueductSelection({...aqueductSelection,scope})}
           endpoints={aqueductEndpointsForSelection}
           diagnostics={{
             ...aqueductFlow,
-            outlet: aqueductKeys.every(key=>conduits?.[key]?.outlet===firstDuct?.outlet) ? firstDuct?.outlet : null,
+            source: configuredConnection("intake", conduits?.[`${aqueductSelection.gx},${aqueductSelection.gz}`], aqueductSelection) ?? aqueductFlow?.source,
+            destination: configuredConnection("discharge", conduits?.[`${aqueductSelection.gx},${aqueductSelection.gz}`], aqueductSelection) ?? aqueductFlow?.destination,
             mixedStone: aqueductKeys.some(key=>conduits?.[key]?.style!==firstDuct?.style),
             upgradeLevel: uniformAqueductLevel,
             levelCosts: aqueductEditLevelCosts,
@@ -3286,7 +3453,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               editAqueduct({kind:"level",delta:level>uniformAqueductLevel?1:-1});
             }
           }}
-          onOutlet={outlet=>editAqueduct({kind:"outlet",outlet})}
+          onSetConnection={role => openSelectedConnection(role, aqueductSelection)}
+          onFit={canFitAqueduct ? fitAqueduct : undefined}
           onExtend={key=>{
             if (!key || !aqueductEndpointsForSelection.some(endpoint=>endpoint.key===key)) return;
             const [gx,gz]=key.split(",").map(Number);
@@ -3364,9 +3532,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             : `${worksPreview.reason} · Tap anywhere to cancel`}
         </p>
       )}
-      {pendingAqueduct&&<AqueductConfirmation
+      {pendingAqueduct&&!aqueductPicker&&<AqueductConfirmation
         options={pendingAqueduct.tool} onOptions={selectAqueductOptions}
-        onApply={confirmAqueduct} onCancel={()=>{setPendingWorks(null);setAqueductReviewError(undefined);}} passage={passagePreview}
+        onSetConnection={draftEnds?.length ? openDraftConnection : undefined}
+        onApply={confirmAqueduct} onCancel={cancelAqueductDraft} passage={passagePreview}
         saving={Boolean(shared?.pending)}
         preview={{
           valid: pendingAqueduct.plan.valid&&sharedCanEdit&&sharedAqueductInSync&&!aqueductRoomLimit,
@@ -3378,8 +3547,33 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           cost: pendingAqueduct.plan.cost, total: pendingAqueduct.plan.points.length,
           newTiles: pendingAqueduct.plan.aqueduct?.newTiles ?? 0, existingTiles: pendingAqueduct.plan.aqueduct?.reusedTiles ?? 0,
           ...projectedAqueduct,
+          source: pendingAqueduct.tool.aqueductIntake && pendingAqueduct.tool.aqueductIntake.setting !== "auto" && draftPoint(pendingAqueduct.tool.aqueductIntake.end)
+            ? connectionLabel("intake", pendingAqueduct.tool.aqueductIntake.setting, draftPoint(pendingAqueduct.tool.aqueductIntake.end)!) : projectedAqueduct?.source,
+          destination: pendingAqueduct.tool.aqueductDischarge && pendingAqueduct.tool.aqueductDischarge.setting !== "auto" && draftPoint(pendingAqueduct.tool.aqueductDischarge.end)
+            ? connectionLabel("discharge", pendingAqueduct.tool.aqueductDischarge.setting, draftPoint(pendingAqueduct.tool.aqueductDischarge.end)!) : projectedAqueduct?.destination,
           levelCosts: gameState.mode==="god" ? [0,0,0,0,0] : undefined,
         }}/>}
+      {aqueductPicker&&pickerPoint&&pickerKey&&<AqueductConnectionEditor
+        role={aqueductPicker.role} options={pickerChoices} setting={aqueductPicker.setting}
+        segment={aqueductPicker.context === "draft" ? aqueductPicker.end : pickerKey}
+        segments={aqueductPicker.context === "draft" ? [{id:"start",label:"Draw start"},{id:"finish",label:"Draw finish"}]
+          : [...new Map([pickerPoint, ...(aqueductSelection ? [aqueductSelection] : []), ...aqueductNetworkEnds].map(({gx, gz}) => {
+              const id = `${gx},${gz}`;
+              return [id, {id, label: `Segment · ${gx}, ${gz}`}];
+            })).values()]}
+        onSegment={id => {
+          if (aqueductPicker.context === "draft") openDraftConnection(aqueductPicker.role, id === "start" ? "start" : "finish");
+          else {
+            const [gx,gz] = id.split(",").map(Number);
+            openPlacedConnection(aqueductPicker.role, {gx,gz});
+          }
+        }}
+        onChange={chooseConnection} renderer={rendererRef} onSave={saveAqueductConnection} onCancel={() => setAqueductPicker(undefined)}
+        disabled={!sharedCanEdit||Boolean(shared?.pending)} changed={Boolean(aqueductPicker.changed &&
+          (aqueductPicker.context === "draft" || !pickerPreview?.error))}
+        error={aqueductPicker.error ?? pickerPreview?.error} preview={pickerPreview?.total ? {
+          flowing: pickerPreview.flowing ?? 0, total: pickerPreview.total, detail: pickerPreview.detail,
+        } : undefined} />}
       {pendingWorks&&worksPreview&&!isBridgeConfirm&&!pendingAqueduct&&<div className="ui-placebar is-works" role="toolbar" aria-label="Confirm works">
         <span className="ui-icard-body"><span className="ui-icard-title">{worksToolLabel(pendingWorks.tool.kind)} · {worksPreview.points.length} tiles</span>
           <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?(worksPreview.note?"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.note:"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>

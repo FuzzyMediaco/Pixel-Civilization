@@ -4446,6 +4446,10 @@ fieldset.ui-transit-fields {
   grid-template-rows: auto minmax(0, auto) auto;
 }
 .ui-placebar.ui-aqueduct-inspector { grid-template-rows: auto auto auto minmax(0, auto); }
+.ui-aq-markers { position: absolute; inset: 0; z-index: 23; pointer-events: none; }
+.ui-aq-marker { position: absolute; top: 0; left: 0; pointer-events: auto; }
+.ui-aq-marker .ui-iconbtn { border-radius: 999px; box-shadow: var(--ui-shadow); }
+.ui-aq-marker:has([aria-pressed="true"]) { z-index: 1; }
 .ui-aqueduct > * { pointer-events: auto; }
 .ui-aq-surface {
   min-width: 0;

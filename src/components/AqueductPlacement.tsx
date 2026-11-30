@@ -1,17 +1,16 @@
 import React, { useState } from "react";
 import { Check, CircleHelp, Droplets, Flag, Landmark, LocateFixed, Settings2, Waves, X } from "lucide-react";
-import type { InfrastructureTool } from "../game/terrain";
+import type { AqueductConnectionRole, InfrastructureTool } from "../game/terrain";
 import { AQUEDUCT_STONES } from "../game/aqueductArt";
 import { Button, IconButton, Tag } from "./ui";
 
 export type AqueductLevel = 1 | 2 | 3 | 4 | 5;
-export type AqueductOutlet = NonNullable<InfrastructureTool["outlet"]>;
-
 export interface AqueductOptions {
   height?: number;
   style?: number;
-  outlet?: AqueductOutlet;
   upgradeLevel?: number;
+  aqueductIntake?: InfrastructureTool["aqueductIntake"];
+  aqueductDischarge?: InfrastructureTool["aqueductDischarge"];
 }
 
 export interface AqueductDraftView {
@@ -36,7 +35,6 @@ const GRADES = [
 ] as const;
 
 const LEVELS: readonly AqueductLevel[] = [1, 2, 3, 4, 5];
-const OUTLETS: readonly AqueductOutlet[] = ["auto", "north", "east", "south", "west", "cap"];
 const currency = (amount: number) => "$" + amount.toLocaleString();
 export const aqueductTiles = (count: number) => count.toLocaleString() + (count === 1 ? " tile" : " tiles");
 
@@ -83,7 +81,7 @@ export function AqueductEnds({ source, destination, onLocateSource, onLocateDest
         {onLocateSource && <IconButton aria-label="Locate intake" icon={<LocateFixed size={16} aria-hidden="true" />} onClick={onLocateSource} />}
       </div>
       <div>
-        <dt><Flag size={16} aria-hidden="true" /> Destination</dt>
+        <dt><Flag size={16} aria-hidden="true" /> Outlet</dt>
         <dd>{destination}</dd>
         {onLocateDestination && <IconButton aria-label="Locate destination" icon={<LocateFixed size={16} aria-hidden="true" />} onClick={onLocateDestination} />}
       </div>
@@ -115,27 +113,15 @@ export function AqueductStones({ value, onChange, disabled }: {
   );
 }
 
-export function AqueductOutletField({ value, onChange, disabled }: {
-  value: AqueductOutlet | null | undefined;
-  onChange: (outlet: AqueductOutlet) => void;
+export function AqueductConnectionActions({ onSetConnection, disabled }: {
+  onSetConnection: (role: AqueductConnectionRole) => void;
   disabled?: boolean;
 }) {
   return (
-    <label className="ui-field">
-      Outlet
-      <select
-        value={value === null ? "" : value ?? "auto"}
-        onChange={event => onChange(event.currentTarget.value as AqueductOutlet)}
-        disabled={disabled}
-      >
-        {value === null && <option value="" disabled>Mixed</option>}
-        {OUTLETS.map(outlet => (
-          <option key={outlet} value={outlet}>
-            {outlet === "auto" ? "Auto" : outlet === "cap" ? "Cap outlet" : outlet[0].toUpperCase() + outlet.slice(1)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="ui-aq-actions">
+      <Button label="Set intake" icon={<Droplets size={16} aria-hidden="true" />} disabled={disabled} onClick={() => onSetConnection("intake")} />
+      <Button label="Set outlet" icon={<Flag size={16} aria-hidden="true" />} disabled={disabled} onClick={() => onSetConnection("discharge")} />
+    </div>
   );
 }
 
@@ -206,11 +192,10 @@ export function AqueductPlacement({ options, onOptions, onExit, onWorks, extendi
         {showOptions && (
           <div className="ui-aq-stack" id="aq-placement-options">
             <AqueductStones value={options.style ?? 0} onChange={style => onOptions({ style })} />
-            <AqueductOutletField value={options.outlet} onChange={outlet => onOptions({ outlet })} />
           </div>
         )}
         <div className="ui-aq-actions">
-          <Button label="Stone & outlet" icon={<Settings2 size={16} aria-hidden="true" />}
+          <Button label="Stone" icon={<Settings2 size={16} aria-hidden="true" />}
             aria-expanded={showOptions} aria-controls={showOptions ? "aq-placement-options" : undefined}
             onClick={() => setShowOptions(previous => !previous)} />
           {onWorks && <Button label="Works" icon={<Landmark size={16} aria-hidden="true" />} onClick={onWorks} />}
@@ -220,11 +205,12 @@ export function AqueductPlacement({ options, onOptions, onExit, onWorks, extendi
   );
 }
 
-export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, options, passage, saving }: {
+export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, onSetConnection, options, passage, saving }: {
   preview: AqueductDraftView;
   onApply: () => void;
   onCancel: () => void;
   onOptions?: (patch: Partial<AqueductOptions>) => void;
+  onSetConnection?: (role: AqueductConnectionRole) => void;
   options?: AqueductOptions;
   passage?: readonly string[];
   saving?: boolean;
@@ -245,6 +231,7 @@ export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, op
           <span><strong>{preview.cost ? currency(preview.cost) : "Free"}</strong> total</span>
         </div>
         <AqueductEnds source={preview.source ?? (dry ? "None detected" : "Unidentified")} destination={preview.destination ?? "Route end"} />
+        {onSetConnection && <AqueductConnectionActions onSetConnection={onSetConnection} disabled={saving} />}
         {message && <p className={"ui-aq-message" + (blocked ? " is-bad" : dry ? " is-warn" : "")} role={blocked ? "alert" : "status"}>{message}</p>}
         {passage?.map((notice, index) => <p className="ui-aq-message" key={index}>{notice}</p>)}
         {options && onOptions && (
@@ -254,12 +241,11 @@ export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, op
               <AqueductLevelField value={options.upgradeLevel ?? 1} onChange={upgradeLevel => onOptions({ upgradeLevel })}
                 costs={preview.levelCosts} disabled={saving || !preview.levelCosts} />
             </div>
-            <Button label="Stone & outlet" icon={<Settings2 size={16} aria-hidden="true" />} disabled={saving}
+            <Button label="Stone" icon={<Settings2 size={16} aria-hidden="true" />} disabled={saving}
               aria-expanded={showFinish} aria-controls={showFinish ? "aq-review-finish" : undefined}
               onClick={() => setShowFinish(value => !value)} />
             {showFinish && <div className="ui-aq-stack" id="aq-review-finish">
               <AqueductStones value={options.style ?? 0} onChange={style => onOptions({ style })} disabled={saving} />
-              <AqueductOutletField value={options.outlet} onChange={outlet => onOptions({ outlet })} disabled={saving} />
             </div>}
           </>
         )}

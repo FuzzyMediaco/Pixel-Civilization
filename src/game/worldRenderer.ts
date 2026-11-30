@@ -161,6 +161,9 @@ export interface WorldCallbacks {
   onSculptEnd?: (cancelled: boolean) => void;
   /** Tap on an aqueduct channel (it sits above roads, so it wins over them). */
   onSelectAqueduct?: (gx: number, gz: number) => boolean;
+  /** Picks the ground or a facility while the aqueduct connection editor is open. */
+  onPickAqueductConnection?: (gx: number, gz: number, facility?: string) => void;
+  isPickingAqueductConnection?: () => boolean;
   onTilePlace: (gx: number, gz: number) => void;
   onPendingNetworkStroke?: (stroke: PendingNetworkStroke) => void;
   networkElementLimit?: () => number | undefined;
@@ -1022,11 +1025,11 @@ export class PixelWorldRenderer {
     this.callbacks.onFollowChange?.(id);
     if(id){this.spherical.radius=21;this.cameraMode="pan";this.updateCameraTransform();}
   }
-  public focusGrid(gx: number, gz: number, distance = 21): void {
+  public focusGrid(gx: number, gz: number, distance = 21, elevation = 0.6): void {
     this.stopWatchingConstruction();
     this.followService();
     const [x,z]=gridToWorldCenter(gx,gz);
-    this.target.set(x,.6,z);this.spherical.radius=distance;this.updateCameraTransform();
+    this.target.set(x,elevation,z);this.spherical.radius=distance;this.updateCameraTransform();
   }
   public watchConstruction(gx: number, gz: number): void {
     if (this.cameraMode === "walk" || this.following || this.activePointers.size) return;
@@ -4644,6 +4647,7 @@ export class PixelWorldRenderer {
     if (panOverride || e.button === 2) {
       return;
     }
+    if (this.callbacks.isPickingAqueductConnection?.()) return;
 
     // If a 2+ road/bridge stretch checkmark is hovering, tapping anywhere else on the canvas cancels it!
     if (e.button === 0 && (this.pendingNetworkStroke || this.hasPendingBridgeConfirm)) {
@@ -5009,6 +5013,13 @@ export class PixelWorldRenderer {
     if (this.pointerPanOverride) {
       this.pointerPanOverride = false;
       this.pendingTouchStart = null;
+      return;
+    }
+    if (this.callbacks.isPickingAqueductConnection?.()) {
+      if (!this.isDraggingCamera && e.button === 0) {
+        const grid = this.computePointerGrid(e.clientX, e.clientY);
+        if (grid) this.callbacks.onPickAqueductConnection?.(grid[0], grid[1], this.raycastPlacedElement(e.clientX, e.clientY) ?? undefined);
+      }
       return;
     }
 
