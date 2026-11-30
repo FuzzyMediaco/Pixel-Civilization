@@ -4,7 +4,7 @@ import {
   getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
-import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged } from "../src/game/terrain";
+import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
 import { VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 
 const road = (gx: number, gz = 0, defId = "roads") => ({ gx, gz, defId });
@@ -155,4 +155,18 @@ test("a flat route keeps an explicit profile to bench a small authored hump with
   assert.ok(grade && Math.abs(grade.center-.025) < 1e-6);
   assert.equal(roadSubgradeHeight(.249),0);
   assert.equal(roadSubgradeHeight(.275),.25);
+});
+
+test("normal road approaches anchor to a catalog bridge's actual ramp pavement", () => {
+  const state = city();
+  state.elements.push(placed(0,0,"over_passes"),placed(0,-1));
+  strip(state,1,.6);
+  strip(state,2,.9);
+  const route = [placed(1),placed(2)];
+  const forecast = planRoadGrades(state,route);
+  assert.ok(forecast.valid,forecast.reason);
+  const built = {...state,elements:[...state.elements,...route]};
+  const occupied = buildOccupancyMap(built.elements);
+  const bridgeMouth = roadPavementEdge(built,0,0,1,0,occupied);
+  assert.equal(forecast.profiles["1,0"].edges[3],bridgeMouth);
 });

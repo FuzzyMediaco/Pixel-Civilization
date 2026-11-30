@@ -3,7 +3,7 @@ import { withinMap } from "./mapBounds";
 import { corridorArt, corridorTransform, roadBounds, type CorridorArt } from "./roadCorridors";
 import { roadWidth, type RoadAxis } from "./roadStandards";
 import { buildOccupancyMap, type GameState, type PlacedElement } from "./simulation";
-import { getTerrainCell, islandMargin, roadPortOpen, tileKey, type GridPoint } from "./terrain";
+import { getTerrainCell, islandMargin, roadPavementEdge, roadPortOpen, tileKey, type GridPoint } from "./terrain";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
 
@@ -271,7 +271,9 @@ function preferredHeights(vertices: GradeNode[]): Map<GradeNode, number> {
   return below;
 }
 
-function existingMouth(state: GameState, occupied: Occupancy, road: PlacedElement, side: number): number | undefined {
+function existingMouth(
+  state: GameState, occupied: Occupancy, road: PlacedElement, side: number, plannedDeckContext: () => GameState,
+): number | undefined {
   const span = state.infrastructure?.spans[tileKey(road.gx, road.gz)];
   if (span && !span.run.startsWith("junction-") && span.mode !== "rail") {
     const [dx, dz] = DIRECTIONS[side], direction = span.axis === "x" ? dx : dz;
@@ -279,6 +281,11 @@ function existingMouth(state: GameState, occupied: Occupancy, road: PlacedElemen
   }
   if (isGradeRoad(state, road))
     return getRoadGrade(state, road.gx, road.gz, occupied)?.edges[side] ?? roadNaturalPavementHeight(state, road.gx, road.gz);
+  const def = ELEMENT_BY_ID[road.defId];
+  if (!span && def?.isRoadNetwork && DECK_ARCHETYPES.has(def.archetype)) {
+    const [dx, dz] = DIRECTIONS[side];
+    return roadPavementEdge(plannedDeckContext(), road.gx, road.gz, dx, dz, occupied);
+  }
 }
 
 const STEEP = "The terrain is too steep for this road. Draw a longer route across the slope or use a crossing.";
@@ -333,6 +340,15 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
   if (!route.size) return { valid: true, profiles };
   const occupied = occupancy ?? roadOccupancy(state), read = surfaceReader(state);
   const sites = new Map(roads.map(road => [tileKey(road.gx, road.gz), road]));
+  let deckContext: GameState | undefined;
+  // Legacy deck ramps depend on which neighbouring road types meet them after this stroke.
+  const plannedDeckContext = () => deckContext ??= {
+    ...state,
+    elements: [
+      ...state.elements,
+      ...[...sites.values()].map(site => ({ spanX: 1, spanZ: 1, ...site }) as PlacedElement),
+    ],
+  };
   const vertices: GradeNode[] = [];
   const pieces = new Map<string, { center: GradeNode; edges: GradeNode[] }>();
   for (const [key, road] of route) {
@@ -354,7 +370,7 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
       if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
       applySamples(edge, samples);
       const before = open && !route.has(neighborKey) ? occupied.get(neighborKey) : undefined;
-      const anchor = before && existingMouth(state, occupied, before, opposite);
+      const anchor = before && existingMouth(state, occupied, before, opposite, plannedDeckContext);
       if (anchor !== undefined) setAnchor(edge, anchor);
       else if (before && !ELEMENT_BY_ID[before.defId]?.isNetwork && !ELEMENT_BY_ID[before.defId]?.passiveNature) {
         const site = getTerrainCell(state, road.gx + dx, road.gz + dz);
