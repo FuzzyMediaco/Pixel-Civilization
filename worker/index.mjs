@@ -4,6 +4,9 @@ import pix from "./pix-runtime.mjs";
 import { expirePixReports, pixReport } from "./pix-reports.mjs";
 import { accountRequest } from "./accounts.mjs";
 
+import { sharedRequest } from "./shared-api.mjs";
+
+export { SharedIsland } from "./shared-island.mjs";
 export { PixBudget } from "./pix-runtime.mjs";
 
 export default {
@@ -13,6 +16,7 @@ export default {
     if (!url.pathname.startsWith("/api/")) return serveGameAsset(request, env.ASSETS);
     if (url.pathname === "/api/pix/report") return pixReport(request, env);
     if (url.pathname.startsWith("/api/commerce/")) return commerceRequest(request, env);
+    if (url.pathname.startsWith("/api/shared/")) return sharedRequest(request, env);
     if (url.pathname.startsWith("/api/account/")) {
       return accountRequest(request, env);
     }

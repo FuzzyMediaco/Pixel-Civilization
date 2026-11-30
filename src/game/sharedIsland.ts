@@ -1,0 +1,356 @@
+import { ELEMENT_BY_ID, STAGES, getElementFootprintLimit, getMaxElementLevel, styleCount } from "./catalog";
+import { rememberBuildingEdit, undoBuildingEdit } from "./constructionHistory";
+import { transfer } from "./cityEconomy";
+import { addLine, autoStops, modeNames, type TravelMode } from "./mobility";
+import { withinMap } from "./mapBounds";
+import {
+  checkPlacementValid, createInitialGameState, maintainElement, maintenanceStatus, migrateCenteredHighways,
+  planConstruction, randomVariant, recomputeConnectivityAndMetrics, relocateGroup, relocatePlacedElement,
+  removePlacedElements, upgradeElementDirect, upgradeGroup, type GameState, type PlacedElement, type WeatherKind,
+} from "./simulation";
+import { settleStreetFacing } from "./streetFacing";
+import { strokeRoadAxis } from "./roadCorridors";
+import { restyleGroup, type StyleChoice } from "./bulkStyle";
+import { ERA_LABELS, normalizeEra } from "./eraStyles";
+import {
+  applyInfrastructureStroke, applyLandformPlacement, aqueductRunAt, migrateLegacyAqueducts, redoInfrastructure,
+  removeAqueductRun, shiftAqueductRun, styleAqueductRun, TOOL_STAGES, undoInfrastructure,
+  type GridPoint, type InfrastructureTool,
+} from "./terrain";
+import { VOXELS_PER_TILE } from "./voxelCore";
+import { readWorldFile } from "./worldTransfer";
+import type { SharedProjectCommand } from "./sharedProtocol";
+
+export const SHARED_MODES = ["god", "real", "survival"] as const;
+export type SharedMode = typeof SHARED_MODES[number];
+export type IslandRole = "owner" | "builder" | "visitor";
+export const SCULPT_TOOLS = ["raise", "lower", "smooth", "flatten", "mountain", "valley", "canyon", "river", "bridge"] as const;
+export type SharedTool = typeof SCULPT_TOOLS[number];
+export type SharedWeather = Partial<Pick<GameState, "weather" | "weatherLocked" | "timeOfDay" | "timeLocked" | "weatherIntensity" | "windSpeed">>;
+export type SharedSculptDab = { path: { vx: number; vz: number }[]; dt: number; tap?: boolean };
+export type SharedCommand =
+  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean }
+  | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
+  | { kind: "move"; id: string; gx: number; gz: number }
+  | { kind: "group-move"; ids: string[]; gx: number; gz: number }
+  | { kind: "group-upgrade" | "group-demolish"; ids: string[] }
+  | { kind: "style"; ids: string[]; choice: StyleChoice }
+  | { kind: "sculpt"; tool: SharedTool; points: GridPoint[]; radius: number }
+  | { kind: "works"; tool: InfrastructureTool; points: GridPoint[] }
+  | { kind: "live-sculpt"; tool: InfrastructureTool; dabs: SharedSculptDab[] }
+  | { kind: "aqueduct"; gx: number; gz: number; action: "raise" | "lower" | "shift" | "style" | "remove"; style?: number; delta?: number }
+  | { kind: "transit"; mode: TravelMode; depot: string; stops: string[] }
+  | { kind: "speed"; value: number }
+  | { kind: "era"; era: string }
+  | { kind: "weather"; patch: SharedWeather }
+  | { kind: "undo" | "redo"; scope?: "building" | "terrain" }
+  | SharedProjectCommand;
+
+type SharedResult = { state: GameState; label: string; undoable: boolean; undoKind?: "building" | "terrain" };
+export const sharedMode = (value: unknown): value is SharedMode => SHARED_MODES.some(mode => mode === value);
+const MAX_ELEMENTS = 8_000;
+const MAX_ROUTE_LENGTH = 192;
+const MAX_EDIT_GROUP = 500;
+
+function sitePoint(p: GridPoint) {
+  return p && Number.isInteger(p.gx) && Number.isInteger(p.gz) && withinMap(p.gx, p.gz);
+}
+
+export function sharedWorld(mode: SharedMode, raw?: GameState, starter?: "blank" | "starter"): GameState {
+  if (!sharedMode(mode)) throw Error("Choose God, Real or Survival mode.");
+  const state = createInitialGameState(mode);
+  if (!raw) {
+    if (starter === "starter") {
+      place(state, { kind: "place", defId: "roads", points: [{ gx: -1, gz: 0 }, { gx: 0, gz: 0 }, { gx: 1, gz: 0 }], rotation: 0, level: 1 }, () => crypto.randomUUID());
+      place(state, { kind: "place", defId: "house", points: [{ gx: 0, gz: 1 }], rotation: 0, level: 1 }, () => crypto.randomUUID());
+      place(state, { kind: "place", defId: "shops", points: [{ gx: 0, gz: -1 }], rotation: 0, level: 1 }, () => crypto.randomUUID());
+      recomputeConnectivityAndMetrics(state);
+    }
+    return state;
+  }
+  if (raw.mode !== mode || !Array.isArray(raw.elements) || raw.elements.length > MAX_ELEMENTS) throw Error("This copy has unsupported game data.");
+  const [checked] = readWorldFile(JSON.stringify({ format: "pixel_civ_world_v1", state: raw }));
+  if (!Number.isInteger(raw.currentStage) || !Number.isInteger(raw.highestStageReached) ||
+    raw.highestStageReached < raw.currentStage || raw.highestStageReached > STAGES.length ||
+    raw.population < 0 || raw.happiness < 0 || raw.happiness > 100 || raw.activePlaySec < 0) throw Error("This copy has unsupported progression data.");
+  for (const el of checked.state.elements) {
+    if (!el.id || el.id.length > 100 || el.defId.startsWith("custom_") ||
+      el.spanX > getElementFootprintLimit(el.defId) || el.spanZ > getElementFootprintLimit(el.defId) ||
+      el.level < 1 || el.level > getMaxElementLevel(el.defId) || el.variant < 0 || el.variant >= styleCount(el.defId) ||
+      el.rotation < 0 || el.rotation > 3) throw Error("This copy contains unsupported elements or custom designs.");
+  }
+
+  // A room always has its own island identity, independent of gifts or history on the solo save.
+  const copy = { ...state, ...checked.state, islandId: state.islandId, toasts: [], constructionHistory: [] };
+  delete copy.islandGiftTotals;
+  delete copy.exampleWorldId;
+  delete copy.exampleViewpoint;
+  delete copy.exampleReturnMode;
+  delete copy.cameraView;
+  if (copy.infrastructure) {
+    copy.infrastructure = { ...copy.infrastructure, undo: [], redo: [] };
+    migrateLegacyAqueducts(copy);
+  }
+  migrateCenteredHighways(copy);
+  recomputeConnectivityAndMetrics(copy);
+  return copy;
+}
+
+function commandPoints(points: GridPoint[], limit: number, voxel = false): GridPoint[] {
+  if (!Array.isArray(points) || !points.length || points.length > limit || !points.every(sitePoint)) {
+    throw Error("Choose a shorter stroke inside the island map.");
+  }
+  return points.map(({ gx, gz, vx, vz }) => {
+    if (!voxel || (vx === undefined && vz === undefined)) return { gx, gz };
+    if (!Number.isInteger(vx) || !Number.isInteger(vz) ||
+        Math.floor(vx! / VOXELS_PER_TILE) !== gx || Math.floor(vz! / VOXELS_PER_TILE) !== gz) throw Error("Invalid sculpt point.");
+    return { gx, gz, vx, vz };
+  });
+}
+
+function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>, id: () => string) {
+  if (!Object.hasOwn(ELEMENT_BY_ID, cmd.defId) || cmd.defId.startsWith("custom_")) throw Error("Choose a catalog element.");
+  const def = ELEMENT_BY_ID[cmd.defId];
+  const points = commandPoints(cmd.points, def.isNetwork ? MAX_ROUTE_LENGTH : 1);
+  if (state.elements.length + points.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
+  const rotation = Number.isInteger(cmd.rotation) && cmd.rotation >= 0 && cmd.rotation <= 3 ? cmd.rotation : 0;
+  const level = Number.isInteger(cmd.level) ? cmd.level : 1;
+  const manual = cmd.faceManually === true;
+  for (const [i, { gx, gz }] of points.entries()) {
+    const prior = points[i - 1];
+    if (prior && Math.abs(prior.gx - gx) + Math.abs(prior.gz - gz) !== 1) throw Error("The route must be continuous.");
+    const plan = planConstruction(state, def, gx, gz, level, rotation, manual, strokeRoadAxis(points, i));
+    if (!plan.valid) throw Error(plan.reason || "This space is already occupied or unsuitable.");
+    const variant = state.mode === "god" && Number.isInteger(cmd.variant) && cmd.variant! >= 0 && cmd.variant! < styleCount(plan.def.id)
+      ? cmd.variant! : randomVariant(plan.def.id);
+    const placed: PlacedElement = {
+      id: id(), defId: plan.def.id, gx, gz, level: plan.level, rotation: plan.rotation,
+      spanX: plan.spanX, spanZ: plan.spanZ, variant,
+      connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
+      maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 1, animKind: "place",
+      overWater: plan.overWater, roadAxis: plan.roadAxis, pedestrianDeck: plan.pedestrianDeck,
+    };
+    if (plan.replaceId) {
+      placed.waterUnderlay = state.elements.find(e => e.id === plan.replaceId);
+      state.elements = state.elements.filter(e => e.id !== plan.replaceId);
+    }
+    if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Construction");
+    state.elements.push(placed);
+    applyLandformPlacement(state, placed);
+    settleStreetFacing(state, placed, manual);
+  }
+  return "Built " + def.name + (points.length > 1 ? " ×" + points.length : "");
+}
+
+const scalar = (value: unknown, min: number, max: number) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+const tag = (value: unknown, allowed: readonly string[]) => typeof value === "string" && allowed.includes(value);
+
+const worksOptions: Record<string, (value: unknown) => boolean> = {
+  radius: v => scalar(v, 0, 8),
+  voxelRadius: v => Number.isInteger(v) && scalar(v, 0, 64),
+  precision: v => tag(v, ["tile", "voxel"]),
+  strength: v => scalar(v, 0.25, 2),
+  targetElevation: v => scalar(v, -12, 24),
+  depth: v => scalar(v, 0.25, 12),
+  height: v => scalar(v, -12, 24),
+  material: v => tag(v, ["grass", "sand", "rock", "clay", "wetland", "snow"]),
+  style: v => Number.isInteger(v) && scalar(v, 0, 3),
+  outlet: v => tag(v, ["auto", "north", "east", "south", "west", "cap"]),
+  mode: v => tag(v, ["foot", "road", "rail", "highway", "freeway"]),
+  shape: v => tag(v, ["arch", "truss", "suspension", "lift", "beam"]),
+  railType: v => tag(v, ["timber", "viaduct", "steel", "elevated", "highlevel"]),
+  lift: v => tag(v, ["auto", "open", "closed"]),
+  lanes: v => [2, 4, 6, 8, 10, 12].includes(Number(v)) && typeof v === "number",
+  signal: v => tag(v, ["yield", "auto", "north", "east"]),
+  period: v => scalar(v, 2, 120),
+  layout: v => tag(v, ["diamond", "trumpet", "directional"]),
+  orientation: v => Number.isInteger(v) && scalar(v, 0, 3),
+  flow: v => scalar(v, 0, 24),
+  waterLevel: v => scalar(v, -12, 24),
+  gate: v => tag(v, ["open", "closed"]),
+  eraseLayer: v => tag(v, ["terrain", "deck", "aqueduct", "street", "works"]),
+  level: v => typeof v === "boolean",
+  live: v => typeof v === "boolean",
+};
+
+export function sharedWorksTool(tool: InfrastructureTool): InfrastructureTool {
+  if (!tool || typeof tool.kind !== "string" || !Object.hasOwn(TOOL_STAGES, tool.kind)) throw Error("Choose a valid Public Works tool.");
+  const effective = { kind: tool.kind };
+  for (const [key, value] of Object.entries(tool)) {
+    if (key === "kind" || value === undefined) continue;
+    if (!Object.hasOwn(worksOptions, key) || !worksOptions[key](value)) throw Error("Invalid Public Works settings.");
+    Object.assign(effective, { [key]: value });
+  }
+  if ((tool.kind === "bridge" || tool.kind === "dam") && tool.height !== undefined && tool.height < 0) {
+    throw Error("Choose a positive height.");
+  }
+  return effective;
+}
+
+function selection(state: GameState, ids: string[]) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_EDIT_GROUP ||
+    !ids.every(id => typeof id === "string") || new Set(ids).size !== ids.length) throw Error("Choose a valid group.");
+  const keys = new Set(ids);
+  const elements = state.elements.filter(el => keys.has(el.id));
+  if (elements.length !== ids.length) throw Error("Part of that group has moved or been removed.");
+  return elements;
+}
+
+function changeWeather(state: GameState, patch: SharedWeather) {
+  if (state.mode !== "god" || !patch || typeof patch !== "object") throw Error("Weather editing is available in God mode.");
+  for (const [key, value] of Object.entries(patch)) {
+    switch (key) {
+      case "weather":
+        if (!tag(value, ["clear", "cloudy", "rain", "storm"])) throw Error("Invalid weather.");
+        state.weather = value as WeatherKind;
+        break;
+      case "weatherLocked": case "timeLocked":
+        if (typeof value !== "boolean") throw Error("Invalid lock setting.");
+        state[key] = value;
+        break;
+      case "timeOfDay": case "weatherIntensity": case "windSpeed":
+        if (!scalar(value, 0, key === "timeOfDay" ? 24 : key === "windSpeed" ? 4 : 1)) throw Error("Invalid weather or time setting.");
+        state[key] = Number(value);
+        break;
+      default: throw Error("Invalid weather setting.");
+    }
+  }
+}
+
+function editSingle(state: GameState, cmd: Extract<SharedCommand, { id: string }>) {
+  if (typeof cmd.id !== "string") throw Error("Unknown edit.");
+  const el = state.elements.find(item => item.id === cmd.id);
+  if (!el) throw Error("That element has moved or been removed.");
+  const def = ELEMENT_BY_ID[el.defId];
+  if (cmd.kind === "move") {
+    if (!sitePoint(cmd) || !relocatePlacedElement(state, el, cmd.gx, cmd.gz)) throw Error("That element does not fit there.");
+    settleStreetFacing(state, el, false);
+    return "Moved " + def.name;
+  }
+  if (cmd.kind === "demolish") {
+    if (state.infrastructure?.spans[`${el.gx},${el.gz}`]) throw Error("Use Public Works to change established crossings.");
+    removePlacedElements(state, new Set([el.id]));
+    return "Removed " + def.name;
+  }
+  if (cmd.kind === "upgrade") {
+    const result = upgradeElementDirect(state, el.id, false);
+    if (!result.ok) throw Error(result.reason || "This element cannot upgrade.");
+    return "Upgraded " + def.name;
+  }
+  if (cmd.kind === "rotate") {
+    if (def.isNetwork) throw Error("Select a building to rotate.");
+    delete el.awaitingStreet;
+    if (el.spanX !== el.spanZ && !checkPlacementValid(state, def, el.gx, el.gz, el.spanZ, el.spanX, new Set([el.id])).valid) {
+      el.rotation = (el.rotation + 2) % 4;
+    } else {
+      [el.spanX, el.spanZ] = [el.spanZ, el.spanX];
+      el.rotation = (el.rotation + 1) % 4;
+    }
+    return "Rotated " + def.name;
+  }
+  if (cmd.kind === "maintain") {
+    const status = maintenanceStatus(state, el);
+    if (status === "none" || status === "healthy") throw Error("This element does not need maintenance.");
+    maintainElement(state, el.id);
+    return "Maintained " + def.name;
+  }
+  throw Error("Unknown edit.");
+}
+
+export function applySharedCommand(before: GameState, cmd: SharedCommand, id = () => crypto.randomUUID()): SharedResult {
+  const state = structuredClone(before);
+  let label: string;
+  if (cmd.kind === "speed") {
+    if (![0, 1, 2, 4].includes(cmd.value)) throw Error("Invalid simulation speed.");
+    state.playSpeed = cmd.value;
+    return { state, label: cmd.value ? "Set speed to " + cmd.value + "×" : "Paused simulation", undoable: false };
+  }
+  if (cmd.kind === "era") {
+    if (typeof cmd.era !== "string" || !Object.hasOwn(ERA_LABELS, cmd.era)) throw Error("Choose a valid time period.");
+    const era = normalizeEra(cmd.era);
+    state.appearanceEra = era;
+    return { state, label: "Applied " + ERA_LABELS[era], undoable: false };
+  }
+  if (cmd.kind === "weather") {
+    changeWeather(state, cmd.patch);
+    return { state, label: "Changed weather or time", undoable: false };
+  }
+  if (cmd.kind === "undo" || cmd.kind === "redo") {
+    if (cmd.scope === "terrain") {
+      const restored = cmd.kind === "redo" ? redoInfrastructure(state) : undoInfrastructure(state);
+      if (!restored) throw Error("That terrain edit can no longer be restored.");
+      recomputeConnectivityAndMetrics(state);
+      return { state, label: cmd.kind === "redo" ? "Redid terrain edit" : "Undid terrain edit", undoable: cmd.kind === "redo", undoKind: "terrain" };
+    }
+    if (cmd.kind === "redo") throw Error("That edit cannot be redone.");
+    const result = undoBuildingEdit(state);
+    if (!result.ok) throw Error(result.reason || "There is no edit to undo.");
+    return { state, label: "Undid " + (result.label ?? "an edit"), undoable: false };
+  }
+  if (state.gameOver) throw Error("This island has reached the end of its Survival run.");
+  if (cmd.kind === "place") label = place(state, cmd, id);
+  else if (cmd.kind === "sculpt" || cmd.kind === "works") {
+    let tool: InfrastructureTool;
+    if (cmd.kind === "works") tool = sharedWorksTool(cmd.tool);
+    else {
+      if (!SCULPT_TOOLS.includes(cmd.tool)) throw Error("Choose a sculpting tool.");
+      const voxel = ["raise", "lower", "smooth", "flatten"].includes(cmd.tool);
+      const radius = Number.isInteger(cmd.radius) ? Math.max(0, Math.min(8, cmd.radius)) : 0;
+      tool = { kind: cmd.tool, ...(voxel ? { precision: "voxel", voxelRadius: radius } : {}), radius: 1 };
+    }
+    const terrainUndo = state.infrastructure?.undo.at(-1);
+    const points = commandPoints(cmd.points, MAX_ROUTE_LENGTH, tool.precision === "voxel");
+    const plan = applyInfrastructureStroke(state, tool, points);
+    if (!plan.valid) throw Error(plan.reason);
+    recomputeConnectivityAndMetrics(state);
+    return { state, label: "Edited " + tool.kind, undoable: state.infrastructure?.undo.at(-1) !== terrainUndo, undoKind: "terrain" };
+  } else if (cmd.kind === "aqueduct") {
+    if (!sitePoint(cmd)) throw Error("Choose an aqueduct.");
+    const keys = aqueductRunAt(state, cmd.gx, cmd.gz);
+    if (!keys) throw Error("There is no aqueduct here.");
+    const changed = cmd.action === "raise" ? shiftAqueductRun(state, keys, 0.5)
+      : cmd.action === "lower" ? shiftAqueductRun(state, keys, -0.5)
+        : cmd.action === "shift" && scalar(cmd.delta, -24, 24) ? shiftAqueductRun(state, keys, cmd.delta!)
+          : cmd.action === "style" && Number.isInteger(cmd.style) && scalar(cmd.style, 0, 3) ? styleAqueductRun(state, keys, cmd.style!)
+          : cmd.action === "remove" ? removeAqueductRun(state, keys) : false;
+    if (!changed) throw Error("That aqueduct cannot change further.");
+    recomputeConnectivityAndMetrics(state);
+    return { state, label: "Edited aqueduct", undoable: true, undoKind: "terrain" };
+  } else if (cmd.kind === "transit") {
+    if (!Object.hasOwn(modeNames, cmd.mode) || typeof cmd.depot !== "string" || !Array.isArray(cmd.stops) ||
+        cmd.stops.length > 24 || !cmd.stops.every(s => typeof s === "string")) throw Error("Choose a service and valid stops.");
+    const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24));
+    if (!line) throw Error("This service cannot be started.");
+    recomputeConnectivityAndMetrics(state);
+    return { state, label: "Started " + modeNames[cmd.mode] + " service", undoable: false };
+  } else if (cmd.kind === "group-move") {
+    selection(state, cmd.ids);
+    if (!sitePoint(cmd) || !relocateGroup(state, cmd.ids, cmd.gx, cmd.gz).valid) throw Error("That group does not fit there.");
+    label = "Moved " + cmd.ids.length + " elements";
+  } else if (cmd.kind === "group-upgrade") {
+    selection(state, cmd.ids);
+    if (!upgradeGroup(state, cmd.ids).upgraded) throw Error("This group cannot upgrade.");
+    label = "Upgraded group";
+  } else if (cmd.kind === "group-demolish") {
+    const elements = selection(state, cmd.ids);
+    if (elements.some(el => state.infrastructure?.spans[`${el.gx},${el.gz}`])) throw Error("Use Public Works to change established crossings.");
+    removePlacedElements(state, new Set(cmd.ids));
+    label = "Removed " + cmd.ids.length + " elements";
+  } else if (cmd.kind === "style") {
+    selection(state, cmd.ids);
+    const choice = cmd.choice;
+    if (!choice || !["set", "next", "mix"].includes(choice.kind) || (choice.defId !== undefined && !Object.hasOwn(ELEMENT_BY_ID, choice.defId)) ||
+        (choice.kind === "set" && (!Number.isSafeInteger(choice.variant) || choice.variant < 0 || choice.variant > 64))) throw Error("Choose a valid style.");
+    if (!restyleGroup(state, cmd.ids, choice)) throw Error("Those styles were already applied.");
+    label = "Changed styles";
+  } else if ("id" in cmd && ["move", "rotate", "demolish", "maintain", "upgrade"].includes(cmd.kind)) {
+    label = editSingle(state, cmd);
+  } else {
+    throw Error("This edit is unavailable on this shared island.");
+  }
+  recomputeConnectivityAndMetrics(state);
+  if (cmd.kind === "maintain") return { state, label, undoable: false };
+  const previousJournal = state.constructionHistory;
+  rememberBuildingEdit(before, state, label);
+  return { state, label, undoable: state.constructionHistory !== previousJournal, undoKind: "building" };
+}
