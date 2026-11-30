@@ -16,7 +16,7 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculptGesture, sculptDab, endSculptGesture, aqueductRunAt, aqueductRunInfo, shiftAqueductRun, styleAqueductRun, removeAqueductRun, type GridPoint, type InfrastructureTool, type SculptGesture } from "./game/terrain";
+import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductRunAt, aqueductRunInfo, shiftAqueductRun, styleAqueductRun, removeAqueductRun, type GridPoint, type InfrastructureTool, type SculptSession } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { AqueductCard, AQUEDUCT_STONES } from "./components/AqueductCard";
@@ -29,9 +29,15 @@ import { EXAMPLE_WORLDS, createExampleWorld, type ExampleMode, type ExampleWorld
 import { loadModeState, modeSaveRecords, persistMode, readExampleRoute, resumeIsland, lastActiveSlot, islandSaveKey } from "./game/activeIsland";
 import { createCanalDistrict } from "./game/canalDistrict";
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Move, Plus, RotateCcw, RotateCw, ShieldAlert, Trash2, Undo2, Waves, X } from "lucide-react";
+import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Move, Plus, RotateCcw, RotateCw, ShieldAlert, Trash2, Undo2, Users, Waves, X } from "lucide-react";
 import { settleStreetFacing } from "./game/streetFacing";
 import { GameDialog } from "./components/GameDialog";
+import { SharedIslandSession, type SharedIslandNavigation } from "./components/SharedIslandSession";
+import { SharedIslandsLobby } from "./components/SharedIslandsLobby";
+import { SharedIslandCrew } from "./components/SharedIslandCrew";
+import { SharedIslandMarkers } from "./components/SharedIslandMarkers";
+import type { SharedIslandConnection, SharedMapMarker, SharedPoint } from "./game/useSharedIsland";
+import type { SharedCommand, SharedSculptDab } from "./game/sharedIsland";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
 import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
 import { BottomNav, type NavSheet } from "./components/BottomNav";
@@ -203,16 +209,37 @@ function pickAdjacentNetworkVariant(elements: PlacedElement[], gx: number, gz: n
 
 const idleBrush = (b: BuildBrush): BuildBrush => ({...b, kind: "none", defId: undefined, movingElementId: undefined, movingGroupIds: undefined, groupDestination: undefined});
 
-export const App: React.FC = () => {
+export const App: React.FC = () =>
+  <SharedIslandSession>{(sharedNavigation, shared) =>
+    <IslandGame key={shared?.room?.id ?? "private"} sharedNavigation={sharedNavigation} shared={shared} />
+  }</SharedIslandSession>;
+
+function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIslandNavigation; shared?: SharedIslandConnection }) {
+  const sharedRef = useRef(shared);
+  sharedRef.current = shared;
+  const [sharedLobbyOpen, setSharedLobbyOpen] = useState(false);
+  const [sharedCrewOpen, setSharedCrewOpen] = useState(false);
+  const [showPlayerMarkers, setShowPlayerMarkers] = useState(true);
+  const sharedMode = Boolean(shared);
+  const sharedNotice = shared?.notice;
+  const sharedCanEdit = !shared || (shared.status === "live" && !shared.pending && shared.room?.role !== "visitor");
+  const sharedCanManage = !shared || shared.room?.role === "owner";
   useStoreAccess();
   const [shop,setShop]=useState<string|null>(()=>new URLSearchParams(location.search).has("purchase")?"":null);
   const gate=(product:string|undefined)=>{if(islandProductAvailable(product))return true;setShop(product??"");return false;};
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PixelWorldRenderer | null>(null);
 
-  const [initialIsland]=useState(()=>resumeAccessibleIsland(location.hash));
-  const [gameState, setGameState] = useState<GameState>(() => unlockSky(initialIsland.city));
+  const [initialIsland]=useState(() => shared?.snapshot ?
+    { city: shared.snapshot.world, slot: null } : resumeAccessibleIsland(location.hash));
+  const [gameState, setGameState] = useState<GameState>(() => shared ? initialIsland.city : unlockSky(initialIsland.city));
   const stateRef = useRef<GameState>(gameState);
+  const sharedWorld = shared?.snapshot?.world;
+  useEffect(() => {
+    if (!sharedWorld) return;
+    stateRef.current = sharedWorld;
+    setGameState(sharedWorld);
+  }, [sharedWorld]);
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(() => initialIsland.slot);
   const activeSave = useRef<{ index: number; name: string } | null>(null);
   if (activeSlotIndex !== null && activeSave.current === null) {
@@ -234,6 +261,7 @@ export const App: React.FC = () => {
   const [deviceNotice,setDeviceNotice]=useState(deviceIssue);
   useEffect(()=>onDeviceChange(()=>setDeviceNotice(deviceIssue())),[]);
   const saveModeState = useCallback((state: GameState) => {
+    if (sharedRef.current) return false;
     const ok = persistMode(state);
     setSaveError(!ok);
     if (ok) scheduleAccountSync();
@@ -253,6 +281,7 @@ export const App: React.FC = () => {
     if (ok) scheduleAccountSync();
   }));
   const saveActiveMode = useCallback((state: GameState) => {
+    if (sharedRef.current) return false;
     islandAutosave.cancel();
     captureView(state);
     const named = activeSave.current;
@@ -270,7 +299,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const route = new URLSearchParams(location.hash.slice(1));
-    if (!gameState.exampleWorldId && !route.has("world")) return;
+    if (sharedRef.current || !gameState.exampleWorldId && !route.has("world")) return;
     if (gameState.exampleWorldId && activeSlotIndex === null) route.set("world", gameState.exampleWorldId);
     else route.delete("world");
     if (gameState.exampleWorldId && activeSlotIndex === null && gameState.mode === "real") route.set("mode", "real");
@@ -471,8 +500,10 @@ export const App: React.FC = () => {
   const [sculptKind,setSculptKind]=useState<LandKind>("raise");
   const [sculptDrag,setSculptDrag]=useState<{cost:number}|null>(null);
   const [sculptNotice,setSculptNotice]=useState<{text:string;bad?:boolean}|undefined>();
-  const liveSculpt=useRef<{draft:GameState;g:SculptGesture}|null>(null);
-  const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],stamp:boolean)=>void;end:()=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
+  const liveSculpt=useRef<SculptSession|null>(null);
+  const liveRoomStroke = useRef<{ revision: number; tool: InfrastructureTool; dabs: SharedSculptDab[] } | null>(null);
+  const sculptCostShown=useRef(0);
+  const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],dt:number)=>void;end:(cancelled:boolean)=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
   const [aqueductKeys,setAqueductKeys]=useState<string[]|null>(null);
   const openSculptRef=useRef<()=>void>(()=>{});
   const [pendingRoadStroke, setPendingRoadStroke] = useState<PendingNetworkStroke | null>(null);
@@ -490,6 +521,7 @@ export const App: React.FC = () => {
     setMapBuildingPulse(undefined);
     const world = rendererRef.current;
     if (!world) return;
+    world.cancelSculptGesture();
     const restored = world.restoreCameraView(state.cameraView);
     if (!restored) {
       const example = EXAMPLE_WORLDS.find(w => w.id === state.exampleWorldId);
@@ -535,6 +567,9 @@ export const App: React.FC = () => {
     window.clearTimeout(timers.get(t.id));
     timers.set(t.id,window.setTimeout(()=>{setUiToasts(list=>list.filter(x=>x.id!==t.id));timers.delete(t.id);},ms));
   },[]);
+  useEffect(() => {
+    if (sharedNotice) showToast({ id: "shared-update", title: sharedNotice });
+  }, [sharedNotice, showToast]);
   const undoRef=useRef<()=>void>(()=>{});
   const demolishRef=useRef<(ids:string[])=>void>(()=>{});
   const ringObserverRef = useRef<((pos: SelectionRingProjection | null) => void) | null>(null);
@@ -665,7 +700,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const receive = () => {
       const player = currentPlayer();
-      if (!player) return;
+      if (!player || sharedRef.current) return;
       const state = stateRef.current;
       const named = activeSave.current;
       const key = named ? slotKey(named.index) : islandSaveKey(state);
@@ -686,22 +721,39 @@ export const App: React.FC = () => {
   const navigation=useRef({sheet,morePage,pendingWorks,pendingRoadStroke,bulkSelectMode,dispatchTarget,worksTool,inspectorDetailOpen,quickBuild,quickDrawerOpen});
   navigation.current={sheet,morePage,pendingWorks,pendingRoadStroke,bulkSelectMode,dispatchTarget,worksTool,inspectorDetailOpen,quickBuild,quickDrawerOpen};
 
+  const submitShared = useCallback((command: SharedCommand, base?: number): boolean => {
+    const connection = sharedRef.current;
+    if (!connection) return false;
+    if (connection.room?.role === "visitor") {
+      showToast({ id: "shared-edit", title: "Visiting island", subtitle: "Visitors can explore and inspect. The owner can grant Builder access." });
+    } else if (!connection.edit(command, base)) {
+      showToast({ id: "shared-edit", title: connection.status === "live" ? "Saving the previous edit" : "Waiting for the shared island", tone: "alert" });
+    }
+    return true;
+  }, [showToast]);
+
   const commitState = useCallback((mutator: (draft: GameState) => void) => {
+    if (sharedRef.current) {
+      showToast({ id: "shared-edit", title: "This action is unavailable in Shared Islands" });
+      return;
+    }
     const next = cloneEditableGameState(stateRef.current);
     mutator(next);
     stateRef.current = next;
     setGameState(next);
     islandAutosave.queue();
-  }, [islandAutosave]);
+  }, [islandAutosave, showToast]);
 
   const dismissToast=useCallback((id:string)=>{
     setUiToasts(list=>list.filter(t=>t.id!==id));
-    if (stateRef.current.toasts.some(t=>t.id===id)) {
+    if (!sharedRef.current && stateRef.current.toasts.some(t=>t.id===id)) {
       commitState(draft=>{draft.toasts=draft.toasts.filter(t=>t.id!==id);});
     }
   },[commitState]);
 
-  const setSimSpeed=(v:number)=>commitState(d=>{d.playSpeed=v;simSpeedRef.current=v;});
+  const setSimSpeed = (v: number) => {
+    if (!submitShared({ kind: "speed", value: v })) commitState(d => { d.playSpeed = v; simSpeedRef.current = v; });
+  };
 
   const commitBuildingEdit = useCallback((label:string, mutate:(draft:GameState)=>void) => {
     const before=stateRef.current;
@@ -712,6 +764,7 @@ export const App: React.FC = () => {
   },[commitState]);
 
   const handleUndoBuilding = () => {
+    if (submitShared({ kind: "undo" })) return;
     setUiToasts(list=>list.filter(toast=>!toast.action));
     commitState(draft=>{
       const result=undoBuildingEdit(draft);
@@ -768,6 +821,8 @@ export const App: React.FC = () => {
             ? pickAdjacentNetworkVariant(cur.elements, gx, gz, def)
             : randomVariant(def.id);
       const charged = plan.cost;
+      if (submitShared({ kind: "place", defId: brushDef.id, points: [{ gx, gz }], rotation: curBrush.rotation,
+        faceManually: curBrush.faceManually, level: placeLevel, variant: chosenVariant })) return;
 
       const placedId = makeElementId();
       commitBuildingEdit("Place "+displayName(def.id),(draft) => {
@@ -818,7 +873,7 @@ export const App: React.FC = () => {
         selectAfterPlacement(placedId);
       }
     },
-    [commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement],
+    [commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement,submitShared],
   );
 
   // Move commit callback
@@ -828,6 +883,10 @@ export const App: React.FC = () => {
       const el = cur.elements.find((e) => e.id === elementId);
       if (!el) return;
       if (!planRelocation(cur, el, gx, gz).valid) return;
+      if (submitShared({ kind: "move", id: elementId, gx, gz })) {
+        setBrush(idleBrush);
+        return;
+      }
 
       let moved = false;
       commitBuildingEdit("Move "+ELEMENT_BY_ID[el.defId].name,(draft) => {
@@ -843,7 +902,7 @@ export const App: React.FC = () => {
       }
       setBrush((b) => ({ ...b, kind: "none", movingElementId: undefined }));
     },
-    [commitBuildingEdit],
+    [commitBuildingEdit, submitShared],
   );
 
   // Tapping an element shows the floating radial quick-menu around it and closes any screen-covering sheet.
@@ -860,7 +919,7 @@ export const App: React.FC = () => {
     const city = stateRef.current;
     const site = elementId ? city.elements.find(el => el.id === elementId) : undefined;
     const status = site ? maintenanceStatus(city, site) : "none";
-    if (site && status !== "none" && status !== "healthy") {
+    if (!sharedRef.current && site && status !== "none" && status !== "healthy") {
       commitState(draft => { maintainElement(draft, site.id); });
       showToast({id:"maintenance",title:"Maintained " + (displayName(site.defId)),subtitle:"Full service restored for free."});
     }
@@ -889,6 +948,10 @@ export const App: React.FC = () => {
 
   // Tapping an empty tile dismisses any open sheet/selection/ring first, or opens the Quick-Build Spiral Menu.
   const handleEmptyTileTap = useCallback((gx: number, gz: number) => {
+    if (sharedRef.current) {
+      setInspectPoint({ gx, gz });
+      sharedRef.current.broadcastPoint({ gx, gz });
+    }
     const hadSheet = sheetRef.current !== null;
     const hadSelection = selectedIdsRef.current.length > 0;
     const hadDeleted = deletedAnchorRef.current !== null;
@@ -980,6 +1043,7 @@ export const App: React.FC = () => {
         ? pickAdjacentNetworkVariant(cur.elements, gx, gz, def)
         : randomVariant(def.id);
       const charged = plan.cost;
+      if (submitShared({ kind: "place", defId: brushDef.id, points: [{ gx, gz }], rotation, level: placeLevel, variant: chosenVariant })) return;
       const placedId = makeElementId();
 
       commitBuildingEdit("Place " + def.name, (draft) => {
@@ -1022,7 +1086,7 @@ export const App: React.FC = () => {
       setQuickBuild(null);
       selectAfterPlacement(placedId);
     },
-    [commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast],
+    [commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
   );
 
   // Dragging 2+ road/bridge tiles holds the stretch in place with a floating checkmark to confirm (click elsewhere to cancel).
@@ -1055,6 +1119,11 @@ export const App: React.FC = () => {
       return;
     }
     const curBrush = brushRef.current;
+    if (submitShared({ kind: "place", defId: brushDef.id, points: stroke.points, level: curBrush.level,
+      rotation: curBrush.rotation, faceManually: curBrush.faceManually, variant: curBrush.variantMode >= 0 ? curBrush.variantMode : undefined })) {
+      setPendingRoadStroke(null);
+      return;
+    }
     let placedCount = 0;
     let totalSpent = 0;
     let autoBridgeName: string | null = null;
@@ -1134,7 +1203,7 @@ export const App: React.FC = () => {
     );
     for (const ev of placementEvents(brushDef)) notifyTutorial(ev);
     if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
-  }, [commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast]);
+  }, [commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast, submitShared]);
   const confirmRoadStrokeRef = useRef(handleConfirmRoadStroke);
   confirmRoadStrokeRef.current = handleConfirmRoadStroke;
 
@@ -1250,16 +1319,24 @@ export const App: React.FC = () => {
         onEmptyTileTap: handleEmptyTileTap,
         onFollowChange: setFollowedService,
         onSelectService:id=>{setReturnLine(id);openTransit();setSelectedIds([]);setDeletedAnchor(null);setSelectionUndo(null);setQuickBuild(null);},
-        onHoverInfo: setHoverInfo,
+        onHoverInfo: info => {
+          setHoverInfo(info);
+          if (info) sharedRef.current?.broadcastPoint({ gx: info.gx, gz: info.gz });
+        },
         onInspectTile: (gx,gz)=>{
           setInspectPoint({gx,gz});
           const target=targetRef.current;
-          if(target){commitState(s=>dispatchVessel(s,target,"sail",[gx,gz]));setDispatchTarget(undefined);openTransit();return true;}
+          if (target) {
+            if (!submitShared({ kind: "vessel", id: target, action: "sail", destination: [gx, gz] })) commitState(s => dispatchVessel(s, target, "sail", [gx, gz]));
+            setDispatchTarget(undefined);
+            openTransit();
+            return true;
+          }
         },
         onInfrastructureStroke: (tool,points)=>setPendingWorks({tool:{...tool},points:points.map(p=>({...p}))}),
         onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
-        onSculptDab: (path,stamp)=>sculptHandlers.current?.dab(path,stamp),
-        onSculptEnd: ()=>sculptHandlers.current?.end(),
+        onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
+        onSculptEnd: (cancelled)=>sculptHandlers.current?.end(cancelled),
         onSelectAqueduct: (gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false,
       }, recovering3D);
       rendererRef.current = world;
@@ -1291,6 +1368,7 @@ export const App: React.FC = () => {
     handleSelectElement,
     handleEmptyTileTap,
     commitState,
+    submitShared,
     restoreIslandView,
     captureView,
     showToast,
@@ -1377,6 +1455,7 @@ export const App: React.FC = () => {
 
   // Simulation loop (250ms tick, pauses active Survival timers when tab is hidden)
   useEffect(() => {
+    if (sharedRef.current) return;
     let lastMs = performance.now(), lastSave=lastMs;
     const flush=()=>saveActiveMode(stateRef.current);
     const closeSave = () => { if (flush()) void autosync(); };
@@ -1452,6 +1531,7 @@ export const App: React.FC = () => {
   }, [gameState.mode, commitState, showAutoAction]);
 
   const rotateSelected=useCallback((id:string)=>{
+    if (submitShared({ kind: "rotate", id })) return;
     commitBuildingEdit("Rotate building",(draft) => {
       const el = draft.elements.find((item) => item.id === id);
       if (!el) return;
@@ -1473,7 +1553,7 @@ export const App: React.FC = () => {
       recomputeConnectivityAndMetrics(draft);
     });
     setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
-  },[commitBuildingEdit]);
+  },[commitBuildingEdit, submitShared]);
 
   // Keyboard: B/L/C/T/M homes, R rotate, Del demolish immediately, Ctrl+Z undo, Esc steps back one level.
   useEffect(() => {
@@ -1494,6 +1574,10 @@ export const App: React.FC = () => {
           const preview = planInfrastructureStroke(stateRef.current, edit.tool, edit.points);
           if (preview.valid) {
             e.preventDefault();
+            if (submitShared({ kind: "works", tool: edit.tool, points: edit.points })) {
+              setPendingWorks(null);
+              return;
+            }
             commitBuildingEdit("Build bridge", (st) => {
               const p = applyInfrastructureStroke(st, edit.tool, edit.points);
               if (!p.valid) pushToast(st, "alert", "Public works", p.reason);
@@ -1559,12 +1643,13 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openSheet,rotateSelected,commitBuildingEdit]);
+  }, [openSheet,rotateSelected,commitBuildingEdit, submitShared]);
 
   const resetTools=()=>{setFollowedService(undefined);setMapFocus(undefined);setDispatchTarget(undefined);setPendingWorks(null);setPendingRoadStroke(null);setBulkSelectMode(false);setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
 
   // UI Handlers
   const handleSwitchMode = (mode: GameMode) => {
+    if (sharedRef.current) return false;
     if (!gate(productForMode(mode))) return false;
     resetTools();
     if(!saveActiveMode(stateRef.current))return false;
@@ -1585,6 +1670,7 @@ export const App: React.FC = () => {
   };
 
   const handleStartTutorial = (mode: GameMode, stepIndex = 0) => {
+    if (sharedRef.current) return;
     clearTutorialTimer();
     if (stateRef.current.mode !== mode) {
       if (!handleSwitchMode(mode)) return;
@@ -1616,7 +1702,7 @@ export const App: React.FC = () => {
   // New players start in the tutorial by default; returning players resume an unfinished one.
   useEffect(() => {
     const cur = stateRef.current;
-    if (cur.exampleWorldId || new URLSearchParams(location.search).has("notutorial")) return;
+    if (sharedRef.current || cur.exampleWorldId || new URLSearchParams(location.search).has("notutorial")) return;
     const p = loadTutorialProgress();
     if (!shouldAutoStartTutorial(p, cur.elements.length, cur.mode)) return;
     const mode = p?.mode && p.mode === cur.mode ? p.mode : cur.mode;
@@ -1630,6 +1716,7 @@ export const App: React.FC = () => {
     setBulkSelectMode(false);
     setQuickBuild(null);
     if (!defId) {setBrush(idleBrush);return;}
+    if (!sharedCanEdit) return;
     if (defId === "aqueduct") {
       // Aqueducts are traced like roads: drag from a spring, lake or reservoir and they arch over what they cross.
       setBrush(idleBrush);setSelectedIds([]);setInspectorDetailOpen(false);setSheetState(null);
@@ -1657,6 +1744,7 @@ export const App: React.FC = () => {
   };
 
   const handleUpgradeSelected = (id: string) => {
+    if (submitShared({ kind: "upgrade", id })) return;
     let upgraded = false;
     commitBuildingEdit("Upgrade building",(draft) => {
       const res = upgradeElementDirect(draft, id);
@@ -1669,6 +1757,7 @@ export const App: React.FC = () => {
   };
 
   const handleUpgradeGroup = () => {
+    if (selectedIds.length && submitShared({ kind: "group-upgrade", ids: selectedIds })) return;
     commitBuildingEdit("Bulk upgrade",(draft) => {
       const result = upgradeGroup(draft, selectedIds);
       const skippedCount = [...result.skipped.values()].reduce((sum, count) => sum + count, 0);
@@ -1687,6 +1776,7 @@ export const App: React.FC = () => {
   };
 
   const handleRestyleGroup = (choice: StyleChoice) => {
+    if (selectedIds.length && submitShared({ kind: "style", ids: selectedIds, choice })) return;
     let changed = 0;
     commitBuildingEdit("Bulk restyle", (draft) => {
       changed = restyleGroup(draft, selectedIds, choice);
@@ -1723,12 +1813,17 @@ export const App: React.FC = () => {
       showToast({id: "bulk-move", title: "Move blocked", subtitle: plan.reason, tone: "alert"});
       return;
     }
+    if (submitShared({ kind: "group-move", ids: [...movingGroupIds], gx: groupDestination[0], gz: groupDestination[1] })) {
+      setBrush(idleBrush);
+      return;
+    }
     commitBuildingEdit("Bulk move", draft => { relocateGroup(draft, movingGroupIds, ...groupDestination); });
     setBrush(idleBrush);
     showToast({id: "bulk-move", title: `Moved ${plan.targets.length} ${plan.targets.length === 1 ? "item" : "items"}`});
   };
 
   const handleMaintainSelected = (id: string) => {
+    if (submitShared({ kind: "maintain", id })) return;
     commitState((draft) => {
       const site = draft.elements.find(element => element.id === id);
       if (!site) return;
@@ -1751,6 +1846,9 @@ export const App: React.FC = () => {
     id: string,
     patch: { level?: number; variant?: number | "next"; rotation?: number },
   ) => {
+    if (patch.level !== undefined && submitShared({ kind: "level", id, level: patch.level })) return;
+    if (patch.variant !== undefined && submitShared({ kind: "style", ids: [id],
+      choice: patch.variant === "next" ? { kind: "next" } : { kind: "set", variant: patch.variant } })) return;
     let mutated = false;
     commitBuildingEdit("Change building",(draft) => {
       const el = draft.elements.find((item) => item.id === id);
@@ -1777,6 +1875,7 @@ export const App: React.FC = () => {
   };
 
   const demolish = (ids: string[]) => {
+    if (ids.length && submitShared(ids.length === 1 ? { kind: "demolish", id: ids[0] } : { kind: "group-demolish", ids })) return;
     const set = new Set(ids);
     const removed = stateRef.current.elements.filter((e) => set.has(e.id));
     if (removed.length === 0) return;
@@ -1819,6 +1918,7 @@ export const App: React.FC = () => {
   demolishRef.current = demolish;
 
   const handleRingUndo = () => {
+    if (submitShared({ kind: "undo" })) return;
     const anchor = deletedAnchor;
     let restored = false;
     commitState((draft) => {
@@ -1839,6 +1939,7 @@ export const App: React.FC = () => {
   };
 
   const handleResetCurrentIsland = () => {
+    if (sharedRef.current) { setConfirmResetOpen(false); return; }
     resetTools();
     const previous = stateRef.current;
     const fresh = previous.exampleWorldId ? createExampleWorld(previous.exampleWorldId, previous.mode === "real" ? "real" : "god") : createInitialGameState(previous.mode);
@@ -1985,9 +2086,10 @@ export const App: React.FC = () => {
     scheduleAccountSync();
   };
   // Clock, weather and wind are sandbox controls: in real and survival the sky runs on its own.
-  const envLocked = () => stateRef.current.mode !== "god";
+  const envLocked = () => stateRef.current.mode !== "god" || !sharedCanManage;
   const handleSetTimeOfDay = (hour: number) => {
     if (envLocked()) return;
+    if (submitShared({ kind: "weather", patch: { timeOfDay: hour } })) return;
     commitState((draft) => {
       draft.timeOfDay = hour;
       recomputeConnectivityAndMetrics(draft);
@@ -1996,6 +2098,7 @@ export const App: React.FC = () => {
 
   const handleToggleTimeLocked = () => {
     if (envLocked()) return;
+    if (submitShared({ kind: "weather", patch: { timeLocked: !stateRef.current.timeLocked } })) return;
     commitState((draft) => {
       draft.timeLocked = !draft.timeLocked;
     });
@@ -2008,6 +2111,7 @@ export const App: React.FC = () => {
 
   const handleSetWeather = (weather: WeatherKind) => {
     if (envLocked()) return;
+    if (submitShared({ kind: "weather", patch: { weather } })) return;
     commitState((draft) => {
       draft.weather = weather;
       draft.weatherTimerSec = 55;
@@ -2016,12 +2120,15 @@ export const App: React.FC = () => {
 
   const handleToggleWeatherLocked = () => {
     if (envLocked()) return;
+    if (submitShared({ kind: "weather", patch: { weatherLocked: !stateRef.current.weatherLocked } })) return;
     commitState((draft) => {
       draft.weatherLocked = !draft.weatherLocked;
     });
   };
 
   const handleSetWeatherIntensity = (val: number) => {
+    if (sharedRef.current && envLocked()) return;
+    if (submitShared({ kind: "weather", patch: { weatherIntensity: val } })) return;
     commitState((draft) => {
       draft.weatherIntensity = val;
     });
@@ -2029,6 +2136,7 @@ export const App: React.FC = () => {
 
   const handleSetWindSpeed = (val: number) => {
     if (envLocked()) return;
+    if (submitShared({ kind: "weather", patch: { windSpeed: val } })) return;
     commitState((draft) => {
       draft.windSpeed = val;
     });
@@ -2121,6 +2229,7 @@ export const App: React.FC = () => {
     setWorksTool(landToolFor(kindNext,brushNext));
   };
   const openSculpt=()=>{
+    if (!sharedCanEdit) return;
     if(worksTool?.live){setWorksTool(null);return;}
     openSheet(null);
     armSculpt();
@@ -2134,38 +2243,55 @@ export const App: React.FC = () => {
   };
   openSculptRef.current=openSculpt;
   sculptHandlers.current={
+    // A gesture works on its own copy of the ground and is drawn straight from it; the city is written once, at the end.
     start:(vx,vz)=>{
       const tool=worksToolRef.current,cur=stateRef.current;
-      if(!tool?.live||cur.gameOver)return false;
-      // Voxel patches are copied on write, so the working copy shares them: only tiles the brush touches redraw.
-      const draft=cloneEditableGameState(cur);
-      const g=beginSculptGesture(draft,tool,vx,vz);
-      if("reason" in g){setSculptNotice({text:g.reason,bad:true});return false;}
-      liveSculpt.current={draft,g};
-      setSculptDrag({cost:0});
+      if(!tool?.live||cur.gameOver||!sharedCanEdit)return false;
+      const session=beginSculpt(cur,tool,vx,vz);
+      if("reason" in session){setSculptNotice({text:session.reason,bad:true});return false;}
+      liveSculpt.current=session;
+      liveRoomStroke.current = sharedRef.current ? { revision: sharedRef.current.snapshot?.revision ?? 0, tool, dabs: [] } : null;
+      sculptCostShown.current=0;
       return true;
     },
-    dab:(path,stamp)=>{
-      const live=liveSculpt.current;
-      if(!live)return;
-      const went=sculptDab(live.draft,live.g,path,stamp);
-      if(!went&&live.g.stopped)setSculptNotice({text:live.g.stopped,bad:true});
-      rendererRef.current?.previewTerrain(live.draft);
-      setSculptDrag({cost:live.g.cost});
+    dab:(path,dt)=>{
+      const session=liveSculpt.current;
+      if(!session)return;
+      const cur=stateRef.current;
+      const wasStopped=session.stopped;
+      if (!wasStopped) liveRoomStroke.current?.dabs.push({ path, dt });
+      const dirty=dabSculpt(cur,session,path,dt);
+      if(dirty.length)rendererRef.current?.previewSculpt(session,dirty);
+      if(!wasStopped&&session.stopped)setSculptNotice({text:session.stopped,bad:true});
+      // The bar only redraws when the price changes, never once per dab.
+      const cost=sculptCost(cur,session);
+      if(cost!==sculptCostShown.current){sculptCostShown.current=cost;setSculptDrag({cost});}
     },
-    end:()=>{
-      const live=liveSculpt.current;
+    end:(cancelled)=>{
+      const session=liveSculpt.current;
+      const roomStroke = liveRoomStroke.current;
       liveSculpt.current=null;
-      setSculptDrag(null);
-      if(!live)return;
-      endSculptGesture(live.draft,live.g);
-      if(!live.g.before.size)return;
+      liveRoomStroke.current = null;
+      if(sculptCostShown.current){sculptCostShown.current=0;setSculptDrag(null);}
+      const world=rendererRef.current;
+      world?.endSculptPreview();
+      if(!session)return;
+      if(cancelled){
+        if(session.stopped)setSculptNotice(undefined);
+        return;
+      }
+      if(!session.changedTiles.size)return;
+      if (roomStroke) {
+        submitShared({ kind: "live-sculpt", tool: roomStroke.tool, dabs: roomStroke.dabs }, roomStroke.revision);
+        return;
+      }
       commitState(d=>{
-        d.infrastructure=live.draft.infrastructure;
-        if(live.g.cost)transfer(d,"treasury","outside",live.g.cost,"Public works");
-        recomputeConnectivityAndMetrics(d);
+        if(commitSculpt(d,session)>=0)recomputeConnectivityAndMetrics(d);
       });
-      if(!live.g.stopped)setSculptNotice(undefined);
+      // Draw the finished ground in the same frame the preview goes away.
+      world?.syncState(stateRef.current,selectedIdsRef.current);
+      if(session.commitError)setSculptNotice({text:session.commitError,bad:true});
+      else if(!session.stopped)setSculptNotice(undefined);
     },
     aqueduct:(gx,gz)=>{
       if(worksToolRef.current||bulkSelectMode)return false;
@@ -2206,6 +2332,7 @@ export const App: React.FC = () => {
     }
   };
   const snapshot=(s:GameState)=>{
+    if (sharedRef.current) return false;
     try{writePlayerItem("pixel_civ_lab_snapshot",JSON.stringify({...s,toasts:[]}));setHasSnapshot(true);return true;}
     catch{showToast({id:"snap",title:"Snapshot could not be saved",subtitle:"Free a save slot or browser storage, then try again.",tone:"alert"});return false;}
   };
@@ -2217,7 +2344,7 @@ export const App: React.FC = () => {
     setSelectedIds([]);leaveNamedIsland();setWorksTool(null);rendererRef.current?.followService();openMore("god");
   };
   const activeExample = EXAMPLE_WORLDS.find(world => world.id === gameState.exampleWorldId);
-  const openExamples = () => { setSheetState(null); setExamplesOpen(true); };
+  const openExamples = () => { if (!sharedRef.current) { setSheetState(null); setExamplesOpen(true); } };
   const visitExample = (id: ExampleWorldId, mode: ExampleMode, viewIndex?: number, linkedEra?: string | null) => {
     const previous = stateRef.current;
     if (!saveActiveMode(previous)) return;
@@ -2247,6 +2374,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
   const openRailYard=()=>{
+    if (sharedRef.current) return;
     try {
       const {state:next,depot}=visitPracticeRailway(stateRef.current);
       stateRef.current=next;
@@ -2356,7 +2484,7 @@ export const App: React.FC = () => {
           valid: worksPreview.valid,
           onConfirm: () => {
             const edit = pendingWorks;
-            editCity((st) => {
+            if (!submitShared({ kind: "works", tool: edit.tool, points: edit.points })) editCity((st) => {
               const p = applyInfrastructureStroke(st, edit.tool, edit.points);
               if (!p.valid) pushToast(st, "alert", "Public works", p.reason);
             }, "Build bridge");
@@ -2368,7 +2496,7 @@ export const App: React.FC = () => {
   const placing=!!(brushDef||movingEl||brush.movingGroupIds||worksTool||pendingWorks||dispatchTarget);
   const mapTile = ({gx,gz}:GridPoint) => {
     if (dispatchTarget) {
-      commitState(draft=>dispatchVessel(draft,dispatchTarget,"sail",[gx,gz]));
+      if (!submitShared({ kind: "vessel", id: dispatchTarget, action: "sail", destination: [gx, gz] })) commitState(draft => dispatchVessel(draft, dispatchTarget, "sail", [gx, gz]));
       setDispatchTarget(undefined);
       openTransit();
       return;
@@ -2520,7 +2648,7 @@ export const App: React.FC = () => {
     }),
     [selectedIds, gameState.elements],
   );
-  const canManualEdit = gameState.mode !== "idle" && gameState.mode !== "manager";
+  const canManualEdit = sharedCanEdit && gameState.mode !== "idle" && gameState.mode !== "manager";
   const startBulkSelect = (initialFilter: BulkSelectFilter = "all", keepSelection = false) => {
     setSheetState(null);
     setWorksTool(null);
@@ -2733,7 +2861,20 @@ export const App: React.FC = () => {
   );
   const currentStageMeta = STAGES[Math.max(0, Math.min(STAGES.length - 1, gameState.currentStage - 1))];
   const autoVisibleNav: NavSheet[] | undefined = activeTutorialStep?.visibleNav
-    ?? (gameState.mode === "idle" || gameState.mode === "manager" ? ["layers", "city", "more"] : undefined);
+    ?? (gameState.mode === "idle" || gameState.mode === "manager" || shared?.room?.role === "visitor" ? ["layers", "city", "more"] : undefined);
+
+  const openSharedLobby = () => { setSheetState(null); setSavesModalOpen(false); setSharedLobbyOpen(true); };
+  const sharedPoint: SharedPoint | null = selected ? { gx: selected.gx, gz: selected.gz } : inspectPoint ?? hoverInfo;
+
+  const sharedMarkers: SharedMapMarker[] = [
+    ...(showPlayerMarkers ? shared?.points.map(point => ({
+      ...point, id: point.user + (point.ping ? "-ping" : "-cursor"),
+      label: shared.room?.members.find(member => member.id === point.user)?.name ?? "Player",
+    })) ?? [] : []),
+    ...(shared?.room?.projects.filter(project => !project.completedAt).map(project => ({
+      id: project.id, label: project.title, gx: project.gx, gz: project.gz, ping: true,
+    })) ?? []),
+  ];
 
   const activeSheetKey = showInspector && selected && selectedDef
     ? `inspector:${selected.id}`
@@ -2750,9 +2891,12 @@ export const App: React.FC = () => {
       {mapFallback && <IslandMapFallback key={gameState.mode + (gameState.exampleWorldId ?? "")} state={gameState} focus={gameState.mode === "idle" && !followGrowth ? undefined : mapFocus} buildingPulse={mapBuildingPulse}
             recovering3D={recovering3D} onRetry3D={() => setGraphics(current => current === "map" ? "retrying" : current)}
             startAt={activeExample?.viewpoints[gameState.exampleViewpoint ?? -1] ?? activeExample?.camera}
-            following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap} draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
-            ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
+            following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap}
+            draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
+            onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
+            sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
 
+      {!mapFallback && sharedMarkers.length > 0 && <SharedIslandMarkers markers={sharedMarkers} renderer={rendererRef} />}
       {showHud && (
         <Hud
           state={gameState}
@@ -2780,6 +2924,16 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      {shared && !hideChrome && !sheet && !ringOpen && <div className="pc-shared-control">
+        <Button small label={shared.status === "live" ? (shared.pending ? "Saving…" : "Crew") : "Reconnect"}
+          icon={<Users size={18} />} onClick={() => setSharedCrewOpen(true)} />
+      </div>}
+      {shared && sharedCrewOpen && <SharedIslandCrew connection={shared} regionEnabled={sharedNavigation.regionEnabled} point={sharedPoint}
+        showPlayerMarkers={showPlayerMarkers} onTogglePlayerMarkers={() => setShowPlayerMarkers(value => !value)}
+        onFocus={point => {
+          if (rendererRef.current) rendererRef.current.focusGrid(point.gx, point.gz, 33);
+          else setMapFocus([point.gx, point.gz]);
+        }} onLeave={sharedNavigation.leave} onClose={() => setSharedCrewOpen(false)} />}
       {!hideChrome && !ringOpen && gameState.mode === "idle" && (
         <IdleModeBanner
           stage={gameState.currentStage}
@@ -2861,22 +3015,34 @@ export const App: React.FC = () => {
         <Button label="Cancel" onClick={()=>setBrush(idleBrush)}/>
       </PlacementBar>}
       {worksTool?.live&&!pendingWorks&&sheet!=="sculpt"&&(
-        <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} dragging={!!sculptDrag} runningCost={sculptDrag?.cost??0}
+        <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} runningCost={sculptDrag?.cost??0}
           perTile={buildingCharges(gameState)?3+2*(worksTool.depth??1):0}
-          canUndo={Boolean(gameState.infrastructure?.undo.length)} canRedo={canRedoInfrastructure(gameState)} notice={sculptNotice}
+          canUndo={shared ? shared.snapshot?.undoActor === shared.room?.self : Boolean(gameState.infrastructure?.undo.length)}
+          canRedo={shared ? shared.snapshot?.redoActor === shared.room?.self : canRedoInfrastructure(gameState)} notice={sculptNotice}
           onKind={k=>armSculpt(k,sculptBrush)} onBrush={setBrushPart}
-          onUndo={()=>editCity(d=>{if(!undoInfrastructure(d))pushToast(d,"alert","Undo","Something was built on that ground since, so it can't be undone.");})}
-          onRedo={()=>editCity(d=>{if(!redoInfrastructure(d))pushToast(d,"alert","Redo","Not enough money to redo that.");})}
+          onUndo={()=>{if (!submitShared({ kind: "undo", scope: "terrain" })) editCity(d=>{if(!undoInfrastructure(d))pushToast(d,"alert","Undo","Something was built on that ground since, so it can't be undone.");});}}
+          onRedo={()=>{if (!submitShared({ kind: "redo", scope: "terrain" })) editCity(d=>{if(!redoInfrastructure(d))pushToast(d,"alert","Redo","Not enough money to redo that.");});}}
           onDone={()=>{setWorksTool(null);setSculptNotice(undefined);}}
           onAdvanced={gameState.mode==="god"?()=>{setWorksTool(null);openWorks();}:undefined}
           onNotice={(text,bad)=>setSculptNotice({text,bad})}/>
       )}
       {aqueductInfo&&aqueductKeys&&!worksTool&&!sheet&&(
         <AqueductCard info={aqueductInfo}
-          onShift={delta=>editCity(d=>{shiftAqueductRun(d,aqueductKeys,delta);})}
-          onStyle={style=>editCity(d=>{styleAqueductRun(d,aqueductKeys,style);})}
+          onShift={delta=>{
+            const [gx, gz] = aqueductKeys[0].split(",").map(Number);
+            if (!submitShared({ kind: "aqueduct", gx, gz, action: "shift", delta })) editCity(d=>{shiftAqueductRun(d,aqueductKeys,delta);});
+          }}
+          onStyle={style=>{
+            const [gx, gz] = aqueductKeys[0].split(",").map(Number);
+            if (!submitShared({ kind: "aqueduct", gx, gz, action: "style", style })) editCity(d=>{styleAqueductRun(d,aqueductKeys,style);});
+          }}
           onExtend={()=>{setAqueductKeys(null);setWorksTool({...worksToolFor("aqueduct"),style:aqueductInfo.style});}}
-          onRemove={()=>{const keys=aqueductKeys;editCity(d=>{removeAqueductRun(d,keys);});setAqueductKeys(null);
+          onRemove={()=>{
+            const keys=aqueductKeys;
+            const [gx, gz] = keys[0].split(",").map(Number);
+            setAqueductKeys(null);
+            if (submitShared({ kind: "aqueduct", gx, gz, action: "remove" })) return;
+            editCity(d=>{removeAqueductRun(d,keys);});
             showToast({id:"aqueduct-removed",title:"Aqueduct removed",subtitle:keys.length+" tiles cleared.",action:{label:"Undo",run:()=>editCity(d=>{undoInfrastructure(d);})}});}}
           onClose={()=>setAqueductKeys(null)}/>
       )}
@@ -2966,7 +3132,7 @@ export const App: React.FC = () => {
         <span className="ui-icard-body"><span className="ui-icard-title">{worksToolLabel(pendingWorks.tool.kind)} · {worksPreview.points.length} tiles</span>
           <span className={"ui-icard-sub"+(worksPreview.valid?"":" is-bad")}>{worksPreview.valid?(worksPreview.note?"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.note:"$"+worksPreview.cost.toLocaleString()+" · "+worksPreview.affected.length+" sites affected"):worksPreview.reason}</span></span>
         <Button label="Cancel" small onClick={()=>setPendingWorks(null)}/>
-        <Button variant="primary" small label="Apply" disabled={!worksPreview.valid} onClick={()=>{const edit=pendingWorks;editCity(st=>{const p=applyInfrastructureStroke(st,edit.tool,edit.points);if(!p.valid)pushToast(st,"alert","Public works",p.reason);});setPendingWorks(null);}}/>
+        <Button variant="primary" small label="Apply" disabled={!worksPreview.valid} onClick={()=>{const edit=pendingWorks;if(!submitShared({kind:"works",tool:edit.tool,points:edit.points}))editCity(st=>{const p=applyInfrastructureStroke(st,edit.tool,edit.points);if(!p.valid)pushToast(st,"alert","Public works",p.reason);});setPendingWorks(null);}}/>
         {worksPreview.valid&&passagePreview.length>0&&<small>{passagePreview.join(" ")}</small>}
       </div>}
       {dispatchTarget&&<PlacementBar label="Send vessel" title="Choose a destination" subtitle="Tap the water where this vessel should sail">
@@ -3016,7 +3182,7 @@ export const App: React.FC = () => {
           treeElements={quickTreeElements}
           exactParentOrder={quickMenuPrefs.exactParentOrder}
           quickSculptPrefs={quickMenuPrefs.quickSculpt}
-          canUndoSculpt={Boolean(gameState.infrastructure?.undo.length)}
+          canUndoSculpt={shared ? shared.snapshot?.undoActor === shared.room?.self : Boolean(gameState.infrastructure?.undo.length)}
           onPickSculptTool={(toolId: QuickSculptToolId) => {
             const qs = quickMenuPrefsRef.current.quickSculpt;
             const base = defaultSculptTool(toolId);
@@ -3039,12 +3205,13 @@ export const App: React.FC = () => {
               if (landTool(toolId)?.stamp && !sculptLockStage(stateRef.current, toolId, sculptBrush)) {
                 const tool = landToolFor(toolId, sculptBrush);
                 const vx = gx * VOXELS_PER_TILE + 8, vz = gz * VOXELS_PER_TILE + 8;
-                editCity((st) => {
-                  const g = beginSculptGesture(st, tool, vx, vz);
-                  if ("reason" in g) return;
-                  sculptDab(st, g, [{ vx, vz }], true);
-                  endSculptGesture(st, g);
-                  if (g.stopped) pushToast(st, "alert", "Sculpt", g.stopped);
+                const dabs = [{ path: [{ vx, vz }], dt: 0.1 }];
+                if (!submitShared({ kind: "live-sculpt", tool, dabs })) editCity((st) => {
+                  const session = beginSculpt(st, tool, vx, vz);
+                  if ("reason" in session) return;
+                  dabSculpt(st, session, [{ vx, vz }], 0.1);
+                  if (session.stopped) pushToast(st, "alert", "Sculpt", session.stopped);
+                  else if (commitSculpt(st, session) < 0 && session.commitError) pushToast(st, "alert", "Sculpt", session.commitError);
                 });
               }
               setSculptNotice({ text: landTool(toolId)?.hint ?? "" });
@@ -3057,8 +3224,9 @@ export const App: React.FC = () => {
             }
             const vx = quickBuild.gx * VOXELS_PER_TILE + 8;
             const vz = quickBuild.gz * VOXELS_PER_TILE + 8;
-            editCity((st) => {
-              const res = applyInfrastructureStroke(st, configured, [{ gx: quickBuild.gx, gz: quickBuild.gz, vx, vz }]);
+            const points = [{ gx: quickBuild.gx, gz: quickBuild.gz, vx, vz }];
+            if (!submitShared({ kind: "works", tool: configured, points })) editCity((st) => {
+              const res = applyInfrastructureStroke(st, configured, points);
               if (!res.valid && res.reason) {
                 pushToast(st, "alert", "Quick Sculpt", res.reason);
               }
@@ -3074,7 +3242,7 @@ export const App: React.FC = () => {
             const idx = sizes.findIndex((b) => b.id === sculptBrush.size);
             setBrushPart({ size: sizes[(idx + 1) % sizes.length].id });
           }}
-          onUndoSculpt={() => editCity((d) => { undoInfrastructure(d); })}
+          onUndoSculpt={() => { if (!submitShared({ kind: "undo", scope: "terrain" })) editCity(d => { undoInfrastructure(d); }); }}
           onCustomizeQuickSculpt={() => {
             setQuickBuild(null);
             setFocusQuickSculptConfig((c) => c + 1);
@@ -3189,6 +3357,7 @@ export const App: React.FC = () => {
           <CitySheet {...sheetProps} height="viewport" state={gameState} tab={cityTab} onTab={t=>{setCityTab(t);if(t==="transit")notifyTutorial("open_transit");}} mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
             onLocateUnconnected={locateUnconnected} onFix={openFix} onShowLayer={showLayer} onShowPanel={showPanel} onMaintainAll={()=>{trackDrawerAction("repair_all",0.5);handleMaintainAll();}}
             transitProps={{
+              sharedEdit: sharedMode ? submitShared : undefined,
               onPickDestination:id=>{setDispatchTarget(id);setSheetState(null);},
               onFollow:id=>{
                 if (rendererRef.current) rendererRef.current.followService(id);
@@ -3242,12 +3411,17 @@ export const App: React.FC = () => {
             savedEra={savedEra} onClosePeriod={()=>setPreviewEra(null)}
             periodPicker={<PeriodPicker stage={gameState.currentStage} saved={savedEra} selected={requestedEra} locked={!gameState.exampleWorldId && !islandProductAvailable(productForEra(requestedEra))} ready={eraReady} error={eraError}
               originalNames={gameState.showOriginalNames === true} onSelect={value=>{setEraError("");setPreviewEra(value);}}
-              onApply={() => { if(!eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra))))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
+              onApply={() => {
+                if (!sharedCanManage || !eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra)))) return;
+                if (!submitShared({ kind: "era", era: requestedEra })) commitState(draft => { draft.appearanceEra = requestedEra; });
+                setPreviewEra(null);
+              }}
               onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onStopTutorial={()=>stopTutorial(false)}/>
         ) : sheet==="more" ? (
           <MoreSheet onShop={()=>setShop("")} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
-            onSaves={()=>{trackDrawerAction("save_slots",0.5);setSheetState(null);setSlotError("");setSaveSlots(loadSaveSlots());setSavesModalOpen(true);}} onExamples={openExamples}
+            onSharedIslands={sharedNavigation.enabled && !sharedMode ? openSharedLobby : undefined}
+            onSaves={()=>{if (sharedMode) { setSharedCrewOpen(true); return; } trackDrawerAction("save_slots",0.5);setSheetState(null);setSlotError("");setSaveSlots(loadSaveSlots());setSavesModalOpen(true);}} onExamples={openExamples}
             onOpenHandbook={()=>{trackDrawerAction("handbook",0.5);openSheet(null);setGuideModal({kind:"unified",atlasRoute:{tab:"course"}});}}
             onOpenPixBuilder={()=>{trackDrawerAction("pix_advise",0.5);openPixStudio();}}
             onChangeMode={m=>{trackDrawerAction("game_mode",0.5);stopTutorial(false);if(handleSwitchMode(m))openSheet(null);}} onCopyIsland={()=>{stopTutorial(false);copyIsland();}}
@@ -3273,12 +3447,19 @@ export const App: React.FC = () => {
       {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():openSheet(id,true)} badges={{city:issues.length}}
         visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={ringOpen}/>}
 
-      {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity}
+      {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity} sharedEdit={sharedMode ? submitShared : undefined}
         onClose={()=>setRailSite(undefined)} onFocus={e=>{setRailSite(undefined);setSheetState(null);focusSite(e.id);}}
         onTrack={e=>{setRailSite(undefined);rendererRef.current?.focusElement(e.id);handleSelectBrushDef("train_tracks");}}/>}
       {examplesOpen && <ExampleIslands current={gameState.exampleWorldId} currentMode={gameState.mode === "real" ? "real" : "god"} onOpen={visitExample} onClose={()=>setExamplesOpen(false)}
         error={saveError} onReturn={()=>{if(handleSwitchMode(stateRef.current.exampleReturnMode ?? "god"))setExamplesOpen(false);}}/>}
-      <SaveSlotsModal onShop={setShop} open={savesModalOpen} slots={saveSlots} activeSlotIndex={activeSlotIndex} currentState={gameState} saveKey={islandSaveKey(gameState)} deviceError={deviceNotice || (saveError ? "Could not save to this device." : "")}
+      {sharedLobbyOpen && <SharedIslandsLobby current={gameState} saves={saveSlots}
+        onDismiss={() => setSharedLobbyOpen(false)} onOpen={route => {
+          if (!saveActiveMode(stateRef.current)) return;
+          setSharedLobbyOpen(false);
+          sharedNavigation.open(route);
+        }}
+        onSignIn={() => { setSharedLobbyOpen(false); openMore("account"); }} />}
+      <SaveSlotsModal onShop={setShop} onSharedIslands={sharedNavigation.enabled ? openSharedLobby : undefined} open={savesModalOpen && !sharedMode} slots={saveSlots} activeSlotIndex={activeSlotIndex} currentState={gameState} saveKey={islandSaveKey(gameState)} deviceError={deviceNotice || (saveError ? "Could not save to this device." : "")}
         onClose={() => setSavesModalOpen(false)} onAddSlot={handleAddSaveSlot} onSaveToSlot={handleSaveToSlot} onLoadSlot={handleLoadSlot} error={slotError}
         onRenameSlot={handleRenameSlot} onDeleteSlot={handleDeleteSlot}
         linkedWorlds={linkedWorlds} onImportWorld={handleImportWorld} onExportWorld={handleExportWorld}/>

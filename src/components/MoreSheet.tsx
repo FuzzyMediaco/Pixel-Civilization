@@ -25,7 +25,7 @@ import { PWAInstallRow } from "./PWAInstallRow";
 import { BottomSheet, Button, ListRow } from "./ui";
 
 export type CursorBehavior = "auto" | "select" | "place";
-export type MorePage = "view" | "mode" | "god" | "settings" | "account" | "tutorial" | "downloads" | null;
+export type MorePage = "view" | "mode" | "god" | "settings" | "account" | "tutorial" | "downloads" | "islands" | null;
 
 const MODES: { id: GameMode; title: string; desc: string }[] = [
   { id: "god", title: "God", desc: "Sandbox: free building, terrain sculpting, weather & clock." },
@@ -42,6 +42,7 @@ const TITLES: Record<Exclude<MorePage, null>, string> = {
   account: "Account",
   tutorial: "Tutorial",
   downloads: "Downloads",
+  islands: "Islands",
 };
 
 export function MoreSheet({
@@ -54,6 +55,7 @@ export function MoreSheet({
   slotCount,
   onSaves,
   onExamples,
+  onSharedIslands,
   onOpenHandbook,
   onShop,
   onOpenPixBuilder,
@@ -76,6 +78,7 @@ export function MoreSheet({
   slotCount: number;
   onSaves: () => void;
   onExamples: () => void;
+  onSharedIslands?: () => void;
   onOpenHandbook: () => void;
   onShop:()=>void;
   onOpenPixBuilder?: () => void;
@@ -152,7 +155,7 @@ export function MoreSheet({
             <Gamepad2 size={18} aria-hidden="true" />
             <span>{modeName}</span>
           </button>
-          <button type="button" className="ui-more-tile" onClick={onExamples} title="Explore finished example islands">
+          <button type="button" className="ui-more-tile" onClick={onSharedIslands ? () => onPage("islands") : onExamples} title="Find islands">
             <Map size={18} aria-hidden="true" />
             <span>Islands</span>
           </button>
@@ -170,6 +173,13 @@ export function MoreSheet({
             <RotateCcw size={18} aria-hidden="true" />
             <span>Reset</span>
           </button>
+        </div>
+      )}
+
+      {page === "islands" && (
+        <div className="ui-list">
+          <ListRow icon={<Map size={18} />} title="Example islands" onClick={onExamples} />
+          {onSharedIslands && <ListRow icon={<UserRound size={18} />} title="Shared Islands" onClick={onSharedIslands} />}
         </div>
       )}
 

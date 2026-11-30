@@ -1,5 +1,4 @@
 import type { EraKey } from "./eraStyles";
-import { terraceSandColor } from "./beachTerraces";
 import { sharesOceanSurface } from "./coastline";
 import { GRID_SIZE, GRID_HALF, cellIndex } from "./mapBounds";
 import { buildVoxelGeometry, getPixelVoxelMaterial, TILE_SIZE, type PixelVox } from "./voxelCore";
@@ -33,9 +32,13 @@ import {
   computeVoxelStrokeEdits,
   isVoxelSculptTool,
   sampleVoxelColumn,
+  readTileColumns,
+  type TileColumns,
   type VoxelTilePatch,
 } from "./voxelTerrain";
 import {buildOccupancyMap, getNetworkConnMask, type GameState} from "./simulation";
+import { QuadBuffer, TerrainMesher } from "./terrainMesh";
+import type { SculptSession, SculptTile } from "./sculptEngine";
 
 export const VOXEL_EARTH: Record<Material, number> = {
   grass: 0x81b561,
@@ -62,9 +65,6 @@ export const VOXEL_EARTH_SIDE: Record<Material, number> = {
   snow: 0xc4d0d0,
 };
 const earth = VOXEL_EARTH;
-const earthAlt = VOXEL_EARTH_ALT;
-/** A thin green lip on the top edge of small grass, marsh and snow steps, like the island's own ledges. */
-const LIP: Partial<Record<Material, number>> = { grass: 0x6c9c4b, wetland: 0x5a7a54, snow: 0xcfdcda };
 /** The island's fine 0.25 m checker, faded with distance; shared by the island and sculpted ground. */
 const CHECKER = `
           if (vVoxelTop > 0.5) {
@@ -136,6 +136,8 @@ const terrainChunkKey = (gx: number, gz: number) =>
   tileKey(Math.floor(gx / terrainChunkSize), Math.floor(gz / terrainChunkSize));
 
 type TerrainTile = { gx: number; gz: number; cell: TerrainCell; signature: string; patch?: VoxelTilePatch };
+const hasVoxelGround = (patch?: VoxelTilePatch) => Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length));
+const previewableTerrain = (tile: TerrainTile) => hasVoxelGround(tile.patch) || !tile.cell.gateKind;
 
 export class EngineeringView {
   readonly group = new THREE.Group();
@@ -178,9 +180,24 @@ export class EngineeringView {
   private weights = new Map<string, THREE.Mesh>();
   private streamMarks: THREE.InstancedMesh | null = null;
   private readonly flowTime = { value: 0 };
-  /** Sculpted ground: the same look as the island, with its fine checker. */
+  /** Sculpted ground: the same look as the island, with its fine checker. Tops carry the slope of the land as their normal. */
   private terrainMaterial = this.material.clone();
+  private readonly mesher: TerrainMesher;
+  private readonly solidQuads = new QuadBuffer();
+  private readonly waterQuads = new QuadBuffer();
+  /** Tiles read during one redraw, so a tile beside several others is read once. */
+  private columnMemo = new Map<string, TileColumns>();
+  /** The ground a gesture is shaping, drawn in place of the saved ground until the finger lifts. */
+  private sculptPreview: {
+    session: SculptSession;
+    group: THREE.Group;
+    tiles: Map<string, THREE.Group>;
+    hidden: THREE.Object3D[];
+    mask: Map<number, [number, number]>;
+  } | null = null;
   constructor(private readonly drawOceanWithWaves = false) {
+    this.mesher = new TerrainMesher({ top: VOXEL_EARTH, side: VOXEL_EARTH_SIDE }, drawOceanWithWaves);
+    this.terrainMaterial.flatShading = false;
     this.terrainMaterial.onBeforeCompile = (s) => {
       s.vertexShader =
         "varying vec2 vWorksXZ;\nvarying float vVoxelTop;\n" +
@@ -274,111 +291,149 @@ export class EngineeringView {
       const tiles = tilesByChunk.get(key);
       if (!tiles) continue;
       const chunk = new THREE.Group();
-      const solid = new Blocks(), voxelWater = new Blocks();
-      for (const tile of tiles) this.meshTerrainTile(state, tile, solid, voxelWater);
-      if (solid.positions.length) chunk.add(solid.mesh(this.terrainMaterial));
-      if (voxelWater.positions.length) chunk.add(voxelWater.mesh(this.voxelWaterMat));
+      const structures = new Blocks(), legacy = new Blocks();
+      this.solidQuads.reset();
+      this.waterQuads.reset();
+      for (const tile of tiles) {
+        const solid = hasVoxelGround(tile.patch) || tile.cell.gateKind ? structures : legacy;
+        this.meshTerrainTile(state, tile, solid);
+      }
+      for (const [quads, material] of [[this.solidQuads, this.terrainMaterial], [this.waterQuads, this.voxelWaterMat]] as const) {
+        const mesh = quads.mesh(material);
+        if (!mesh) continue;
+        mesh.userData.sculptGround = true;
+        chunk.add(mesh);
+      }
+      if (legacy.positions.length) {
+        const ground = legacy.mesh(this.terrainMaterial);
+        ground.userData.sculptGround = true;
+        chunk.add(ground);
+      }
+      if (structures.positions.length) chunk.add(structures.mesh(this.terrainMaterial));
       this.terrainGroup.add(chunk);
       this.terrainChunks.set(key, chunk);
     }
     if (dirty.size) this.mask.needsUpdate = true;
+    this.columnMemo.clear();
   }
-  private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks, voxelWater: Blocks) {
+
+  private columns(state: GameState, gx: number, gz: number): TileColumns {
+    const key = tileKey(gx, gz);
+    let cols = this.columnMemo.get(key);
+    if (!cols) this.columnMemo.set(key, (cols = readTileColumns(state, gx, gz)));
+    return cols;
+  }
+
+  // ---------- Live sculpting preview ----------
+  /**
+   * Draw the tiles a gesture has just changed straight from its working arrays.
+   * Nothing is read from or written to the saved city, so this stays quick however large the city is.
+   */
+  previewSculpt(session: SculptSession, dirty: readonly SculptTile[]) {
+    if (!dirty.length) return;
+    if (this.sculptPreview && this.sculptPreview.session !== session) this.endSculptPreview();
+    if (!this.sculptPreview) {
+      const group = new THREE.Group();
+      group.name = "Sculpt preview";
+      this.group.add(group);
+      this.sculptPreview = { session, group, tiles: new Map(), hidden: [], mask: new Map() };
+    }
+    const preview = this.sculptPreview;
+    const redraw = new Set<SculptTile>();
+    for (const t of dirty) {
+      if (!preview.tiles.has(t.key)) this.takeOverChunk(session, t, redraw);
+      redraw.add(t);
+      // Neighbours already on show read this tile's edge for their side faces and shading.
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nb = session.tile(t.gx + dx, t.gz + dz);
+        if (!nb) continue;
+        if (preview.tiles.has(nb.key)) redraw.add(nb);
+        else {
+          const saved = this.terrainTiles.get(nb.key);
+          if (saved && previewableTerrain(saved)) this.takeOverChunk(session, nb, redraw);
+        }
+      }
+    }
+    const heightAt = (vx: number, vz: number) => Math.round(session.heightAt(vx, vz) * 4) / 4;
+    const spanAt = (vx: number, vz: number, out: Float32Array) => {
+      const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE), t = session.tile(tx, tz);
+      const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
+      out[0] = t ? t.ob[i] : 0; out[1] = t ? t.ot[i] : 0;
+    };
+    for (const t of redraw) {
+      const old = preview.tiles.get(t.key);
+      if (old) { this.clear(old); old.removeFromParent(); }
+      this.solidQuads.reset();
+      this.waterQuads.reset();
+      const needsOceanMask = this.mesher.tile(t, t.h, t.gx, t.gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
+      const g = new THREE.Group();
+      const ground = this.solidQuads.mesh(this.terrainMaterial), water = this.waterQuads.mesh(this.voxelWaterMat);
+      if (ground) g.add(ground);
+      if (water) g.add(water);
+      preview.group.add(g);
+      preview.tiles.set(t.key, g);
+      const pixel = cellIndex(t.gx, t.gz) * 4;
+      if (!preview.mask.has(pixel)) preview.mask.set(pixel, [this.pixels[pixel], this.pixels[pixel + 1]]);
+      this.pixels[pixel] = 255;
+      this.pixels[pixel + 1] = needsOceanMask ? 255 : 0;
+    }
+    this.mask.needsUpdate = true;
+  }
+
+  /** The saved ground is drawn in blocks of tiles. Hide the block this tile sits in and show its tiles one by one instead. */
+  private takeOverChunk(session: SculptSession, t: SculptTile, redraw: Set<SculptTile>) {
+    const chunk = this.terrainChunks.get(terrainChunkKey(t.gx, t.gz));
+    if (!chunk) return;
+    let hid = false;
+    for (const child of chunk.children) {
+      if (!child.userData.sculptGround || !child.visible) continue;
+      child.visible = false;
+      this.sculptPreview!.hidden.push(child);
+      hid = true;
+    }
+    if (!hid) return;
+    const cx = Math.floor(t.gx / terrainChunkSize) * terrainChunkSize, cz = Math.floor(t.gz / terrainChunkSize) * terrainChunkSize;
+    for (let gz = cz; gz < cz + terrainChunkSize; gz++) for (let gx = cx; gx < cx + terrainChunkSize; gx++) {
+      const saved = this.terrainTiles.get(tileKey(gx, gz));
+      if (!saved || !previewableTerrain(saved)) continue;
+      const tile = session.tile(gx, gz);
+      if (tile) redraw.add(tile);
+    }
+  }
+
+  /** Put the saved ground back on show. Call just before the finished gesture is drawn from the saved city. */
+  endSculptPreview() {
+    const preview = this.sculptPreview;
+    if (!preview) return;
+    this.sculptPreview = null;
+    this.clear(preview.group);
+    preview.group.removeFromParent();
+    for (const mesh of preview.hidden) mesh.visible = true;
+    for (const [pixel, [land, sea]] of preview.mask) { this.pixels[pixel] = land; this.pixels[pixel + 1] = sea; }
+    this.mask.needsUpdate = true;
+  }
+  private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks) {
     const x = gx * 4, z = gz * 4;
     const maskPixel = cellIndex(gx, gz) * 4;
-    const hasVoxels = Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length > 0));
+    const hasVoxels = hasVoxelGround(patch);
     const tidal = !hasVoxels && this.drawOceanWithWaves && sharesOceanSurface(cell);
     this.pixels[maskPixel] = 255; // Edited ground gets its own geometry.
     this.pixels[maskPixel + 1] = tidal ? 0 : 255;
 
     if (hasVoxels) {
-      // True 16x16 (0.25m) voxel-column meshing with culled vertical skirts and seamless ocean integration
-      const baseVx = gx * VOXELS_PER_TILE;
-      const baseVz = gz * VOXELS_PER_TILE;
-      const samples = new Array(VOXELS_PER_TILE * VOXELS_PER_TILE);
-      let needsOceanMask = !this.drawOceanWithWaves;
-      for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
-        for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
-          const s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
-          samples[lz * VOXELS_PER_TILE + lx] = s;
-          // Only mask the live animated ocean where dry excavated land (e.g. deep canyon)
-          // or depressed freshwater dips below sea level; saltwater shores let the live 0.25m ocean show natively.
-          if (
-            (s.water === "dry" && s.elevation < -0.64) ||
-            (s.water === "fresh" && s.waterLevel < -0.64)
-          ) {
-            needsOceanMask = true;
-          }
-        }
-      }
-      this.pixels[maskPixel + 1] = needsOceanMask ? 255 : 0;
-
-      const sampleRel = (lx: number, lz: number) => {
-        if (lx >= 0 && lx < VOXELS_PER_TILE && lz >= 0 && lz < VOXELS_PER_TILE) {
-          return samples[lz * VOXELS_PER_TILE + lx];
-        }
-        return sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
+      const cols = this.columns(state, gx, gz);
+      const heightAt = (vx: number, vz: number) => {
+        const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE);
+        return this.columns(state, tx, tz).y[(vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE)];
       };
-      for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
-        for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
-          const s = samples[lz * VOXELS_PER_TILE + lx];
-          const vx0 = x + lx * VOXEL_PITCH;
-          const vz0 = z + lz * VOXEL_PITCH;
-          const vx1 = vx0 + VOXEL_PITCH;
-          const vz1 = vz0 + VOXEL_PITCH;
-          const y = s.elevation;
-          const mat: Material = s.material;
-          const checker = (baseVx + lx + baseVz + lz) & 1;
-          const skipDeepSeabed = !needsOceanMask && s.water === "salt" && y < -2.25;
-          if (!skipDeepSeabed) {
-            // The fragment shader adds the same fine 0.25 m checker the untouched island uses.
-            let topCol = earth[mat];
-            if (s.beach) {
-              topCol = terraceSandColor(y, checker);
-            } else if (s.wet && mat === "sand") {
-              topCol = s.depth > 0.02 ? (checker ? 0xad8f62 : 0xb49668) : checker ? 0xcab079 : 0xd2b882;
-            } else if (mat === "rock" && y > 6.8) {
-              topCol = checker ? 0xd8e4e0 : 0xe4eeea;
-            }
-            // Top face
-            solid.face([vx0, y, vz0], [vx0, y, vz1], [vx1, y, vz1], [vx1, y, vz0], topCol);
-
-            // Exposed step sides where a neighbour is lower. A small step keeps a green lip; taller ones show earth.
-            const sideCol = s.wet && mat === "sand" ? 0xa98d62 : earthSide[mat];
-            const lipCol = LIP[mat];
-            const skirt = (ny: number, a: (yy: number) => number[], b: (yy: number) => number[], c: (yy: number) => number[], d: (yy: number) => number[]) => {
-              if (ny >= y - 0.005) return;
-              const lip = lipCol === undefined ? ny : Math.max(ny, y - 0.25);
-              if (lip < y - 0.005 && lipCol !== undefined) solid.face(a(lip), b(y), c(y), d(lip), lipCol);
-              if (lip > ny + 0.005 || lipCol === undefined) solid.face(a(ny), b(lip === ny ? y : lip), c(lip === ny ? y : lip), d(ny), sideCol);
-            };
-            skirt(sampleRel(lx, lz - 1).elevation, (yy) => [vx0, yy, vz0], (yy) => [vx0, yy, vz0], (yy) => [vx1, yy, vz0], (yy) => [vx1, yy, vz0]);
-            skirt(sampleRel(lx, lz + 1).elevation, (yy) => [vx1, yy, vz1], (yy) => [vx1, yy, vz1], (yy) => [vx0, yy, vz1], (yy) => [vx0, yy, vz1]);
-            skirt(sampleRel(lx - 1, lz).elevation, (yy) => [vx0, yy, vz1], (yy) => [vx0, yy, vz1], (yy) => [vx0, yy, vz0], (yy) => [vx0, yy, vz0]);
-            skirt(sampleRel(lx + 1, lz).elevation, (yy) => [vx1, yy, vz0], (yy) => [vx1, yy, vz0], (yy) => [vx1, yy, vz1], (yy) => [vx1, yy, vz1]);
-          }
-
-          // Voxel water top surface for freshwater, canals, elevated pools, or masked basins
-          // (open tidal saltwater at SEA uses the live animated 0.25m ocean shader seamlessly)
-          const usesLiveOcean = !needsOceanMask && s.water === "salt" && Math.abs(s.waterLevel - -0.62) < 0.035;
-          if (s.depth > 0.02 && !usesLiveOcean) {
-            const wl = s.waterLevel;
-            const isFoam = s.depth < 0.085 && (s.water === "salt" || (checker === 0 && s.depth < 0.065));
-            const wCol = isFoam
-              ? 0xaee6f0
-              : s.water === "salt"
-                ? s.depth > 1.35
-                  ? 0x1f7ac7
-                  : s.depth > 0.55
-                    ? 0x2ca2d4
-                    : 0x3dbfe0
-                : s.depth > 1.0
-                  ? 0x3a99b8
-                  : 0x57c0d2;
-            voxelWater.face([vx0, wl, vz0], [vx0, wl, vz1], [vx1, wl, vz1], [vx1, wl, vz0], wCol);
-          }
-        }
-      }
+      const spanAt = (vx: number, vz: number, out: Float32Array) => {
+        const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE), near = this.columns(state, tx, tz);
+        const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
+        out[0] = near.ob[i]; out[1] = near.ot[i];
+      };
+      const needsOceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
+      this.pixels[maskPixel + 1] = needsOceanMask ? 255 : 0;
       if (cell.depth > 0) {
         if (cell.gateKind) {
           const axis = cell.flowDir === 1 || cell.flowDir === 3;

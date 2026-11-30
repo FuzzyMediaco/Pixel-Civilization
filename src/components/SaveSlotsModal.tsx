@@ -1,6 +1,6 @@
 import { DialogHeader } from "./ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Cloud, Download, Ellipsis, HardDrive, Plus, Save, Upload, X } from "lucide-react";
+import { ArrowRight, Cloud, Download, Ellipsis, HardDrive, Plus, Save, Upload, Users, X } from "lucide-react";
 import { GameDialog } from "./GameDialog";
 import { MODE_TUTORIAL_LABELS } from "../game/tutorialFlows";
 import { syncState, watchSync } from "../game/accountSync";
@@ -24,6 +24,7 @@ type Props = {
   currentState: GameState;
   saveKey: string;
   onClose: () => void;
+  onSharedIslands?: () => void;
   onShop: (productId:string) => void;
   onExportWorld: (slotIndex?: number) => void;
   onImportWorld: (slotIndex: number, world: TransferWorld) => Promise<boolean>;
@@ -44,7 +45,7 @@ export function SaveSlotsModal({ open, ...props }: Props) {
 
 function SavedIslands({
   slots, activeSlotIndex, currentState, saveKey, error, deviceError, linkedWorlds,
-  onClose, onShop, onExportWorld, onImportWorld, onAddSlot, onSaveToSlot, onLoadSlot, onRenameSlot, onDeleteSlot,
+  onClose, onSharedIslands, onShop, onExportWorld, onImportWorld, onAddSlot, onSaveToSlot, onLoadSlot, onRenameSlot, onDeleteSlot,
 }: Omit<Props, "open">) {
   const sync = useSyncExternalStore(watchSync, syncState);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -148,6 +149,9 @@ function SavedIslands({
       <div className="save-panel">
         <DialogHeader icon={<Save size={20} />} title="Saved islands" subtitle="Your islands on this device and your account" onClose={onClose} closeLabel="Close saved islands" focusClose />
         <div className="save-body">
+          {onSharedIslands && <button type="button" className="ui-btn" onClick={onSharedIslands}>
+            <Users size={17} aria-hidden="true" /> Shared Islands
+          </button>}
           <section className="save-current" aria-label="Current island">
             <div className="save-current-title">
               <h3>{activeIsland?.name ?? "Current island"}</h3>
