@@ -5,7 +5,7 @@ import { createInitialGameState, planConstruction, planRelocation, type PlacedEl
 import { worksToolFor } from "../src/game/sculptTools";
 import {
   AQUEDUCT_TILE_COST, applyAqueductEdit, applyInfrastructureStroke, aqueductEndpoints,
-  aqueductPorts, aqueductRunAt, aqueductSelectionFingerprint, conduitLevel,
+  aqueductPorts, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, conduitLevel, hydraulics,
   planAqueductEdit, planInfrastructureStroke, redoInfrastructure, toolStageAccess, undoInfrastructure,
 } from "../src/game/terrain";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
@@ -132,6 +132,30 @@ test("construction and relocation respect the same clearance as aqueduct placeme
   city.elements.push(house);
   assert.match(planRelocation(city,house,0,0).reason ?? "",/aqueduct/);
   assert.ok(planRelocation(city,house,4,0).valid);
+});
+
+test("Auto grades away from the active well, and the scope counts only delivered city water", () => {
+  const city = createInitialGameState("god");
+  const site = (defId: string, gx: number): PlacedElement => ({
+    id: defId, defId, gx, gz: 0, spanX: 1, spanZ: 1, level: 1, variant: 0, rotation: 0, connected: true,
+    hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0, maintTimerSec: 0, disrepair: false,
+    onFire: false, animProgress: 0, animKind: "place",
+  });
+  const house = site("house", -1);
+  city.elements = [site("wells", 3), house];
+  const preview = planInfrastructureStroke(city, channel, [point(0), point(2)]);
+  assert.ok(preview.valid, preview.reason);
+  assert.ok(preview.aqueduct!.heights[2] > preview.aqueduct!.heights[0]);
+  assert.ok(applyInfrastructureStroke(city, channel, preview.aqueduct!.route).valid);
+  const keys = aqueductRunAt(city, 2, 0, "network")!;
+  const run = aqueductRunInfo(city, keys);
+  assert.equal(run.flowingTiles, 3);
+  assert.equal(run.water, 12);
+  assert.equal(run.water, hydraulics(city).potableDelivery);
+  assert.equal(aqueductRunInfo(city, ["2,0"]).water, 0, "intake flow counts as delivery only at the outlet");
+  house.connected = false;
+  assert.equal(aqueductRunInfo(city, keys).water, 0, "unconnected recipients do not contribute to city water");
+  assert.equal(aqueductRunInfo(city, keys).flowingTiles, 3);
 });
 
 test("legacy ports remain discoverable, fingerprints are stable, and the build gate stays at Stage 27", () => {

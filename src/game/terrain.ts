@@ -796,18 +796,6 @@ export function aqueductRoutePoints(input: readonly GridPoint[], anchor?: GridPo
   return interpolate(supplied, false);
 }
 
-/** Height of nearby natural intake water. Public Works release uses the hydraulic forecast for actual flow. */
-function conduitSourceHead(state: GameState, gx: number, gz: number): number {
-  let head = -Infinity;
-  for (const [dx, dz] of [[0, 0], ...DIRECTIONS]) {
-    const base = getTerrainCell(state, gx + dx, gz + dz);
-    if (base.form === "bank" && (base.material === "rock" || base.material === "snow") && base.elevation >= 2.8)
-      head = Math.max(head, base.elevation + 0.15);
-    else if (base.depth > 0 && base.water !== "salt" && base.source > 0) head = Math.max(head, base.waterLevel + 7);
-  }
-  return head;
-}
-
 interface AqueductClearance {
   minimum: number;
   maximum: number;
@@ -836,16 +824,20 @@ function aqueductHeightProblem(state: GameState, gx: number, gz: number, height:
 }
 
 /** Stable channel heights. An extension takes its datum from the chosen segment, never incidental adjacency. */
-export function conduitProfile(state: GameState, points: GridPoint[], tool: InfrastructureTool): number[] {
+export function conduitProfile(
+  state: GameState, points: GridPoint[], tool: InfrastructureTool, occupancy?: Map<string, PlacedElement>,
+): number[] {
   if (!points.length) return [];
   if (!tool.level) return points.map(p => conduitHeight(state, p, tool));
   const ducts = state.infrastructure?.conduits ?? {};
   const first = points[0];
   const startingTile = ducts[tileKey(first.gx, first.gz)];
-  const sourceAtStart = conduitSourceHead(state, first.gx, first.gz);
+  const chooseIntake = !startingTile && !tool.aqueductAnchor && tool.height === undefined;
+  const readIntakes = chooseIntake ? aqueductIntakeReader(state, occupancy) : undefined;
   const end = points.at(-1)!;
-  const sourceAtEnd = conduitSourceHead(state, end.gx, end.gz);
-  const reverse = !startingTile && !tool.aqueductAnchor && tool.height === undefined && sourceAtEnd > sourceAtStart;
+  const sourceAtStart = readIntakes?.(first.gx, first.gz).find(intake => intake.rate > 0)?.head ?? -Infinity;
+  const sourceAtEnd = readIntakes?.(end.gx, end.gz).find(intake => intake.rate > 0)?.head ?? -Infinity;
+  const reverse = sourceAtEnd > sourceAtStart;
   const route = reverse ? [...points].reverse() : points;
   const startGround = Math.max(0, surfaceAt(state, route[0].gx, route[0].gz));
   const naturalHead = reverse ? sourceAtEnd : sourceAtStart;
@@ -886,10 +878,10 @@ function planAqueductRoute(state: GameState, tool: InfrastructureTool, input: Gr
   if (tool.outlet !== undefined && !AQUEDUCT_OUTLETS.includes(tool.outlet)) return fail("Choose a valid outlet.");
   const route = aqueductRoutePoints(input, anchor);
   const points = [...new Map(route.map(p => [tileKey(p.gx, p.gz), p])).values()];
-  const heights = conduitProfile(state, points, tool);
+  const occupancy = buildOccupancyMap(state.elements);
+  const heights = conduitProfile(state, points, tool, occupancy);
   const change = new Map<string, Conduit>();
   const affected = new Set<string>();
-  const occupancy = buildOccupancyMap(state.elements);
   const last = route.at(-1)!;
   const lastKey = tileKey(last.gx, last.gz);
   for (const [index,p] of points.entries()) {
@@ -1785,6 +1777,7 @@ export interface AqueductRunInfo {
   levels: AqueductLevel[];
   outlet: Conduit["outlet"];
   flowing: boolean;
+  flowingTiles: number;
   water: number;
   /** Plain-language status for the run's card. */
   status: string;
@@ -1795,29 +1788,42 @@ export function aqueductRunInfo(state: GameState, keys: string[]): AqueductRunIn
   const ducts = state.infrastructure!.conduits;
   const top = keys[0];
   const hydro = hydraulics(state);
-  const flowing = keys.filter(k => (hydro.runs.get(k)?.flow ?? 0) > 0).length;
-  let head = -Infinity;
-  const rises = keys.map(key => {
+  let flowingTiles = 0, flow = 0, water = 0;
+  let minRise = Infinity, maxRise = -Infinity, deficit = Infinity;
+  let dryReason: string | undefined;
+  let topRise = 0;
+  for (const key of keys) {
     const [x,z] = conduitCoords(key);
-    head = Math.max(head, conduitSourceHead(state, x, z));
-    return heightPrecision(ducts[key].height-Math.max(0,surfaceAt(state,x,z)));
-  });
-  const tooHighBy = head > -Infinity && ducts[top].height > head ? Math.ceil((ducts[top].height-head)*4)/4 : 0;
-  const status = flowing ? "Flowing · +" + (flowing*CONDUIT_WATER).toLocaleString() + " water"
-    : tooHighBy > 0 ? "Dry · too high for its source, lower it by " + tooHighBy + " m"
-    : "Dry · waiting for water";
+    const rise = heightPrecision(ducts[key].height - Math.max(0, surfaceAt(state,x,z)));
+    if (key === top) topRise = rise;
+    minRise = Math.min(minRise, rise);
+    maxRise = Math.max(maxRise, rise);
+    const result = hydro.runs.get(key);
+    if (result) {
+      if (result.flow > 0) flowingTiles++;
+      flow = Math.max(flow, result.flow);
+      water += result.cityPotable ?? 0;
+      deficit = Math.min(deficit, result.intakeShortfall ?? Infinity);
+      dryReason ??= result.reason;
+    }
+  }
+  const tooHighBy = !flowingTiles && Number.isFinite(deficit) ? Math.ceil(deficit * 4) / 4 : 0;
+  const status = flowingTiles ? `Flowing · ${flow.toLocaleString(undefined, { maximumFractionDigits: 2 })}/s`
+    : tooHighBy > 0 ? `Dry · too high for its source, lower it by ${tooHighBy} m`
+    : `Dry · ${dryReason ?? "waiting for water"}`;
   return {
     keys,
-    rise: rises[0],
-    minRise: Math.min(...rises),
-    maxRise: Math.max(...rises),
+    rise: topRise,
+    minRise,
+    maxRise,
     style: ducts[top].style,
     styles: [...new Set(keys.map(key=>ducts[key].style))].sort(),
     upgradeLevel: conduitLevel(ducts[top]),
     levels: [...new Set(keys.map(key=>conduitLevel(ducts[key])))].sort(),
     outlet: ducts[top].outlet,
-    flowing: flowing > 0,
-    water: flowing * CONDUIT_WATER,
+    flowing: flowingTiles > 0,
+    flowingTiles,
+    water,
     status,
     tooHighBy,
   };
@@ -2370,6 +2376,10 @@ export interface ConduitFlow {
   filled: boolean;
   deliveredRaw: number;
   deliveredPotable: number;
+  /** Potable flow that reaches connected city consumers from this segment. */
+  cityPotable?: number;
+  /** Vertical gap to the highest active nearby intake. */
+  intakeShortfall?: number;
   reason?: string;
   inlet?: number;
   upstream?: number;
@@ -2445,7 +2455,10 @@ function freshBasins(state: GameState, occ: ReturnType<typeof occupiedMap>) {
   return { byCell, basins };
 }
 
-function sourceIntakes(state: GameState, gx: number, gz: number, powered: boolean, occ: ReturnType<typeof occupiedMap>, basins: Map<string, Basin>) {
+function sourceIntakes(
+  state: GameState, gx: number, gz: number, powered: boolean,
+  occ: ReturnType<typeof occupiedMap>, basinAt: (key: string) => Basin | undefined,
+) {
   const found = new Map<string, AqueductIntake>();
   for (const [n, [dx, dz]] of hydraulicSides.entries()) {
     const x = gx + dx, z = gz + dz, key = tileKey(x, z);
@@ -2458,7 +2471,7 @@ function sourceIntakes(state: GameState, gx: number, gz: number, powered: boolea
     const runoff = base.form === "bank" && (base.material === "rock" || base.material === "snow") && base.elevation >= 2.8;
     if (runoff) add("runoff:" + key, "runoff", Math.min(16, 1 + base.elevation * 0.9), base.elevation + 0.15);
     else if (base.water === "fresh" && base.depth > 0) {
-      const basin = basins.get(key);
+      const basin = basinAt(key);
       const rate = base.gate === "closed" ? 0 : basin?.rate ?? base.source;
       const kind = base.form === "spring" ? "spring" : base.form === "river" || base.form === "canal" ? "river" : "lake";
       // A spring is a pressurised inlet, distinct from a gravity-fed pool or river.
@@ -2480,10 +2493,10 @@ function sourceIntakes(state: GameState, gx: number, gz: number, powered: boolea
     if (!reason && kind === "river" && (base.water !== "fresh" || base.gate === "closed" || !base.depth))
       reason = "No flowing freshwater at this inlet";
     const rate = kind === "storage" ? Math.min(12 * el.level, stored / STORAGE_PER_FLOW_SECOND) :
-      kind === "river" ? Math.min(12 * el.level, basins.get(key)?.rate ?? base.source) : 12 * el.level;
+      kind === "river" ? Math.min(12 * el.level, basinAt(key)?.rate ?? base.source) : 12 * el.level;
     const pressure = kind === "river" ? base.waterLevel :
       base.elevation + (state.infrastructure?.facilities?.[el.id]?.pressure ?? sourcePressure(el.defId));
-    const source = kind === "river" ? (basins.get(key)?.source ?? "water:" + key) : el.id;
+    const source = kind === "river" ? (basinAt(key)?.source ?? "water:" + key) : el.id;
     add(source, kind, reason ? 0 : rate, pressure, reason);
   }
   return [...found.values()].sort((a, b) => b.head - a.head || b.rate - a.rate || a.source.localeCompare(b.source));
@@ -2498,9 +2511,13 @@ function hasWaterIntake(state: GameState, e: PlacedElement, salt: boolean) {
 }
 
 /** Preview and committed runs share these intake rules, including failed sources and their reasons. */
-export function aqueductIntakeReader(state: GameState): (gx: number, gz: number) => AqueductIntake[] {
-  const occ = occupiedMap(state), basins = freshBasins(state, occ).byCell, powered = pumpPowered(state);
-  return (gx, gz) => sourceIntakes(state, gx, gz, powered, occ, basins);
+export function aqueductIntakeReader(
+  state: GameState, occupancy = occupiedMap(state),
+): (gx: number, gz: number) => AqueductIntake[] {
+  const powered = pumpPowered(state);
+  let basins: Map<string, Basin> | undefined;
+  const basinAt = (key: string) => (basins ??= freshBasins(state, occupancy).byCell).get(key);
+  return (gx, gz) => sourceIntakes(state, gx, gz, powered, occupancy, basinAt);
 }
 export function aqueductIntakesAt(state: GameState, gx: number, gz: number): AqueductIntake[] {
   return aqueductIntakeReader(state)(gx, gz);
@@ -2548,17 +2565,20 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
   }
   const occ = occupiedMap(state), byId = new Map(state.elements.map(e => [e.id, e]));
   const { byCell, basins } = freshBasins(state, occ);
+  const basinAt = (key: string) => byCell.get(key);
   const pipes = new Map<string, Pipe>();
   for (const [k, conduit] of Object.entries(ducts)) {
     const [gx, gz] = k.split(",").map(Number);
     const outletSide = AQUEDUCT_OUTLETS.indexOf(conduit.outlet) - 1;
-    const candidates = sourceIntakes(state, gx, gz, powered, occ, byCell)
+    const candidates = sourceIntakes(state, gx, gz, powered, occ, basinAt)
       .filter(intake => outletSide < 0 || intake.side !== outletSide);
     const inlet = candidates.filter(intake => intake.rate > 0 && intake.head + EPS >= conduit.height);
+    const activeHead = candidates.find(candidate => candidate.rate > 0)?.head;
     const capacity = AQUEDUCT_LEVELS[conduitLevel(conduit) - 1].capacity;
     const result: ConduitFlow = {
       flow: 0, head: -Infinity, ports: 0, spill: false, capacity, filled: false, deliveredRaw: 0, deliveredPotable: 0,
-      reason: !inlet.length && candidates.some(candidate => candidate.rate > 0) ? "Channel is above the source head" :
+      intakeShortfall: !inlet.length && activeHead !== undefined ? conduit.height - activeHead : undefined,
+      reason: !inlet.length && activeHead !== undefined ? "Channel is above the source head" :
         candidates.find(candidate => candidate.reason)?.reason,
     };
     runs.set(k, result);
@@ -2628,7 +2648,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
     sourceRates.set(intake.source, Math.max(sourceRates.get(intake.source) ?? 0, rate));
     if (pipe.distance !== Infinity) remainingInlets.set(intake.source, (remainingInlets.get(intake.source) ?? 0) + 1);
   }
-  const recordedDelivery = (site: PlacedElement, quantity: number, cleaned: number) => {
+  const recordedDelivery = (site: PlacedElement, quantity: number, cleaned: number, run?: ConduitFlow) => {
     const previous = services.get(site.id);
     const service = previous ?? { freshwater: 0, potable: 0, irrigation: 0, stored: i?.storage[site.id] ?? 0 };
     // Treatment converts only the incoming quantity, and cannot exceed the installed treatment rate.
@@ -2639,8 +2659,10 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
     service.irrigation += quantity;
     services.set(site.id, service);
     // Stored clean water is accounted when dispatched to potable users, rather than on both legs.
-    if (site.connected && (site.defId === "water_treatment_plant" || ELEMENT_BY_ID[site.defId]?.category === "housing"))
+    if (site.connected && (site.defId === "water_treatment_plant" || ELEMENT_BY_ID[site.defId]?.category === "housing")) {
       value.potableDelivery += potable;
+      if (run) run.cityPotable = (run.cityPotable ?? 0) + potable;
+    }
     return potable;
   };
   queue.sort((a, b) => b.height - a.height || b.distance - a.distance || a.key.localeCompare(b.key));
@@ -2692,7 +2714,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       remaining -= use;
       if (use <= EPS) continue;
       if (outlet.building) {
-        const potable = recordedDelivery(outlet.building, use, use * quality);
+        const potable = recordedDelivery(outlet.building, use, use * quality, result);
         result.deliveredPotable += potable;
         result.deliveredRaw += use - potable;
         if (outlet.side >= 0) result.deliveries = (result.deliveries ?? 0) | (1 << outlet.side);
