@@ -318,6 +318,18 @@ test("a fitted road clears every unedited native column under a mountain aqueduc
     assert.deepEqual(planRoadRoute(state,id,[...points].reverse(),1,0).grades,plan.grades);
   }
   assert.deepEqual(infra,before);
+  for (const route of [points,[...points].reverse()]) {
+    const tapped=structuredClone(state);
+    for (const point of route) {
+      const prior=tapped.elements.map(site => JSON.stringify(site.roadGrade));
+      const stamp=applyRoadRoute(tapped,"dirt_roads",[point],1,0);
+      assert.ok(stamp.valid,stamp.reason);
+      assert.deepEqual(tapped.elements.slice(0,-1).map(site => JSON.stringify(site.roadGrade)),prior);
+    }
+    const occupancy=buildOccupancyMap(tapped.elements);
+    for (const site of tapped.elements)
+      assert.ok(getNetworkConnMask(tapped.elements,site,occupancy,tapped)&5);
+  }
   duct.height=12;
   const blocked=planRoadRoute(state,"roads",points,1,0);
   assert.match(blocked.reason ?? "",/aqueduct channel is too low/);

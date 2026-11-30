@@ -389,7 +389,7 @@ interface ProtectedBed {
 
 // The aqueduct's support geometry uses the native grade. Keep its unedited columns below
 // the whole pavement, including wide shoulders crossing a conduit on a neighboring tile.
-function protectedAqueductBed(state: GameState, road: RoadSite, {mask, corridor}: Footprint, vertices: GradeNode[]): ProtectedBed | undefined {
+function protectedAqueductBed(state: GameState, road: RoadSite, {mask, corridor}: Footprint): Omit<ProtectedBed, "vertices"> | undefined {
   const conduits = state.infrastructure?.conduits;
   if (!conduits) return;
   const {minX, maxX, minZ, maxZ} = roadBounds(road);
@@ -420,9 +420,30 @@ function protectedAqueductBed(state: GameState, road: RoadSite, {mask, corridor}
   const basis: RoadGrade[] = Array.from({length:5}, (_, index) => ({
     center:Number(index === 0), edges:[1,2,3,4].map(i => Number(index === i)) as RoadGrade["edges"],
   }));
-  return {road, vertices, ceiling, corners:[...corners.values()].map(({x,z,floor}) => ({
+  return {road, ceiling, corners:[...corners.values()].map(({x,z,floor}) => ({
     weights:basis.map(profile => sampleRoadMeshHeight(profile, x, z, corridor)), floor,
   }))};
+}
+
+// An unused end normally follows its tile centre. Beside an aqueduct, reserve a landing
+// high enough for the next stroke to cross the unchanged bank without modifying this road.
+function reserveAqueductMouth(state: GameState, road: RoadSite, side: number, future: Occupancy): number | undefined {
+  const [dx,dz]=DIRECTIONS[side], gx=road.gx+dx, gz=road.gz+dz, key=tileKey(gx,gz);
+  const ducts=state.infrastructure?.conduits;
+  if (!ducts?.[key] || ducts[tileKey(road.gx,road.gz)] || future.has(key) || !roadPortOpen(state,road.gx,road.gz,dx,dz)) return;
+  const next={...road,gx,gz}, corridor=corridorArt(next,future);
+  const bed=protectedAqueductBed(state,next,{mask:dx ? 10 : 5,corridor});
+  if (!bed) return;
+  let low=-Infinity;
+  const opposite=(side+2)%4;
+  for (const {weights,floor} of bed.corners) {
+    if (floor>bed.ceiling+EPSILON) return; // This opening cannot carry a road at present.
+    const weight=weights[opposite+1];
+    if (weight>EPSILON) low=Math.max(low,(floor-(1-weight)*bed.ceiling)/weight);
+  }
+  if (!Number.isFinite(low)) return;
+  const here=roadNaturalPavementHeight(state,road.gx,road.gz), there=roadNaturalPavementHeight(state,gx,gz);
+  return limit((here+there)/2,Math.min(low+VOXEL_SIZE/2,bed.ceiling),bed.ceiling);
 }
 
 function clearAqueductGround(bed: ProtectedBed, heights: Map<GradeNode,number>, canRaise: boolean): boolean {
@@ -488,7 +509,8 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
     if (centerSamples.some(sample => sample.overhang)) return fail(ARCH, road);
     applySamples(center, centerSamples, road, limits);
     for (const [side, [dx, dz]] of DIRECTIONS.entries()) {
-      if (!(footprint.mask & (17 << side))) {
+      const reservation = reserveAqueductMouth(state,road,side,future);
+      if (!(footprint.mask & (17 << side)) && reservation === undefined) {
         edges.push(center);
         continue;
       }
@@ -503,7 +525,7 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
       if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
       applySamples(edge, samples, road, limits);
       const before = open && !route.has(neighborKey) ? sites.get(neighborKey) ?? occupied.get(neighborKey) : undefined;
-      const anchor = before && existingMouth(state, occupied, before, opposite, plannedDeckContext);
+      const anchor = before ? existingMouth(state, occupied, before, opposite, plannedDeckContext) : reservation;
       if (anchor !== undefined) setAnchor(edge, anchor);
       else if (before && !ELEMENT_BY_ID[before.defId]?.isNetwork && !ELEMENT_BY_ID[before.defId]?.passiveNature) {
         const site = getTerrainCell(state, road.gx + dx, road.gz + dz);
@@ -523,8 +545,9 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
       edges.push(edge);
     }
     pieces.set(key, { center, edges, footprint, treatment });
-    const bed = protectedAqueductBed(state, road, footprint, [center, ...edges]);
-    if (bed) {
+    const crossing = protectedAqueductBed(state, road, footprint);
+    if (crossing) {
+      const bed = {...crossing, vertices:[center,...edges]};
       protectedBeds.push(bed);
       for (const vertex of bed.vertices) vertex.high = Math.min(vertex.high, bed.ceiling);
     }
