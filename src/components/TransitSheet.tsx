@@ -4,12 +4,13 @@ import { ELEMENT_BY_ID } from "../game/catalog";
 import { lineKey } from "../game/mobility";
 import type { GameState, PlacedElement } from "../game/simulation";
 import { RAIL_SITES } from "./InspectorSheet";
-import { MobilityPanel } from "./MobilityPanel";
+import { MobilityPanel, type SharedTransportEdit } from "./MobilityPanel";
 import { BottomSheet, ListRow, type SheetHeight } from "./ui";
 
 export interface TransitContentProps {
   state: GameState;
   mutate: (fn: (s: GameState) => void) => void;
+  sharedEdit?: SharedTransportEdit;
   selected?: PlacedElement;
   onFocus: (id: string) => void;
   onPickDestination: (id: string) => void;
@@ -27,6 +28,7 @@ export interface TransitContentProps {
 export function TransitContent({
   state,
   mutate,
+  sharedEdit,
   selected,
   onFocus,
   onPickDestination,
@@ -86,6 +88,7 @@ export function TransitContent({
       <MobilityPanel
         state={state}
         mutate={mutate}
+        sharedEdit={sharedEdit}
         selected={selected}
         onFocus={onFocus}
         onPickDestination={onPickDestination}

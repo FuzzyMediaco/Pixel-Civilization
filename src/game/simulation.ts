@@ -41,7 +41,7 @@ import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
 import { separatedDeckAxis, encodeRoadSitePort } from "./roadTopology";
 import { TILE_SIZE, VOXELS_PER_TILE } from "./voxelCore";
-import { refreshBeachTides, sampleVoxelColumn } from "./voxelTerrain";
+import { refreshBeachTides, sampleVoxelColumn, voxelArchClearance } from "./voxelTerrain";
 import type { roadBounds } from "./roadCorridors";
 import { payEarnedGrants } from "./cityGrants";
 import {
@@ -747,6 +747,12 @@ export function checkPlacementValid(
         return { valid: false, reason: "Space already occupied" };
       }
       const cellKind = getTileTerrainKind(tx, tz, state);
+      const ordinaryRoute = (def.isRoadNetwork || def.isRailNetwork) && networkDeckClass(def) === "ground" && cellKind !== "water";
+      // Surface routes have a known height envelope. Whole lots and elevated decks need open sky.
+      if (!def.isWaterFeature && !vesselIds.has(def.id) &&
+          voxelArchClearance(state, tx, tz) < (ordinaryRoute ? 2.4 : Infinity)) {
+        return { valid: false, reason: "The rock arch leaves too little room on this tile." };
+      }
       // Placed water tiles allow boats/bridges on them, handled via empty check above
       if (def.domain === "coast_or_water") {
         if (cellKind !== "land" || [[1,0],[-1,0],[0,1],[0,-1]].some(([x,z]) => getTerrainCell(state,tx+x,tz+z).depth > .1)) waterAccess = true;
@@ -816,7 +822,9 @@ export function planNetworkPlacement(state: GameState, def: CivElementDef, gx: n
   const waterUnder = here
     ? Boolean(hereDef?.isWaterFeature && hereDef.isNetwork)
     : getTileTerrainKind(gx, gz, state) === "water";
-  if (!waterUnder) return { ok: false, reason: base.reason, defId: def.id };
+  if (!waterUnder || voxelArchClearance(state, gx, gz) < Infinity) {
+    return { ok: false, reason: base.reason, defId: def.id };
+  }
 
   let bridgeId = def.id;
   if (networkDeckClass(def) !== "elevated" && !def.isRailNetwork) {

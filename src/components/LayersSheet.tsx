@@ -3,7 +3,6 @@ import {
   Briefcase,
   Car,
   Droplets,
-  Ellipsis,
   Eye,
   Factory,
   Flame,
@@ -26,6 +25,15 @@ import { type GameState, type HeatmapKind } from "../game/simulation";
 import { BottomSheet, Button, IconButton, ListRow } from "./ui";
 
 type Readout = { value: string; status?: string; bad?: boolean };
+type SecondaryGroup = "services" | "networks";
+type LayerGroup = "main" | SecondaryGroup;
+
+const SECONDARY_GROUPS = [
+  { id: "services", label: "Services", Icon: Sparkles },
+  { id: "networks", label: "Networks", Icon: Network },
+] as const;
+
+const secondaryGroup = (group?: LayerGroup) => group === "services" || group === "networks" ? group : null;
 const ratio = (supply: number, demand: number, unit = ""): Readout => ({
   value: Math.round(supply).toLocaleString() + " / " + Math.round(demand).toLocaleString() + unit,
   status:
@@ -40,7 +48,7 @@ const ratio = (supply: number, demand: number, unit = ""): Readout => ({
 export const LAYERS: {
   id: Exclude<HeatmapKind, "none">;
   label: string;
-  group: "main" | "services" | "networks";
+  group: LayerGroup;
   Icon: typeof Zap;
   legend: [string, string];
   read: (s: GameState) => Readout;
@@ -78,10 +86,9 @@ export function LayersSheet({
   onClose: () => void;
   onFix: (fix: IssueFix) => void;
 }) {
-  const groupControls = useRef<HTMLDivElement>(null);
-  const moreLayers = useRef<HTMLButtonElement>(null);
-  const [group, setGroup] = useState<"groups" | "services" | "networks" | null>(null);
+  const mainTools = useRef<HTMLDivElement>(null);
   const layer = LAYERS.find((l) => l.id === active);
+  const [group, setGroup] = useState<SecondaryGroup | null>(() => secondaryGroup(layer?.group));
   const read = layer?.read(state);
   const issues = cityIssues(state).filter(
     (i) => i.severity !== "good" && (!layer || ("layer" in (i.show ?? {}) && (i.show as { layer: HeatmapKind }).layer === layer.id)),
@@ -110,7 +117,10 @@ export function LayersSheet({
                 className="ui-layer-action"
                 aria-label={"Show " + (LAYERS.find(({ id }) => id === showLayer)?.label ?? "map") + " layer"}
                 icon={<Eye size={16} />}
-                onClick={() => onSelect(showLayer)}
+                onClick={() => {
+                  setGroup(secondaryGroup(LAYERS.find(({ id }) => id === showLayer)?.group));
+                  onSelect(showLayer);
+                }}
               />
             ) : undefined}
           />
@@ -119,9 +129,28 @@ export function LayersSheet({
     </div>
   );
 
-  const selectMain = (id: HeatmapKind) => {
+  const layerTool = (item: (typeof LAYERS)[number]) => (
+    <IconButton
+      key={item.id}
+      className="ui-layer-tool"
+      aria-label={item.label}
+      aria-pressed={active === item.id}
+      icon={<item.Icon size={16} aria-hidden="true" />}
+      variant={active === item.id ? "primary" : undefined}
+      onClick={() => {
+        setGroup(secondaryGroup(item.group));
+        onSelect(active === item.id ? "none" : item.id);
+      }}
+    />
+  );
+
+  const clearLayer = () => {
+    const restore = mainTools.current?.querySelector<HTMLButtonElement>(
+      layer?.group && layer.group !== "main" ? '[aria-controls="layers-' + layer.group + '"]' : '[aria-pressed="true"]',
+    );
+    restore?.focus({ preventScroll: true });
     setGroup(null);
-    onSelect(id === active ? "none" : id);
+    onSelect("none");
   };
 
   return (
@@ -132,34 +161,38 @@ export function LayersSheet({
       height={layer ? "fit" : "peek"}
       onClose={onClose}
       closeLabel="Close Layers"
-      headerLead={layer && <button
-        ref={moreLayers}
-        type="button"
-        className="ui-btn ui-iconbtn"
-        aria-label="More layers"
-        aria-expanded={group !== null}
-        onClick={() => setGroup(group ? null : "groups")}
-      >
-        <Ellipsis size={18} aria-hidden="true" />
-      </button>}
-      headerTrail={layer && <Button label="Clear" className="ui-layer-action" aria-label="Clear active layer" onClick={() => selectMain("none")} />}
+      headerTrail={layer && <Button label="Clear" className="ui-layer-action" aria-label="Clear active layer" onClick={clearLayer} />}
       scrollKey={active}
       dock={
         <div className="ui-sheet-dock">
-          <div className="ui-layer-main" role="group" aria-label="Map layers">
-            {LAYERS.filter((item) => item.group === "main").map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={"ui-layer-pill" + (active === item.id ? " is-active" : "")}
-                aria-pressed={active === item.id}
-                onClick={() => selectMain(item.id)}
-              >
-                <item.Icon size={14} aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
+          <div ref={mainTools} className="ui-layer-tools" role="group" aria-label="Map layers">
+            {LAYERS.filter((item) => item.group === "main").map(layerTool)}
+            {SECONDARY_GROUPS.map(({ id, label, Icon }) => (
+              <IconButton
+                key={id}
+                className="ui-layer-tool"
+                aria-label={label}
+                aria-expanded={group === id}
+                aria-controls={"layers-" + id}
+                icon={<Icon size={16} aria-hidden="true" />}
+                variant={group === id || layer?.group === id ? "primary" : undefined}
+                onClick={() => setGroup(group === id ? null : id)}
+              />
             ))}
           </div>
+          {SECONDARY_GROUPS.map(({ id, label }) => (
+            <div
+              key={id}
+              id={"layers-" + id}
+              className="ui-layer-tools"
+              data-layer-group={id}
+              role="group"
+              aria-label={label === "Services" ? "Service layers" : "Network layers"}
+              hidden={group !== id}
+            >
+              {LAYERS.filter((item) => item.group === id).map(layerTool)}
+            </div>
+          ))}
         </div>
       }
     >
@@ -180,30 +213,6 @@ export function LayersSheet({
           </div>
         )}
 
-        {(!layer || group) && <div ref={groupControls} className="ui-layers-groups" role="group" aria-label="Other layer groups">
-          <Button icon={<Sparkles size={16} />} label="Services" aria-expanded={group === "services"}
-            variant={group === "services" ? "primary" : undefined} className="ui-layer-action"
-            onClick={() => setGroup(group === "services" ? (layer ? "groups" : null) : "services")} />
-          <Button icon={<Network size={16} />} label="Networks" aria-expanded={group === "networks"}
-            variant={group === "networks" ? "primary" : undefined} className="ui-layer-action"
-            onClick={() => setGroup(group === "networks" ? (layer ? "groups" : null) : "networks")} />
-        </div>}
-        {(group === "services" || group === "networks") && (
-          <div className="ui-layers-groups" role="group" aria-label={group === "services" ? "Service layers" : "Network layers"}>
-            {LAYERS.filter((item) => item.group === group).map((item) => (
-              <Button key={item.id} icon={<item.Icon size={16} />} label={item.label}
-                variant={active === item.id ? "primary" : undefined} className="ui-layer-action"
-                aria-pressed={active === item.id} onClick={() => {
-                  if (active === item.id) {
-                    groupControls.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus({ preventScroll: true });
-                  } else if (moreLayers.current) {
-                    moreLayers.current.focus({ preventScroll: true });
-                  }
-                  selectMain(item.id);
-                }} />
-            ))}
-          </div>
-        )}
         {issues.length > 0 && (layer ? (
           <details key={layer.id}>
             <summary className="ui-btn ui-layer-action">Related issues ({issues.length})</summary>

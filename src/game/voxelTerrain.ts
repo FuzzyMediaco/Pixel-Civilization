@@ -36,6 +36,14 @@ export interface VoxelColumn {
   form?: TerrainCell["form"];
   /** Painted by hand: automatic surfaces leave this column's material alone. */
   p?: 1;
+  /**
+   * Rock held above the ground with open air beneath it, as [underside, top] in metres.
+   * This is what lets a natural arch stand: the ground height `y` is unchanged, so everything
+   * that walks, builds or flows still sees the ground under the span.
+   */
+  o?: [number, number];
+  /** Layered rock (canyon walls, cliff faces, arches): its exposed sides are drawn as bands of strata. */
+  s?: 1;
 }
 
 export interface VoxelTilePatch {
@@ -57,6 +65,10 @@ export interface VoxelTerrainSample {
   form?: TerrainCell["form"];
   beach?: true;
   painted?: boolean;
+  /** Rock spanning above the ground here, as [underside, top]. */
+  overhang?: [number, number];
+  /** Layered rock: exposed sides are drawn as bands of strata. */
+  strata?: boolean;
   source: "voxel" | "cell" | "natural";
 }
 
@@ -138,6 +150,8 @@ export function sampleVoxelColumn(
       form: col.form,
       beach: col.beach,
       painted: col.p === 1,
+      ...(col.o && col.o[1] > col.o[0] && col.o[0] > col.y ? { overhang: col.o } : {}),
+      ...(col.s === 1 ? { strata: true } : {}),
       source: "voxel",
     };
   }
@@ -180,6 +194,102 @@ export function sampleVoxelColumn(
     wet: depth > 0 || margin < 1.2,
     source: "natural",
   };
+}
+
+// ---------- Whole-tile column reads ----------
+
+/** Ground materials in the order the packed column arrays index them. */
+export const COLUMN_MATERIALS: readonly Material[] = ["grass", "sand", "rock", "clay", "wetland", "snow"];
+/** Landform tags in the order the packed column arrays index them (0 = none). */
+export const COLUMN_FORMS: readonly TerrainCell["form"][] = [undefined, "bay", "canal", "river", "lake", "spring", "canyon", "bank"];
+export const COL_WET = 1, COL_BEACH = 2, COL_PAINTED = 4, COL_STRATA = 8;
+const WATER_INDEX = { dry: 0, fresh: 1, salt: 2 } as const;
+export const COLUMN_WATER = ["dry", "fresh", "salt"] as const;
+
+/** One tile's 256 columns as flat arrays, for code that reads or redraws whole tiles at once. */
+export interface TileColumns {
+  /** Top of the ground, metres. */
+  y: Float32Array;
+  /** Index into COLUMN_MATERIALS. */
+  m: Uint8Array;
+  /** 0 dry, 1 fresh, 2 salt. */
+  w: Uint8Array;
+  /** Water surface where the column is wet. */
+  wl: Float32Array;
+  /** COL_WET | COL_BEACH | COL_PAINTED | COL_STRATA. */
+  f: Uint8Array;
+  /** Index into COLUMN_FORMS. */
+  form: Uint8Array;
+  /** Underside and top of rock spanning above the ground; top <= underside means there is none. */
+  ob: Float32Array;
+  ot: Float32Array;
+}
+
+const TILE_COLUMNS = VOXELS_PER_TILE * VOXELS_PER_TILE;
+const patchColumns = new WeakMap<VoxelTilePatch, TileColumns>();
+const cellColumns = new WeakMap<TerrainCell, TileColumns>();
+const naturalColumns = [new Map<string, TileColumns>(), new Map<string, TileColumns>()];
+
+/**
+ * Read a whole tile at once. The result is shared and cached: treat it as read-only.
+ * Patches are replaced, never edited in place, so a cached read stays true for as long as its patch lives.
+ */
+export function readTileColumns(
+  state: Pick<GameState, "infrastructure" | "terrainVersion"> | undefined,
+  gx: number,
+  gz: number,
+): TileColumns {
+  const key = tileKey(gx, gz);
+  const patch = state?.infrastructure?.voxels?.[key];
+  // Deposited beach sand is profiled against the live shoreline, so it is read fresh.
+  const cacheable = !patch?.beach?.length;
+  const cell = !patch ? state?.infrastructure?.cells?.[key] : undefined;
+  const natural = naturalColumns[(state?.terrainVersion ?? 1) >= 2 ? 1 : 0];
+  const hit = patch ? (cacheable ? patchColumns.get(patch) : undefined) : cell ? cellColumns.get(cell) : natural.get(key);
+  if (hit) return hit;
+  const out: TileColumns = {
+    y: new Float32Array(TILE_COLUMNS), m: new Uint8Array(TILE_COLUMNS), w: new Uint8Array(TILE_COLUMNS),
+    wl: new Float32Array(TILE_COLUMNS), f: new Uint8Array(TILE_COLUMNS), form: new Uint8Array(TILE_COLUMNS),
+    ob: new Float32Array(TILE_COLUMNS), ot: new Float32Array(TILE_COLUMNS),
+  };
+  const baseVx = gx * VOXELS_PER_TILE, baseVz = gz * VOXELS_PER_TILE;
+  for (let lz = 0; lz < VOXELS_PER_TILE; lz++) for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
+    const i = lz * VOXELS_PER_TILE + lx, s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
+    out.y[i] = s.elevation;
+    out.m[i] = Math.max(0, COLUMN_MATERIALS.indexOf(s.material));
+    out.w[i] = WATER_INDEX[s.water];
+    out.wl[i] = s.waterLevel;
+    out.f[i] = (s.wet ? COL_WET : 0) | (s.beach ? COL_BEACH : 0) | (s.painted ? COL_PAINTED : 0) | (s.strata ? COL_STRATA : 0);
+    out.form[i] = Math.max(0, COLUMN_FORMS.indexOf(s.form));
+    if (s.overhang) { out.ob[i] = s.overhang[0]; out.ot[i] = s.overhang[1]; }
+  }
+  if (patch) { if (cacheable) patchColumns.set(patch, out); }
+  else if (cell) cellColumns.set(cell, out);
+  else {
+    if (natural.size > 6000) natural.clear();
+    natural.set(key, out);
+  }
+  return out;
+}
+
+const archEnvelope = new WeakMap<VoxelTilePatch, { soffit: number; land: number }>();
+
+/** Worst-case clearance under an arch within one parcel. Most parcels need only a patch lookup. */
+export function voxelArchClearance(state: GameState, gx: number, gz: number, waterLevel = -Infinity): number {
+  const patch = state.infrastructure?.voxels?.[tileKey(gx, gz)];
+  if (!patch) return Infinity;
+  let envelope = archEnvelope.get(patch);
+  if (!envelope) {
+    envelope = { soffit: Infinity, land: Infinity };
+    for (const col of Object.values(patch.cols)) {
+      const o = col.o;
+      if (!o || o[0] <= col.y || o[1] <= o[0]) continue;
+      envelope.soffit = Math.min(envelope.soffit, o[0]);
+      envelope.land = Math.min(envelope.land, o[0] - col.y);
+    }
+    archEnvelope.set(patch, envelope);
+  }
+  return Math.min(envelope.land, envelope.soffit - waterLevel);
 }
 
 /**
@@ -272,12 +382,56 @@ export function sampleFootprintTerrain(
   };
 }
 
+/** Connected low ground can share the tide; a separate dry or freshwater pocket keeps its water. */
+function tidalColumns(state: GameState, gx: number, gz: number): Uint8Array {
+  const n = VOXELS_PER_TILE, x = gx * n, z = gz * n;
+  const low = new Uint8Array(n * n), flooded = new Uint8Array(n * n);
+  const queue: number[] = [];
+  const wet = (vx: number, vz: number) => {
+    const loc = voxelToTileLocal(vx, vz);
+    if (state.infrastructure?.cells[tileKey(loc.gx, loc.gz)]?.gate === "closed") return false;
+    const sample = sampleVoxelColumn(state, vx, vz);
+    return sample.water === "salt" && sample.depth > 0.01 && Math.abs(sample.waterLevel - SEA) < 0.035;
+  };
+  for (let lz = 0; lz < n; lz++) for (let lx = 0; lx < n; lx++) {
+    const i = lz * n + lx, sample = sampleVoxelColumn(state, x + lx, z + lz);
+    if (sample.elevation >= SEA - 0.01) continue;
+    low[i] = 1;
+    if ((sample.water === "salt" && sample.depth > 0.01 && Math.abs(sample.waterLevel - SEA) < 0.035) ||
+        (lx === 0 && wet(x - 1, z + lz)) || (lx === n - 1 && wet(x + n, z + lz)) ||
+        (lz === 0 && wet(x + lx, z - 1)) || (lz === n - 1 && wet(x + lx, z + n))) {
+      flooded[i] = 1;
+      queue.push(i);
+    }
+  }
+  const add = (i: number) => {
+    if (!low[i] || flooded[i]) return;
+    flooded[i] = 1;
+    queue.push(i);
+  };
+  for (let step = 0; step < queue.length; step++) {
+    const i = queue[step], lx = i % n;
+    if (lx) add(i - 1);
+    if (lx < n - 1) add(i + 1);
+    if (i >= n) add(i - n);
+    if (i < n * (n - 1)) add(i + n);
+  }
+  return flooded;
+}
+
 /**
  * Propagate tile-level hydraulic updates (from spill conservation, dam retention,
  * or coastal saltwater connection) directly back into the tile's 0.25m voxel columns
  * so rendered voxel water always matches live hydraulic physics.
  */
-export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: number, cell: TerrainCell): void {
+export function syncVoxelPatchWaterFromCell(
+  state: GameState,
+  gx: number,
+  gz: number,
+  cell: TerrainCell,
+  /** The body of water this tile borders. A shore tile is mostly dry land, but its low columns still hold that water. */
+  pool?: { level: number; water: "fresh" | "salt" },
+): void {
   const key = tileKey(gx, gz);
   const voxels = state.infrastructure?.voxels;
   const original = voxels?.[key];
@@ -290,12 +444,15 @@ export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: nu
   };
   const baseVx = gx * VOXELS_PER_TILE;
   const baseVz = gz * VOXELS_PER_TILE;
+  const tide = pool?.water === "salt" && Math.abs(pool.level - SEA) < 0.035 ? tidalColumns(state, gx, gz) : undefined;
 
   for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
     for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
       const idx = lz * VOXELS_PER_TILE + lx;
       const existing = patch.cols[idx];
       const sand = patch.beach?.[idx];
+      // A separate pocket has no hydraulic path to the tide.
+      if (tide && !tide[idx]) continue;
       if (sand != null && (!existing || existing.beach)) {
         // A mixed dry/wet tile still has a tide in every column below sea level.
         // An elevated or enclosed waterwork can temporarily cover the same sand.
@@ -311,9 +468,10 @@ export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: nu
       }
       if (!existing) continue;
       const flooded = cell.depth > 0.01 && cell.water !== "dry";
-      if (flooded && existing.y < cell.waterLevel - 0.01) {
-        if (existing.w !== cell.water || existing.wl !== cell.waterLevel || !existing.wet) {
-          setColumn(idx, { ...existing, w: cell.water, wl: cell.waterLevel, wet: true });
+      const level = flooded ? cell.waterLevel : pool?.level, water = flooded ? cell.water : pool?.water;
+      if (level !== undefined && water && water !== "dry" && existing.y < level - 0.01) {
+        if (existing.w !== water || existing.wl !== level || !existing.wet) {
+          setColumn(idx, { ...existing, w: water, wl: level, wet: true });
         }
       } else if (existing.w && existing.w !== "dry") {
         setColumn(idx, { ...existing, w: "dry", wl: undefined, wet: flooded || existing.y <= SEA + 0.3 });
@@ -321,18 +479,20 @@ export function syncVoxelPatchWaterFromCell(state: GameState, gx: number, gz: nu
     }
   }
   // Ensure untouched natural columns inside an excavated spill basin also receive water if below cell.waterLevel
-  if (cell.depth > 0.01 && cell.water !== "dry") {
+  const floodLevel = tide ? SEA : cell.waterLevel;
+  const floodWater = tide ? "salt" : cell.water;
+  if (tide || (cell.depth > 0.01 && cell.water !== "dry")) {
     for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
       for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
         const idx = lz * VOXELS_PER_TILE + lx;
-        if (patch.cols[idx] || patch.beach?.[idx] != null) continue;
+        if (patch.cols[idx] || patch.beach?.[idx] != null || (tide && !tide[idx])) continue;
         const s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
-        if (s.elevation < cell.waterLevel - 0.01) {
+        if (s.elevation < floodLevel - 0.01) {
           setColumn(idx, {
             y: s.elevation,
             m: s.material,
-            w: cell.water,
-            wl: cell.waterLevel,
+            w: floodWater,
+            wl: floodLevel,
             wet: true,
             form: cell.form,
           });
@@ -499,6 +659,7 @@ export function isVoxelSculptTool(tool: InfrastructureTool): boolean {
     "hill",
     "cliff",
     "terrace",
+    "arch",
     "valley",
     "canyon",
     "peninsula",
@@ -834,6 +995,17 @@ export function computeVoxelStrokeEdits(
         break;
     }
 
+    const span = base.overhang;
+    // The 2D tools edit the ground below the span. Filling the opening joins the
+    // overhang into solid terrain, matching a 3D Raise gesture.
+    if (span && y >= span[0]) {
+      y = Math.max(y, span[1]);
+      if (wl !== undefined && y >= wl) {
+        w = "dry";
+        wl = undefined;
+        wet = false;
+      }
+    }
     edits.set(k, {
       vx,
       vz,
@@ -841,7 +1013,12 @@ export function computeVoxelStrokeEdits(
       gz,
       idx,
       tileKey: tk,
-      col: { y, m, w, wl, wet, form },
+      col: {
+        y, m, w, wl, wet, form,
+        ...(base.painted || tool.kind === "paint" ? { p: 1 } : {}),
+        ...(base.strata ? { s: 1 } : {}),
+        ...(span && span[0] > y ? { o: [...span] } : {}),
+      },
     });
     touchedTiles.add(tk);
   }
@@ -906,7 +1083,7 @@ export function writeVoxelEditsToState(
       } else {
         patch = { v: 1, cols: {} };
         const coarse = infra.cells[edit.tileKey];
-        if (coarse && edit.col.beach) {
+        if (coarse) {
           // Keep untouched columns of a tile from an older, tile-resolution save.
           for (let idx = 0; idx < VOXELS_PER_TILE ** 2; idx++)
             patch.cols[idx] = { y: coarse.elevation, m: coarse.material, w: coarse.water, wl: coarse.waterLevel,
@@ -949,7 +1126,7 @@ export function cloneVoxelPatch(patch: VoxelTilePatch | undefined): VoxelTilePat
   if (!patch) return undefined;
   const cols: Record<number, VoxelColumn> = {};
   for (const [k, v] of Object.entries(patch.cols)) {
-    cols[Number(k)] = { ...v };
+    cols[Number(k)] = { ...v, ...(v.o ? { o: [...v.o] } : {}) };
   }
   return { v: 1, cols, ...(patch.beach ? { beach: patch.beach.slice() } : {}) };
 }

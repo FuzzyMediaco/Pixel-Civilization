@@ -36,6 +36,30 @@
   touch-action: none;
   accent-color: var(--ui-green);
 }
+.ui-view-panel .ui-panel-card { gap: 7px; }
+.ui-sheet .ui-view-panel .ui-btn { min-height: var(--ui-tap); }
+.ui-sheet .ui-view-panel .ui-studio-grid .ui-btn {
+  padding: 4px;
+  gap: 4px;
+  line-height: 1.2;
+}
+.ui-view-clock-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.ui-view-clock-heading span {
+  color: var(--ui-muted);
+  font-size: var(--ui-t-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ui-view-advanced-ranges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
 .ui-studio-stack meter { width: 100%; accent-color: var(--ui-green); }
 .ui-defense-roster { margin: 0; }
 .ui-defense-roster > div {
@@ -106,3 +130,68 @@
 .ui-account-value { white-space: nowrap; font-size: var(--ui-t-sm); }
 .ui-account-value.is-incoming { color: var(--ui-good); }
 .ui-account-value.is-outgoing { color: var(--ui-bad); }
+
+#sheet-city .ui-sheet-body:has(.ui-stage-ladder) { scrollbar-gutter: stable; }
+
+.ui-stage-report {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 8px;
+}
+.ui-stage-ladder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ui-stage-ladder, .ui-stage-unlocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ui-stage-ladder .ui-stage-entry {
+  min-width: 0;
+  background: var(--ui-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.ui-stage-entry[data-reached="true"] {
+  border-color: var(--ui-green);
+}
+.ui-stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.ui-stage-head h3 {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-ink);
+  font: 800 var(--ui-t-sm)/1.3 var(--ui-font);
+}
+.ui-stage-head h3 .ui-tag {
+  flex: none;
+  white-space: nowrap;
+}
+.ui-stage-entry[data-reached="false"] .ui-stage-head h3 .ui-tag {
+  background: var(--ui-paper);
+  color: var(--ui-muted);
+}
+.ui-stage-unlock {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 5px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-ink);
+  font-size: var(--ui-t-xs);
+  line-height: 1.35;
+}

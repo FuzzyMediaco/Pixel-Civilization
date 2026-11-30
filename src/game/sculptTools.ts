@@ -45,17 +45,18 @@ export interface LandTool {
 }
 
 export const LAND_TOOLS: LandTool[] = [
-  { kind: "raise", label: "Raise", icon: "ArrowUp", group: "main", hint: "Drag to raise land" },
-  { kind: "lower", label: "Lower", icon: "ArrowDown", group: "main", hint: "Drag to dig land down" },
+  { kind: "raise", label: "Raise", icon: "ArrowUp", group: "main", hint: "Hold for a hill or drag to raise land" },
+  { kind: "lower", label: "Lower", icon: "ArrowDown", group: "main", hint: "Hold or drag to dig land down" },
   { kind: "smooth", label: "Smooth", icon: "Waves", group: "main", hint: "Drag to soften slopes and ledges" },
   { kind: "flatten", label: "Flatten", icon: "Minus", group: "main", hint: "Drag to level the ground to where you started" },
   { kind: "paint", label: "Paint", icon: "Paintbrush", group: "main", hint: "Drag to paint the ground" },
   { kind: "mountain", label: "Mountain", icon: "MountainSnow", group: "shapes", stamp: true, hint: "Tap for a peak, drag for a ridge" },
-  { kind: "hill", label: "Hill", icon: "CircleDot", group: "shapes", stamp: true, hint: "Tap for a hill, drag for rolling hills" },
+  { kind: "hill", label: "Hill", icon: "CircleDot", group: "shapes", stamp: true, hint: "Tap for a hill, drag for rolling hills. Paint sand first for dunes." },
   { kind: "valley", label: "Valley", icon: "FoldVertical", group: "shapes", hint: "Drag to carve a green valley" },
   { kind: "canyon", label: "Canyon", icon: "Slash", group: "shapes", hint: "Drag to cut a rocky gorge" },
   { kind: "cliff", label: "Cliff", icon: "AlignVerticalJustifyEnd", group: "shapes", hint: "Drag to raise a crisp cliff" },
   { kind: "terrace", label: "Terrace", icon: "ChartNoAxesColumnIncreasing", group: "shapes", hint: "Drag across a slope to cut even steps" },
+  { kind: "arch", label: "Arch", icon: "Rainbow", group: "shapes", stamp: true, hint: "Drag from one foot of the arch to the other" },
   { kind: "sharpen", label: "Roughen", icon: "Sparkles", group: "shapes", hint: "Drag to add rocky detail" },
   { kind: "peninsula", label: "Coast", icon: "LandPlot", group: "shapes", hint: "Drag from the shore to push land into the sea" },
   { kind: "pond", label: "Pond", icon: "Droplet", group: "water", stamp: true, hint: "Tap for a pond, drag to shape it" },

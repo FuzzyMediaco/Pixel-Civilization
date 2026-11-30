@@ -3,10 +3,15 @@ import { TILE_SIZE } from "./voxelCore";
 import { GRID_HALF, GRID_MIN, GRID_SIZE, withinMap } from "./mapBounds";
 import type { GameState } from "./simulation";
 import { getTerrainCell, SEA, type TerrainCell } from "./terrain";
-import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
+import { sampleVoxelColumn, VOXELS_PER_TILE, type VoxelTerrainSample } from "./voxelTerrain";
 
 export const sharesOceanSurface = (cell: TerrainCell) =>
   cell.water === "salt" && cell.depth > 0 && Math.abs(cell.waterLevel - SEA) < 0.05;
+
+/** The renderer and shore-distance update must agree on which columns use the open ocean. */
+export const columnSharesOceanSurface = (column: Pick<VoxelTerrainSample, "water" | "depth" | "waterLevel">) =>
+  column.water === "salt" && column.depth > 0.01 && Math.abs(column.waterLevel - SEA) < 0.035;
+
 
 // Two linear passes approximate Euclidean shore distance in texel units.
 function spread(field: Float32Array, width: number, height: number) {
@@ -101,7 +106,7 @@ export function editedCoastline(state: GameState, natural: Uint8Array, naturalTi
         const vx = (tx - GRID_HALF * sub) * voxPerTexel + Math.floor(voxPerTexel * 0.5);
         const vz = (tz - GRID_HALF * sub) * voxPerTexel + Math.floor(voxPerTexel * 0.5);
         const s = sampleVoxelColumn(state, vx, vz);
-        sea = s.water === "salt" && s.depth > 0.02 && Math.abs(s.waterLevel - SEA) < 0.05;
+        sea = columnSharesOceanSurface(s);
       }
       dry[i] = sea ? 300 * sub : 0;
       wet[i] = sea ? 0 : 300 * sub;
@@ -131,8 +136,12 @@ export function editedCoastline(state: GameState, natural: Uint8Array, naturalTi
       ? (wet[i] - 0.5) * worldMetersPerTexel - 2.2
       : -((dry[i] - 0.5) * worldMetersPerTexel) - 2.2;
     const encoded = Math.min(255, Math.max(0, ((signed + 36) * 255) / 48));
-    const weight = Math.max(0, Math.min(1, (maxDist - edits[i]) / fadeSpan));
     const target = (z0 + Math.floor(i / width)) * n + x0 + (i % width);
+    const oldMargin = natural[target] * 48 / 255 - 36;
+    // Once an edit submerges the original shore, the transition to untouched waves
+    // must not blend that old foam contour back on top of the new open water.
+    const submergedShore = wet[i] === 0 && signed < -5 && Math.abs(oldMargin + 2.2) < 2.5;
+    const weight = submergedShore ? 1 : Math.max(0, Math.min(1, (maxDist - edits[i]) / fadeSpan));
     result[target] = Math.round(natural[target] + (encoded - natural[target]) * weight);
   }
   return result;

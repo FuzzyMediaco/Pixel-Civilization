@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef } from "react";
 import { Box, Minus, Plus } from "lucide-react";
 import { Button, IconButton } from "./ui";
 import { ELEMENT_BY_ID } from "../game/catalog";
-import { GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "../game/mapBounds";
+import { GRID_MIN, GRID_MAX, withinMap } from "../game/mapBounds";
+import { MapTerrainRaster } from "../game/mapTerrainRaster";
 import { visualFootprint } from "../game/mobility";
 import { roadBounds } from "../game/roadCorridors";
 import { computeHeatmapCells, maintenanceStatus, type GameState, type HeatmapKind } from "../game/simulation";
-import { getTerrainCell, type GridPoint } from "../game/terrain";
+import type { GridPoint } from "../game/terrain";
 import { TILE_SIZE, VOXELS_PER_TILE } from "../game/voxelCore";
 
+import type { SharedMapMarker } from "../game/useSharedIsland";
 import type { SelectionRingBox, SelectionRingProjection } from "../game/worldRenderer";
 
 interface Props {
@@ -18,6 +20,8 @@ interface Props {
   focus: [number, number] | undefined;
   buildingPulse?: { id: string; startedAt: number };
   draw: boolean;
+  drawTool?: object;
+  sculptRadius?: number;
   following?: string;
   onStopFollowing: () => void;
   heatmap: HeatmapKind;
@@ -27,42 +31,30 @@ interface Props {
   ringTarget?: Pick<SelectionRingBox, "gx" | "gz" | "spanX" | "spanZ">;
   onRingProjection: (projection: SelectionRingProjection | null) => void;
   onInspect: (point: GridPoint) => void;
+  sharedMarkers?: SharedMapMarker[];
 }
 
-function paintTerrain(map: HTMLCanvasElement, state: GameState) {
-  map.width = map.height = GRID_SIZE;
-  const ctx = map.getContext("2d");
-  if (!ctx) return;
-  for (let z = GRID_MIN; z <= GRID_MAX; z++) {
-    for (let x = GRID_MIN; x <= GRID_MAX; x++) {
-      const cell = getTerrainCell(state, x, z);
-      const grain = ((Math.imul(x, 733) ^ Math.imul(z, 571)) & 7) - 4;
-      ctx.fillStyle = cell.kind === "land" ? `hsl(94 35% ${53 + grain + cell.elevation * 3}%)`
-        : cell.kind === "coast" ? "#dfcb92"
-        : `hsl(192 62% ${50 + grain * .3 - cell.depth * 2.1}%)`;
-      ctx.fillRect(x - GRID_MIN, z - GRID_MIN, 1, 1);
-    }
-  }
-}
-
-export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection }: Props) {
+export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, drawTool, sculptRadius, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers }: Props) {
   const layer = useMemo(() => computeHeatmapCells(state, heatmap), [state, heatmap]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const data = useRef({ state, focus, buildingPulse, draw, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection });
+  const data = useRef({ state, focus, buildingPulse, draw, drawTool, sculptRadius, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers });
   const changeZoom = useRef<(factor: number) => void>(() => {});
-  data.current = { state, focus, buildingPulse, draw, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection };
+  data.current = { state, focus, buildingPulse, draw, drawTool, sculptRadius, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers };
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("The island map needs a 2D canvas context.");
-    const terrain = document.createElement("canvas");
-    let terrainKey = "";
+    const terrain = new MapTerrainRaster();
     let frame = 0;
     let firstPaint = true;
     let last = 0;
     const opening = data.current;
     const camera = opening.state.cameraView;
+    const uiColors = getComputedStyle(canvas);
+    const markerInk = uiColors.getPropertyValue("--ui-green");
+    const markerPing = uiColors.getPropertyValue("--ui-focus");
+    const markerOutline = uiColors.getPropertyValue("--ui-paper");
     let zoom = camera ? Math.max(3,Math.min(40,1150/camera.radius)) : opening.startAt ? Math.max(4,Math.min(34,1150/opening.startAt.zoom)) : 22;
     changeZoom.current = factor => {
       zoom = Math.max(3, Math.min(60, zoom * factor));
@@ -72,18 +64,32 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     let focusSeen: Props["focus"];
     let suspendedFocus: Props["focus"];
     let pulseSeen: Props["buildingPulse"];
-    let drag: {id: number; x: number; y: number; moved: boolean; drawing: boolean} | undefined;
+    let drag: {id: number; x: number; y: number; moved: boolean; drawing: boolean; tool?: object; islandId?: string} | undefined;
+    const touches = new Map<number, { x: number; y: number }>();
     let stroke: GridPoint[] = [];
-    const pointAt = (event: PointerEvent): GridPoint => {
+    let sculptPath: { x: number; z: number }[] = [];
+    const cancelDrawing = () => { drag = undefined; stroke = []; sculptPath = []; };
+    const cancelInput = () => { cancelDrawing(); touches.clear(); };
+    const documentVisibility = () => { if (document.hidden) cancelInput(); };
+    const worldAt = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       const x = gx + (event.clientX - rect.left - rect.width/2)/zoom;
       const z = gz + (event.clientY - rect.top - rect.height/2)/zoom;
-      return {gx: Math.floor(x), gz: Math.floor(z), vx: Math.floor(x*VOXELS_PER_TILE), vz: Math.floor(z*VOXELS_PER_TILE)};
+      return { x, z };
     };
+    const toGrid = ({ x, z }: { x: number; z: number }): GridPoint => ({
+      gx: Math.floor(x), gz: Math.floor(z), vx: Math.floor(x * VOXELS_PER_TILE), vz: Math.floor(z * VOXELS_PER_TILE),
+    });
     const addPoint = (event: PointerEvent) => {
-      const point = pointAt(event);
+      const position = worldAt(event);
+      const point = toGrid(position);
+      if (!withinMap(point.gx, point.gz)) return;
       const previous = stroke.at(-1);
-      if (withinMap(point.gx,point.gz) && (previous?.vx!==point.vx || previous?.vz!==point.vz)) stroke.push(point);
+      if (previous?.vx !== point.vx || previous?.vz !== point.vz) stroke.push(point);
+      if (data.current.sculptRadius !== undefined) {
+        const last = sculptPath.at(-1);
+        if (last?.x !== position.x || last.z !== position.z) sculptPath.push(position);
+      }
     };
     const paint = (time: number) => {
       const current = data.current;
@@ -95,7 +101,7 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       const voyages = state.mobility?.voyages ?? {};
       const vehicle = following && (lines.find(line=>line.id===following)?.position ?? voyages[following]?.position);
       const target = vehicle || (focus !== suspendedFocus ? focus : undefined);
-      if (target && !drag) {
+      if (target && !drag && touches.size < 2) {
         const factor = 1 - Math.exp(-dt * 6);
         gx += (target[0] + .5 - gx) * factor;
         gz += (target[1] + .5 - gz) * factor;
@@ -107,11 +113,6 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         gx = pulseSite.gx + pulseSite.spanX / 2;
         gz = pulseSite.gz + pulseSite.spanZ / 2;
         zoom = Math.min(36, Math.min(canvas.clientWidth, canvas.clientHeight) / (Math.max(pulseSite.spanX, pulseSite.spanZ) + 4));
-      }
-      const cacheKey = (state.terrainVersion ?? 1) + ":" + (state.infrastructure?.stamp ?? "");
-      if (terrainKey !== cacheKey) {
-        terrainKey = cacheKey;
-        paintTerrain(terrain, state);
       }
       const w = canvas.clientWidth, h = canvas.clientHeight;
       const scale = Math.min(2, window.devicePixelRatio || 1);
@@ -125,7 +126,7 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       ctx.fillRect(0, 0, w, h);
       const left = w / 2 - gx * zoom, top = h / 2 - gz * zoom;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(terrain, Math.floor(left + GRID_MIN * zoom), Math.floor(top + GRID_MIN * zoom), GRID_SIZE * zoom, GRID_SIZE * zoom);
+      terrain.draw(ctx, state, Math.floor(left + GRID_MIN * zoom), Math.floor(top + GRID_MIN * zoom), zoom, w, h, scale);
       for (const tile of current.layer) {
         const x = left + tile.gx * zoom, y = top + tile.gz * zoom;
         if (x+zoom < 0 || y+zoom < 0 || x > w || y > h) continue;
@@ -208,7 +209,29 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         ctx.stroke();
       };
       for(const line of lines) if (line.position && line.enabled) drawVehicle(line.id,...line.position,line.mode==="rail");
-      if (stroke.length) {
+      const activeSculpt = drag?.drawing && drag.tool === current.drawTool && current.sculptRadius !== undefined;
+      if (activeSculpt && sculptPath.length) {
+        ctx.beginPath();
+        for (const [i, point] of sculptPath.entries()) {
+          const x = left + point.x * zoom, y = top + point.z * zoom;
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = markerOutline;
+        ctx.stroke();
+        const tip = sculptPath.at(-1)!;
+        ctx.beginPath();
+        ctx.arc(left + tip.x * zoom, top + tip.z * zoom, (current.sculptRadius! + .5) * zoom / VOXELS_PER_TILE, 0, Math.PI * 2);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = markerInk;
+        ctx.stroke();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = markerOutline;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else if (stroke.length && !sculptPath.length) {
         ctx.beginPath();
         for (const [i, point] of stroke.entries()) {
           const x = left + ((point.vx ?? 0)+.5)/VOXELS_PER_TILE*zoom;
@@ -221,6 +244,20 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         ctx.strokeStyle = "#e9fcaa";
         ctx.stroke();
         ctx.lineWidth = 1;
+      }
+      for (const marker of current.sharedMarkers ?? []) {
+        const x = left + (marker.gx + 0.5) * zoom;
+        const y = top + (marker.gz + 0.5) * zoom;
+        if (x < 0 || y < 0 || x > w || y > h) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, marker.ping ? 8 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = marker.ping ? markerPing : markerInk;
+        ctx.strokeStyle = markerOutline;
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
       const ring = current.ringTarget;
       if (ring) {
@@ -245,17 +282,53 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       event.preventDefault();
       changeZoom.current(Math.exp(-event.deltaY*.0015));
     };
+    const outsideTouch = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || event.target === canvas || !drag?.drawing || !touches.size) return;
+      stroke = [];
+      sculptPath = [];
+      drag = { ...drag, moved: true, drawing: false };
+    };
     const down = (event: PointerEvent) => {
-      if (drag || (event.button !== 0 && event.button !== 2)) return;
+      if (event.button !== 0 && event.button !== 2) return;
+      if (event.pointerType === "touch") {
+        if (!event.isPrimary && !touches.size) return;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (touches.size > 1) {
+          canvas.setPointerCapture(event.pointerId);
+          cancelDrawing();
+          return;
+        }
+      }
+      if (drag) return;
       canvas.setPointerCapture(event.pointerId);
       suspendedFocus = focusSeen;
       const drawing = data.current.draw && event.button === 0 && !event.shiftKey;
-      drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,drawing};
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, drawing,
+        tool: data.current.drawTool, islandId: data.current.state.islandId };
       if (drawing) addPoint(event);
     };
+
+    const pinch = () => {
+      const [a, b] = touches.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
     const move = (event: PointerEvent) => {
+      if (touches.has(event.pointerId)) {
+        const before = touches.size > 1 ? pinch() : undefined;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (before) {
+          const after = pinch(), rect = canvas.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+          const oldZoom = zoom;
+          if (before.distance > 6 && after.distance > 6) changeZoom.current(after.distance / before.distance);
+          gx = Math.max(GRID_MIN, Math.min(GRID_MAX, gx + (before.x - cx) / oldZoom - (after.x - cx) / zoom));
+          gz = Math.max(GRID_MIN, Math.min(GRID_MAX, gz + (before.y - cy) / oldZoom - (after.y - cy) / zoom));
+          return;
+        }
+      }
       if (drag?.id !== event.pointerId) return;
       if (drag.drawing) {
+        if (data.current.sculptRadius !== undefined) for (const point of event.getCoalescedEvents?.() ?? []) addPoint(point);
         addPoint(event);
         return;
       }
@@ -265,22 +338,29 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       gz = Math.max(GRID_MIN,Math.min(GRID_MAX,gz-dy/zoom));
       drag = {...drag,x:event.clientX,y:event.clientY,moved:true};
     };
+    const releaseTouch = (id: number) => {
+      if (!touches.delete(id) || touches.size !== 1 || drag) return;
+      const [remaining, point] = touches.entries().next().value!;
+      drag = { id: remaining, ...point, moved: true, drawing: false };
+    };
     const up = (event: PointerEvent) => {
+      releaseTouch(event.pointerId);
       if (drag?.id !== event.pointerId) return;
       if (drag.drawing) {
-        addPoint(event);
-        if (stroke.length) data.current.onStroke(stroke);
+        const { draw, drawTool, state, onStroke } = data.current;
+        if (draw && drawTool === drag.tool && state.islandId === drag.islandId) {
+          addPoint(event);
+          if (stroke.length) onStroke(stroke);
+        }
       } else if (!drag.moved && event.button === 0 && !data.current.onTap()) {
-        const point = pointAt(event);
+        const point = toGrid(worldAt(event));
         if (withinMap(point.gx,point.gz)) data.current.onInspect(point);
       }
-      drag = undefined;
-      stroke = [];
+      cancelDrawing();
     };
     const cancel = (event: PointerEvent) => {
-      if (drag?.id !== event.pointerId) return;
-      drag = undefined;
-      stroke = [];
+      if (drag?.id === event.pointerId) cancelDrawing();
+      releaseTouch(event.pointerId);
     };
     const contextMenu = (event: Event) => event.preventDefault();
     frame = requestAnimationFrame(paint);
@@ -289,7 +369,11 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", cancel);
+    canvas.addEventListener("lostpointercapture", cancel);
     canvas.addEventListener("contextmenu", contextMenu);
+    window.addEventListener("pointerdown", outsideTouch, true);
+    window.addEventListener("blur", cancelInput);
+    document.addEventListener("visibilitychange", documentVisibility);
     return () => {
       cancelAnimationFrame(frame);
       canvas.removeEventListener("wheel",wheel);
@@ -297,7 +381,11 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       canvas.removeEventListener("pointermove",move);
       canvas.removeEventListener("pointerup",up);
       canvas.removeEventListener("pointercancel",cancel);
+      canvas.removeEventListener("lostpointercapture", cancel);
       canvas.removeEventListener("contextmenu",contextMenu);
+      window.removeEventListener("pointerdown", outsideTouch, true);
+      window.removeEventListener("blur", cancelInput);
+      document.removeEventListener("visibilitychange", documentVisibility);
     };
   }, []);
 

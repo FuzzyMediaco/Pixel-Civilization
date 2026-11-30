@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { memo } from "react";
 import { Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info, Layers, Trophy, X } from "lucide-react";
-import { ELEMENTS, ELEMENT_BY_ID, STAGES } from "../game/catalog";
+import { ELEMENTS, ELEMENT_BY_ID, STAGES, type GameMode } from "../game/catalog";
 import { ACHIEVEMENTS, SYNERGY_RULES } from "../game/cityDynamics";
-import { stagePopulationThreshold } from "../game/cityEconomy";
+import { effective } from "../game/cityEconomy";
+import { populationThreshold } from "../game/progression";
 import { CITY_GRANTS, grantProgress } from "../game/cityGrants";
 import { type GameState, type HistorySample } from "../game/simulation";
 import { STAGE_CATALOG } from "../game/stageCatalog";
@@ -50,12 +51,50 @@ const Sparkline: React.FC<{ data: HistorySample[]; pick: (h: HistorySample) => n
   );
 };
 
+const stageUnlocks = STAGE_CATALOG.map(([, ids]) => ids.map(id => {
+  const { name, wealthThreshold } = ELEMENT_BY_ID[id];
+  return {
+    id,
+    label: wealthThreshold ? `${name} · $${wealthThreshold.toLocaleString()} wealth` : name,
+  };
+}));
+
+const StageLadder = memo(function StageLadder({ mode, reached, scale }: {
+  mode: GameMode;
+  reached: number;
+  scale?: number;
+}) {
+  return (
+    <div className="ui-stage-report">
+      {mode === "real" && <p className="ui-card-meta">Christmas Village elements are available from the start in Real mode.</p>}
+      <ol className="ui-stage-ladder" aria-label="Civilization stages" role="list">
+        {STAGES.map(item => (
+          <li key={item.stage} className="ui-panel-card ui-stage-entry" data-reached={item.stage <= reached}>
+            <header className="ui-stage-head">
+              <h3>
+                <span className="ui-tag">Stage {item.stage}</span>
+                <span>{item.name}</span>
+              </h3>
+              <p className="ui-card-meta">{populationThreshold(item.minPop, mode, scale).toLocaleString()} population</p>
+            </header>
+            <p className="ui-card-meta">{item.note}</p>
+            <ul className="ui-tags ui-stage-unlocks" aria-label="Catalog additions" role="list">
+              {stageUnlocks[item.stage - 1].map(({ id, label }) => (
+                <li key={id} className="ui-stage-unlock">{label}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+});
+
 export type ReportSection = "meters" | "trends" | "stages" | "rules";
 
 /** Body sections of the former City report, hosted by the City sheet (Issues and Goals tabs). */
 export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({ state, tab }) => {
   const m = state.metrics;
-  const [ladderPage, setLadderPage] = useState(() => Math.floor((state.currentStage - 1) / 10));
 
   const meters = [
     { label: "Power Grid", supply: m.powerSupply, demand: m.powerDemand },
@@ -268,60 +307,11 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
           )}
 
           {tab === "stages" && (
-            <div className="space-y-2">
-              <div className="ui-row">
-                <label htmlFor="city-report-stage-range">Browse stages</label>
-                <select id="city-report-stage-range" className="ui-btn" value={ladderPage} onChange={event => setLadderPage(Number(event.target.value))}>
-                  {Array.from({ length: Math.ceil(STAGES.length / 10) }, (_, page) => (
-                    <option key={page} value={page}>{page * 10 + 1}–{Math.min(STAGES.length, (page + 1) * 10)}</option>
-                  ))}
-                </select>
-              </div>
-              {state.mode === "real" && <p className="ui-card-meta">Christmas Village elements are available from the start in Real mode.</p>}
-              {STAGES.slice(ladderPage * 10, (ladderPage + 1) * 10).map((st) => {
-                const reached = state.highestStageReached >= st.stage || state.mode === "god";
-                const items = STAGE_CATALOG[st.stage - 1][1].map(id => ELEMENT_BY_ID[id]);
-                return (
-                  <div
-                    key={st.stage}
-                    className={`rounded-lg border p-3 ${
-                      reached
-                        ? "border-emerald-300 bg-white"
-                        : "border-stone-200 bg-stone-100/70 opacity-75"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`font-mono-num rounded px-2 py-0.5 text-xs font-extrabold ${
-                            reached ? "bg-emerald-700 text-white" : "bg-stone-300 text-stone-700"
-                          }`}
-                        >
-                          Stage {st.stage}
-                        </span>
-                        <span className="font-display text-sm font-bold text-stone-900">
-                          {st.name}
-                        </span>
-                      </div>
-                      <span className="font-mono-num text-xs font-bold text-stone-600">
-                        {stagePopulationThreshold(state,st.minPop).toLocaleString()} population
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-stone-600">{st.note}</p>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {items.map((it) => (
-                        <span
-                          key={it.id}
-                          className="rounded-xs border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[11px] font-medium text-stone-700"
-                        >
-                          {it.name}{it.wealthThreshold ? " · $" + it.wealthThreshold.toLocaleString() + " wealth" : ""}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <StageLadder
+              mode={state.mode}
+              reached={state.mode === "god" ? STAGES.length : state.highestStageReached}
+              scale={state.mode === "god" ? effective(state, "stageScale", 100) : undefined}
+            />
           )}
 
           {tab === "rules" && (
