@@ -100,7 +100,7 @@ export interface WorksTool {
   icon: string;
   desc: string;
 }
-/** Construction that used to live in Sculpt; now a category in Build. */
+/** Construction tools in the Works menu. */
 export const WORKS_TOOLS: WorksTool[] = [
   { kind: "bridge", label: "Bridge", icon: "Waypoints", desc: "Drag bank to bank" },
   { kind: "aqueduct", label: "Aqueduct", icon: "Landmark", desc: "Drag from a water source" },

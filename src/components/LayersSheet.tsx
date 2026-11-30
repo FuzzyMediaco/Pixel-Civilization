@@ -23,7 +23,7 @@ import {
 import { cityIssues, type IssueFix } from "../game/cityIssues";
 import { type GameState, type HeatmapKind } from "../game/simulation";
 import { hydraulics } from "../game/terrain";
-import { BottomSheet, Button, IconButton, ListRow } from "./ui";
+import { Button, IconButton, ListRow } from "./ui";
 
 type Readout = { value: string; status?: string; bad?: boolean };
 type SecondaryGroup = "services" | "networks";
@@ -210,22 +210,5 @@ export function LayersContent({ state, active, onSelect, onFix }: LayersContentP
         </details>
       ) : issueRows)}
     </div>
-  );
-}
-
-export function LayersSheet({ onClose, ...props }: LayersContentProps & { onClose: () => void }) {
-  const layer = LAYERS.find((item) => item.id === props.active);
-  return (
-    <BottomSheet
-      id="sheet-layers"
-      title={layer ? layer.label : "Layers"}
-      subtitle={layer ? undefined : "Coverage overlays"}
-      height={layer ? "fit" : "peek"}
-      onClose={onClose}
-      closeLabel="Close Layers"
-      scrollKey={props.active}
-    >
-      <LayersContent {...props} />
-    </BottomSheet>
   );
 }
