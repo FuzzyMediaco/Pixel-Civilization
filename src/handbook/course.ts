@@ -31,7 +31,7 @@ export const COURSE: Lesson[] = [
     image:"works/tool-gallery-land.webp", alt:"Land sculpting tools grouped by the changes they make",
     tool:"Sculpt Mountain Ridge", action:{tool:{kind:"mountain",radius:1},at:[0,0]}, elements:["hills","mountains","canyons"], reference:"works" },
   { id:"river", title:"Shape waterways and shorelines", goal:"Cut a continuous channel across three cells.",
-    coach:"Start with the intended flow and leave room on the banks. Plan a crossing and check the terrain next to the water before placing a beach or waterside building.",
+    coach:"Start with the intended flow and leave room on the banks. For a river in a narrow canyon, tilt the camera overhead so you can trace the floor. Plan a crossing before placing a beach or waterside building.",
     image:"works/graded-coast.webp", alt:"An engineered coast with water and a gradual shoreline",
     tool:"Draw River", action:{tool:{kind:"river",radius:0},at:[-1,0],end:[1,0]}, elements:["rivers","beaches","ferry_landings"], reference:"works" },
   { id:"crossing", title:"Connect two banks", goal:"Complete a corridor across a channel.",

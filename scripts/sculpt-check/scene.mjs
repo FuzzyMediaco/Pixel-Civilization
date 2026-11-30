@@ -8,7 +8,7 @@ export async function startScene({ port = 4303, at = [-12, 0], dist = 110, query
   // Where a map column lands on the screen right now.
   t.screen = (pts, y = 0) => t.ev(([pts, y]) => {
     const w = window.__pixelWorld, v = w.target.clone(), r = w.canvas.getBoundingClientRect();
-    return pts.map(([vx, vz]) => { v.set((vx + 0.5) * 0.25, y, (vz + 0.5) * 0.25).project(w.camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; });
+    return pts.map(([vx, vz], i) => { v.set((vx + 0.5) * 0.25, Array.isArray(y) ? y[i] : y, (vz + 0.5) * 0.25).project(w.camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; });
   }, [pts, y]);
   const GROUP = { Mountain: "Shapes", Hill: "Shapes", Valley: "Shapes", Canyon: "Shapes", Cliff: "Shapes", Terrace: "Shapes", Arch: "Shapes", Roughen: "Shapes", Coast: "Shapes", Pond: "Water", Lake: "Water", River: "Water", Canal: "Water", Inlet: "Water", Spring: "Water" };
   t.pick = async ({ tool, size, strength, material, depth }) => {
@@ -30,9 +30,20 @@ export async function startScene({ port = 4303, at = [-12, 0], dist = 110, query
     if (depth) await t.press(new RegExp(`^${depth}$`));
   };
   /** One finger-down-to-finger-up gesture. pts are map columns; one point is a tap (or a hold for `seconds`). */
-  t.gesture = async ({ pts, seconds = 0, y = 0, ...pick }) => {
+  t.gesture = async ({ pts, seconds = 0, y = 0, overhead = false, ground = false, ...pick }) => {
     await t.pick(pick);
-    const scr = await t.screen(pts, y);
+    if (overhead) await t.ev(() => {
+      const world = window.__pixelWorld;
+      world.restoreCameraView({ ...world.getCameraView(), phi: 0.25, radius: 125 });
+    });
+    const heights = ground ? await t.ev(points => {
+      const patches = window.__pixelWorld.gameState.infrastructure?.voxels ?? {};
+      return points.map(([vx, vz]) => {
+        const x = Math.floor(vx), z = Math.floor(vz), gx = Math.floor(x / 16), gz = Math.floor(z / 16);
+        return patches[`${gx},${gz}`]?.cols[(z - gz * 16) * 16 + x - gx * 16]?.y ?? 0;
+      });
+    }, pts) : y;
+    const scr = await t.screen(pts, heights);
     for (const [x, yy] of scr) if (x < 4 || x > t.W - 4 || yy < 60 || yy > t.H - 250) console.log("  ! point off the clear map area", Math.round(x), Math.round(yy), pick.tool);
     if (scr.length === 1) await t.touchPath(scr, { holdMs: Math.max(40, seconds * 1000) });
     else await t.touchPath(scr, { stepMs: Math.max(10, (seconds * 1000) / scr.length), holdMs: 120 });

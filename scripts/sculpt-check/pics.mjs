@@ -27,9 +27,9 @@ const S = {
     { tool: "River", size: 4, pts: poly([[-285, -4], [-245, 8], [-208, -5], [-166, 9], [-115, 1]], 16), seconds: 3 }],
     how: "Shapes → Hill · XL · Strong · two drags side by side, then Water → River · S · a winding drag between them" },
   "06-canyon": { name: "Canyon", dist: 122, view: { look: [-204, -4, -5], phi: 0.9, radius: 84, theta: 1.62 }, steps: [
-    { tool: "Canyon", size: 16, strength: "strong", pts: poly([[-272, -30], [-226, -6], [-180, -18], [-130, 22]], 16), seconds: 3 },
-    { tool: "River", size: 4, depth: "Shallow", y: -9, pts: poly([[-266, -27], [-226, -6], [-180, -18], [-136, 18]], 16), seconds: 3 }],
-    how: "Shapes → Canyon · L · Strong · one winding drag, then Water → River · S · Shallow · along the floor" },
+    { tool: "Canyon", size: 16, strength: "strong", overhead: true, pts: poly([[-272, -30], [-226, -6], [-180, -18], [-130, 22]], 16), seconds: 3 },
+    { tool: "River", size: 4, depth: "Shallow", overhead: true, ground: true, pts: poly([[-266, -27], [-226, -6], [-180, -18], [-136, 18]], 16), seconds: 3 }],
+    how: "From overhead, draw a winding Canyon · L · Strong. Switch to River · S · Shallow and trace the visible canyon floor." },
   "07-desert": { name: "Desert", dist: 132, view: { look: [-200, 0, 2], phi: 1.14, radius: 92, theta: 0.9 }, steps: [
     { tool: "Paint", size: 32, material: "Sand", pts: rows(-288, -112, [-66, -22, 22, 66]), seconds: 4 },
     { tool: "Hill", size: 32, strength: "medium", pts: rows(-262, -138, [-40, 0, 40]), seconds: 3 }],
