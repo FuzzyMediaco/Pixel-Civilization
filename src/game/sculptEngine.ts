@@ -18,6 +18,7 @@ import {
   readTileColumns, snapVoxelY, type VoxelColumn, type VoxelCoord,
 } from "./voxelTerrain";
 import type { GameState } from "./simulation";
+import type { SculptPointerColumn } from "./sculptPointer";
 
 // Columns along one side of a tile (VOXELS_PER_TILE). Written out because this module is loaded part-way
 // through the terrain modules importing each other, before that constant has its value.
@@ -242,6 +243,19 @@ export class SculptSession {
     const i = this.local(vx, vz);
     const surface = t.w[i] !== DRY ? Math.max(t.h[i], t.wl[i]) : t.h[i];
     return includeOverhang && t.ot[i] > t.ob[i] ? Math.max(surface, t.ot[i]) : surface;
+  }
+
+  /** Read a changed column for the cursor without opening another tile in this stroke. */
+  readPointerColumn(vx: number, vz: number, out: SculptPointerColumn): boolean {
+    const gx = Math.floor(vx / N), gz = Math.floor(vz / N);
+    const tile = this.tiles.get((gz - GRID_MIN) * GRID_SIZE + (gx - GRID_MIN));
+    if (!tile?.editCount) return false;
+    const i = this.local(vx, vz);
+    const ground = tile.f[i] & COL_BEACH ? tile.h[i] : snapVoxelY(tile.h[i]);
+    out[0] = tile.w[i] !== DRY ? Math.max(ground, tile.wl[i]) : ground;
+    out[1] = tile.ob[i];
+    out[2] = tile.ot[i];
+    return true;
   }
 
   private static terrainStamp(state: GameState): string {

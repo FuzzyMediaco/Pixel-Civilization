@@ -47,8 +47,9 @@ import {
 import { TempleLights } from "./faithVisuals";
 import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE, maskOceanFragment } from "./engineeringView";
 import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint } from "./terrain";
-import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, voxelCenterWorld, worldToVoxel } from "./voxelTerrain";
+import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, sampleVoxelColumn, worldToVoxel, type VoxelCoord } from "./voxelTerrain";
 import { isFlowTool, type SculptSession, type SculptTile } from "./sculptEngine";
+import { pickSculptPointer, type SculptPointerColumn, type SculptPointerHit } from "./sculptPointer";
 import { detectCoastRotation, getTerrainInteractionProfile, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { networkRoadProfile } from "./designs/networks";
 import { planFirstStreetFacing } from "./streetFacing";
@@ -403,9 +404,11 @@ export class PixelWorldRenderer {
   private hoverVoxel:[number,number]|null=null;
   private worksStroke:GridPoint[]=[];
   private worksAnchor:GridPoint|null=null;
-  private liveGesture: { pending: { vx: number; vz: number }[]; last: { vx: number; vz: number }; lastDab: number; nextDabAt: number } | null = null;
+  private liveGesture: { pending: VoxelCoord[]; last: VoxelCoord; initial: boolean; lastDab: number; nextDabAt: number } | null = null;
   /** A touch that will start sculpting once it has rested or moved, unless a second finger joins it first. */
-  private pendingSculpt: { vox: { vx: number; vz: number }; x: number; y: number; timer: number } | null = null;
+  private pendingSculpt: { vox: VoxelCoord; path: VoxelCoord[]; x: number; y: number; timer: number } | null = null;
+  private sculptPointer: { x: number; y: number } | null = null;
+  private sculptHit: SculptPointerHit | null = null;
   private sculptSession: SculptSession | null = null;
   private readonly sculptNatureOffsets = new Map<string, number>();
   private brushRing: THREE.Group | null = null;
@@ -1240,7 +1243,7 @@ export class PixelWorldRenderer {
       entry.group.position.y += offset - previous;
       entry.group.updateMatrix();
     }
-    this.updateBrushRing();
+    this.refreshSculptPointer();
   }
   /** Stop drawing a gesture's working ground. Call just before the finished city is synced, so no frame shows the gap. */
   public endSculptPreview(): void {
@@ -1253,7 +1256,7 @@ export class PixelWorldRenderer {
       entry.group.updateMatrix();
     }
     this.sculptNatureOffsets.clear();
-    this.updateBrushRing();
+    this.refreshSculptPointer();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
   public setHighlightTiles(keys: string[]): void {
@@ -4028,6 +4031,7 @@ export class PixelWorldRenderer {
         Math.cos(this.walkYaw) * Math.cos(this.walkPitch),
       );
       this.camera.lookAt(this.walkPos.clone().add(lookDir));
+      if (this.sculptPointer) this.refreshSculptPointer();
       return;
     }
 
@@ -4045,6 +4049,7 @@ export class PixelWorldRenderer {
       this.target.z + this.spherical.radius * sinPhi * Math.cos(this.spherical.theta),
     );
     this.camera.lookAt(this.target);
+    if (this.sculptPointer) this.refreshSculptPointer();
   }
 
   private handleKeyboardNavigation(dt: number): void {
@@ -4114,8 +4119,8 @@ export class PixelWorldRenderer {
 
   private updateBrushRing(): void {
     const tool = this.worksTool;
-    const show = Boolean(tool?.live && this.hoverVoxel);
-    if (!show) { if (this.brushRing) this.brushRing.visible = false; return; }
+    const hit = this.sculptHit;
+    if (!tool?.live || !hit) { if (this.brushRing) this.brushRing.visible = false; return; }
     if (!this.brushRing) {
       this.brushRing = new THREE.Group();
       const circle = (r: number, color: number, opacity: number) => {
@@ -4128,15 +4133,8 @@ export class PixelWorldRenderer {
       this.brushRing.add(circle(1, 0xffffff, 0.95), circle(1.03, 0x235944, 0.6), circle(0.5, 0xffffff, 0.5));
       this.overlayGroup.add(this.brushRing);
     }
-    const [vx, vz] = this.hoverVoxel!;
-    const r = ((tool!.voxelRadius ?? 8) + 0.5) * VOXEL_PITCH;
-    const [wx, wz] = voxelCenterWorld(vx, vz);
-    const ground = sampleTerrainAt(this.gameState, wx, wz);
-    const eroding = tool?.kind === "lower";
-    const top = this.sculptSession
-      ? this.sculptSession.surfaceAt(vx, vz, eroding)
-      : Math.max(ground.elevation, ground.depth ? ground.waterLevel : -Infinity, eroding ? ground.overhang?.[1] ?? -Infinity : -Infinity);
-    this.brushRing.position.set(wx, top + 0.12, wz);
+    const r = ((tool.voxelRadius ?? 8) + 0.5) * VOXEL_PITCH;
+    this.brushRing.position.set(hit.x, hit.y, hit.z);
     this.brushRing.scale.set(r, 1, r);
     this.brushRing.visible = true;
   }
@@ -4147,44 +4145,76 @@ export class PixelWorldRenderer {
     window.clearTimeout(this.pendingSculpt.timer);
     this.pendingSculpt = null;
   }
+  private readonly readSculptPointerColumn = (vx: number, vz: number, out: SculptPointerColumn): void => {
+    if (!this.sculptSession?.readPointerColumn(vx, vz, out)) {
+      const column = sampleVoxelColumn(this.gameState, vx, vz);
+      out[0] = column.depth ? Math.max(column.elevation, column.waterLevel) : column.elevation;
+      out[1] = column.overhang?.[0] ?? 0;
+      out[2] = column.overhang?.[1] ?? 0;
+    }
+    if (this.worksTool?.kind !== "lower") out[1] = out[2] = 0;
+  };
+
+  private refreshSculptPointer(): void {
+    const point = this.sculptPointer;
+    if (point && this.worksTool?.live) this.hoverGrid = this.computePointerGrid(point.x, point.y);
+    this.updateBrushRing();
+  }
+
+  private clearSculptPointer(): void {
+    this.sculptPointer = this.sculptHit = null;
+    this.updateBrushRing();
+  }
+
+  private trackSculptPointer(x: number, y: number): void {
+    if (x === this.sculptPointer?.x && y === this.sculptPointer.y) return;
+    this.hoverGrid = this.computePointerGrid(x, y);
+    const shot = this.sculptHit, gesture = this.liveGesture, pending = this.pendingSculpt;
+    const path = gesture?.pending ?? pending?.path;
+    if (shot && path) {
+      const last = path.at(-1) ?? gesture?.last ?? pending?.vox;
+      if (shot.vx !== last?.vx || shot.vz !== last.vz) path.push({ vx: shot.vx, vz: shot.vz });
+    }
+    this.updateBrushRing();
+  }
   /** Begin sculpting at a column. Returns false when the app refuses (tool locked, game over). */
-  private startLiveGesture(vox: { vx: number; vz: number }): boolean {
+  private startLiveGesture(vox: VoxelCoord): boolean {
+    const path = this.pendingSculpt?.path ?? [];
     this.dropPendingSculpt();
     if (!this.worksTool?.live || !this.callbacks.onSculptStart?.(vox.vx, vox.vz)) return false;
     const now = performance.now();
-    this.liveGesture = { pending: [], last: vox, lastDab: now, nextDabAt: 0 };
-    // The first touch counts as a tenth of a second of brushing, so a quick tap always does something.
-    this.callbacks.onSculptDab?.([vox], 0.1);
+    this.liveGesture = { pending: path, last: vox, initial: true, lastDab: now, nextDabAt: 0 };
     return true;
   }
   /** Once a frame while the finger is down: brush along whatever it has moved over since the last frame. */
-  private stepLiveGesture(): void {
+  private stepLiveGesture(flush = false): void {
     const g = this.liveGesture, tool = this.worksTool;
     if (!g || !tool) return;
     const now = performance.now();
-    if (now < g.nextDabAt) return;
+    if (!g.initial && !g.pending.length && (flush || now < g.nextDabAt)) return;
     // Raise, Lower, Smooth and Flatten keep working while the finger rests; the others follow it.
-    if (!g.pending.length && !isFlowTool(tool.kind)) { g.lastDab = now; return; }
+    if (!g.initial && !g.pending.length && !isFlowTool(tool.kind)) { g.lastDab = now; return; }
     const path = g.pending.length ? [g.last, ...g.pending] : [g.last];
-    const dt = Math.min(0.6, (now - g.lastDab) / 1000);
+    // A tap deposits the same initial amount regardless of when the first frame arrives.
+    const dt = Math.min(0.6, (now - g.lastDab) / 1000 + (g.initial ? 0.1 : 0));
     this.callbacks.onSculptDab?.(path, dt);
     g.last = path[path.length - 1];
     g.pending = [];
+    g.initial = false;
     g.lastDab = now;
-    // A heavy dab (a very wide brush on a slow phone) is followed by a pause, so the map keeps drawing.
+    // Leave space for rendering after a heavy stationary dab. Moving dabs are always consumed every frame.
     g.nextDabAt = now + Math.max(0, (performance.now() - now) * 1.5 - 10);
   }
   private endLiveGesture(cancelled: boolean): void {
     const g = this.liveGesture;
     if (!g) return;
-    if (!cancelled && g.pending.length) {
-      this.callbacks.onSculptDab?.([g.last, ...g.pending], Math.min(0.6, (performance.now() - g.lastDab) / 1000));
-    }
+    if (!cancelled) this.stepLiveGesture(true);
     this.liveGesture = null;
     this.callbacks.onSculptEnd?.(cancelled);
   }
 
   public cancelSculptGesture(): void {
+    this.clearSculptPointer();
     if (!this.pendingSculpt && !this.liveGesture) return;
     this.dropPendingSculpt();
     this.endLiveGesture(true);
@@ -4196,6 +4226,15 @@ export class PixelWorldRenderer {
     this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
+    if (this.worksTool?.live) {
+      this.sculptPointer = { x: clientX, y: clientY };
+      this.camera.updateMatrixWorld();
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+      const ray = this.raycaster.ray;
+      const hit = this.sculptHit = pickSculptPointer(ray.origin, ray.direction, this.readSculptPointerColumn);
+      this.hoverVoxel = hit ? [hit.vx, hit.vz] : null;
+      return hit ? [Math.floor(hit.vx / VOXELS_PER_TILE), Math.floor(hit.vz / VOXELS_PER_TILE)] : null;
+    }
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hit = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(this.groundPlane, hit)) {
@@ -4300,6 +4339,9 @@ export class PixelWorldRenderer {
       this.cancelSculptGesture();
     }
   };
+  private onSculptPointerLeave = () => {
+    if (!this.isPointerDown) this.clearSculptPointer();
+  };
 
   private onPointerDown = (e: PointerEvent) => {
     // The primary touch may have started on the HUD, outside the canvas.
@@ -4374,7 +4416,7 @@ export class PixelWorldRenderer {
       if (e.pointerType === "touch") {
         // Wait a moment: if a second finger lands, this was the start of a pan or zoom, not a brush stroke.
         this.dropPendingSculpt();
-        this.pendingSculpt = { vox, x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { if (this.pendingSculpt) this.startLiveGesture(this.pendingSculpt.vox); }, TOUCH_SCULPT_DELAY_MS) };
+        this.pendingSculpt = { vox, path: [], x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { if (this.pendingSculpt) this.startLiveGesture(this.pendingSculpt.vox); }, TOUCH_SCULPT_DELAY_MS) };
       } else this.startLiveGesture(vox);
       return;
     }
@@ -4505,7 +4547,9 @@ export class PixelWorldRenderer {
 
     const hasTool = this.brush.kind !== "none" || Boolean(this.worksTool) || this.bulkSelectMode;
     if (!this.isPointerDown) {
-      if (hasTool && e.target === this.canvas) this.hoverAt(e.clientX, e.clientY);
+      if (e.target === this.canvas && this.worksTool?.live && !this.hadMultiTouch) {
+        this.trackSculptPointer(e.clientX, e.clientY);
+      } else if (hasTool && !this.worksTool?.live && e.target === this.canvas) this.hoverAt(e.clientX, e.clientY);
       return;
     }
 
@@ -4538,19 +4582,13 @@ export class PixelWorldRenderer {
       return;
     }
 
-    // Camera gestures never need to raymarch the terrain. Editing strokes still sample each event.
-    if (this.pendingSculpt && Math.hypot(e.clientX - this.pendingSculpt.x, e.clientY - this.pendingSculpt.y) > 6) this.startLiveGesture(this.pendingSculpt.vox);
-    if (this.liveGesture && this.pointerButton === 0) {
-      this.hoverAt(e.clientX, e.clientY);
-      const g = this.liveGesture;
-      if (this.hoverVoxel) {
-        const [vx, vz] = this.hoverVoxel;
-        const tail = g.pending.at(-1) ?? g.last;
-        if (vx !== tail.vx || vz !== tail.vz) g.pending.push({ vx, vz });
-      }
+    if (this.worksTool?.live && this.pointerButton === 0 && !this.hadMultiTouch) {
+      for (const point of e.getCoalescedEvents?.() ?? []) this.trackSculptPointer(point.clientX, point.clientY);
+      this.trackSculptPointer(e.clientX, e.clientY);
+      if (this.pendingSculpt && Math.hypot(e.clientX - this.pendingSculpt.x, e.clientY - this.pendingSculpt.y) > 6)
+        this.startLiveGesture(this.pendingSculpt.vox);
       return;
     }
-    if (this.pendingSculpt) return;
     const isStroke = this.bulkSelectMode || this.worksStroke.length > 0 ||
       (this.brush.kind === "place" && this.brush.defId && ELEMENT_BY_ID[this.brush.defId]?.isNetwork);
     const g = isStroke ? this.hoverAt(e.clientX, e.clientY) : null;
@@ -4822,13 +4860,19 @@ export class PixelWorldRenderer {
       return;
     }
 
+    // Include the release position, even when the browser combined the last movement with pointerup.
+    if (this.pendingSculpt || this.liveGesture) this.trackSculptPointer(e.clientX, e.clientY);
     // A tap shorter than the touch delay still sculpts: start and finish in one go.
     if (this.pendingSculpt) this.startLiveGesture(this.pendingSculpt.vox);
     if (this.liveGesture) {
       this.endLiveGesture(false);
+      if (e.pointerType === "touch") this.clearSculptPointer();
       return;
     }
-    if (this.worksTool?.live) return;
+    if (this.worksTool?.live) {
+      if (e.pointerType === "touch") this.clearSculptPointer();
+      return;
+    }
     if (this.worksTool && this.worksStroke.length && e.button === 0) {
       const points = this.worksStroke;
       this.worksStroke = [];
@@ -4973,6 +5017,7 @@ export class PixelWorldRenderer {
   private bindEvents(): void {
     this.canvas.addEventListener("webglcontextlost", this.onContextLost);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("pointerleave", this.onSculptPointerLeave);
     this.canvas.addEventListener("lostpointercapture", this.onPointerCancel);
     window.addEventListener("pointerdown", this.onOutsidePointerDown, true);
     window.addEventListener("pointermove", this.onPointerMove);
@@ -5006,6 +5051,7 @@ export class PixelWorldRenderer {
     this.templeLights.dispose();
     this.plumes.dispose();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointerleave", this.onSculptPointerLeave);
     this.canvas.removeEventListener("lostpointercapture", this.onPointerCancel);
     window.removeEventListener("pointerdown", this.onOutsidePointerDown, true);
     window.removeEventListener("pointermove", this.onPointerMove);

@@ -2897,6 +2897,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             startAt={activeExample?.viewpoints[gameState.exampleViewpoint ?? -1] ?? activeExample?.camera}
             following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap}
             draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
+            sculptRadius={worksTool?.live ? effectiveVoxelRadius(worksTool) : undefined}
             onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
             sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
 
