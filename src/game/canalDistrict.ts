@@ -73,7 +73,8 @@ export function createCanalDistrict() {
   ]);
   works({ kind: "mountain", radius: 2, height: 4 }, [[8, -8]]);
   works({ kind: "spring", flow: 24, height: 1 }, [[8, -7]]);
-  works({ kind: "aqueduct", height: 3, style: 1 }, [
+  const arcade = { kind: "aqueduct", level: true, style: 1, upgradeLevel: 3 } as const;
+  works({ ...arcade, outlet: "south" }, [
     [8, -6],
     [8, -3],
     [6, -3],
@@ -196,7 +197,9 @@ export function createCanalDistrict() {
   onStreet("businesses", 8, -13, -1, 5, 3);
   onStreet("businesses", 11, -13, -1, 5, 1);
   onStreet("terraced_glasshouses", 8, -13, 1, 5, 0);
-  onStreet("wells", -14, -13, 1, 4, 0);
+  // Drinking water comes from well capacity and actual delivery to the treatment plant.
+  onStreet("wells", -14, -13, 1, 5, 0);
+  onStreet("wells", 12, -13, 1, 5, 1);
   onStreet("businesses", -12, -13, 1, 4, 0);
   onStreet("floodplain_park", 8, 9, 1, 3, 1);
   onStreet("terraced_glasshouses", 12, 9, 1, 4, 1);
@@ -216,16 +219,18 @@ export function createCanalDistrict() {
     const e = s.elements.find((el) => el.defId === defId && el.gx === x && el.gz === z);
     if (e && (e.spanX === e.spanZ || e.rotation % 2 === rotation % 2)) e.rotation = rotation;
   }
-  works({ kind: "aqueduct", height: 3, style: 1 }, [
+  // Branch from the spring intake around the mountain's east shoulder.
+  works(arcade, [
     [8, -6],
-    [8, -11],
+    [10, -6],
+    [10, -11],
     [9, -11],
   ]);
-  works({ kind: "aqueduct", height: 3, style: 1 }, [
+  works({ ...arcade, outlet: "west" }, [
     [6, -3],
     [5, -3],
   ]);
-  works({ kind: "aqueduct", height: 2, style: 1 }, [
+  works(arcade, [
     [6, 3],
     [7, 3],
     [7, 6],
