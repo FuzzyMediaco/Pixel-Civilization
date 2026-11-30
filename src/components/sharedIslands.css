@@ -1,0 +1,47 @@
+.pc-shared-dialog {
+  width: min(100%, 34rem);
+}
+
+.pc-shared-content {
+  display: grid;
+  gap: 10px;
+  overflow: auto;
+}
+
+.pc-shared-content > p,
+.pc-shared-form > p {
+  margin: 0;
+  font: 700 var(--ui-t-sm)/1.4 var(--ui-font);
+}
+
+.pc-shared-form {
+  gap: 10px;
+}
+
+.pc-shared-form input {
+  min-width: 0;
+  min-height: var(--ui-tap);
+  padding: 6px 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  font: inherit;
+}
+
+.pc-shared-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pc-shared-error {
+  color: var(--ui-bad);
+}
+
+.pc-shared-control {
+  position: absolute;
+  z-index: 20;
+  top: calc(env(safe-area-inset-top, 0px) + 68px);
+  right: 10px;
+}
