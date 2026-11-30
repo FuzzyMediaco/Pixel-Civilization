@@ -97,7 +97,7 @@ const unchangedGround = (a, b) => b.cols === a.cols && b.undo === a.undo && b.mo
     const arch = await snap(t);
     ok("an Arch drag creates raised rock and strata", arch.spans > 0 && arch.strata > 0 && arch.undo === h.undo + 1,
       `${arch.spans} spans, ${arch.strata} layered columns`);
-    await t.page.waitForFunction(async (expected) => {
+    const durableArch = () => t.ev(async (expected) => {
       const request = indexedDB.open("pixel-civilization-player-data", 1);
       const db = await new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
@@ -113,16 +113,25 @@ const unchangedGround = (a, b) => b.cols === a.cols && b.undo === a.undo && b.mo
         const saved = JSON.parse(row.data);
         const columns = Object.values(saved.infrastructure?.voxels ?? {}).flatMap(patch => Object.values(patch.cols));
         return saved.islandId === expected.islandId
+          && saved.infrastructure?.undo.length === expected.undo
+          && columns.length === expected.cols
           && columns.filter(column => column.o).length === expected.spans
           && columns.filter(column => column.s).length === expected.strata;
       } finally {
         db.close();
       }
-    }, arch, { timeout: 15000 });
+    }, arch);
+    const deadline = Date.now() + 15000;
+    // Playwright treats an async waitForFunction predicate's Promise as immediately truthy.
+    while (!(await durableArch())) {
+      if (Date.now() >= deadline) throw new Error("The complete Sculpt edit did not reach device storage");
+      await t.page.waitForTimeout(120);
+    }
     await t.page.reload();
     await t.page.waitForFunction(() => !!window.__pixelWorld?.firstFrameAnnounced);
     const reloaded = await snap(t);
     ok("device autosave and page reload preserve the arch and strata", reloaded.islandId === arch.islandId
+      && reloaded.cols === arch.cols && reloaded.undo === arch.undo
       && reloaded.spans === arch.spans && reloaded.strata === arch.strata, `${reloaded.spans} spans, ${reloaded.strata} layered columns`);
     ok("no errors in the page (God mode)", t.errs.length === 0, t.errs.slice(0, 2).join(" | "));
   } finally { await t.browser.close(); }
