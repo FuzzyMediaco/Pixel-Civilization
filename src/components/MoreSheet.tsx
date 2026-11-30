@@ -22,7 +22,7 @@ import {
 import { type GameMode, STAGES } from "../game/catalog";
 import type { GameState } from "../game/simulation";
 import { PWAInstallRow } from "./PWAInstallRow";
-import { BottomSheet, Button, ListRow, type SheetHeight } from "./ui";
+import { BottomSheet, Button, ListRow } from "./ui";
 
 export type CursorBehavior = "auto" | "select" | "place";
 export type MorePage = "view" | "mode" | "god" | "settings" | "account" | "tutorial" | "downloads" | null;
@@ -49,8 +49,6 @@ export function MoreSheet({
   state,
   page,
   onPage,
-  height,
-  onHeight,
   onClose,
   savedCount,
   slotCount,
@@ -73,8 +71,6 @@ export function MoreSheet({
   state: GameState;
   page: MorePage;
   onPage: (p: MorePage) => void;
-  height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
   savedCount: number;
   slotCount: number;
@@ -103,8 +99,7 @@ export function MoreSheet({
     <BottomSheet
       id="sheet-more"
       title={page ? TITLES[page] : "More"}
-      height={height}
-      onHeightChange={onHeight}
+      height="half"
       onClose={onClose}
       onBack={back}
       scrollKey={page ?? "more"}
@@ -126,7 +121,7 @@ export function MoreSheet({
     >
       {!page && (
         <div className="ui-more-grid" role="group" aria-label="More actions">
-          <button type="button" className="ui-more-tile" onClick={()=>{onPage("account");onHeight("full");}} title={currentPlayer()?.email ?? "Create an account or sign in"}>
+          <button type="button" className="ui-more-tile" onClick={() => onPage("account")} title={currentPlayer()?.email ?? "Create an account or sign in"}>
             <UserRound size={18} aria-hidden="true"/><span>Account</span>
           </button>
           <button type="button" className="ui-more-tile" onClick={() => onPage("settings")} title="Settings, Quick Menus & controls">

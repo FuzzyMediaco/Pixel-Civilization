@@ -94,7 +94,6 @@ export function CitySheet({
   onMaintainAll,
   transitProps,
   height,
-  onHeight,
   onClose,
 }: {
   state: GameState;
@@ -110,7 +109,6 @@ export function CitySheet({
   onMaintainAll: () => void;
   transitProps?: Omit<TransitContentProps, "state" | "mutate" | "selected" | "onFocus">;
   height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
 }) {
   const issues = cityIssues(state);
@@ -193,7 +191,6 @@ export function CitySheet({
       title="City"
       subtitle={state.mode === "god" ? "God mode" : "Stage " + stage.stage + " · " + eraStageTreatment(era,stage.stage).name}
       height={height}
-      onHeightChange={onHeight}
       onClose={onClose}
       closeLabel="Close City"
       scrollKey={tab}

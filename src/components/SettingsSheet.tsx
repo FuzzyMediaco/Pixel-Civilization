@@ -110,7 +110,6 @@ const DRAWER_GROUPS: QuickDrawerCatalogGroup[] = ["Quick Menus", "City & Map", "
 export function SettingsSheet({
   state,
   height,
-  onHeight,
   onClose,
   cursorBehavior,
   onCursorBehavior,
@@ -137,7 +136,6 @@ export function SettingsSheet({
 }: {
   state: GameState;
   height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
   cursorBehavior: CursorBehavior;
   onCursorBehavior: (b: CursorBehavior) => void;
@@ -208,7 +206,6 @@ export function SettingsSheet({
       title="Settings"
       subtitle={`${activeFastMeta.name} · ${quickDrawerPrefs.mode === "manual" ? "Manual drawer" : "Adaptive drawer"}`}
       height={height}
-      onHeightChange={onHeight}
       onClose={onClose}
       onBack={onBack}
       closeLabel="Close Settings"

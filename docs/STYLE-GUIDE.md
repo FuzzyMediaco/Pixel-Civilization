@@ -58,12 +58,13 @@ progress width or a model's own accent color.
 
 ## 4. Anatomy
 
-**Bottom sheet:** grab handle and title line (title + muted subtitle) → `.ui-tabs` or a chip row → a
-scrolling list of `.ui-row`s or a tile grid → (optional) a sticky primary action. The sheet keeps
-`--above-nav` clearance, so the bottom nav never covers a button.
+**Bottom sheet:** a transparent frame over the island with a handle, title and close button.
+Use local paper or frosted surfaces for tabs, rows, and controls. Place the scrollable body after the
+header and keep its actions clear of the dock with `--above-nav`.
 
-Scrolling toward more content expands a collapsed bottom sheet from its controls or content.
-Horizontal category swipes stay horizontal. The handle and keyboard controls can still resize the sheet.
+Build, More, Settings, View, and Sculpt Studio open at half height. Layers opens compact and fits
+its legend when an overlay is active. City opens just below the top HUD. Scrolling moves only the
+content. Pull down from the sheet handle to dismiss. Detail inspectors retain their manual resizing.
 
 **More** has at most four columns of three rows. Nest any new destination or action under an
 existing tile. Tutorial contains Handbook, and Downloads contains app installation and downloads.
@@ -78,8 +79,10 @@ existing tile. Tutorial contains Handbook, and Downloads contains app installati
 ```
 On phones (≤560px) popups become bottom-anchored full-width sheets automatically.
 
-**Tiles** (Build items, Sculpt tools, More grid): cream card, `--ui-line` border, 10px radius, icon or
-thumbnail over a 1–2 word label (11–13px/700). Selected = solid green with white icon and label.
+**Tiles:** cream card, `--ui-line` border, and 10px radius. Build items show the name above a large
+voxel thumbnail, with the construction price below it outside God mode. The Build category rail
+uses monochrome stroke icons. The selected category name stays in the header and the last rail
+slot opens the full category list. Sculpt tools and More tiles lead with a stroke icon.
 
 **Cards** (Store products, Example islands): cream card, 14px radius, image on top, 15px/800 title,
 price or status as a pill, muted description, one primary button at the bottom.
