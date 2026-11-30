@@ -4,6 +4,7 @@ import { LEGACY_STAGE_COUNT, STAGE_COUNT } from "./progression";
 import { migrateProgression } from "./cityEconomy";
 import { enforceModeBalance, getCustomElementSpec, listCustomElements, registerCustomElement, type CustomElementSpec } from "./customElements";
 import { withinMap } from "./mapBounds";
+import { isGradeRoad, validRoadGrade } from "./roadGrades";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
 import type { GameState } from "./simulation";
 
@@ -78,6 +79,9 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
   }
 
   const world = state as unknown as GameState;
+  if (world.elements.some(el => el.roadGrade !== undefined && (!validRoadGrade(el.roadGrade) || !isGradeRoad(world, el)))) {
+    throw Error("This world contains invalid road grades.");
+  }
   migrateProgression(world);
   return {
     name: typeof label === "string" && label.trim() ? label.trim().slice(0, 36) : "Imported Civilization",

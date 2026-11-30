@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Move,
   RotateCw,
+  Route,
   Shuffle,
   TreePine,
   TrainFront,
@@ -38,6 +39,7 @@ export interface PendingConfirmAction {
   sublabel?: string;
   valid: boolean;
   onConfirm: () => void;
+  onAlternative?: () => void;
 }
 
 export function SelectionRing({
@@ -174,16 +176,16 @@ export function SelectionRing({
         <span className={"ui-ring-confirm-halo" + (pendingConfirm.valid ? "" : " is-bad")} aria-hidden="true" />
         <button
           type="button"
-          className={"ui-ring-btn ui-ring-btn-center is-confirm" + (pendingConfirm.valid ? "" : " is-danger")}
-          aria-label={pendingConfirm.label}
-          title={pendingConfirm.label}
-          disabled={!pendingConfirm.valid}
+          className={"ui-ring-btn ui-ring-btn-center is-confirm" + (pendingConfirm.valid || pendingConfirm.onAlternative ? "" : " is-danger")}
+          aria-label={pendingConfirm.onAlternative ? "Find switchback" : pendingConfirm.label}
+          title={pendingConfirm.onAlternative ? "Find switchback" : pendingConfirm.label}
+          disabled={!pendingConfirm.valid && !pendingConfirm.onAlternative}
           onClick={(e) => {
             e.stopPropagation();
-            pendingConfirm.onConfirm();
+            (pendingConfirm.onAlternative ?? pendingConfirm.onConfirm)();
           }}
         >
-          <Check size={22} strokeWidth={2.75} aria-hidden="true" />
+          {pendingConfirm.onAlternative ? <Route size={22} aria-hidden="true" /> : <Check size={22} strokeWidth={2.75} aria-hidden="true" />}
         </button>
         {pendingConfirm.sublabel && (
           <span className={"ui-ring-badge" + (pendingConfirm.valid ? "" : " is-bad")}>

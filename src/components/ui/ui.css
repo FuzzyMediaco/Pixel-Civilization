@@ -966,6 +966,12 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-ring-badge.is-bad {
   background: rgba(158, 42, 34, 0.94);
 }
+.ui-ring.is-confirm .ui-ring-badge.is-bad {
+  width: max-content;
+  max-width: min(216px, 65vw);
+  white-space: normal;
+  text-align: center;
+}
 
 /* ---------- Empty-Tile Adaptive Quick-Build Spiral Menu ---------- */
 .cat-favicon {

@@ -47,7 +47,7 @@ export type SharedFacilityCommand =
   | { kind: "facility"; id: string; key: "heldStorage"; value?: number };
 
 export type SharedCommand =
-  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean }
+  | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean; reviewedRoute?: boolean }
   | { kind: "regrade-road"; id: string; scope: RoadRegradeScope; expected: string }
   | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
   | { kind: "move"; id: string; gx: number; gz: number }

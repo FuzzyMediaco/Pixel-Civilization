@@ -1,6 +1,9 @@
 import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
 import { strokeRoadAxis } from "./game/roadCorridors";
+import { applyRoadRegrade, applyRoadRoute, planRoadRegrade, planRoadRoute, roadRouteReviewKey } from "./game/roadConstruction";
+import { isGradeRoad } from "./game/roadGrades";
+import { suggestSwitchback } from "./game/roadSwitchbacks";
 import { downloadWorld, importWorldIntoSlot, readLinkedWorld, type TransferWorld } from "./game/worldTransfer";
 import { creditIslandGift, giftIslandId, newIslandId } from "./game/islandGifts.mjs";
 import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/accountSync";
@@ -865,6 +868,74 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setSelectionUndo(select ? { targetId: id, steps: 1 } : null);
   }, []);
 
+  const buildRoadRoute = useCallback((def: CivElementDef, points: GridPoint[], settings: Pick<BuildBrush, "level" | "rotation" | "faceManually">, variant?: number, review?: PendingNetworkStroke, onSharedSave?: () => void) => {
+    const { level, rotation, faceManually } = settings;
+    const cur = stateRef.current;
+    const room = sharedRef.current;
+    const plan = planRoadRoute(cur, def.id, points, level, rotation, faceManually, { requireComplete: !!room });
+    if (review?.roadPlan && roadRouteReviewKey(plan) !== roadRouteReviewKey(review.roadPlan)) {
+      setPendingRoadStroke({ ...review, roadPlan: plan });
+      showToast({ id: "road-review", title: "Road preview updated", subtitle: "Review the route again before building." });
+      return;
+    }
+    if (!plan.valid) {
+      showToast({ id: "road-blocked", title: "Can't build this road", subtitle: plan.reason, tone: "alert" });
+      return;
+    }
+    const command = { kind: "place" as const, defId: def.id, points, level, rotation, faceManually, variant };
+    if (room && onSharedSave && room.room?.role !== "visitor") {
+      if (!room.edit({ ...command, reviewedRoute: true }, room.snapshot?.revision, error => {
+        if (error) showToast({ id: "road-blocked", title: "Road route wasn't saved", subtitle: error, tone: "alert" });
+        else onSharedSave();
+      })) showToast({ id: "road-blocked", title: "Road route wasn't sent", subtitle: "Wait for the island to reconnect or finish saving.", tone: "alert" });
+      return { placed: [], cost: 0, shared: true };
+    }
+    if (submitShared(command, room?.snapshot?.revision)) {
+      return { placed: [], cost: 0, shared: true };
+    }
+    let placed: PlacedElement[] = [];
+    let cost = 0;
+    commitBuildingEdit(points.length === 1 ? `Place ${displayName(def.id)}` : `Build ${displayName(def.id)} route`, draft => {
+      const result = applyRoadRoute(draft, def.id, points, level, rotation, faceManually, variant, makeElementId);
+      if (!result.valid) return;
+      placed = result.placed;
+      cost = result.cost;
+      const bridge = placed.find(el => el.defId !== def.id);
+      if (bridge && !draft.achievements?.includes("bridge_builder")) {
+        pushToast(draft, "merge", `Auto-Bridge: ${displayName(bridge.defId)}`, "Roads dragged across water become bridges automatically.");
+      }
+      if (placed.length) recomputeConnectivityAndMetrics(draft);
+    });
+    if (!placed.length) return;
+    recordPlacementHabit(def, placed[0].gx, placed[0].gz);
+    for (const event of placementEvents(def)) notifyTutorial(event);
+    return { placed, cost, shared: false };
+  }, [commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast, submitShared]);
+
+  const trackRoadPlacement = useCallback((defId: string, count: number, spent: number) => {
+    if (!count) return;
+    setPlaceStats(prev => prev?.defId === defId
+      ? { defId, count: prev.count + count, spent: prev.spent + spent }
+      : { defId, count, spent });
+  }, []);
+
+  const regradeRoad = (id: string, scope: "segment" | "connected" = "connected") => {
+    const plan = planRoadRegrade(stateRef.current, id, scope);
+    if (!plan.valid) {
+      const canRegradeTile = scope === "connected" && plan.reason?.includes("network this large");
+      showToast({ id: "road-regrade", title: "Can't regrade this route", subtitle: plan.reason, tone: "alert",
+        action: canRegradeTile ? { label: "Regrade tile", run: () => regradeRoad(id, "segment") } : undefined });
+      return;
+    }
+    if (submitShared({ kind: "regrade-road", id, scope, expected: plan.expected })) return;
+    commitBuildingEdit("Regrade road route", draft => {
+      const result = applyRoadRegrade(draft, id, scope, plan.expected);
+      if (!result.valid) return;
+      recomputeConnectivityAndMetrics(draft);
+      showToast({ id: "road-regrade", title: "Road route regraded", subtitle: `${result.roads.length} road tiles` });
+    });
+  };
+
   // Place tile callback from 3D canvas
   const handleTilePlace = useCallback(
     (gx: number, gz: number) => {
@@ -879,6 +950,18 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
       const cur = stateRef.current;
       if (cur.gameOver) return;
+
+      if (brushDef.isRoadNetwork) {
+        const variant = cur.mode === "god" && curBrush.variantMode >= 0 ? curBrush.variantMode : undefined;
+        const result = buildRoadRoute(brushDef, [{ gx, gz }], curBrush, variant);
+        if (!result || result.shared) return;
+        trackRoadPlacement(brushDef.id, result.placed.length, result.cost);
+        if (cursorBehaviorRef.current === "select") {
+          setBrush(idleBrush);
+          selectAfterPlacement(result.placed[0].id);
+        }
+        return;
+      }
 
       const plan = planConstruction(cur, brushDef, gx, gz, curBrush.level, curBrush.rotation, curBrush.faceManually);
       if (!plan.valid) {
@@ -949,7 +1032,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         selectAfterPlacement(placedId);
       }
     },
-    [armAqueduct,commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement,submitShared],
+    [armAqueduct,buildRoadRoute,commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement,submitShared,trackRoadPlacement],
   );
 
   // Move commit callback
@@ -1098,6 +1181,14 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (cur.gameOver) return;
 
       const { gx, gz } = qb;
+      if (brushDef.isRoadNetwork) {
+        const result = buildRoadRoute(brushDef, [{ gx, gz }], { level: 1, rotation: 0, faceManually: false });
+        if (result && !result.shared) {
+          setQuickBuild(null);
+          selectAfterPlacement(result.placed[0].id);
+        }
+        return;
+      }
       const plan = planConstruction(cur, brushDef, gx, gz, 1, 0, false);
       if (!plan.valid) {
         if (plan.cost > 0 && cur.money < plan.cost) {
@@ -1166,7 +1257,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       setQuickBuild(null);
       selectAfterPlacement(placedId);
     },
-    [armAqueduct, commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
+    [armAqueduct, buildRoadRoute, commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
   );
 
   // Dragging 2+ road/bridge tiles holds the stretch in place with a floating checkmark to confirm (click elsewhere to cancel).
@@ -1185,6 +1276,21 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     }
   }, []);
 
+  const handleSuggestSwitchback = () => {
+    const stroke = pendingRoadStrokeRef.current;
+    if (!stroke) return;
+    const cur = stateRef.current;
+    const { level, rotation, faceManually } = brushRef.current;
+    const maxTiles = sharedRef.current ? MAX_SHARED_ROUTE_LENGTH : undefined;
+    const points = suggestSwitchback(cur, stroke.defId, stroke.points, level, rotation, faceManually, maxTiles);
+    if (!points) {
+      showToast({ id: "road-switchback", title: "No nearby road alignment", subtitle: "Draw a longer route across the slope or use Public Works for a crossing.", tone: "alert" });
+      return;
+    }
+    const roadPlan = planRoadRoute(cur, stroke.defId, points, level, rotation, faceManually, { requireComplete: true });
+    setPendingRoadStroke({ ...stroke, points, roadPlan });
+  };
+
   const handleConfirmRoadStroke = useCallback(() => {
     const stroke = pendingRoadStrokeRef.current;
     if (!stroke || stroke.points.length === 0) return;
@@ -1199,6 +1305,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       return;
     }
     const curBrush = brushRef.current;
+    if (brushDef.isRoadNetwork) {
+      const variant = cur.mode === "god" && curBrush.variantMode >= 0 ? curBrush.variantMode : undefined;
+      const result = buildRoadRoute(brushDef, stroke.points, curBrush, variant, stroke, () => {
+        if (pendingRoadStrokeRef.current !== stroke) return;
+        setPendingRoadStroke(null);
+        if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
+      });
+      if (!result || result.shared) return;
+      setPendingRoadStroke(null);
+      trackRoadPlacement(brushDef.id, result.placed.length, result.cost);
+      if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
+      return;
+    }
     if (submitShared({ kind: "place", defId: brushDef.id, points: stroke.points, level: curBrush.level,
       rotation: curBrush.rotation, faceManually: curBrush.faceManually, variant: curBrush.variantMode >= 0 ? curBrush.variantMode : undefined })) {
       setPendingRoadStroke(null);
@@ -1283,7 +1402,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     );
     for (const ev of placementEvents(brushDef)) notifyTutorial(ev);
     if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
-  }, [commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast, submitShared]);
+  }, [buildRoadRoute, commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast, submitShared,trackRoadPlacement]);
   const confirmRoadStrokeRef = useRef(handleConfirmRoadStroke);
   confirmRoadStrokeRef.current = handleConfirmRoadStroke;
 
@@ -1447,6 +1566,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onTilePlace: handleTilePlace,
         onPendingNetworkStroke: handlePendingNetworkStroke,
         onCancelPendingStroke: handleCancelPendingStroke,
+        requireCompleteRoadRoute: () => !!sharedRef.current?.room,
+        maxRoadRouteLength: () => sharedRef.current?.room ? MAX_SHARED_ROUTE_LENGTH : undefined,
         onBulkSelectElements: handleBulkSelectElements,
         onTileMoveCommit: handleTileMoveCommit,
         onGroupMoveTarget: (gx, gz) => setBrush(current => current.movingGroupIds ? { ...current, groupDestination: [gx, gz] } : current),
@@ -1784,7 +1905,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       } else if (e.key === "-" || e.key === "_") {
         rendererRef.current?.zoomBy(1.24);
       } else if (e.code === "KeyR") {
-        if (brushRef.current.kind === "place") {
+        if (brushRef.current.kind === "place" && !pendingRoadStrokeRef.current) {
           setBrush((b) => ({ ...b, rotation: (b.rotation + 1) % 4, faceManually:true }));
         } else if (selectedIdsRef.current.length === 1) {
           rotateSelected(selectedIdsRef.current[0]);
@@ -2727,6 +2848,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (!pendingRoadStroke || pendingRoadStroke.points.length < 2) return null;
     const def = ELEMENT_BY_ID[pendingRoadStroke.defId];
     if (!def) return null;
+    if (def.isRoadNetwork) {
+      if (shared && pendingRoadStroke.points.length > MAX_SHARED_ROUTE_LENGTH) return { def, validCount: 0, totalCost: 0, reason: "Draw a shorter route on this shared island." };
+      const plan = pendingRoadStroke.roadPlan ?? planRoadRoute(gameState, def.id, pendingRoadStroke.points, brush.level, brush.rotation, brush.faceManually, { requireComplete: !!shared });
+      return { def, validCount: plan.valid ? plan.pieces.length : 0, totalCost: plan.cost, reason: plan.reason };
+    }
     const virtualState: GameState = {
       ...gameState,
       elements: [...gameState.elements],
@@ -2764,8 +2890,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       validCount++;
       totalCost += cost;
     }
-    return { def, validCount, totalCount: pendingRoadStroke.points.length, totalCost };
-  }, [pendingRoadStroke, gameState, brush.level, brush.rotation, brush.faceManually]);
+    return { def, validCount, totalCost, reason: undefined };
+  }, [pendingRoadStroke, gameState, brush.level, brush.rotation, brush.faceManually, shared]);
 
   const isBridgeConfirm = Boolean(
     pendingWorks && pendingWorks.tool.kind === "bridge" && worksPreview && worksPreview.points.length >= 2,
@@ -2777,9 +2903,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         sublabel:
           roadStrokeStats.validCount > 0
             ? (roadStrokeStats.totalCost > 0 ? `$${roadStrokeStats.totalCost.toLocaleString()}` : "Free")
-            : "No tiles can be built along this route",
-        valid: roadStrokeStats.validCount > 0,
+            : roadStrokeStats.reason || "No tiles can be built along this route",
+        valid: roadStrokeStats.validCount > 0 && !shared?.pending,
         onConfirm: handleConfirmRoadStroke,
+        onAlternative: roadStrokeStats.reason?.includes("too steep") ? handleSuggestSwitchback : undefined,
       }
     : isBridgeConfirm && pendingWorks && worksPreview
       ? {
@@ -3258,7 +3385,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         subtitle={(brushCost?"$"+brushCost.toLocaleString()+(brushDef.isNetwork?" / tile":" each"):"Free")+(placeStats?.defId===brushDef.id?" · "+placeStats.count+" placed"+(placeStats.spent?" = $"+placeStats.spent.toLocaleString():""):"")}
         hint={
           pendingRoadStroke
-            ? "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
+            ? roadStrokeStats?.validCount
+              ? "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
+              : roadStrokeStats?.reason?.includes("too steep")
+                ? "Tap the route icon to look for a switchback"
+                : "Tap the map to dismiss the preview and draw again"
             : hoverBad ??
               (brushDef.isRoadNetwork
                 ? "Tap to place a tile · Drag to draw a route, then tap ✓"
@@ -3271,9 +3402,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         hintBad={!!hoverBad && !pendingRoadStroke}>
         {!brushDef.isNetwork&&<IconButton aria-label="Rotate 90° (R)" icon={<RotateCw size={18}/>} onClick={()=>setBrush(b=>({...b,rotation:(b.rotation+1)%4,faceManually:true}))}/>}
         {maxPlacementLevel>1&&<span className="ui-level" role="group" aria-label="Placement level">
-          <IconButton variant="quiet" aria-label="Lower placement level" icon={<Minus size={16}/>} disabled={brush.level<=1} onClick={()=>setBrush(b=>({...b,level:Math.max(1,b.level-1)}))}/>
+          <IconButton variant="quiet" aria-label="Lower placement level" icon={<Minus size={16}/>} disabled={!!pendingRoadStroke || brush.level<=1} onClick={()=>setBrush(b=>({...b,level:Math.max(1,b.level-1)}))}/>
           <span>Lv{brush.level}</span>
-          <IconButton variant="quiet" aria-label="Raise placement level" icon={<Plus size={16}/>} disabled={brush.level>=maxPlacementLevel} onClick={()=>setBrush(b=>({...b,level:Math.min(maxPlacementLevel,b.level+1)}))}/>
+          <IconButton variant="quiet" aria-label="Raise placement level" icon={<Plus size={16}/>} disabled={!!pendingRoadStroke || brush.level>=maxPlacementLevel} onClick={()=>setBrush(b=>({...b,level:Math.min(maxPlacementLevel,b.level+1)}))}/>
         </span>}
         <IconButton className="ui-place-exit" variant="primary" aria-label="Stop placing" icon={<X size={20}/>} onClick={()=>{setPendingRoadStroke(null);setBrush(idleBrush);}}/>
       </PlacementBar>}
@@ -3619,6 +3750,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? "next"})}
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
+            onRegradeRoad={canManualEdit && isGradeRoad(gameState, selected) ? () => regradeRoad(selected.id) : undefined}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:catalogBridgeStyle(gameState, selected)+1})}
             onFix={openFix} onShowLayer={showLayer}
             links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks(true)):undefined}/>}

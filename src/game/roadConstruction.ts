@@ -24,6 +24,12 @@ export interface RoadRoutePlan {
 
 export type RoadConstructionResult = RoadRoutePlan & { placed: PlacedElement[] };
 
+export function roadRouteReviewKey(plan: RoadRoutePlan): string {
+  return JSON.stringify([plan.valid, plan.reason, plan.cost, plan.grades, plan.pieces.map(piece => [
+    piece.gx, piece.gz, piece.def.id, piece.level, piece.rotation, piece.roadAxis, piece.replaceId,
+  ])]);
+}
+
 interface RoadRouteOptions {
   requireComplete?: boolean;
   occupancy?: ReadonlyMap<string, PlacedElement>;
