@@ -5,7 +5,8 @@ import type { BuildCategory } from "./BuildSheet";
 export const CATEGORY_LABELS: Record<BuildCategory, string> = {
   suggested: "Suggested",
   custom: "Pix Custom",
-  works: "Works",
+  utilities: "Utilities",
+  projects: "Projects",
   housing: "Homes",
   roads_transit: "Roads & Transit",
   commerce: "Shops & Work",
@@ -99,6 +100,7 @@ export function CategoryFavicon({
         </svg>
       );
 
+    case "utilities":
     case "power_waste":
       return (
         <svg {...common}>
@@ -183,6 +185,7 @@ export function CategoryFavicon({
         </svg>
       );
 
+    case "projects":
     case "wealth_projects":
       return (
         <svg {...common}>

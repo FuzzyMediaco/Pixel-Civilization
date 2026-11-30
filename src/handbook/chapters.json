@@ -845,7 +845,7 @@
     "id": "interface",
     "title": "Find your way around the island",
     "label": "Controls",
-    "intro": "Start with the four readings above your island. Use the five buttons below it to act on what you see.",
+    "intro": "Start with the four readings above your island. The bottom bar gives you access to Build, Works, City, Sculpt, and More.",
     "cover": "/handbook/scenes/round2-desktop-interface.webp",
     "lessons": [
       {
@@ -878,8 +878,8 @@
         "title": "Find a shortage on the map",
         "steps": [
           "Tap the alert above the map or choose City → Issues. Read the highest-priority problem and select Fix for the suggested tool.",
-          "Choose Layers for a closer look. The main layers show supplies. Services includes safety coverage. Networks includes road lanes, ferry clearance, shared edges, passenger routes and aqueduct flow.",
-          "Read the legend before editing the island. Open Transit for lines, depots and boats. More holds camera settings, saved islands, guides and game modes."
+          "Choose City → Layers for a closer look. The main layers show supplies. Services includes safety coverage. Networks includes road lanes, ferry clearance, shared edges, passenger routes and aqueduct flow.",
+          "Read the legend before editing the island. Open City → Transit for lines, depots and boats. More holds camera settings, saved islands, guides and game modes."
         ],
         "examples": [
           {
@@ -928,7 +928,7 @@
         "id": "first-edit",
         "title": "Try a low bridge",
         "steps": [
-          "Open Land & water. Select the middle of the lift span at 0, 0. In Coordinates & inspection you can enter that tile directly.",
+          "Open Works. Select the middle of the lift span at 0, 0. In the advanced tools, Inspector & coordinates lets you enter that tile directly.",
           "Choose the stone arch and a low deck rise. Preview the change. Look for the headroom and the ferry warning before you apply it.",
           "Let the clock run. The route panel identifies an obstruction when a vehicle plans its blocked leg. Select Show obstruction to go to the crossing. Restore the lift or use Undo last works and watch for a completed trip."
         ],
@@ -975,7 +975,7 @@
         "steps": [
           "For a brush or a waterway, choose its width and depth first. Use on map lets you trace a bend. Expand the coordinate controls to preview a precise tile or a straight run. Review the price and affected sites, then apply the work.",
           "Open a bay by connecting its cut to the sea. Use a river, spring or pond for fresh water. A canal can serve boats, irrigation or both when it has a freshwater supply.",
-          "Choose Build → Works → Aqueduct. Start beside a mountain spring or working pump and end beside a receiving pond or building. Tap both ends or draw a route, then review the intake, outlet and cost before building. A branch above the available pressure runs dry.",
+          "Choose Works → Aqueduct. Start beside a mountain spring or working pump and end beside a receiving pond or building. Tap both ends or draw a route, then review the intake, outlet and cost before building. A branch above the available pressure runs dry.",
           "Tap a built aqueduct and open Route. Segment changes one piece, Section follows the channel to its next junction, and Network selects the connected system. Height changes the grade. Capacity levels change how much water the channel can carry.",
           "Begin and end a bridge on opposite dry banks. Height controls clearance and ramp length. A footbridge carries walkers, rail carries trains and the road decks carry vehicles. An automatic lift holds its traffic while a taller vessel passes.",
           "Use the street tool on an existing road. Apply a junction template on clear, dry ground. Select the affected layer when removing works, and use Undo last works immediately to recover the change."
@@ -1879,8 +1879,8 @@
         "id": "map-and-saves",
         "title": "Inspect the map and save a city",
         "steps": [
-          "Open Layers. Passenger routes, shared edges, aqueduct flow, ferry clearance and road lanes answer different questions. Use the selected layer’s legend.",
-          "Choose a place on the map for its connections or site panel. To inspect ground under a crossing, open Land & water and use Coordinates & inspection.",
+          "Open City → Layers. Passenger routes, shared edges, aqueduct flow, ferry clearance and road lanes answer different questions. Use the selected layer’s legend.",
+          "Choose a place on the map for its connections or site panel. To inspect ground under a crossing, open Works and use Inspector & coordinates in the advanced tools.",
           "The game restores the active mode and clock speed when reloaded. Choose More → Saves for three named slots. A sandbox snapshot gives you a separate restore point for experiments."
         ],
         "examples": [
@@ -2224,7 +2224,7 @@
         "id": "building-spans",
         "title": "Cross water, ravines and shipping lanes",
         "steps": [
-          "Choose Bridge in Land & water. Select the transport mode and construction, then draw a straight run from bank to bank. Inspect the entire crossing before confirming. The ends need a usable approach and the deck must clear the channel.",
+          "Choose Bridge in Works. Select the transport mode and construction, then draw a straight run from bank to bank. Inspect the entire crossing before confirming. The ends need a usable approach and the deck must clear the channel.",
           "Rail can use a timber trestle, masonry viaduct, riveted steel truss, modern elevated railway or high-level crossing. Continue the tracks along the span axis on each bank. A sideways track at midspan cannot reach the deck.",
           "Select the span and upgrade the whole crossing. Short spans stay modest. Long stone spans acquire towers, suspension spans gain a vermilion cable profile, and steel crossings become blue lattice landmarks. Vessel clearance and opening lifts still affect the route beneath.",
           "Minimum rise is 1 m for timber, 1.5 m for masonry, 2 m for steel, 2.5 m for modern elevated rail and 3.5 m for a high-level crossing. A whole-span upgrade adds 0.125 m of deck clearance while preserving the bank approaches. Road decks have eleven standards. Rail and foot decks have five."

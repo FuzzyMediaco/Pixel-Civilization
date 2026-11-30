@@ -155,7 +155,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
           "Auto-Linking Roads: Every road, avenue, bridge, and street automatically links to all adjacent buildings and neighboring roads the instant you place it — in every game mode, with zero manual wiring required.",
           "Multi-Tile Roads & Bridges: Drag a road or bridge stroke across multiple tiles to preview its cost and route, then tap the floating green checkmark to confirm (or tap anywhere else on the map to cancel cleanly).",
           "Activate Bulk Select from the Top-Right Quick Menu, then draw or tap to select roads or buildings. Upgrade eligible items one level, move the selection together to a previewed destination, or delete the selection. Use Undo to reverse the last batch.",
-          "Compact Floating Menus: Bottom sheets (Build, Layers, City, Transit, More, Inspector) open background-less at a compact ~1/3 screen height with icon-driven controls so your live 3D island stays front and center. Tap the sheet header chevron or drag its title bar to expand or collapse.",
+          "The bottom bar opens Build, Works, City, Sculpt, and More. Choose City → Layers for overlays or City → Transit for routes. Menu controls float over the live island.",
         ],
         examples: [],
         designs: ["road", "bridge", "avenue"],
@@ -174,7 +174,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
         title: "Build overlapping police, fire & rescue coverage",
         steps: [
           "Crime stays inactive until 85,000 residents (unless toggled on in God Mode View). Place a Police Precinct, Traffic Control Center, or Fire Rescue Substation near dense housing and commercial strips.",
-          "Open Layers → Fire or Police to see exact tile coverage rings. Gaps turn warm/red when neighborhoods sit outside response range.",
+          "Open City → Layers → Services and choose Fire or Police to see exact tile coverage rings. Gaps turn warm/red when neighborhoods sit outside response range.",
           "Add SWAT Command, Crime Forensics Lab, or Emergency Dispatch 911 in later stages to lock down city-wide safety and shorten response times.",
         ],
         examples: [],
@@ -393,7 +393,7 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       tip: "When a building catches fire or enters disrepair, emergency icons jump to the top of Quick Edit.",
       watchOut: "Leaving damaged utilities unaddressed can trigger cascading power or water blackouts.",
       checklist: [
-        "Open Layers → Fire to check coverage gaps",
+        "Open City → Layers → Services → Fire to check coverage gaps",
         "Inspect Auto-Maintain inside City",
         "Practice zooming straight to alerts from City → Issues",
       ],
@@ -405,7 +405,7 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       checklist: [
         "Orbit and zoom across your growing town",
         "Tap a building to inspect its live stats",
-        "Toggle Layers to watch utility coverage expand",
+        "Open City → Layers to watch utility coverage expand",
       ],
     },
     manager: {
@@ -507,7 +507,7 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       tip: "Once the planner starts building bases, zoom out slightly to watch aircraft flyovers and coastal patrol ships.",
       watchOut: "Tap any military or police base to see its live defense or coverage contribution.",
       checklist: [
-        "Track Police coverage on Layers → Police after crime begins",
+        "Track Police coverage in City → Layers → Services after crime begins",
         "Spot active helicopters patrolling overhead",
         "Spot naval cutters & destroyers patrolling the bay",
       ],
@@ -518,7 +518,7 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       watchOut: "Don't defer fire or defense briefs too many times in a row when population climbs fast.",
       checklist: [
         "Approve a safety or rescue proposal on a Decision Card",
-        "Inspect Police/Fire coverage via Layers",
+        "Inspect Police and Fire coverage in City → Layers → Services",
         "Customize a base's visual variant with Quick Edit",
       ],
     },
@@ -558,7 +558,7 @@ export function getModeChapterBrief(chapterId: string, mode: GameMode): ChapterM
         tip: "Favor redundant power, water, food, and fire networks over single huge facilities.",
         watchOut: "Keep an emergency cash cushion before expanding into high-upkeep infrastructure.",
         checklist: [
-          "Check Layers to verify zero coverage blind spots",
+          "Check City → Layers for coverage gaps",
           "Keep every critical utility repaired and adjacent to a road",
           "Save a backup slot in More → Saves before major expansions",
         ],
@@ -566,7 +566,7 @@ export function getModeChapterBrief(chapterId: string, mode: GameMode): ChapterM
     case "idle":
       return {
         goal: "Understand how your autonomous city uses these systems as it evolves on its own.",
-        tip: "Open compact Layers while watching to see live traffic, power, water, and neighbor synergies update.",
+        tip: "Use City → Layers to watch traffic, power, and water coverage change as the island grows.",
         watchOut: "Use speed controls (Pause / 1× / 2× / 4×) in the Top-Right Quick Menu whenever you want to inspect details.",
         checklist: [
           "Watch how roads and bridges connect new districts automatically",

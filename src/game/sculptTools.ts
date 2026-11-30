@@ -1,5 +1,5 @@
 // One shared description of the land and water brushes, their sizes and strengths, and the
-// construction tools that live in Build → Works. Used by the sculpt bar, the quick ring and Build.
+// construction tools in Works. Used by the Sculpt bar, the quick ring, and Works.
 import type { InfrastructureTool, Material } from "./terrain";
 
 export type LandKind = InfrastructureTool["kind"];
@@ -100,7 +100,7 @@ export interface WorksTool {
   icon: string;
   desc: string;
 }
-/** Construction that used to live in Sculpt; now a category in Build. */
+/** Construction tools in the Works menu. */
 export const WORKS_TOOLS: WorksTool[] = [
   { kind: "bridge", label: "Bridge", icon: "Waypoints", desc: "Drag bank to bank" },
   { kind: "aqueduct", label: "Aqueduct", icon: "Landmark", desc: "Drag from a water source" },

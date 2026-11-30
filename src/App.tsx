@@ -44,6 +44,7 @@ import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnv
 import { BottomNav, type NavSheet } from "./components/BottomNav";
 import { AlertPill, Hud, type HudStat } from "./components/Hud";
 import { BuildSheet, type BuildCategory } from "./components/BuildSheet";
+import { WorksCatalog } from "./components/WorksCatalog";
 import { PlacementBar } from "./components/PlacementBar";
 import { QuickBuildRing } from "./components/QuickBuildRing";
 import { SelectionRing, type PendingConfirmAction } from "./components/SelectionRing";
@@ -57,7 +58,7 @@ import { eraElementName, normalizeEra, type EraKey } from "./game/eraStyles";
 import { isEraArtReady, loadEraArt } from "./game/eraArtLoader";
 import { GuideModal, type GuideModalState } from "./components/GuideModal";
 import { InspectorSheet } from "./components/InspectorSheet";
-import { LayersSheet, LAYERS } from "./components/LayersSheet";
+import { LayersContent, LAYERS } from "./components/LayersSheet";
 import { CitySheet, type CityTab } from "./components/CitySheet";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { MoreSheet, type CursorBehavior, type MorePage } from "./components/MoreSheet";
@@ -330,6 +331,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const sheetRef=useRef<NavSheet|null>(null);sheetRef.current=sheet;
   const [inspectorHeight,setInspectorHeight]=useState<SheetHeight>("peek");
   const [cityTab,setCityTab]=useState<CityTab>("issues");
+  const cityTabRef = useRef(cityTab);
+  cityTabRef.current = cityTab;
+  const [advancedWorks, setAdvancedWorks] = useState(false);
   const [morePage,setMorePage]=useState<MorePage>(null);
   const [previewEra, setPreviewEra] = useState<EraKey | null>(null);
   const [readyEra, setReadyEra] = useState<EraKey>("original");
@@ -360,7 +364,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const displayName = useCallback((id: string) => eraElementName(id, stateRef.current.showOriginalNames ? "original" : displayedEraRef.current), []);
   useEffect(() => { rendererRef.current?.setAppearanceEra(displayedEra); }, [displayedEra]);
   const [buildCat,setBuildCat]=useState<BuildCategory>("suggested");
-  const buildCatRef=useRef(buildCat);buildCatRef.current=buildCat;
   const [buildOpening, setBuildOpening] = useState(0);
   const [buildFix,setBuildFix]=useState<IssueFix>();
   const [uiToasts,setUiToasts]=useState<UiToast[]>([]);
@@ -690,7 +693,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const openSheet=useCallback((id:NavSheet|null,toggle=false,preserveSelection=false)=>{
     setPendingWorks(null);
     setAqueductReviewError(undefined);
-    if (id !== "sculpt") setWorksTool(null);
+    setWorksTool(null);
     setAqueductSelection(null);
     setDispatchTarget(undefined);
     setPendingRoadStroke(null);
@@ -705,22 +708,52 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const next = toggle && current === id ? null : id;
     if (next && !preserveSelection) setSelectedIds([]);
     setSheetState(next);
+    if (next === "works") setAdvancedWorks(false);
     if (next !== "more" || current !== "more") setMorePage(null);
     if (next === "build") {
       setBuildOpening(opening => opening + 1);
       notifyTutorial("open_build");
     }
-    else if (next === "layers") notifyTutorial("open_layers");
     else if (next === "city") notifyTutorial("open_city");
     else if (next === "more") notifyTutorial("open_more");
     else if (next === "sculpt") notifyTutorial("open_sculpt");
   },[notifyTutorial]);
-  const openWorks=useCallback((preserveSelection = false)=>{openSheet("sculpt",false,preserveSelection);},[openSheet]);
+  const openWorks = useCallback((preserveSelection = false) => {
+    openSheet("works", false, preserveSelection);
+    setAdvancedWorks(true);
+  }, [openSheet]);
+  const closeAdvancedWorks = () => {
+    setWorksTool(null);
+    setAdvancedWorks(false);
+  };
   const openSettings=useCallback(()=>{openSheet("more");setMorePage("settings");},[openSheet]);
-  const openTransit=useCallback(()=>{setCityTab("transit");openSheet("city",false,true);notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
-  const openCity=useCallback((tab:CityTab)=>{setCityTab(tab);openSheet("city",false,tab==="transit");if(tab==="transit")notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
+  const selectCityTab = useCallback((tab: CityTab) => {
+    setCityTab(tab);
+    if (tab === "transit") notifyTutorial("open_transit");
+    if (tab === "layers") notifyTutorial("open_layers");
+  }, [notifyTutorial]);
+  const openCity = useCallback((tab: CityTab) => {
+    openSheet("city", false, tab === "transit");
+    selectCityTab(tab);
+  }, [openSheet, selectCityTab]);
+  const openTransit = useCallback(() => openCity("transit"), [openCity]);
+  const toggleCityHome = useCallback(() => {
+    const tutorial = tutorialStateRef.current;
+    const step = tutorial && TUTORIAL_FLOWS[tutorial.mode][tutorial.stepIndex];
+    const events = step?.completeOn;
+    if (events?.includes("open_city") && cityTabRef.current === "layers") {
+      openCity("issues");
+    } else if (sheetRef.current !== "city" && (events?.includes("open_layers") || events?.includes("pick_layer"))) {
+      openCity("layers");
+    } else {
+      openSheet("city", true);
+    }
+  }, [openCity, openSheet]);
   const openFix=useCallback((fix:IssueFix)=>{setBuildFix(fix);openSheet("build");},[openSheet]);
-  const showLayer=useCallback((layer:HeatmapKind)=>{setActiveHeatmap(layer);openSheet("layers");},[openSheet]);
+  const showLayer = useCallback((layer: HeatmapKind) => {
+    setActiveHeatmap(layer);
+    openCity("layers");
+  }, [openCity]);
   const openMore=useCallback((page:MorePage)=>{openSheet("more");setMorePage(page);},[openSheet]);
 
   useEffect(() => {
@@ -1730,13 +1763,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         setDeletedAnchor(null);
         setSelectionUndo(null);
       } else if(typing) return;
-      else if(e.repeat && ["KeyB","KeyL","KeyC","KeyS","KeyT","KeyM","KeyH","KeyV","KeyR"].includes(e.code)) return;
-      else if (["KeyB","KeyL","KeyC","KeyS","KeyM","KeyH"].includes(e.code)) {
-        const keys:Record<string,NavSheet>={KeyB:"build",KeyL:"layers",KeyH:"layers",KeyC:"city",KeyS:"sculpt",KeyM:"more"};
-        if(e.code==="KeyS")openSculptRef.current();
-        else openSheet(keys[e.code],true);
-      } else if (e.code === "KeyT") {
-        if (sheetRef.current === "city" && cityTab === "transit") openSheet(null);
+      else if(e.repeat && ["KeyB","KeyL","KeyC","KeyS","KeyT","KeyM","KeyH","KeyK","KeyV","KeyR"].includes(e.code)) return;
+      else if (e.code === "KeyB") openSheet("build", true);
+      else if (e.code === "KeyK") {
+        const mode = stateRef.current.mode;
+        if (mode !== "idle" && mode !== "manager" && sharedRef.current?.room?.role !== "visitor") openSheet("works", true);
+      } else if (e.code === "KeyL" || e.code === "KeyH") {
+        if (sheetRef.current === "city" && cityTabRef.current === "layers") openSheet(null);
+        else openCity("layers");
+      } else if (e.code === "KeyC") toggleCityHome();
+      else if (e.code === "KeyS") openSculptRef.current();
+      else if (e.code === "KeyM") openSheet("more", true);
+      else if (e.code === "KeyT") {
+        if (sheetRef.current === "city" && cityTabRef.current === "transit") openSheet(null);
         else openTransit();
       } else if (e.code==="KeyV") {
         openSheet("more");setMorePage("view");
@@ -1757,7 +1796,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openSheet,rotateSelected,commitBuildingEdit, submitShared]);
+  }, [openSheet, openCity, openTransit, toggleCityHome, rotateSelected, commitBuildingEdit, submitShared]);
 
   const resetTools=()=>{setFollowedService(undefined);setDispatchTarget(undefined);setPendingWorks(null);setAqueductSelection(null);setPendingRoadStroke(null);setBulkSelectMode(false);setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
 
@@ -2666,10 +2705,18 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const savedCount = saveSlots.filter(Boolean).length;
 
   const onHudStat=(stat:HudStat)=>{
-    if(stat==="power"){setActiveHeatmap("power");openSheet("layers");return;}
+    if (stat === "power") { showLayer("power"); return; }
     openCity(stat==="people"?"people":stat==="money"?"money":"issues");
   };
-  const showPanel=(p:"transit"|"money"|"people")=>p==="transit"?openTransit():openCity(p);
+  const showPanel = (panel: "transit" | "money" | "people") => openCity(panel);
+  const selectLayer = (layer: HeatmapKind) => {
+    setActiveHeatmap(layer);
+    if (layer === "power") trackDrawerAction("heatmap_power", 0.5);
+    else if (layer === "water") trackDrawerAction("heatmap_water", 0.5);
+    else if (layer === "police") trackDrawerAction("heatmap_safety", 0.5);
+    else if (layer === "traffic") trackDrawerAction("heatmap_traffic", 0.5);
+    if (layer !== "none") notifyTutorial("pick_layer");
+  };
 
   // Context layer: any specialized menu, sheet, tool, ring, or modal takes clean screen focus and hides outer chrome.
   const brushDef=brush.kind==="place"&&brush.defId?ELEMENT_BY_ID[brush.defId]:undefined;
@@ -3006,7 +3053,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           setActiveHeatmap((h) => (h === "traffic" ? "none" : "traffic"));
           break;
         case "public_works":
-          openWorks();
+          openSheet("works");
           break;
         case "save_slots":
           setSheetState(null);
@@ -3080,7 +3127,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       openCity,
       openMore,
       openSettings,
-      openWorks,
+      openSheet,
       setSimSpeed,
       simSpeed,
       startBulkSelect,
@@ -3089,7 +3136,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   );
   const currentStageMeta = STAGES[Math.max(0, Math.min(STAGES.length - 1, gameState.currentStage - 1))];
   const autoVisibleNav: NavSheet[] | undefined = activeTutorialStep?.visibleNav
-    ?? (gameState.mode === "idle" || gameState.mode === "manager" || shared?.room?.role === "visitor" ? ["layers", "city", "more"] : undefined);
+    ?? (gameState.mode === "idle" || gameState.mode === "manager" || shared?.room?.role === "visitor" ? ["city", "more"] : undefined);
 
   const openSharedLobby = () => { setSheetState(null); setSavesModalOpen(false); setSharedLobbyOpen(true); };
   const sharedPoint: SharedPoint | null = selected ? { gx: selected.gx, gz: selected.gz } : inspectPoint ?? hoverInfo;
@@ -3202,7 +3249,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       {!hideChrome && !ringOpen && activeExample && !sheet && !showInspector && !placing &&
         <WorldGuide key={activeExample.id} world={activeExample} selected={gameState.exampleViewpoint} onVisit={visitViewpoint} onBrowse={openExamples} onRailYard={openRailYard}/>}
       {!hideChrome && !ringOpen && activeHeatmap!=="none"&&!sheet&&!placing&&!showInspector&&!activeExample&&<div className="ui-layer-chip">
-        <button type="button" onClick={()=>openSheet("layers")} aria-label={"Layer: "+layerName+". Open Layers"}><Layers size={16} aria-hidden="true"/>{layerName}</button>
+        <button type="button" onClick={()=>openCity("layers")} aria-label={"Layer: "+layerName+". Open Layers"}><Layers size={16} aria-hidden="true"/>{layerName}</button>
         <IconButton variant="quiet" aria-label="Clear layer" icon={<X size={16}/>} onClick={()=>setActiveHeatmap("none")}/>
       </div>}
 
@@ -3233,7 +3280,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       {movingEl&&<PlacementBar label="Moving" def={ELEMENT_BY_ID[movingEl.defId]} title={"Moving "+ELEMENT_BY_ID[movingEl.defId].name} subtitle="Tap a free spot on the map" hint={hoverBad} hintBad={!!hoverBad}>
         <Button label="Cancel" onClick={()=>setBrush(idleBrush)}/>
       </PlacementBar>}
-      {worksTool?.live&&!pendingWorks&&sheet!=="sculpt"&&(
+      {worksTool?.live&&!pendingWorks&&!sheet&&(
         <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} runningCost={sculptDrag?.cost??0}
           perTile={buildingCharges(gameState)?3+2*(worksTool.depth??1):0}
           canUndo={canUndoTerrain}
@@ -3277,13 +3324,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onRemove={token=>editAqueduct({kind:"remove"},token)}
           onClose={()=>setAqueductSelection(null)}/>
       )}
-      {worksTool?.kind==="aqueduct"&&!pendingWorks&&sheet!=="sculpt"&&(
+      {worksTool?.kind==="aqueduct"&&!pendingWorks&&!sheet&&(
         <AqueductPlacement options={worksTool} onOptions={selectAqueductOptions} onExit={()=>setWorksTool(null)}
           extending={worksTool.aqueductAnchor ? `${worksTool.aqueductAnchor.gx}, ${worksTool.aqueductAnchor.gz}` : undefined}
           levelCosts={gameState.mode==="god" ? [0,0,0,0,0] : undefined}
-          onWorks={()=>{setBuildCat("works");openSheet("build");}}/>
+          onWorks={()=>openSheet("works")}/>
       )}
-      {worksTool&&worksTool.kind!=="aqueduct"&&!worksTool.live&&!pendingWorks&&sheet!=="sculpt"&&(()=>{
+      {worksTool&&worksTool.kind!=="aqueduct"&&!worksTool.live&&!pendingWorks&&!sheet&&(()=>{
         const isVoxelBrush = isVoxelSculptTool(worksTool);
         const radius = isVoxelBrush ? effectiveVoxelRadius(worksTool) : 0;
         const diam = radius * 2 + 1;
@@ -3329,7 +3376,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               disabled={!gameState.infrastructure?.undo.length}
               onClick={() => editCity((d) => { undoInfrastructure(d); })}
             />
-            <Button small label="Works" onClick={()=>{setBuildCat("works");openSheet("build");}} />
+            <Button small label="Works" onClick={()=>openSheet("works")} />
             <IconButton variant="primary" aria-label="Done sculpting" icon={<Check size={20} />} onClick={() => setWorksTool(null)} />
           </PlacementBar>
         );
@@ -3578,12 +3625,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             info={<CityEconomyPanel state={gameState} mutate={editCity} selected={selected} onFocus={focusSite} initialPanel="site" compactSite/>}/>
         ) : sheet==="build" ? (
           <BuildSheet key={buildOpening} {...sheetProps} state={gameState} brush={brush} cat={buildCat} onCat={setBuildCat}
-            fix={buildFix} onClearFix={()=>setBuildFix(undefined)} onPick={id=>handleSelectBrushDef(id)}
-            onPickWorks={kind=>{openSheet(null);setWorksTool(worksToolFor(kind));}}/>
-        ) : sheet==="layers" ? (
-          <LayersSheet {...sheetProps} state={gameState} active={activeHeatmap} onSelect={l=>{setActiveHeatmap(l);if(l==="power")trackDrawerAction("heatmap_power",0.5);else if(l==="water")trackDrawerAction("heatmap_water",0.5);else if(l==="police")trackDrawerAction("heatmap_safety",0.5);else if(l==="traffic")trackDrawerAction("heatmap_traffic",0.5);if(l!=="none")notifyTutorial("pick_layer");}} onFix={openFix}/>
+            fix={buildFix} onClearFix={()=>setBuildFix(undefined)} onPick={id=>handleSelectBrushDef(id)}/>
         ) : sheet==="city" ? (
-          <CitySheet {...sheetProps} height="viewport" state={gameState} tab={cityTab} onTab={t=>{setCityTab(t);if(t==="transit")notifyTutorial("open_transit");}} mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
+          <CitySheet {...sheetProps}
+            height={cityTab === "layers" ? (activeHeatmap === "none" ? "half" : "content") : "viewport"}
+            state={gameState} tab={cityTab} onTab={selectCityTab}
+            layers={<LayersContent state={gameState} active={activeHeatmap} onSelect={selectLayer} onFix={openFix}/>}
+            mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
             onLocateUnconnected={locateUnconnected} onFix={openFix} onShowLayer={showLayer} onShowPanel={showPanel} onMaintainAll={()=>{trackDrawerAction("repair_all",0.5);handleMaintainAll();}}
             transitProps={{
               sharedEdit: sharedMode ? submitShared : undefined,
@@ -3600,20 +3648,23 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               onGrid:(x,z,line)=>{setReturnLine(line);setInspectPoint({gx:x,gz:z});rendererRef.current?.focusGrid(x,z);setSelectedIds([]);openWorks();},
               onRailOps:id=>setRailSite(id),
             }}/>
-        ) : sheet==="sculpt" ? (
-          <BottomSheet
-            id="sheet-sculpt"
-            title="Sculpt"
-            subtitle={
-              worksTool && isVoxelSculptTool(worksTool)
-                ? `${worksToolLabel(worksTool.kind)} · ${effectiveVoxelRadius(worksTool) * 2 + 1} vox (${((effectiveVoxelRadius(worksTool) * 2 + 1) * VOXEL_PITCH).toFixed(2)}m)`
-                : "0.25m voxel terrain"
-            }
-            height="half"
-            onClose={() => openSheet(null)}
-            closeLabel="Close Sculpt"
-          >
-            <div className="ui-works-embedded">{worksPanel}</div>
+        ) : sheet==="works" ? (
+          <BottomSheet id="sheet-works" title="Works" subtitle={advancedWorks ? "Land & water" : undefined}
+            height={advancedWorks ? "half" : "content"}
+            headerLead={advancedWorks && <IconButton variant="quiet" aria-label="Back to Works"
+              icon={<ChevronLeft size={18} />} onClick={closeAdvancedWorks} />}
+            onBack={advancedWorks ? closeAdvancedWorks : undefined}
+            onClose={sheetProps.onClose} closeLabel="Close Works">
+            {advancedWorks ? <div className="ui-works-embedded">{worksPanel}</div> : (
+              <div>
+                <WorksCatalog state={gameState} onPick={kind=>{
+                  if (!canManualEdit) return;
+                  if (kind === "aqueduct") armAqueduct();
+                  else { openSheet(null); setWorksTool(worksToolFor(kind)); }
+                }}/>
+                <Button label="Advanced tools" onClick={()=>setAdvancedWorks(true)}/>
+              </div>
+            )}
           </BottomSheet>
         ) : sheet==="more" && morePage==="settings" ? (
           <SettingsSheet {...sheetProps} height="content" state={gameState}
@@ -3673,7 +3724,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         ) : null}
       </AnimatedSheetHost>
 
-      {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():openSheet(id,true)} badges={{city:issues.length}}
+      {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():id==="city"?toggleCityHome():openSheet(id,true)} badges={{city:issues.length}}
         visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={ringOpen}/>}
 
       {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity} sharedEdit={sharedMode ? submitShared : undefined}

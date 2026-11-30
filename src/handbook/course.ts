@@ -45,7 +45,7 @@ export const COURSE: Lesson[] = [
     tool:"Lay Train Track", action:{element:"train_tracks",at:[1,0]}, prep:[{element:"train_tracks",at:[0,0]}], elements:["train_tracks","bus_stops","ferry_landings"], reference:"railworks",
     tour:{world:"switchyard-city",view:0,label:"Visit the rail network"} },
   { id:"protection", title:"Protect the next district", goal:"Place a road-accessible fire station.",
-    coach:"Compare the Fire and Police layers as the city grows. Put responders where the streets reach the buildings they protect. Check any staffing or coverage warning in the inspector.",
+    coach:"Open City → Layers → Services to compare Fire and Police coverage as the city grows. Put responders where the streets reach the buildings they protect. Check any staffing or coverage warning in the inspector.",
     image:"city/fire-response.webp", alt:"Fire response at a city building",
     tool:"Build Fire Department", action:{element:"fire_department",at:[0,1]}, prep:[{element:"roads",at:[0,0]}], elements:["fire_department","police_precinct","landfill"], reference:"safety_military" },
   { id:"parks", title:"Build for more than population", goal:"Add recreation to a growing neighborhood.",

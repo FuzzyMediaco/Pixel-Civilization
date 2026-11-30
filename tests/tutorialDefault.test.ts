@@ -13,7 +13,17 @@ test("Real tutorial teaches the city loop in order and reveals menus one at a ti
     assert.ok(s.visibleNav.length >= prev, `${s.id} never hides a menu that was already taught`);
     prev = s.visibleNav.length;
   }
-  assert.deepEqual(steps[steps.length - 1].visibleNav, ["build", "layers", "city", "sculpt", "more"]);
+  assert.deepEqual(steps[steps.length - 1].visibleNav, ["build", "works", "city", "sculpt", "more"]);
+});
+
+test("every map layers lesson highlights City and waits for an overlay selection", () => {
+  for (const steps of Object.values(TUTORIAL_FLOWS)) {
+    const lesson = steps.find((step) => step.completeOn.includes("pick_layer"));
+    assert.ok(lesson);
+    assert.ok(lesson.visibleNav.includes("city"));
+    assert.equal(lesson.highlightNav, "city");
+    assert.deepEqual(lesson.completeOn, ["pick_layer"]);
+  }
 });
 
 test("placing starter elements satisfies the matching tutorial steps", () => {

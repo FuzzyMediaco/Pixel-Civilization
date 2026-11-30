@@ -3382,6 +3382,9 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-sheet[data-height="content"] .ui-sheet-body { padding-bottom: 10px; }
 .ui-sheet-content { display: flow-root; }
 .ui-sheet[data-height="viewport"] { height: var(--ui-sheet-available); }
+.island-app:has(.ui-tut-card) #sheet-city[data-height="viewport"] {
+  height: min(var(--ui-sheet-available), calc(100dvh - var(--above-nav) - var(--ui-tutorial-bottom, 0px)));
+}
 
 /* Slim floating rail above dock (drag handle + crisp shadowed title over 3D terrain) */
 .ui-sheet-rail {
@@ -3483,10 +3486,18 @@ button.ui-row:hover { border-color: var(--ui-green); }
 
 /* Fit four 82px item rows beneath the header and category grid when the viewport allows. */
 #sheet-build {
-  height: min(565px, var(--ui-sheet-available));
+  --build-sheet-height: 565px;
+  height: min(calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px)), var(--ui-sheet-available));
+}
+/* Two category rows leave room for five 82px item rows in God mode. */
+#sheet-build:has(.ui-build-category-grid.is-god) {
+  --build-sheet-height: 588px;
+  height: min(var(--ui-sheet-fit-height, var(--build-sheet-height)),
+    calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px)),
+    var(--ui-sheet-available));
 }
 #sheet-build:has(.ui-build-toolbar) {
-  height: min(613px, var(--ui-sheet-available));
+  --build-toolbar-height: 48px;
 }
 #sheet-build .ui-sheet-shadow-title {
   flex-wrap: wrap;
@@ -3556,13 +3567,20 @@ button.ui-row:hover { border-color: var(--ui-green); }
   .ui-build-category-grid { grid-template-columns: repeat(auto-fit, minmax(51px, 1fr)); }
 }
 @media (max-height: 480px), (max-width: 319px) {
-  #sheet-build {
+  #sheet-build:not(:has(.ui-build-category-grid.is-god)) {
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior-y: contain;
     pointer-events: auto;
   }
-  #sheet-build .ui-sheet-body { flex: none; overflow: visible; }
+  #sheet-build:not(:has(.ui-build-category-grid.is-god)) .ui-sheet-body { flex: none; overflow: visible; }
+}
+@media (max-height: 360px) {
+  #sheet-build .ui-build-category-grid.is-god {
+    max-height: 26dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 .ui-cards.is-compact {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3571,6 +3589,9 @@ button.ui-row:hover { border-color: var(--ui-green); }
 }
 @media (max-width: 378px) {
   .ui-cards.is-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 340px) {
+  .ui-cards.is-compact.ui-build-cards.is-god { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .ui-card.is-compact {
   min-height: 82px;
@@ -3635,7 +3656,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
   }
 }
 .ui-layers-content { display: grid; gap: 6px; }
-#sheet-layers .ui-sheet-body { scrollbar-gutter: stable; }
 .ui-layers-content .ui-legend-card { margin: 0; }
 .ui-layers-content details > .ui-list { margin-top: 5px; }
 .ui-sheet .ui-layer-action {

@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 // Screenshot tour of the round-2 phone UI plus a tap-target and overlap audit.
 // Usage: node scripts/review/ui-round2-tour.mjs <outDir> <realSave.json> [phone|desk]
-import { createRequire } from "node:module";
 import fs from "node:fs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { chromium } from "./ui-lib.mjs";
 const [outDir, savePath, device = "phone"] = process.argv.slice(2);
 const port = process.env.GALLERY_PORT ?? "5199";
 fs.mkdirSync(outDir, { recursive: true });
 const realSave = fs.readFileSync(savePath, "utf8");
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const viewport = device === "phone" ? { width: 430, height: 930 } : { width: 1400, height: 900 };
 const report = [];
 
@@ -87,8 +85,13 @@ const tap = (page, sel) => page.locator(sel).first().click();
   } else report.push("## inspector: no building found");
   await page.keyboard.press("Escape");
   await page.getByRole("button", {name:/^Happiness .*show why/i}).click(); await shot(page, "why-unhappy");
-  await tap(page, '[data-panel-toggle="layers"]'); await page.getByRole("button", {name:"Power", exact:true}).click(); await shot(page, "layers");
-  await tap(page, '[data-panel-toggle="city"]'); await tap(page, '[role=tab]:has-text("Money")'); await shot(page, "city-money");
+  const city = page.locator("#sheet-city");
+  if (!await city.isVisible()) await tap(page, '[data-panel-toggle="city"]');
+  await city.getByRole("tab", {name:"Layers", exact:true}).click();
+  const layerPanel = city.getByRole("tabpanel", {name:"Layers", exact:true});
+  await layerPanel.getByRole("button", {name:"Power", exact:true}).click();
+  await shot(page, "layers");
+  await city.getByRole("tab", {name:"Money", exact:true}).click(); await shot(page, "city-money");
   await tap(page, '[data-panel-toggle="more"]'); await shot(page, "more");
   await page.getByRole("button", {name:"Settings", exact:true}).click(); await shot(page, "more-settings");
   await ctx.close();
@@ -101,7 +104,8 @@ const tap = (page, sel) => page.locator(sel).first().click();
   await tap(page, ".world-guide-toggle");
   await tap(page, '[data-panel-toggle="city"]'); await page.getByRole("tab", {name:"Transit"}).click(); await shot(page, "transit");
   await tap(page, '[data-panel-toggle="more"]'); await page.getByRole("button", {name:"View", exact:true}).click(); await shot(page, "more-view");
-  await tap(page, '[data-panel-toggle="sculpt"]'); await shot(page, "build-works");
+  await tap(page, '[data-panel-toggle="works"]'); await shot(page, "build-works");
+  await tap(page, '[data-panel-toggle="sculpt"]'); await shot(page, "sculpt");
   await tap(page, '[data-panel-toggle="build"]'); await page.getByRole("button", {name:"Roads & Transit", exact:true}).click(); await tap(page, '.ui-card:not([disabled])'); await page.mouse.move(viewport.width / 2, viewport.height / 2); await shot(page, "placing-road");
   await ctx.close();
 }
