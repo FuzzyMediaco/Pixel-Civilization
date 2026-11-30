@@ -357,7 +357,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   useEffect(() => { rendererRef.current?.setAppearanceEra(displayedEra); }, [displayedEra]);
   const [buildCat,setBuildCat]=useState<BuildCategory>("suggested");
   const buildCatRef=useRef(buildCat);buildCatRef.current=buildCat;
-  const [buildQuery,setBuildQuery]=useState("");
+  const [buildOpening, setBuildOpening] = useState(0);
   const [buildFix,setBuildFix]=useState<IssueFix>();
   const [uiToasts,setUiToasts]=useState<UiToast[]>([]);
   const [inspectorDetailOpen, setInspectorDetailOpen] = useState(false);
@@ -683,7 +683,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (next && !preserveSelection) setSelectedIds([]);
     setSheetState(next);
     if (next !== "more" || current !== "more") setMorePage(null);
-    if (next === "build") notifyTutorial("open_build");
+    if (next === "build") {
+      setBuildOpening(opening => opening + 1);
+      notifyTutorial("open_build");
+    }
     else if (next === "layers") notifyTutorial("open_layers");
     else if (next === "city") notifyTutorial("open_city");
     else if (next === "more") notifyTutorial("open_more");
@@ -693,7 +696,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const openSettings=useCallback(()=>{openSheet("more");setMorePage("settings");},[openSheet]);
   const openTransit=useCallback(()=>{setCityTab("transit");openSheet("city",false,true);notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
   const openCity=useCallback((tab:CityTab)=>{setCityTab(tab);openSheet("city",false,tab==="transit");if(tab==="transit")notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
-  const openFix=useCallback((fix:IssueFix)=>{setBuildQuery("");setBuildFix(fix);openSheet("build");},[openSheet]);
+  const openFix=useCallback((fix:IssueFix)=>{setBuildFix(fix);openSheet("build");},[openSheet]);
   const showLayer=useCallback((layer:HeatmapKind)=>{setActiveHeatmap(layer);openSheet("layers");},[openSheet]);
   const openMore=useCallback((page:MorePage)=>{openSheet("more");setMorePage(page);},[openSheet]);
 
@@ -3353,7 +3356,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks()):undefined}/>}
             info={<CityEconomyPanel state={gameState} mutate={editCity} selected={selected} onFocus={focusSite} initialPanel="site" compactSite/>}/>
         ) : sheet==="build" ? (
-          <BuildSheet {...sheetProps} state={gameState} brush={brush} cat={buildCat} onCat={setBuildCat} query={buildQuery} onQuery={setBuildQuery}
+          <BuildSheet key={buildOpening} {...sheetProps} state={gameState} brush={brush} cat={buildCat} onCat={setBuildCat}
             fix={buildFix} onClearFix={()=>setBuildFix(undefined)} onPick={id=>handleSelectBrushDef(id)}
             onPickWorks={kind=>{openSheet(null);setWorksTool(worksToolFor(kind));}}/>
         ) : sheet==="layers" ? (

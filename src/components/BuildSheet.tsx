@@ -1,26 +1,29 @@
 import { eraElementName } from "../game/eraStyles";
 import { usePeriodNames } from "./PeriodPicker";
 import React, { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
-  Box, Building2, Construction, Droplets, Ellipsis, Eraser, Gem, Gift, GitFork, Grid2X2, House, Landmark,
+  Box, Building2, Church, Construction, Droplets, Eraser, FilterX, Gem, Gift, GitFork, Grid2X2, House, Landmark,
   Lock, Route, Search, Shield, Ship, SlidersHorizontal, Sparkles, Sprout, Store, Trees, Waypoints, Wheat, X, Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { WORKS_TOOLS, worksToolFor, type LandKind } from "../game/sculptTools";
 import { toolStageAccess } from "../game/terrain";
 
-const WORKS_ICONS: Record<string, typeof Waypoints> = { Waypoints, Landmark, SlidersHorizontal, GitFork, Lock, Shield, Eraser };
 import {
   CATEGORY_META,
   type CivElementDef,
   type ElementCategory,
   ELEMENTS,
 } from "../game/catalog";
-import { buildingCharges, constructionCost, effective, unlockWealth } from "../game/cityEconomy";
+import { buildingCharges, constructionCost, unlockWealth } from "../game/cityEconomy";
 import { type IssueFix, suppliesNeed } from "../game/cityIssues";
 import { isCustomElementId } from "../game/customElements";
 import { buildingLockReason, type GameState } from "../game/simulation";
 import { ElementFavicon } from "./ElementFavicon";
-import { BottomSheet, Button, IconButton } from "./ui";
+import { BottomSheet, Button } from "./ui";
+
+const WORKS_ICONS: Record<string, LucideIcon> = { Waypoints, Landmark, SlidersHorizontal, GitFork, Lock, Shield, Eraser };
 
 export type BuildCategory = "suggested" | "all" | "custom" | "works" | ElementCategory;
 
@@ -29,15 +32,26 @@ export interface BuildSheetBrush {
   defId?: string;
 }
 
-const CATEGORY_ICONS: Record<BuildCategory, typeof Sparkles> = {
-  suggested: Sparkles, all: Grid2X2, custom: Box, works: Construction,
-  starter: Sprout, christmas: Gift, housing: House, roads_transit: Route, commerce: Store,
-  agriculture: Wheat, power_waste: Zap, water_util: Droplets, civic_parks: Building2,
-  police_military: Shield, faith: Landmark, maritime: Ship, nature_terrain: Trees,
-  landmarks: Landmark, wealth_projects: Gem,
-};
-
-const PINNED_CATEGORIES: readonly BuildCategory[] = ["suggested", "housing", "roads_transit", "agriculture", "power_waste"];
+const BUILD_CATEGORY_TILES: readonly { id: Exclude<BuildCategory, "custom">; caption: string; Icon: LucideIcon }[] = [
+  { id: "suggested", caption: "Picks", Icon: Sparkles },
+  { id: "housing", caption: "Housing", Icon: House },
+  { id: "roads_transit", caption: "Roads", Icon: Route },
+  { id: "agriculture", caption: "Farms", Icon: Wheat },
+  { id: "power_waste", caption: "Power", Icon: Zap },
+  { id: "all", caption: "All items", Icon: Grid2X2 },
+  { id: "starter", caption: "Starter", Icon: Sprout },
+  { id: "commerce", caption: "Trade", Icon: Store },
+  { id: "water_util", caption: "Water", Icon: Droplets },
+  { id: "civic_parks", caption: "Civic", Icon: Building2 },
+  { id: "police_military", caption: "Safety", Icon: Shield },
+  { id: "works", caption: "Works", Icon: Construction },
+  { id: "maritime", caption: "Maritime", Icon: Ship },
+  { id: "nature_terrain", caption: "Nature", Icon: Trees },
+  { id: "faith", caption: "Faith", Icon: Church },
+  { id: "landmarks", caption: "Sights", Icon: Landmark },
+  { id: "wealth_projects", caption: "Projects", Icon: Gem },
+  { id: "christmas", caption: "Holiday", Icon: Gift },
+];
 
 const SUGGESTED_IDS = [
   "roads",
@@ -75,8 +89,6 @@ export function BuildSheet({
   brush,
   cat,
   onCat,
-  query,
-  onQuery,
   fix,
   onClearFix,
   onPick,
@@ -87,8 +99,6 @@ export function BuildSheet({
   brush: BuildSheetBrush;
   cat: BuildCategory;
   onCat: (c: BuildCategory) => void;
-  query: string;
-  onQuery: (q: string) => void;
   fix?: IssueFix;
   onClearFix: () => void;
   onPick: (defId: string) => void;
@@ -98,8 +108,10 @@ export function BuildSheet({
 }) {
   const { era, name: periodName } = usePeriodNames();
   const inputRef = useRef<HTMLInputElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const searchOpen = searchQuery !== null;
+  const query = searchQuery ?? "";
   const god = state.mode === "god";
   const charges = buildingCharges(state);
   const wealth = unlockWealth(state);
@@ -151,23 +163,23 @@ export function BuildSheet({
 
   const hasCustom = useMemo(() => ELEMENTS.some((d) => isCustomElementId(d.id)), [ELEMENTS.length]);
 
-  const cats: { id: BuildCategory; label: string }[] = [
-    { id: "suggested", label: "Suggested" },
-    { id: "all", label: "All elements" },
-    ...(hasCustom ? [{ id: "custom" as BuildCategory, label: "Custom" }] : []),
-    ...(onPickWorks ? [{ id: "works" as BuildCategory, label: "Works" }] : []),
-    ...CATEGORY_META.map((c) => ({ id: c.id as BuildCategory, label: c.label })),
-  ];
-
-  const closeCategories = () => {
-    setCategoriesOpen(false);
-    toggleRef.current?.focus({ preventScroll: true });
+  const closeSearch = () => {
+    setSearchQuery(null);
+    searchToggle.current?.focus({ preventScroll: true });
   };
-  const pickCategory = (id: BuildCategory, fromList = false) => {
+  const toggleSearch = () => {
+    if (searchOpen) {
+      closeSearch();
+      return;
+    }
+    // Focus while the original tap is still active so mobile Safari can open its keyboard.
+    flushSync(() => setSearchQuery(""));
+    inputRef.current?.focus({ preventScroll: true });
+  };
+  const pickCategory = (id: BuildCategory) => {
     onClearFix();
+    setSearchQuery(null);
     onCat(id);
-    if (fromList) closeCategories();
-    else setCategoriesOpen(false);
   };
 
   return (
@@ -176,106 +188,110 @@ export function BuildSheet({
       title="Build"
       subtitle={activeTitle}
       headerTrail={budgetLabel && <span className="ui-tag">{budgetLabel}</span>}
-      onBack={categoriesOpen ? closeCategories : undefined}
-      scrollKey={categoriesOpen ? "categories" : activeCat}
-      height="half"
+      headerLead={
+        <div className="ui-build-header-actions">
+          <button
+            ref={searchToggle}
+            type="button"
+            className={"ui-btn ui-iconbtn is-small" + (searchOpen ? " is-primary" : "")}
+            aria-label="Search elements"
+            aria-expanded={searchOpen}
+            aria-controls={searchOpen ? "build-search" : undefined}
+            title={searchOpen ? "Close search" : "Search elements"}
+            onClick={toggleSearch}
+          >
+            <Search size={18} aria-hidden="true" />
+          </button>
+          {hasCustom && (
+            <Button
+              small
+              className="ui-build-custom"
+              label="Custom"
+              icon={<Box size={16} aria-hidden="true" />}
+              aria-pressed={!searching && activeCat === "custom"}
+              variant={!searching && activeCat === "custom" ? "primary" : undefined}
+              onClick={() => pickCategory("custom")}
+            />
+          )}
+        </div>
+      }
+      onBack={searchOpen ? closeSearch : undefined}
+      scrollKey={searching ? "search:" + query : activeCat}
+      height="viewport"
       onClose={onClose}
       closeLabel="Close Build"
       dock={
         <div className="ui-sheet-dock is-tight">
-          <div className="ui-build-toolbar">
-            <div className="ui-search is-compact">
-              <Search size={13} aria-hidden="true" />
-              <input
-                ref={inputRef}
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  onClearFix();
-                  setCategoriesOpen(false);
-                  onQuery(e.target.value);
-                }}
-                placeholder="Search elements…"
-                aria-label="Search buildable items"
-              />
-              {query && (
-                <button
-                  type="button"
-                  className="ui-mini-icon-btn"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    onQuery("");
-                    inputRef.current?.focus();
-                  }}
-                >
-                  <X size={13} />
-                </button>
+          {(searchOpen || fix) && (
+            <div className="ui-build-toolbar">
+              {searchOpen && (
+                <div className="ui-search" id="build-search">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    ref={inputRef}
+                    type="search"
+                    value={query}
+                    onChange={(e) => {
+                      onClearFix();
+                      setSearchQuery(e.target.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Escape") return;
+                      e.preventDefault();
+                      closeSearch();
+                    }}
+                    placeholder="Search elements…"
+                    aria-label="Search buildable items"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="ui-mini-icon-btn"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setSearchQuery("");
+                        inputRef.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {fix && (
+                <Button
+                  small
+                  className="ui-build-clear-filter"
+                  label="Clear filter"
+                  icon={<FilterX size={16} aria-hidden="true" />}
+                  onClick={onClearFix}
+                />
               )}
             </div>
-            {fix && (
-              <button
-                type="button"
-                className="ui-sheet-icon-btn"
-                title="Clear filter"
-                aria-label="Clear fix filter"
-                onClick={onClearFix}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          {!searching && (
-            <div className="ui-build-category-rail" role="group" aria-label="Build categories">
-              {PINNED_CATEGORIES.map((id) => {
-                const Icon = CATEGORY_ICONS[id];
-                return (
-                  <IconButton
-                    key={id}
-                    className="ui-build-category"
-                    variant={activeCat === id ? "primary" : undefined}
-                    aria-pressed={activeCat === id}
-                    aria-label={CAT_LABELS[id]}
-                    title={CAT_LABELS[id]}
-                    icon={<Icon size={18} />}
-                    onClick={() => pickCategory(id)}
-                  />
-                );
-              })}
-              <button
-                ref={toggleRef}
-                type="button"
-                className={"ui-btn ui-iconbtn ui-build-category" + (categoriesOpen || !PINNED_CATEGORIES.includes(activeCat) ? " is-primary" : "")}
-                aria-expanded={categoriesOpen}
-                aria-controls={categoriesOpen ? "build-category-list" : undefined}
-                aria-label="All categories"
-                title="All categories"
-                onClick={() => setCategoriesOpen(!categoriesOpen)}
-              >
-                <Ellipsis size={18} aria-hidden="true" />
-              </button>
-            </div>
           )}
+          <div className="ui-build-category-grid" role="group" aria-label="Build categories">
+            {BUILD_CATEGORY_TILES.filter(({ id }) => id !== "works" || onPickWorks).map(({ id, caption, Icon }) => {
+              const selected = !searching && activeCat === id;
+              return (
+                <Button
+                  key={id}
+                  small
+                  className="ui-build-category"
+                  label={caption}
+                  icon={<Icon size={17} strokeWidth={1.9} aria-hidden="true" />}
+                  variant={selected ? "primary" : undefined}
+                  aria-pressed={selected}
+                  aria-label={CAT_LABELS[id]}
+                  title={CAT_LABELS[id]}
+                  onClick={() => pickCategory(id)}
+                />
+              );
+            })}
+          </div>
         </div>
       }
     >
-      {categoriesOpen ? (
-        <div id="build-category-list" className="ui-build-category-list" role="group" aria-label="All categories">
-          {cats.map(({ id, label }) => {
-            const Icon = CATEGORY_ICONS[id];
-            return (
-              <Button
-                key={id}
-                className="ui-build-category-choice"
-                variant={activeCat === id ? "primary" : undefined}
-                aria-pressed={activeCat === id}
-                icon={<Icon size={18} />}
-                label={label}
-                onClick={() => pickCategory(id, true)}
-              />
-            );
-          })}
-        </div>
-      ) : activeCat === "works" && !searching && onPickWorks ? (
+      {activeCat === "works" && !searching && onPickWorks ? (
         <div className="ui-cards is-compact" role="list" aria-label="Works">
           {WORKS_TOOLS.map((t) => {
             const Icon = WORKS_ICONS[t.icon] ?? Construction;
