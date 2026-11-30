@@ -1328,6 +1328,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     let world: PixelWorldRenderer | undefined;
     let active = true;
     let retired = false;
+    let waitingForWebGL = false;
     let timer: number | undefined;
     let remaining = 0;
     let armedAt = 0;
@@ -1386,7 +1387,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       }
     };
     const onGraphicsContextLost = (statusMessage?: string) => {
-      if (!active || retired) return;
+      if (!active || retired || waitingForWebGL) return;
+      waitingForWebGL = true;
       rememberView();
       console.warn("Island WebGL context lost", {
         width: canvas.width, height: canvas.height, sites: stateRef.current.elements.length,
@@ -1404,6 +1406,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onGraphicsContextLost,
         onFirstFrame: () => {
           if (!active || retired) return;
+          waitingForWebGL = false;
           clearDeadline();
           setGraphicsPhase("ready");
           setGraphicsDetail(undefined);
