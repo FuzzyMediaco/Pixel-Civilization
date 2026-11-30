@@ -261,7 +261,7 @@ export function BuildSheet({
       }
       onBack={searchOpen ? closeSearch : undefined}
       scrollKey={searching ? "search:" + query : activeCat}
-      height="viewport"
+      height={god ? "content" : "viewport"}
       onClose={onClose}
       closeLabel="Close Build"
       dock={

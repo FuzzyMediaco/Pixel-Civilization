@@ -3489,6 +3489,9 @@ button.ui-row:hover { border-color: var(--ui-green); }
 /* Two category rows leave room for five 82px item rows in God mode. */
 #sheet-build:has(.ui-build-category-grid.is-god) {
   --build-sheet-height: 588px;
+  height: min(var(--ui-sheet-fit-height, var(--build-sheet-height)),
+    calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px)),
+    var(--ui-sheet-available));
 }
 #sheet-build:has(.ui-build-toolbar) {
   --build-toolbar-height: 48px;
