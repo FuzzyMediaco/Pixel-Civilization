@@ -2278,19 +2278,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
   color: var(--ui-ink, #19392f);
 }
 
-.pc-map-controls {
-  position: absolute;
-  right: 12px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
-  display: grid;
-  grid-template-columns: repeat(2, var(--ui-tap));
-  justify-items: end;
-  gap: 4px;
-  z-index: 10;
-}
-.pc-map-controls .pc-map-wide { grid-column: 1 / -1; }
-.island-app:has(.ui-sheet-stage .ui-sheet:not(.is-context)) .pc-map-controls { display: none; }
-
 .pc-mgr-card {
   position: fixed;
   z-index: 38;

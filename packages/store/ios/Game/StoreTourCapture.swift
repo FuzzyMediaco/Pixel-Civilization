@@ -39,24 +39,9 @@ enum StoreTourCapture {
                 const era = world?.appearanceEra || '';
                 const sites = world?.gameState?.elements?.length || 0;
                 const game3D = era === 'rome-aqueduct' && world?.gameState?.exampleWorldId === '\(id)' && frame >= 4 && sites > 3;
-                const map = document.querySelector('canvas[aria-label="Pixel Civilization island map"]');
-                let colors = 0;
-                if (map?.width > 50 && map.height > 50) {
-                    const sample = document.createElement('canvas');
-                    sample.width = sample.height = 24;
-                    const ctx = sample.getContext('2d');
-                    ctx.drawImage(map, 0, 0, 24, 24);
-                    const pixels = ctx.getImageData(0, 0, 24, 24).data;
-                    const chart = new Set();
-                    for (let i = 0; i < pixels.length; i += 4) {
-                        if (pixels[i+3]) chart.add((pixels[i] >> 3) * 1024 + (pixels[i+1] >> 3) * 32 + (pixels[i+2] >> 3));
-                    }
-                    colors = chart.size;
-                }
-                const game2D = fixture && colors > 8 && !!document.querySelector('[aria-label="Island map controls"]');
                 const handbook = location.pathname === '/handbook.html' && !!document.querySelector('h1');
-                const renderer = handbook ? 'handbook' : game3D ? '3d' : game2D ? '2d' : 'loading';
-                const visiblePage = scene === 'guide' ? handbook : fixture && more && (game3D || game2D);
+                const renderer = handbook ? 'handbook' : game3D ? '3d' : 'loading';
+                const visiblePage = scene === 'guide' ? handbook : fixture && more && game3D;
                 let menu = window.__pixelCaptureMenu || 'start';
                 if (scene !== 'guide' && more && (visiblePage || menu !== 'start') && foreground && fonts && menu !== 'passed') {
                     const expanded = more.getAttribute('aria-pressed') === 'true';
@@ -65,7 +50,7 @@ enum StoreTourCapture {
                     else if (menu === 'closing' && !expanded) menu = 'passed';
                     window.__pixelCaptureMenu = menu;
                 }
-                return {scene,renderer,foreground,fonts,fixture,era,frame,sites,colors,menu,controls:!!more,
+                return {scene,renderer,foreground,fonts,fixture,era,frame,sites,menu,controls:!!more,
                         documentState:document.readyState,rootChildren:document.querySelector('#root')?.childElementCount ?? -1,
                         ready:!!(foreground && fonts && (handbook || (visiblePage && menu === 'passed')))};
             })()
