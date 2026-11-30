@@ -3218,7 +3218,7 @@ export const App: React.FC = () => {
             <div className="ui-works-embedded">{worksPanel}</div>
           </BottomSheet>
         ) : sheet==="more" && morePage==="settings" ? (
-          <SettingsSheet {...sheetProps} height="half" state={gameState}
+          <SettingsSheet {...sheetProps} height="content" state={gameState}
             onBack={() => setMorePage(null)}
             headerLead={
               <IconButton

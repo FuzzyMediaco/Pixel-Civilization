@@ -62,9 +62,10 @@ progress width or a model's own accent color.
 Use local paper or frosted surfaces for tabs, rows, and controls. Place the scrollable body after the
 header and keep its actions clear of the dock with `--above-nav`.
 
-Build, More, Settings, View, and Sculpt Studio open at half height. Layers opens compact and fits
-its legend when an overlay is active. City opens just below the top HUD. Scrolling moves only the
-content. Pull down from the sheet handle to dismiss. Detail inspectors retain their manual resizing.
+Build and Sculpt Studio open at half height. More, its submenus, and Settings fit their visible
+controls up to the HUD. Layers opens compact and fits its legend when an overlay is active. City
+opens just below the top HUD. Scrolling moves only the content. Pull down from the sheet handle
+to dismiss. Detail inspectors retain their manual resizing.
 
 **More** has at most four columns of three rows. Nest any new destination or action under an
 existing tile. Tutorial contains Handbook, and Downloads contains app installation and downloads.

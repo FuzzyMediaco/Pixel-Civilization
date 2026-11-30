@@ -36,6 +36,29 @@
   touch-action: none;
   accent-color: var(--ui-green);
 }
+.ui-view-panel .ui-panel-card { gap: 7px; }
+.ui-sheet .ui-view-panel .ui-studio-grid .ui-btn {
+  padding: 4px;
+  gap: 4px;
+  line-height: 1.2;
+}
+.ui-view-clock-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.ui-view-clock-heading span {
+  color: var(--ui-muted);
+  font-size: var(--ui-t-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ui-view-advanced-ranges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
 .ui-studio-stack meter { width: 100%; accent-color: var(--ui-green); }
 .ui-defense-roster { margin: 0; }
 .ui-defense-roster > div {

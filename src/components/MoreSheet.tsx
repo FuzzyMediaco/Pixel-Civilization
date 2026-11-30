@@ -99,7 +99,7 @@ export function MoreSheet({
     <BottomSheet
       id="sheet-more"
       title={page ? TITLES[page] : "More"}
-      height="half"
+      height="content"
       onClose={onClose}
       onBack={back}
       scrollKey={page ?? "more"}

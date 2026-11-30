@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 type ResizableHeight = "peek" | "half" | "full";
-export type SheetHeight = ResizableHeight | "fit" | "viewport";
+export type SheetHeight = ResizableHeight | "fit" | "content" | "viewport";
 const ORDER: readonly ResizableHeight[] = ["peek", "half", "full"];
 const ANIM_MS = 190;
 
@@ -159,7 +159,7 @@ export function BottomSheet({
   useLayoutEffect(() => {
     const sheet = sheetRef.current, rail = railRef.current, dock = dockRef.current;
     const body = bodyRef.current, content = body?.firstElementChild;
-    if (height !== "fit" || !sheet || !rail || !body || !(content instanceof HTMLElement)) return;
+    if ((height !== "fit" && height !== "content") || !sheet || !rail || !body || !(content instanceof HTMLElement)) return;
 
     const measure = () => {
       const bodyStyle = getComputedStyle(body);
@@ -379,7 +379,7 @@ export function BottomSheet({
       {dock && <div ref={dockRef} className="ui-sheet-dock-wrap">{dock}</div>}
 
       <div ref={bodyRef} className="ui-sheet-body">
-        {children}
+        {height === "content" ? <div className="ui-sheet-content">{children}</div> : children}
       </div>
     </section>
   );

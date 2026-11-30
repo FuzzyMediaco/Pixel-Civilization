@@ -75,7 +75,7 @@ export function ViewEnvTabs({ activeTab, onChangeTab }: {
   );
 }
 
-function StudioRange({ label, readout, min, max, step, value, onChange }: {
+function StudioRange({ label, readout, min, max, step, value, onChange, showReadout = true }: {
   label: string;
   readout: string;
   min: number;
@@ -83,10 +83,11 @@ function StudioRange({ label, readout, min, max, step, value, onChange }: {
   step: number;
   value: number;
   onChange: (value: number) => void;
+  showReadout?: boolean;
 }) {
   return (
     <label className="ui-studio-range">
-      <span><strong>{label}</strong><small aria-hidden="true">{readout}</small></span>
+      {showReadout && <span><strong>{label}</strong><small aria-hidden="true">{readout}</small></span>}
       <input type="range" min={min} max={max} step={step} value={value} aria-label={label}
         aria-valuetext={readout} onChange={event => onChange(Number(event.currentTarget.value))} />
     </label>
@@ -116,7 +117,7 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
     ["Police", m.copsCount], ["SWAT", m.swatCount], ["Total", m.totalDefenders],
   ] as const;
   return (
-    <div ref={tabBody} className="ui-studio-stack" role="tabpanel" id={"view-studio-panel-" + activeTab}
+    <div ref={tabBody} className="ui-studio-stack ui-view-panel" role="tabpanel" id={"view-studio-panel-" + activeTab}
       aria-labelledby={"view-studio-tab-" + activeTab} tabIndex={0}>
       {activeTab === "weather" && <>
         <section className="ui-panel-card">
@@ -136,7 +137,10 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
         </section>
         <section className="ui-panel-card">
           <div className="ui-studio-heading">
-            <h3>Time of day</h3>
+            <div className="ui-view-clock-heading">
+              <h3>Time of day</h3>
+              {god && <span aria-hidden="true">{formatTimeOfDay(time)}</span>}
+            </div>
             {god
               ? <Button small label={state.timeLocked ? "Frozen" : "Live"} aria-label="Freeze time" aria-pressed={state.timeLocked}
                   icon={state.timeLocked ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
@@ -145,7 +149,7 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
           </div>
           {god ? <>
             <StudioRange label="Time of day slider" readout={formatTimeOfDay(time)} min={0} max={23.9} step={0.1}
-              value={time} onChange={props.onSetTimeOfDay} />
+              value={time} onChange={props.onSetTimeOfDay} showReadout={false} />
             <div className="ui-studio-grid ui-studio-grid-four" role="group" aria-label="Time presets">
               {timePresets.map(({label, hour, icon: Icon}) => <Button key={label} small label={label}
                 icon={<Icon size={16} aria-hidden="true" />} onClick={() => props.onSetTimeOfDay(hour)} />)}
@@ -158,10 +162,12 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
             onClick={() => setAdvanced(!advanced)} />
           <div className="ui-studio-stack" id="view-weather-advanced" hidden={!advanced}>
             {god ? <>
-              <StudioRange label="Weather intensity" readout={Math.round(intensity * 100) + "%"} min={0.3} max={1.5}
-                step={0.05} value={intensity} onChange={props.onSetWeatherIntensity} />
-              <StudioRange label="Wind speed" readout={wind.toFixed(1) + "×"} min={0.2} max={2.5}
-                step={0.1} value={wind} onChange={props.onSetWindSpeed} />
+              <div className="ui-view-advanced-ranges">
+                <StudioRange label="Intensity" readout={Math.round(intensity * 100) + "%"} min={0.3} max={1.5}
+                  step={0.05} value={intensity} onChange={props.onSetWeatherIntensity} />
+                <StudioRange label="Wind speed" readout={wind.toFixed(1) + "×"} min={0.2} max={2.5}
+                  step={0.1} value={wind} onChange={props.onSetWindSpeed} />
+              </div>
               <Button small block icon={<Zap size={16} aria-hidden="true" />} label="Trigger lightning"
                 onClick={props.onTriggerLightning} />
             </> : <p><Wind size={16} aria-hidden="true" />Wind {wind.toFixed(1)}× · Intensity {Math.round(intensity * 100)}%</p>}
