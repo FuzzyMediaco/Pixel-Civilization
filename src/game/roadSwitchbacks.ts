@@ -15,6 +15,8 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
   const start = points[0], end = points.at(-1);
   if (!def?.isRoadNetwork || !start || !end || distance(start, end) < 1) return;
   const occupancy = buildOccupancyMap(state.elements);
+  const previewState = { ...state, economy: state.economy && { ...state.economy, raw: { ...state.economy.raw } } };
+  const startKey = keyOf(start);
   const endKey = keyOf(end);
   const rise = roadMaxHalfRise(defId) * 2;
   const sample = new Map<string, number | undefined>();
@@ -23,7 +25,7 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
     if (!sample.has(key)) {
       const occupied = occupancy.get(key);
       const reuse = occupied && ELEMENT_BY_ID[occupied.defId]?.isRoadNetwork && !occupied.overWater;
-      const piece = reuse ? undefined : planConstruction(state, def, point.gx, point.gz, level, rotation, faceManually, undefined, occupancy, false);
+      const piece = reuse ? undefined : planConstruction(previewState, def, point.gx, point.gz, level, rotation, faceManually, undefined, occupancy, false);
       const allowed = reuse || (piece?.valid && !piece.overWater && piece.def.id === defId);
       sample.set(key, allowed ? getRoadGrade(state, point.gx, point.gz, occupancy)?.center ?? roadNaturalPavementHeight(state, point.gx, point.gz) : undefined);
     }
@@ -33,11 +35,12 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
   if (firstHeight === undefined || heightAt(end) === undefined) return;
   const xMin = Math.min(start.gx, end.gx) - 10, xMax = Math.max(start.gx, end.gx) + 10;
   const zMin = Math.min(start.gz, end.gz) - 10, zMax = Math.max(start.gz, end.gz) + 10;
+  const rejected = new Set<string>();
   type Step = { point: GridPoint; height: number; cost: number; estimate: number; previous?: Step };
   for (const risePenalty of [2, 6]) {
     const first = { point: start, height: firstHeight, cost: 0, estimate: distance(start, end) };
     const frontier: Step[] = [first];
-    const best = new Map([[keyOf(start), 0]]);
+    const best = new Map([[startKey, 0]]);
     for (let visited = 0; frontier.length && visited < 850; visited++) {
       frontier.sort((a, b) => b.estimate - a.estimate);
       const step = frontier.pop()!;
@@ -47,13 +50,17 @@ export function suggestSwitchback(state: GameState, defId: string, points: GridP
         const route: GridPoint[] = [];
         for (let part: Step | undefined = step; part; part = part.previous) route.push(part.point);
         route.reverse();
-        if (route.length <= maxTiles && planRoadRoute(state, defId, route, level, rotation, faceManually, { requireComplete: true }).valid) return route;
+        const plan = planRoadRoute(state, defId, route, level, rotation, faceManually, { requireComplete: true, occupancy });
+        if (route.length <= maxTiles && plan.valid) return route;
+        const blocked = plan.blocked && keyOf(plan.blocked);
+        if (blocked && blocked !== startKey && blocked !== endKey) rejected.add(blocked);
         break;
       }
       for (const [dx, dz] of directions) {
         const gx = step.point.gx + dx, gz = step.point.gz + dz;
         if (!withinMap(gx, gz) || gx < xMin || gx > xMax || gz < zMin || gz > zMax) continue;
         const point = { gx, gz }, nextKey = keyOf(point);
+        if (rejected.has(nextKey)) continue;
         const height = heightAt(point);
         if (height === undefined) continue;
         const change = Math.abs(height - step.height);
