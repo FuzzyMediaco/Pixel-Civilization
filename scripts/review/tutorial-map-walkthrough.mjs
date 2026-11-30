@@ -60,6 +60,7 @@ await city.getByRole("button", {name:"Close City"}).click();
 await nav.getByRole("button", {name:/^Sculpt/}).click();
 await page.getByText("Everything else lives in More", {exact:true}).waitFor();
 await log("after Sculpt");
+await page.getByRole("toolbar", {name:"Sculpt", exact:true}).getByRole("button", {name:"Done sculpting"}).click();
 await nav.getByRole("button", {name:/^Works/}).click();
 await page.locator("#sheet-works").getByRole("button", {name:"Close Works"}).waitFor();
 await log("after Works");
