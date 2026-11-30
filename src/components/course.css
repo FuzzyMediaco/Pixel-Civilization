@@ -61,11 +61,9 @@
 .pc-atlas-illustrated { width:100%; display:grid; justify-items:center; padding:8px; }
 .pc-atlas-illustrated img { width:min(65%,280px); height:auto; image-rendering:pixelated; }
 .pc-atlas-illustrated button { color:var(--ui-ink); min-height:36px; cursor:pointer; }
-.pc-era-strip,.pc-era-comparison,.pc-model-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.pc-era-strip { padding:8px 14px; border-bottom:1px solid var(--ui-line); color:var(--ui-ink); background:var(--ui-paper); font-size:var(--ui-t-sm); }
-.pc-era-strip label { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; font-weight:700; max-width:100%; }
-.pc-era-strip select,.pc-course-content select { max-width:100%; }
-.pc-era-strip a,.pc-course-atlas a { color:var(--ui-green); }
+.pc-era-comparison,.pc-model-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.pc-course-content select { max-width:100%; }
+.pc-course-atlas a { color:var(--ui-green); }
 .pc-model-controls { padding:6px 12px 10px; }
 .pc-era-comparison { padding:7px 12px; color:inherit; font-size:var(--ui-t-sm); }
 .pc-era-comparison button,.pc-model-controls button,.pc-model-loading button { min-height:36px; padding:4px 10px; font:inherit; font-size:var(--ui-t-sm); color:var(--ui-ink); background:var(--ui-card); border:1px solid var(--ui-line); border-radius:8px; cursor:pointer; }
@@ -81,7 +79,6 @@
 .pc-practice-engine { position:absolute; top:10px; transform:translateX(-50%); color:var(--ui-bad); font-size:var(--ui-t-lg); }
 .pc-practice-stations { display:flex; justify-content:space-between; gap:5px; font-size:var(--ui-t-xs); }
 @media(max-width:480px) {
-  .pc-era-strip { padding:6px 8px; }
   .pc-atlas-root .pc-atlas-stage .pc-model-controls button,.pc-era-comparison button { min-height:40px; }
   .pc-atlas-root .pc-atlas-nest-body .pc-atlas-level-grid { grid-template-columns:repeat(auto-fit,minmax(70px,1fr)); }
   .pc-course-content, .pc-course-layout, .pc-atlas-stage-col, .pc-atlas-detail-grid { min-width:0; }

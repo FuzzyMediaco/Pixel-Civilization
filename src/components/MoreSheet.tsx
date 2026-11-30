@@ -22,7 +22,7 @@ import {
 import { type GameMode, STAGES } from "../game/catalog";
 import type { GameState } from "../game/simulation";
 import { PWAInstallRow } from "./PWAInstallRow";
-import { BottomSheet, Button, ListRow, type SheetHeight } from "./ui";
+import { BottomSheet, Button, ListRow } from "./ui";
 
 export type CursorBehavior = "auto" | "select" | "place";
 export type MorePage = "view" | "mode" | "god" | "settings" | "account" | "tutorial" | "downloads" | null;
@@ -49,20 +49,18 @@ export function MoreSheet({
   state,
   page,
   onPage,
-  height,
-  onHeight,
   onClose,
   savedCount,
   slotCount,
   onSaves,
   onExamples,
-  periodPicker,
   onOpenHandbook,
   onShop,
   onOpenPixBuilder,
   onChangeMode,
   onCopyIsland,
   onReset,
+  viewTabs,
   view,
   godTools,
   tutorialMode,
@@ -73,20 +71,18 @@ export function MoreSheet({
   state: GameState;
   page: MorePage;
   onPage: (p: MorePage) => void;
-  height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
   savedCount: number;
   slotCount: number;
   onSaves: () => void;
   onExamples: () => void;
-  periodPicker: React.ReactNode;
   onOpenHandbook: () => void;
   onShop:()=>void;
   onOpenPixBuilder?: () => void;
   onChangeMode: (m: GameMode) => void;
   onCopyIsland: () => void;
   onReset: () => void;
+  viewTabs: React.ReactNode;
   view: React.ReactNode;
   godTools: React.ReactNode;
   tutorialMode?: GameMode | null;
@@ -103,12 +99,12 @@ export function MoreSheet({
     <BottomSheet
       id="sheet-more"
       title={page ? TITLES[page] : "More"}
-      height={height}
-      onHeightChange={onHeight}
+      height="half"
       onClose={onClose}
       onBack={back}
       scrollKey={page ?? "more"}
-      closeLabel="Close More"
+      closeLabel={page === "view" ? "Close View" : "Close More"}
+      dock={page === "view" ? <div className="ui-sheet-dock">{viewTabs}</div> : undefined}
       subtitle={page ? undefined : modeName + (state.mode === "god" ? "" : " · Stg " + stage.stage)}
       headerLead={
         back && (
@@ -126,7 +122,7 @@ export function MoreSheet({
     >
       {!page && (
         <div className="ui-more-grid" role="group" aria-label="More actions">
-          <button type="button" className="ui-more-tile" onClick={()=>{onPage("account");onHeight("full");}} title={currentPlayer()?.email ?? "Create an account or sign in"}>
+          <button type="button" className="ui-more-tile" onClick={() => onPage("account")} title={currentPlayer()?.email ?? "Create an account or sign in"}>
             <UserRound size={18} aria-hidden="true"/><span>Account</span>
           </button>
           <button type="button" className="ui-more-tile" onClick={() => onPage("settings")} title="Settings, Quick Menus & controls">
@@ -197,17 +193,7 @@ export function MoreSheet({
       </div>
 
       {page === "account" && <PlayerAccount saveNow={saveNow}/>}
-      {page === "view" && (
-        <>
-          {state.mode !== "god" && (
-            <p className="ui-muted" style={{ marginBottom: 6 }}>
-              Weather &amp; clock run automatically outside God mode.
-            </p>
-          )}
-          {periodPicker}
-          {view}
-        </>
-      )}
+      {page === "view" && view}
 
       {page === "god" && godTools}
 

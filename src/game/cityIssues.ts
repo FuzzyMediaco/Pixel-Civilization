@@ -38,7 +38,6 @@ const NEED_TARGETS: Record<string, {layer?: HeatmapKind; fix?: IssueFix; panel?:
   no_port: {fix: {label: "Build harbor", category: "maritime"}},
   nuisance: {layer: "pollution"},
   tax: {panel: "money"},
-  administration: {panel: "money"},
   recovery: {panel: "people", fix: {label: "Build homes", need: "population"}},
   fire_recovery: {layer: "fire"},
   groundwater: {layer: "water"},
@@ -52,7 +51,7 @@ const RANK: Record<AdvisorDiagnostic["severity"], number> = {critical: 0, warnin
 
 export function cityIssues(state: GameState): CityIssue[] {
   const limiter = state.metrics?.populationLimiter;
-  return (state.diagnostics ?? []).map(d => {
+  return (state.diagnostics ?? []).filter(d => d.id !== "administration").map(d => {
     const key = d.id === "growth_limit" && limiter ? LIMITER_TARGETS[limiter.limitingNeed] : d.id;
     const t = NEED_TARGETS[key] ?? {};
     const issue: CityIssue = {...d};

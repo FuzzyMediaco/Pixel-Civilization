@@ -506,14 +506,6 @@ export function UnifiedAtlas({
         )}
       </header>
 
-      <div className="pc-era-strip">
-        <label>Time period <select aria-label="Handbook time period" value={era} onChange={event => updateRoute({era:normalizeEra(event.target.value)})}>
-          {Object.entries(ERA_LABELS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
-        {era !== "original" && <label><input type="checkbox" checked={!!route.originalNames} onChange={event=>updateRoute({originalNames:event.target.checked})}/> Show original names</label>}
-        {route.tab === "atlas" && route.elementId && <a href={"./handbook.html#" + writeAtlasRoute(route)} target="_blank" rel="noopener" aria-label="Open shareable Atlas link">Shareable link ↗</a>}
-      </div>
-
       {/* Global Handbook Search (Playbook lessons, Atlas elements & Islands) */}
       <div className="pc-hb-search-wrap">
         <label className="pc-hb-search-bar">
@@ -756,6 +748,7 @@ export function UnifiedAtlas({
                     onStatic={setStaticImage}
                   />
 
+                  <a className="ui-btn is-small is-quiet" href={"./handbook.html#" + writeAtlasRoute(route)} target="_blank" rel="noopener" aria-label="Open shareable Atlas link">Shareable link ↗</a>
                   {spec && <div className="pc-era-comparison">
                     <button type="button" aria-pressed={compare} onClick={() => setCompare(!compare)}>{compare ? "Return to " + ERA_LABELS[era] : "Compare Original"}</button>
                     <span role="status">Viewing {compare ? "Original" : ERA_LABELS[era]} · Lv {level} · {String.fromCharCode(65+variantZero)}</span>

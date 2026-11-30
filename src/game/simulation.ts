@@ -2098,9 +2098,6 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   if (authorized && state.population > 0) {
     const administration = Math.min(3, Math.max(1, Math.ceil(m.govSupply / state.population)));
     happiness -= administration;
-    diags.push({id:"administration",severity:"info",title:"Cost of civic administration",
-      detail:"A staffed government authorizes fire, police and defense services.",
-      fixHint:"Keep the offices connected to workers.", deltaHappiness:-administration});
   }
   if (state.mode !== "god" && m.connectedHouses > 0) {
     const rate = taxRateOf(state), mood = Math.round(taxHappiness(rate));

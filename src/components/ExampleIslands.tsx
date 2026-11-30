@@ -26,7 +26,7 @@ export function ExampleIslands({current, currentMode, error, onOpen, onReturn, o
         <option value="god">God mode</option><option value="real">Real mode</option>
       </select>
     </label>
-    <label className="example-mode ui-field">Time period
+    <label className="example-mode ui-field">Filter tours
       <select value={filter} onChange={e=>setFilter(e.target.value)}><option value="featured">Original islands</option>{PRODUCTION_ERAS.map(key=><option key={key} value={key}>{PERIODS[key].label}</option>)}<option value="all">All islands</option></select>
     </label>
     {error && <p className="world-save-alert" role="alert">There is not enough browser storage to switch safely. Your current island is still open.</p>}
