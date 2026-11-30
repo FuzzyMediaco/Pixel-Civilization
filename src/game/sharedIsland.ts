@@ -6,9 +6,10 @@ import { withinMap } from "./mapBounds";
 import {
   checkPlacementValid, createInitialGameState, maintainElement, maintenanceStatus, migrateCenteredHighways,
   planConstruction, randomVariant, recomputeConnectivityAndMetrics, relocateGroup, relocatePlacedElement,
-  removePlacedElements, upgradeElementDirect, upgradeGroup, type GameState, type PlacedElement, type WeatherKind,
+  removePlacedElements, resizeCrossing, resizeElementForLevel, upgradeElementDirect, upgradeGroup, type GameState, type PlacedElement, type WeatherKind,
 } from "./simulation";
 import { settleStreetFacing } from "./streetFacing";
+import { crossingPieces } from "./bridgeWorks";
 import { strokeRoadAxis } from "./roadCorridors";
 import { restyleGroup, type StyleChoice } from "./bulkStyle";
 import { ERA_LABELS, normalizeEra } from "./eraStyles";
@@ -33,6 +34,7 @@ export type SharedCommand =
   | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean }
   | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
   | { kind: "move"; id: string; gx: number; gz: number }
+  | { kind: "level"; id: string; level: number }
   | { kind: "group-move"; ids: string[]; gx: number; gz: number }
   | { kind: "group-upgrade" | "group-demolish"; ids: string[] }
   | { kind: "style"; ids: string[]; choice: StyleChoice }
@@ -251,9 +253,17 @@ function changeWeather(state: GameState, patch: SharedWeather) {
         if (typeof value !== "boolean") throw Error("Invalid lock setting.");
         state[key] = value;
         break;
-      case "timeOfDay": case "weatherIntensity": case "windSpeed":
-        if (!scalar(value, 0, key === "timeOfDay" ? 24 : key === "windSpeed" ? 4 : 1)) throw Error("Invalid weather or time setting.");
-        state[key] = Number(value);
+      case "timeOfDay":
+        if (!scalar(value, 0, 24)) throw Error("Invalid time setting.");
+        state.timeOfDay = Number(value);
+        break;
+      case "weatherIntensity":
+        if (!scalar(value, 0.3, 1.5)) throw Error("Invalid weather intensity.");
+        state.weatherIntensity = Number(value);
+        break;
+      case "windSpeed":
+        if (!scalar(value, 0.2, 2.5)) throw Error("Invalid wind speed.");
+        state.windSpeed = Number(value);
         break;
       default: throw Error("Invalid weather setting.");
     }
@@ -271,9 +281,20 @@ function editSingle(state: GameState, cmd: Extract<SharedCommand, { id: string }
     return "Moved " + def.name;
   }
   if (cmd.kind === "demolish") {
-    if (state.infrastructure?.spans[`${el.gx},${el.gz}`]) throw Error("Use Public Works to change established crossings.");
-    removePlacedElements(state, new Set([el.id]));
+    removeSharedGroup(state, [el]);
     return "Removed " + def.name;
+  }
+  if (cmd.kind === "level") {
+    if (state.mode !== "god" || !Number.isInteger(cmd.level) || cmd.level < 1) {
+      throw Error("Direct level changes are available in God mode.");
+    }
+    const crossing = crossingPieces(state, el);
+    if (crossing.length) {
+      if (!resizeCrossing(state, el, cmd.level)) throw Error("The crossing cannot fit this level.");
+    } else if (cmd.level > getMaxElementLevel(el.defId) || !resizeElementForLevel(state, el, cmd.level)) {
+      throw Error("The building cannot fit this level.");
+    }
+    return "Changed " + def.name + " to level " + cmd.level;
   }
   if (cmd.kind === "upgrade") {
     const result = upgradeElementDirect(state, el.id, false);
@@ -298,6 +319,19 @@ function editSingle(state: GameState, cmd: Extract<SharedCommand, { id: string }
     return "Maintained " + def.name;
   }
   throw Error("Unknown edit.");
+}
+
+function removeSharedGroup(state: GameState, elements: PlacedElement[]) {
+  const selected = new Set(elements.map(el => el.id));
+  const spans = state.infrastructure?.spans;
+  const runs = new Set(elements.flatMap(el => {
+    const run = spans?.[`${el.gx},${el.gz}`]?.run;
+    return run && !run.startsWith("junction-") ? [run] : [];
+  }));
+  if (runs.size && state.elements.some(el => !selected.has(el.id) && runs.has(spans?.[`${el.gx},${el.gz}`]?.run ?? ""))) {
+    throw Error("Select the entire crossing or remove it through Public Works.");
+  }
+  removePlacedElements(state, selected);
 }
 
 export function applySharedCommand(before: GameState, cmd: SharedCommand, id = () => crypto.randomUUID()): SharedResult {
@@ -376,9 +410,7 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
     if (!upgradeGroup(state, cmd.ids).upgraded) throw Error("This group cannot upgrade.");
     label = "Upgraded group";
   } else if (cmd.kind === "group-demolish") {
-    const elements = selection(state, cmd.ids);
-    if (elements.some(el => state.infrastructure?.spans[`${el.gx},${el.gz}`])) throw Error("Use Public Works to change established crossings.");
-    removePlacedElements(state, new Set(cmd.ids));
+    removeSharedGroup(state, selection(state, cmd.ids));
     label = "Removed " + cmd.ids.length + " elements";
   } else if (cmd.kind === "style") {
     selection(state, cmd.ids);
@@ -387,7 +419,7 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
         (choice.kind === "set" && (!Number.isSafeInteger(choice.variant) || choice.variant < 0 || choice.variant > 64))) throw Error("Choose a valid style.");
     if (!restyleGroup(state, cmd.ids, choice)) throw Error("Those styles were already applied.");
     label = "Changed styles";
-  } else if ("id" in cmd && ["move", "rotate", "demolish", "maintain", "upgrade"].includes(cmd.kind)) {
+  } else if ("id" in cmd && ["move", "rotate", "demolish", "maintain", "upgrade", "level"].includes(cmd.kind)) {
     label = editSingle(state, cmd);
   } else {
     throw Error("This edit is unavailable on this shared island.");

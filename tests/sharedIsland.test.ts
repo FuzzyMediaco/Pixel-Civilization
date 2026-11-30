@@ -126,3 +126,17 @@ test("live room Sculpt uses the guarded solo gesture and restores it as one terr
   assert.equal(poor.money, 4);
   assert.equal(poor.infrastructure, undefined);
 });
+
+test("a God room preserves the View slider range and exact inspector levels", () => {
+  const state = sharedWorld("god", undefined, "starter");
+  const edited = applySharedCommand(state, {
+    kind: "weather", patch: { weather: "storm", weatherIntensity: 1.5, windSpeed: 2.5, timeOfDay: 21 },
+  }).state;
+  assert.equal(edited.weatherIntensity, 1.5);
+  assert.equal(edited.windSpeed, 2.5);
+  assert.equal(edited.timeOfDay, 21);
+  const id = edited.elements.find(el => el.defId === "house")!.id;
+  const raised = applySharedCommand(edited, { kind: "level", id, level: 2 }).state;
+  assert.equal(raised.elements.find(el => el.id === id)?.level, 2);
+  assert.equal(applySharedCommand(raised, { kind: "level", id, level: 1 }).state.elements.find(el => el.id === id)?.level, 1);
+});
