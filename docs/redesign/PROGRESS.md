@@ -93,3 +93,5 @@
 - 2026-11-30 — Build uses three rows of direct category buttons on standard phones, opens tall enough for four full item rows, and opens focused Search from the header. [Phone before and after](../review/fixed-sheets/build-catalog-rows.webp).
 
 - 2026-11-30 — All tile-based Build routes, including train tracks, now confirm the open tiles and skip conflicts anywhere in a stroke. Shared rooms use the same placement and undo rules. [Phone before and after](../review/forgiving-network-strokes/before-after.webp).
+
+- 2026-11-30 — Bulk Select supports aqueduct tiles, with a shortcut from the aqueduct inspector. The Works catalog shows its seven direct tools. [Phone before and after](../review/bulk-aqueducts/before-after.webp).

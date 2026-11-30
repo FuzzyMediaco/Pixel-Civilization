@@ -40,7 +40,8 @@ type SharedAqueductChange =
   | { action: "level"; delta: 1 | -1 }
   | { action: "outlet"; outlet: Conduit["outlet"] }
   | { action: "remove" };
-export type SharedAqueductCommand = { kind: "aqueduct"; gx: number; gz: number; scope: AqueductScope; expected: string } & SharedAqueductChange;
+export type SharedAqueductTarget = { gx: number; gz: number; scope: AqueductScope } | { keys: string[] };
+export type SharedAqueductCommand = { kind: "aqueduct"; expected: string } & SharedAqueductTarget & SharedAqueductChange;
 export type SharedFacilityCommand =
   | { kind: "facility"; id: string; key: "pressure" | "fill"; value: number }
   | { kind: "facility"; id: string; key: "heldStorage"; value?: number };
@@ -522,9 +523,19 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
     recomputeConnectivityAndMetrics(state);
     return { state, label: "Edited " + tool.kind, undoable: state.infrastructure?.undo.at(-1) !== terrainUndo, undoKind: "terrain" };
   } else if (cmd.kind === "aqueduct") {
-    if (!sitePoint(cmd) || !["segment", "section", "network"].includes(cmd.scope) ||
-        typeof cmd.expected !== "string" || !cmd.expected) throw Error("Select the aqueduct again before editing.");
-    const keys = aqueductRunAt(state, cmd.gx, cmd.gz, cmd.scope);
+    if (typeof cmd.expected !== "string" || !cmd.expected) throw Error("Select the aqueduct again before editing.");
+    let keys: string[] | null;
+    if ("keys" in cmd) {
+      if (!Array.isArray(cmd.keys) || !cmd.keys.length || !cmd.keys.every(key => {
+        if (typeof key !== "string") return false;
+        const [gx,gz] = key.split(",").map(Number);
+        return withinMap(gx,gz) && key === gx + "," + gz;
+      })) throw Error("Choose existing aqueduct tiles.");
+      keys = [...new Set(cmd.keys)];
+    } else {
+      if (!sitePoint(cmd) || !["segment", "section", "network"].includes(cmd.scope)) throw Error("Select the aqueduct again before editing.");
+      keys = aqueductRunAt(state, cmd.gx, cmd.gz, cmd.scope);
+    }
     if (!keys || cmd.expected !== aqueductSelectionFingerprint(state, keys)) {
       throw Error("This aqueduct changed. Select it again before editing.");
     }
