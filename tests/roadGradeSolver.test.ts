@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   canBenchRoad, getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadEarthworkLimits,
-  roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
+  roadColumnSurfaceHeight, roadMaxHalfRise, roadPavementContains, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, type GameState, type PlacedElement } from "../src/game/simulation";
 import { applyLandformPlacement, beginSculpt, commitSculpt, ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 import { applyRoadRoute, planRoadRoute } from "../src/game/roadConstruction";
-import { suggestSwitchback } from "../src/game/roadSwitchbacks";
+import { corridorArt } from "../src/game/roadCorridors";
 import { getTravelNetwork } from "../src/game/travelNetwork";
 import { getParcelEdges } from "../src/game/parcelEdges";
 import { DEFAULT_BRUSH, landToolFor } from "../src/game/sculptTools";
@@ -53,15 +53,16 @@ test("one seam aligns the pavement across the whole mouth on a hill", () => {
   assert.deepEqual(planRoadGrades(state,[...route].reverse()).profiles,plan.profiles);
 });
 
-test("an impossible cliff rejects a stroke as a whole", () => {
+test("a dry cliff follows the original stroke and joins both road mouths", () => {
   const state = city();
   strip(state,1,4);
   const before = JSON.stringify(state);
   const plan = planRoadGrades(state,[road(0),road(1)]);
-  assert.equal(plan.valid,false);
-  assert.match(plan.reason!,/steep/);
-  assert.ok(plan.blocked);
-  assert.deepEqual(plan.profiles,{});
+  assert.ok(plan.valid,plan.reason);
+  const lower=plan.profiles["0,0"], upper=plan.profiles["1,0"];
+  assert.ok(lower.terrain && upper.terrain);
+  assert.equal(lower.edges[1],upper.edges[3]);
+  assert.ok(upper.center - lower.center > 3.9);
   assert.equal(JSON.stringify(state),before);
 });
 
@@ -98,7 +99,7 @@ test("wide roads check their reserved shoulders and intentional bridge or boardw
   const state = city();
   for (const gx of [0,1]) cell(state,gx,1,4);
   const highway={...road(0,0,"highways"),roadAxis:"x" as const};
-  assert.equal(planRoadGrades(state,[highway]).valid,false);
+  assert.ok(planRoadGrades(state,[highway]).profiles["0,0"].terrain);
   assert.equal(planRoadGrades(state,[road(0)]).valid,true);
   const bridge={...road(0,0,"bridges"),overWater:true};
   assert.equal(isGradeRoad(state,bridge),false);
@@ -135,6 +136,9 @@ test("road profile validation rejects malformed, implausibly tall, or impossibly
   assert.equal(validRoadGrade({center:1000,edges:[1000,1000,1000,1000]}),false);
   assert.equal(validRoadGrade({center:2,edges:[2,2,2,Infinity]}),false);
   assert.equal(validRoadGrade({center:2,edges:Array(4)}),false);
+  assert.ok(validRoadGrade({terrain:true,center:24.025,edges:[24.025,5,64,-11.975]}));
+  for (const extras of [{terrain:false}, {terrain:true,bench:true}, {terrain:true,center:65}, {terrain:true,edges:[2,2,2,NaN]}])
+    assert.equal(validRoadGrade({center:2,edges:[2,2,2,2],...extras}),false);
 });
 
 test("a rock obstruction anywhere on the carriageway blocks, but a wet far verge remains undisturbed", () => {
@@ -234,17 +238,21 @@ test("ordinary and dirt roads bench into a mountain made by the live Sculpt tool
   assert.deepEqual(roadEarthworkLimits({bench:true}),{cut:2.25,fill:1.75});
 });
 
-test("a near-vertical summit still blocks the road at the obstruction", () => {
+test("every surface road follows the drawn line across the native Strong summit", () => {
   const state = city(), session = beginSculpt(state, landToolFor("mountain", {...DEFAULT_BRUSH,size:"xl",strength:3}),8,8);
   assert.ok(!("reason" in session));
   session.dab([{vx:8,vz:8}],1/30);
   commitSculpt(state,session);
   const points = Array.from({length: 11}, (_, i) => ({gx:i-5,gz:0}));
-  const plan = planRoadRoute(state,"dirt_roads",points,1,0);
-  assert.equal(plan.valid,false);
-  assert.match(plan.reason!,/too steep/);
-  assert.ok(plan.blocked && Math.abs(plan.blocked.gx) <= 2,JSON.stringify(plan.blocked));
-  assert.deepEqual(plan.grades,{});
+  for (const defId of ["roads","dirt_roads","two_lane_roads","pretty_roads","paths","walking_paths","trails","side_walks","highways","freeways"]) {
+    const plan = planRoadRoute(state,defId,points,1,0);
+    assert.ok(plan.valid,defId + ": " + plan.reason);
+    assert.deepEqual(plan.points,points);
+    assert.deepEqual(plan.pieces.map(({gx,gz}) => ({gx,gz})),points);
+    assert.ok(Object.values(plan.grades).some(profile => profile.terrain));
+    assert.ok(Object.values(plan.grades).every(validRoadGrade));
+    assert.deepEqual(planRoadRoute(state,defId,[...points].reverse(),1,0).grades,plan.grades);
+  }
 });
 
 
@@ -260,11 +268,11 @@ test("a contoured dirt road reaches the driveway of a cottage on the native Stro
     [18.75,15.75,10.5,5.5,.25]);
 
   const direct = [3,2,1,0].map(gz => ({gx:0,gz}));
-  const unsafe = planRoadRoute(state,"dirt_roads",direct,1,0);
-  assert.equal(unsafe.valid,false);
-  assert.match(unsafe.reason!,/too steep/);
-  assert.deepEqual(unsafe.points,direct.slice(0,-1));
-  assert.equal(planRoadRoute(state,"dirt_roads",direct.slice(0,-1),1,0).valid,false);
+  const accepted = planRoadRoute(state,"dirt_roads",direct,1,0);
+  assert.ok(accepted.valid,accepted.reason);
+  assert.deepEqual(accepted.points,direct.slice(0,-1));
+  assert.ok(accepted.grades["0,1"].terrain);
+  assert.equal(accepted.grades["0,1"].edges[0],getTerrainCell(state,0,0).elevation + ROAD_PAVEMENT_CLEARANCE);
 
   const close = [[0,3],[1,3],[1,2],[1,1],[0,1]].map(([gx,gz]) => ({gx,gz}));
   const far = [[0,4],[1,4],[1,3],[2,3],[2,2],[2,1],[1,1],[0,1]].map(([gx,gz]) => ({gx,gz}));
@@ -275,21 +283,43 @@ test("a contoured dirt road reaches the driveway of a cottage on the native Stro
     assert.deepEqual(planRoadRoute(state,"dirt_roads",[...path].reverse(),1,0,false,{requireComplete:true}).grades,reviewed.grades);
   }
 
-  for (const destination of [3,4]) {
-    const drawn = Array.from({length:destination+1},(_,gz) => ({gx:0,gz}));
-    const review = planRoadRoute(state,"dirt_roads",drawn,1,0);
-    const suggested = suggestSwitchback(state,"dirt_roads",review.points,1,0,false,192,96);
-    assert.ok(suggested,"the automatic preview finds a contour on the drawn mountain");
-    assert.deepEqual(suggested[0],{gx:0,gz:1});
-    assert.deepEqual(suggested.at(-1),{gx:0,gz:destination});
-    assert.ok(planRoadRoute(state,"dirt_roads",suggested,1,0,false,{requireComplete:true}).valid);
-  }
-
   const summit = JSON.stringify(state.infrastructure?.voxels?.["0,0"]);
-  const applied = applyRoadRoute(state,"dirt_roads",close,1,0);
+  const applied = applyRoadRoute(state,"dirt_roads",direct,1,0);
   assert.ok(applied.valid,applied.reason);
   const occupied = buildOccupancyMap(state.elements);
   assert.equal(occupied.get("0,0")?.id,cottage.id);
   assert.ok(getParcelEdges(cottage,occupied,state).some(edge => edge.kind === "drive" && edge.neighbor === "dirt_roads"));
   assert.equal(JSON.stringify(state.infrastructure?.voxels?.["0,0"]),summit);
+});
+
+
+test("a fitted road clears every unedited native column under a mountain aqueduct", () => {
+  const state = city(), session = beginSculpt(state, landToolFor("mountain", {...DEFAULT_BRUSH,size:"xl",strength:3}),8,8);
+  assert.ok(!("reason" in session));
+  session.dab([{vx:8,vz:8}],1/30);
+  commitSculpt(state,session);
+  const infra=ensureInfrastructure(state), points=[4,3,2,1].map(gz => ({gx:0,gz}));
+  const duct=infra.conduits["0,2"]={height:15.04,style:1,outlet:"auto",ports:10};
+  const before=structuredClone(infra);
+  for (const id of ["dirt_roads","roads","walking_paths","highways","freeways"]) {
+    const plan=planRoadRoute(state,id,points,1,0);
+    assert.ok(plan.valid,id + ": " + plan.reason);
+    const grade=plan.grades["0,2"];
+    assert.ok(grade.terrain);
+    const site={...road(0,2,id),roadAxis:plan.pieces.find(p => p.gz===2)?.roadAxis};
+    const corridor=corridorArt(site,new Map());
+    for (let z=0;z<16;z++) for (let x=0;x<16;x++) {
+      const dx=(x+.5)*.25-2, dz=(z+.5)*.25-2;
+      if (!roadPavementContains(id,5,dx,dz,corridor)) continue;
+      const floor=sampleVoxelColumn(state,x,32+z).elevation;
+      assert.ok(roadColumnSurfaceHeight(grade,dx,dz,corridor) >= floor+ROAD_PAVEMENT_CLEARANCE-1e-5);
+    }
+    assert.ok(Math.max(grade.center,...grade.edges) <= duct.height - 1.4 + 1e-5);
+    assert.deepEqual(planRoadRoute(state,id,[...points].reverse(),1,0).grades,plan.grades);
+  }
+  assert.deepEqual(infra,before);
+  duct.height=12;
+  const blocked=planRoadRoute(state,"roads",points,1,0);
+  assert.match(blocked.reason ?? "",/aqueduct channel is too low/);
+  assert.deepEqual(blocked.grades,{});
 });
