@@ -1,3 +1,4 @@
+import { Mesh } from "three";
 import { editedCoastline, sharesOceanSurface } from "../src/game/coastline";
 import { GRID_SIZE, GRID_MIN, GRID_MAX, cellIndex, cellFromIndex } from "../src/game/mapBounds";
 import { EngineeringView } from "../src/game/engineeringView";
@@ -547,4 +548,24 @@ test("edited open water cannot retain the former foam outline in the shore trans
   const after = editedCoastline(s, before, tide);
   assert.equal(after[previousShore], 0, "drowned foam uses the new open ocean distance");
   assert.equal(after[farShore], before[farShore], "untouched shores keep their existing surf");
+});
+
+test("tidal shelves do not draw deep grid walls below the visible seabed", () => {
+  const s = createInitialGameState("god"), gx = 90, gz = 91, key = tileKey(gx, gz);
+  ensureInfrastructure(s);
+  writeVoxelEditsToState(s, [{
+    gx, gz, idx: 0, tileKey: key, vx: gx * VOXELS_PER_TILE, vz: gz * VOXELS_PER_TILE,
+    col: { y: -1, m: "sand", w: "salt", wl: SEA },
+  }]);
+  const view = new EngineeringView(true);
+  view.sync(s);
+  let minimum = Infinity;
+  view.group.getObjectByName("Edited terrain")?.traverse(object => {
+    if (object instanceof Mesh) {
+      const positions = object.geometry.getAttribute("position");
+      for (let i = 0; i < positions.count; i++) minimum = Math.min(minimum, positions.getY(i));
+    }
+  });
+  assert.ok(minimum >= -2.251 && minimum < -1, `shallow skirts remain and do not extend to ${minimum}`);
+  view.dispose();
 });

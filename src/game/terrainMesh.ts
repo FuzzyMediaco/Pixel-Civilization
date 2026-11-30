@@ -150,7 +150,10 @@ export class TerrainMesher {
         const sideC = wetSand ? this.wetSandSide : this.side[mat], lipC = this.lip[mat];
         // North, south, west, east: a side face wherever the neighbour is lower.
         for (let d = 0; d < 4; d++) {
-          const ny = padded[d === 0 ? p - PW : d === 1 ? p + PW : d === 2 ? p - 1 : p + 1];
+          const neighbor = padded[d === 0 ? p - PW : d === 1 ? p + PW : d === 2 ? p - 1 : p + 1];
+          // The open sea hides the deep bed. Do not leave tall underwater skirts
+          // visible through the translucent waves along the former coast.
+          const ny = usesLiveOcean ? Math.max(neighbor, -2.25) : neighbor;
           if (ny >= y - 0.005) continue;
           const lip = lipC ? Math.max(ny, y - 0.5) : y;
           const nx = d === 2 ? -1 : d === 3 ? 1 : 0, nz = d === 0 ? -1 : d === 1 ? 1 : 0;
