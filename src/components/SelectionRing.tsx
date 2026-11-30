@@ -40,7 +40,6 @@ export interface PendingConfirmAction {
   valid: boolean;
   onConfirm: () => void;
   onAlternative?: () => void;
-  alternativeLabel?: string;
 }
 
 export function SelectionRing({
@@ -164,7 +163,7 @@ export function SelectionRing({
 
   // 1. Floating Checkmark confirmation for 2+ road/bridge stretches (tap anywhere else to cancel)
   if (pendingConfirm) {
-    const actionLabel = pendingConfirm.onAlternative ? pendingConfirm.alternativeLabel ?? "Find detour" : pendingConfirm.label;
+    const actionLabel = pendingConfirm.onAlternative ? "Find detour" : pendingConfirm.label;
     return (
       <div
         ref={ringRef}
