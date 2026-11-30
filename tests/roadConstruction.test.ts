@@ -4,8 +4,7 @@ import { ELEMENT_BY_ID } from "../src/game/catalog";
 import { undoBuildingEdit } from "../src/game/constructionHistory";
 import { applyRoadRoute, planRoadRegrade, planRoadRoute } from "../src/game/roadConstruction";
 import { applySharedCommand } from "../src/game/sharedIsland";
-import { suggestRoadDetour } from "../src/game/roadDetour";
-import { createInitialGameState } from "../src/game/simulation";
+import { createInitialGameState, getNetworkConnMask } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, tileKey } from "../src/game/terrain";
 
 function roadFixture(heights: readonly number[], mode: "god" | "real" = "god") {
@@ -118,27 +117,70 @@ test("drawing from a cottage stops at its open driveway in both local and Shared
 
   city.elements.find(site => site.id === "cottage")!.edgeOverrides = {front:"closed"};
   const closed = planRoadRoute(city, "dirt_roads", samples, 1, 0);
-  assert.equal(closed.valid, false);
-  assert.match(closed.reason ?? "", /Cottage blocks this endpoint/);
+  assert.ok(closed.valid,closed.reason);
+  assert.deepEqual(closed.pieces.map(({gx,gz})=>({gx,gz})),points);
+  assert.match(closed.skipped[0].reason, /Cottage/);
 
   delete city.elements.find(site => site.id === "cottage")!.edgeOverrides;
   ensureInfrastructure(city).streets["0,0"] = {lanes:2, signal:"yield", period:15, ports:10};
   const closedPort = planRoadRoute(city, "dirt_roads", samples, 1, 0);
-  assert.equal(closedPort.valid, false);
-  assert.match(closedPort.reason ?? "", /Cottage blocks this endpoint/);
+  assert.ok(closedPort.valid,closedPort.reason);
+  assert.deepEqual(closedPort.pieces.map(({gx,gz})=>({gx,gz})),points);
+  assert.match(closedPort.skipped[0].reason, /Cottage/);
 });
 
-test("a real lot inside a road route stays intact and can be bypassed with a detour", () => {
-  const {state, points} = roadFixture([0, 0, 0, 0]);
-  const city = applySharedCommand(state, {kind:"place", defId:"house", points:[points[1]], level:1, rotation:0}, () => "house").state;
-  const blocked = planRoadRoute(city, "roads", points, 1, 0);
-  assert.equal(blocked.valid, false);
-  assert.equal(blocked.detour, "obstacle");
-  assert.match(blocked.reason ?? "", /House blocks this route/);
-  assert.equal(applyRoadRoute(city, "roads", points, 1, 0).placed.length, 0);
-  const alternate = suggestRoadDetour(city, "roads", blocked.points, 1, 0);
-  assert.ok(alternate);
-  assert.equal(alternate.some(({gx,gz}) => gx === 1 && gz === 0), false);
-  assert.equal(applyRoadRoute(city, "roads", alternate, 1, 0).valid, true);
-  assert.equal(city.elements.find(site => site.id === "house")?.defId, "house");
+test("a steep road stroke skips a lot, grades both sides, and charges only the open tiles in Shared Islands", () => {
+  const {state, points} = roadFixture([.5, 9, 14, 7, .5], "real");
+  const city = applySharedCommand(state, {kind:"place",defId:"house",points:[points[2]],level:1,rotation:0}, () => "house").state;
+  const before = structuredClone(city);
+  const preview = planRoadRoute(city,"roads",points,1,0,false,{requireBudget:true});
+  assert.ok(preview.valid,preview.reason);
+  assert.deepEqual(preview.pieces.map(({gx})=>gx),[0,1,3,4]);
+  assert.deepEqual(preview.skipped.map(({gx,gz})=>({gx,gz})),[points[2]]);
+  assert.match(preview.skipped[0].reason,/House/);
+  assert.ok(preview.grades["0,0"]?.terrain && preview.grades["3,0"]?.terrain);
+  assert.equal(preview.grades["2,0"],undefined);
+  assert.equal(preview.detour,undefined);
+  assert.equal(preview.cost,4*ELEMENT_BY_ID.roads.cost);
+  assert.deepEqual(city,before);
+
+  const solo = applyRoadRoute(structuredClone(city),"roads",points,1,0);
+  const shared = applySharedCommand(city,{kind:"place",defId:"roads",points,level:1,rotation:0});
+  const roads = shared.state.elements.filter(site=>site.defId==="roads");
+  assert.deepEqual(roads.map(site=>site.gx),[0,1,3,4]);
+  assert.deepEqual(roads.map(site=>site.roadGrade),solo.placed.map(site=>site.roadGrade));
+  assert.equal(getNetworkConnMask(shared.state.elements,roads[1],undefined,shared.state)&2,0);
+  assert.equal(getNetworkConnMask(shared.state.elements,roads[2],undefined,shared.state)&8,0);
+  assert.equal(shared.state.money,before.money-preview.cost);
+  assert.equal(shared.state.elements.find(site=>site.id==="house")?.gx,2);
+  assert.equal(undoBuildingEdit(shared.state).ok,true);
+  assert.deepEqual(shared.state.elements.map(site=>site.id),["house"]);
+  assert.deepEqual(shared.state.infrastructure?.voxels??{},before.infrastructure?.voxels??{});
+  assert.equal(shared.state.money,before.money);
+});
+
+test("a path ignores an occupied Spring House endpoint and a single blocked tap is refused", () => {
+  const {state, points} = roadFixture([.5, 7, 12]);
+  const city = applySharedCommand(state,{kind:"place",defId:"spring_house",points:[points[2]],level:1,rotation:0},()=>"spring").state;
+  for (const samples of [points,[...points].reverse()]) {
+    const plan = planRoadRoute(city,"paths",samples,1,0);
+    assert.ok(plan.valid,plan.reason);
+    assert.deepEqual(plan.pieces.map(({gx})=>gx).sort(),[0,1]);
+    assert.deepEqual(plan.skipped.map(({gx})=>gx),[2]);
+  }
+  const before=structuredClone(city);
+  const blocked = applyRoadRoute(city,"paths",[points[2]],1,0);
+  assert.equal(blocked.valid,false);
+  assert.match(blocked.reason??"",/Artisan Spring House/);
+  assert.deepEqual(city,before);
+});
+
+test("a divided road skips an occupied shoulder on a steep stroke", () => {
+  const {state, points} = roadFixture([1, 6, 10, 14]);
+  const city = applySharedCommand(state,{kind:"place",defId:"house",points:[{gx:1,gz:1}],level:1,rotation:0},()=>"shoulder-house").state;
+  const plan = applyRoadRoute(city,"highways",points,1,0);
+  assert.ok(plan.valid,plan.reason);
+  assert.deepEqual(plan.placed.map(({gx})=>gx),[0,2,3]);
+  assert.match(plan.skipped[0].reason,/shoulder/i);
+  assert.equal(city.elements.find(site=>site.id==="shoulder-house")?.gz,1);
 });

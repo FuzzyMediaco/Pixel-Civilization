@@ -336,7 +336,11 @@ test("a fitted road clears every unedited native column under a mountain aqueduc
   assert.match(planRoadRoute(old,"dirt_roads",[{gx:0,gz:2}],1,0).reason ?? "",/existing landing/);
   assert.deepEqual(old.elements,[end]);
   duct.height=12;
-  const blocked=planRoadRoute(state,"roads",points,1,0);
+  const clipped=planRoadRoute(state,"roads",points,1,0);
+  assert.ok(clipped.valid,clipped.reason);
+  assert.equal(clipped.grades["0,2"],undefined);
+  assert.match(clipped.skipped.find(tile=>tile.gz===2)?.reason ?? "",/aqueduct channel is too low/);
+  const blocked=planRoadRoute(state,"roads",points,1,0,false,{requireComplete:true});
+  assert.equal(blocked.valid,false);
   assert.match(blocked.reason ?? "",/aqueduct channel is too low/);
-  assert.deepEqual(blocked.grades,{});
 });
