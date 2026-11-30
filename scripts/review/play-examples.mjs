@@ -50,11 +50,20 @@ async function play(id, phone) {
     await page.getByRole("button",{name:"Close City"}).click();
     await page.waitForFunction(()=>document.activeElement?.getAttribute("data-panel-toggle")==="city");
     await page.keyboard.press("l");
-    const closeLayers=page.getByRole("button",{name:"Close Layers"});
-    await closeLayers.focus();
+    const layerPanel = page.locator("#sheet-city").getByRole("tabpanel", {name:"Layers", exact:true});
+    await layerPanel.waitFor();
+    const closeCity = page.getByRole("button", {name:"Close City"});
+    await closeCity.focus();
     await page.keyboard.press("Escape");
-    await closeLayers.waitFor({state:"hidden"});
-    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute("data-panel-toggle")),"layers");
+    await closeCity.waitFor({state:"hidden"});
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute("data-panel-toggle")),"city");
+
+    await page.keyboard.press("k");
+    const closeWorks = page.getByRole("button", {name:"Close Works"});
+    await closeWorks.focus();
+    await page.keyboard.press("Escape");
+    await closeWorks.waitFor({state:"hidden"});
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute("data-panel-toggle")),"works");
     await page.waitForFunction(({start,seconds})=>window.__pixelWorld.gameState.activePlaySec-start>=seconds,{start:first.elapsed,seconds},{timeout:Math.max(240000,seconds*3000)});
     const remaining=seconds*1000-(Date.now()-start);
     if(remaining>0) await page.waitForTimeout(remaining);

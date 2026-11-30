@@ -1,14 +1,12 @@
 // Plays the default Real Mode tutorial on the live 3D map like a new player (draw a road, place a house,
-// a grocery and solar panels, tap a building, open City, Layers, Sculpt and More) and logs each step.
+// a grocery and solar panels, tap a building, open City → Layers, Sculpt, Works and More) and logs each step.
 // Usage: bash scripts/gallery-server.sh && node scripts/review/tutorial-map-walkthrough.mjs [outDir]
-import { createRequire } from "node:module";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { chromium } from "./ui-lib.mjs";
 const out = process.argv[2] ?? "/tmp/tutorial-map"; (await import("node:fs")).mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ executablePath:process.env.CHROME_PATH, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
-await page.goto("http://localhost:5199/");
+await page.goto(`http://localhost:${process.env.GALLERY_PORT ?? "5199"}/`);
 await page.waitForTimeout(7000);
 const step = async () => page.evaluate(() => document.querySelector(".ui-tut-title")?.textContent ?? "(none)");
 const click = async (re) => page.evaluate((src) => { const r = new RegExp(src, "i"); const b = [...document.querySelectorAll("button,[role=button]")].find((x) => r.test(((x.getAttribute("aria-label") || "") + " " + (x.textContent || "")).trim()) && x.offsetParent); if (b) { b.click(); return true; } return false; }, re);
@@ -45,12 +43,28 @@ for (let i=0;i<3;i++){ if(await click("^Stop placing")) await page.waitForTimeou
 for (const [x, y] of [[200, 440], [200, 470], [230, 455]]) { await page.mouse.click(x, y); await page.waitForTimeout(900); if (!/tap a building/i.test(await step())) break; }
 await page.waitForTimeout(1500); await shot("5-select"); await log("after tapping building");
 await page.keyboard.press("Escape"); await page.waitForTimeout(600);
-await click("^City"); await page.waitForTimeout(1500); await log("after City");
-await click("^Close"); await page.waitForTimeout(600);
-await click("^Layers"); await page.waitForTimeout(1000); console.log("LAYER BTNS", await page.evaluate(() => [...document.querySelectorAll("#sheet-layers button, [id*=layers] button")].map(b=>(b.getAttribute("aria-label")||b.textContent||"").trim().slice(0,18)).join(" | "))); await click("^Power$"); await page.waitForTimeout(1500); await log("after Layers overlay");
-await click("^Close"); await page.waitForTimeout(600);
-await click("^Sculpt"); await page.waitForTimeout(1500); await log("after Sculpt");
-await click("^Close"); await page.waitForTimeout(600);
-await click("More \\(M\\)"); await page.waitForTimeout(2000); await shot("6-done"); await log("after More (finish)");
+const nav = page.getByRole("navigation", {name:"Main navigation"});
+const cityButton = nav.getByRole("button", {name:/^City/});
+const city = page.locator("#sheet-city");
+await cityButton.click();
+await page.getByText("See the invisible", {exact:true}).waitFor();
+await log("after City");
+await city.getByRole("button", {name:"Close City"}).click();
+await cityButton.click();
+const layers = city.getByRole("tabpanel", {name:"Layers", exact:true});
+await layers.getByRole("button", {name:"Power", exact:true}).click();
+await page.getByText("Shape the land", {exact:true}).waitFor();
+await log("after City Layers overlay");
+await city.getByRole("button", {name:"Close City"}).click();
+
+await nav.getByRole("button", {name:/^Sculpt/}).click();
+await page.getByText("Everything else lives in More", {exact:true}).waitFor();
+await log("after Sculpt");
+await nav.getByRole("button", {name:/^Works/}).click();
+await page.locator("#sheet-works").getByRole("button", {name:"Close Works"}).waitFor();
+await log("after Works");
+await nav.getByRole("button", {name:/^More/}).click();
+await page.getByRole("region", {name:/Real Mode tutorial step/}).waitFor({state:"hidden"});
+await shot("6-done"); await log("after More (finish)");
 console.log("errors:", errs.slice(0, 3));
 await browser.close();
