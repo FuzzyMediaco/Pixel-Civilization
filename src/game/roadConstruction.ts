@@ -150,36 +150,54 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
   const points = drawn.slice(start, end + 1);
 
   const terrainPlan = {...state, economy: state.economy && {...state.economy, raw: {...state.economy.raw}}};
-  const planned = new Map(occupancy);
   const seen = new Set<string>();
-  const candidates: RoadConstructionPiece[] = [];
-  const skipped = new Map<string,SkippedRoadTile>();
   const reused: PlacedElement[] = [];
-  for (const [index, point] of points.entries()) {
-    const {gx, gz} = point, key = tileKey(gx, gz);
+  const drawnPieces: {point:GridPoint; index:number; key:string}[] = [];
+  for (const [index,point] of points.entries()) {
+    const key = pointKey(point);
     if (seen.has(key)) continue;
     seen.add(key);
     const existing = occupancy.get(key);
-    if (existing && sameRoadUse(existing, def)) {
-      reused.push(existing);
-      continue;
-    }
-    const placement = planConstruction(terrainPlan, def, gx, gz, level, rotation, faceManually, strokeRoadAxis(points, index), planned, false);
-    if (!placement.valid) {
-      const interior = index > 0 && index < points.length - 1;
-      const name = existing && ELEMENT_BY_ID[existing.defId]?.name;
-      const reason = name && placement.reason === "Space already occupied"
-        ? name + (interior ? " blocks this route." : " blocks this endpoint.")
-        : placement.reason ?? "This tile is unavailable.";
-      skipped.set(key,{gx,gz,reason});
-      continue;
-    }
-    const piece = {...placement,gx,gz};
-    candidates.push(piece);
-    planned.set(key,pendingRoad("route-preview-"+index,piece,0));
+    if (existing && sameRoadUse(existing,def)) reused.push(existing);
+    else drawnPieces.push({point,index,key});
   }
 
-  let {pieces, grades} = fitRoadStroke(state,candidates,occupancy,skipped);
+  const gradeRejected = new Map<string,SkippedRoadTile>();
+  let skipped: Map<string,SkippedRoadTile>, pieces: RoadConstructionPiece[], grades: Record<string,RoadGrade>;
+  // A provisional highway can reserve a shoulder before the fitter discovers a blocked
+  // aqueduct or rock bay. Recheck draw order after releasing such a reservation.
+  for (;;) {
+    const planned = new Map(occupancy);
+    const candidates: RoadConstructionPiece[] = [];
+    let provisionalShoulders = false;
+    skipped = new Map(gradeRejected);
+    for (const {point,index,key} of drawnPieces) {
+      if (gradeRejected.has(key)) continue;
+      const {gx,gz} = point;
+      const placement = planConstruction(terrainPlan,def,gx,gz,level,rotation,faceManually,strokeRoadAxis(points,index),planned,false);
+      if (!placement.valid) {
+        const existing = occupancy.get(key);
+        const name = existing && ELEMENT_BY_ID[existing.defId]?.name;
+        const interior = index > 0 && index < points.length - 1;
+        const reason = name && placement.reason === "Space already occupied"
+          ? name + (interior ? " blocks this route." : " blocks this endpoint.")
+          : placement.reason ?? "This tile is unavailable.";
+        skipped.set(key,{gx,gz,reason});
+        if (placement.roadAxis && candidates.length) provisionalShoulders = true;
+        continue;
+      }
+      const piece = {...placement,gx,gz};
+      candidates.push(piece);
+      planned.set(key,pendingRoad("route-preview-"+index,piece,0));
+    }
+    ({pieces,grades} = fitRoadStroke(state,candidates,occupancy,skipped));
+    if (!provisionalShoulders || pieces.length === candidates.length) break;
+    for (const candidate of candidates) {
+      const key = pointKey(candidate), blocked = skipped.get(key);
+      if (blocked) gradeRejected.set(key,blocked);
+    }
+  }
+
   let cost = pieces.reduce((total,piece) => total + piece.cost,0);
   let budgetIssue: string | undefined;
   if (cost > 0 && cost > state.money) {
