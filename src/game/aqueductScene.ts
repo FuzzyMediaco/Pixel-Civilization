@@ -8,7 +8,8 @@ import { TILE_SIZE } from "./voxelCore";
 import { aqueductPorts, CONDUIT_CLEARANCE, conduitLevel, DIRECTIONS, getTerrainCell, tileKey } from "./terrain";
 
 // Road clearance is measured to the waterline; the channel bed occupies the top 0.30 m.
-const PASSAGE = CONDUIT_CLEARANCE - .30;
+// Raised lane markings on divided roads stand up to 0.017 m above the traffic plane.
+const PASSAGE = CONDUIT_CLEARANCE - .30 + .02;
 const pitch = VOXEL_PITCH, cells = VOXELS_PER_TILE;
 
 export function aqueductRoadCrossing(state: GameState, gx: number, gz: number, ports: number, height: number,

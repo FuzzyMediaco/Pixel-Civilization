@@ -97,7 +97,8 @@ test("a built aqueduct clears all lanes of a graded freeway, including its neigh
   }
   let formerlyBlocked=0;
   for(let x=-5.1875;x<5.25;x+=.125) for(let z=-.9375;z<1;z+=.125) {
-    const top=sampleRoadMeshHeight(road.roadGrade,x,z,{axis:"z",width:3,minus:3,plus:3,station:0});
+    // Raised highway markings sit above the fitted traffic plane.
+    const top=sampleRoadMeshHeight(road.roadGrade,x,z,{axis:"z",width:3,minus:3,plus:3,station:0})+.017;
     const intersects = (b: Box) => x+2>=b[0] && x+2<b[0]+b[3] && z+2>=b[2] && z+2<b[2]+b[5]
       && b[1]<top+1.10-1e-6 && b[1]+b[4]>top+.04;
     if(original.some(intersects)) formerlyBlocked++;
