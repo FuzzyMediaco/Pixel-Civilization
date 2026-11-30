@@ -37,6 +37,7 @@
   accent-color: var(--ui-green);
 }
 .ui-view-panel .ui-panel-card { gap: 7px; }
+.ui-sheet .ui-view-panel .ui-btn { min-height: var(--ui-tap); }
 .ui-sheet .ui-view-panel .ui-studio-grid .ui-btn {
   padding: 4px;
   gap: 4px;

@@ -3392,6 +3392,7 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-sheet[data-height="full"] { height: min(76dvh, 660px); }
 .ui-sheet[data-height="fit"] { height: min(var(--ui-sheet-fit-height, var(--ui-sheet-compact)), var(--ui-sheet-compact)); }
 .ui-sheet[data-height="content"] { height: min(var(--ui-sheet-fit-height, var(--ui-sheet-compact)), var(--ui-sheet-available)); }
+.ui-sheet[data-height="content"] .ui-sheet-body { padding-bottom: 10px; }
 .ui-sheet-content { display: flow-root; }
 .ui-sheet[data-height="viewport"] { height: var(--ui-sheet-available); }
 
