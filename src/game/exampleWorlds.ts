@@ -654,10 +654,7 @@ function copperGorge() {
   d.front("house", -11, 2, 1, 1, 0);
   d.front("gardens", -10, 2, 1, 1, 2);
   d.works({ kind: "aqueduct", height: 3.5, style: 2, upgradeLevel: 5, outlet: "east" }, [-7, -5], [-7, -3], [-4, -3], [4, -3]);
-  const extendAqueduct = (start: Tile, ...route: Tile[]) => {
-    d.works({ kind: "aqueduct", level: true, style: 1,
-      aqueductAnchor: { gx: d.ox + start[0], gz: d.oz + start[1] } }, start, ...route);
-  };
+  const extendAqueduct = (...route: Tile[]) => d.works({ kind: "aqueduct", level: true, style: 1 }, ...route);
   extendAqueduct([3, -3], [3, 2], [4, 2]);
   extendAqueduct([4, -3], [4, -5], [5, -5]);
   extendAqueduct([3, 0], [7, 0], [7, 1]);
