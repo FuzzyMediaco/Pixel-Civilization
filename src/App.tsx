@@ -2761,7 +2761,9 @@ export const App: React.FC = () => {
       {mapFallback && <IslandMapFallback key={gameState.mode + (gameState.exampleWorldId ?? "")} state={gameState} focus={gameState.mode === "idle" && !followGrowth ? undefined : mapFocus} buildingPulse={mapBuildingPulse}
             recovering3D={recovering3D} onRetry3D={() => setGraphics(current => current === "map" ? "retrying" : current)}
             startAt={activeExample?.viewpoints[gameState.exampleViewpoint ?? -1] ?? activeExample?.camera}
-            following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap} draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
+            following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap}
+            draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
+            onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
             ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
 
       {showHud && (

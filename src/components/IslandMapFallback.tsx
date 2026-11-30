@@ -18,6 +18,7 @@ interface Props {
   focus: [number, number] | undefined;
   buildingPulse?: { id: string; startedAt: number };
   draw: boolean;
+  drawTool?: object;
   following?: string;
   onStopFollowing: () => void;
   heatmap: HeatmapKind;
@@ -45,12 +46,12 @@ function paintTerrain(map: HTMLCanvasElement, state: GameState) {
   }
 }
 
-export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection }: Props) {
+export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, drawTool, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection }: Props) {
   const layer = useMemo(() => computeHeatmapCells(state, heatmap), [state, heatmap]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const data = useRef({ state, focus, buildingPulse, draw, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection });
+  const data = useRef({ state, focus, buildingPulse, draw, drawTool, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection });
   const changeZoom = useRef<(factor: number) => void>(() => {});
-  data.current = { state, focus, buildingPulse, draw, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection };
+  data.current = { state, focus, buildingPulse, draw, drawTool, following, layer, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection };
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -72,8 +73,12 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     let focusSeen: Props["focus"];
     let suspendedFocus: Props["focus"];
     let pulseSeen: Props["buildingPulse"];
-    let drag: {id: number; x: number; y: number; moved: boolean; drawing: boolean} | undefined;
+    let drag: {id: number; x: number; y: number; moved: boolean; drawing: boolean; tool?: object; islandId?: string} | undefined;
+    const touches = new Map<number, { x: number; y: number }>();
     let stroke: GridPoint[] = [];
+    const cancelDrawing = () => { drag = undefined; stroke = []; };
+    const cancelInput = () => { cancelDrawing(); touches.clear(); };
+    const documentVisibility = () => { if (document.hidden) cancelInput(); };
     const pointAt = (event: PointerEvent): GridPoint => {
       const rect = canvas.getBoundingClientRect();
       const x = gx + (event.clientX - rect.left - rect.width/2)/zoom;
@@ -95,7 +100,7 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       const voyages = state.mobility?.voyages ?? {};
       const vehicle = following && (lines.find(line=>line.id===following)?.position ?? voyages[following]?.position);
       const target = vehicle || (focus !== suspendedFocus ? focus : undefined);
-      if (target && !drag) {
+      if (target && !drag && touches.size < 2) {
         const factor = 1 - Math.exp(-dt * 6);
         gx += (target[0] + .5 - gx) * factor;
         gz += (target[1] + .5 - gz) * factor;
@@ -245,15 +250,48 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       event.preventDefault();
       changeZoom.current(Math.exp(-event.deltaY*.0015));
     };
+    const outsideTouch = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || event.target === canvas || !drag?.drawing || !touches.size) return;
+      stroke = [];
+      drag = { ...drag, moved: true, drawing: false };
+    };
     const down = (event: PointerEvent) => {
-      if (drag || (event.button !== 0 && event.button !== 2)) return;
+      if (event.button !== 0 && event.button !== 2) return;
+      if (event.pointerType === "touch") {
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (touches.size > 1) {
+          canvas.setPointerCapture(event.pointerId);
+          cancelDrawing();
+          return;
+        }
+      }
+      if (drag) return;
       canvas.setPointerCapture(event.pointerId);
       suspendedFocus = focusSeen;
       const drawing = data.current.draw && event.button === 0 && !event.shiftKey;
-      drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,drawing};
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, drawing,
+        tool: data.current.drawTool, islandId: data.current.state.islandId };
       if (drawing) addPoint(event);
     };
+
+    const pinch = () => {
+      const [a, b] = touches.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
     const move = (event: PointerEvent) => {
+      if (touches.has(event.pointerId)) {
+        const before = touches.size > 1 ? pinch() : undefined;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (before) {
+          const after = pinch(), rect = canvas.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+          const oldZoom = zoom;
+          if (before.distance > 6 && after.distance > 6) changeZoom.current(after.distance / before.distance);
+          gx = Math.max(GRID_MIN, Math.min(GRID_MAX, gx + (before.x - cx) / oldZoom - (after.x - cx) / zoom));
+          gz = Math.max(GRID_MIN, Math.min(GRID_MAX, gz + (before.y - cy) / oldZoom - (after.y - cy) / zoom));
+          return;
+        }
+      }
       if (drag?.id !== event.pointerId) return;
       if (drag.drawing) {
         addPoint(event);
@@ -265,22 +303,29 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       gz = Math.max(GRID_MIN,Math.min(GRID_MAX,gz-dy/zoom));
       drag = {...drag,x:event.clientX,y:event.clientY,moved:true};
     };
+    const releaseTouch = (id: number) => {
+      if (!touches.delete(id) || touches.size !== 1 || drag) return;
+      const [remaining, point] = touches.entries().next().value!;
+      drag = { id: remaining, ...point, moved: true, drawing: false };
+    };
     const up = (event: PointerEvent) => {
+      releaseTouch(event.pointerId);
       if (drag?.id !== event.pointerId) return;
       if (drag.drawing) {
-        addPoint(event);
-        if (stroke.length) data.current.onStroke(stroke);
+        const { draw, drawTool, state, onStroke } = data.current;
+        if (draw && drawTool === drag.tool && state.islandId === drag.islandId) {
+          addPoint(event);
+          if (stroke.length) onStroke(stroke);
+        }
       } else if (!drag.moved && event.button === 0 && !data.current.onTap()) {
         const point = pointAt(event);
         if (withinMap(point.gx,point.gz)) data.current.onInspect(point);
       }
-      drag = undefined;
-      stroke = [];
+      cancelDrawing();
     };
     const cancel = (event: PointerEvent) => {
-      if (drag?.id !== event.pointerId) return;
-      drag = undefined;
-      stroke = [];
+      if (drag?.id === event.pointerId) cancelDrawing();
+      releaseTouch(event.pointerId);
     };
     const contextMenu = (event: Event) => event.preventDefault();
     frame = requestAnimationFrame(paint);
@@ -289,7 +334,11 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", cancel);
+    canvas.addEventListener("lostpointercapture", cancel);
     canvas.addEventListener("contextmenu", contextMenu);
+    window.addEventListener("pointerdown", outsideTouch, true);
+    window.addEventListener("blur", cancelInput);
+    document.addEventListener("visibilitychange", documentVisibility);
     return () => {
       cancelAnimationFrame(frame);
       canvas.removeEventListener("wheel",wheel);
@@ -297,7 +346,11 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       canvas.removeEventListener("pointermove",move);
       canvas.removeEventListener("pointerup",up);
       canvas.removeEventListener("pointercancel",cancel);
+      canvas.removeEventListener("lostpointercapture", cancel);
       canvas.removeEventListener("contextmenu",contextMenu);
+      window.removeEventListener("pointerdown", outsideTouch, true);
+      window.removeEventListener("blur", cancelInput);
+      document.removeEventListener("visibilitychange", documentVisibility);
     };
   }, []);
 
