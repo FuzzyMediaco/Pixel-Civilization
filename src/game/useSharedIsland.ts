@@ -159,10 +159,10 @@ export function useSharedIsland(id: string | null) {
     };
   }, [id]);
 
-  const edit = useCallback((command: SharedCommand) => {
+  const edit = useCallback((command: SharedCommand, base?: number) => {
     const ws = socket.current;
     if (!id || status !== "live" || ws?.readyState !== WebSocket.OPEN || outstanding.current) return false;
-    const next = { request: crypto.randomUUID(), base: current.current?.revision ?? 0, command };
+    const next = { request: crypto.randomUUID(), base: base ?? current.current?.revision ?? 0, command };
     try { ws.send(JSON.stringify({ type: "edit", ...next })); } catch { return false; }
     outstanding.current = next;
     setPending(true);

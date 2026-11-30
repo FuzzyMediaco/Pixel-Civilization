@@ -36,7 +36,7 @@ import { SharedIslandSession, type SharedIslandNavigation } from "./components/S
 import { SharedIslandsLobby } from "./components/SharedIslandsLobby";
 import { SharedIslandCrew } from "./components/SharedIslandCrew";
 import type { SharedIslandConnection, SharedPoint } from "./game/useSharedIsland";
-import type { SharedCommand } from "./game/sharedIsland";
+import type { SharedCommand, SharedSculptDab } from "./game/sharedIsland";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
 import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
 import { BottomNav, type NavSheet } from "./components/BottomNav";
@@ -499,6 +499,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [sculptDrag,setSculptDrag]=useState<{cost:number}|null>(null);
   const [sculptNotice,setSculptNotice]=useState<{text:string;bad?:boolean}|undefined>();
   const liveSculpt=useRef<SculptSession|null>(null);
+  const liveRoomStroke = useRef<{ revision: number; tool: InfrastructureTool; dabs: SharedSculptDab[] } | null>(null);
   const sculptCostShown=useRef(0);
   const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],dt:number)=>void;end:(cancelled:boolean)=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
   const [aqueductKeys,setAqueductKeys]=useState<string[]|null>(null);
@@ -718,12 +719,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const navigation=useRef({sheet,morePage,pendingWorks,pendingRoadStroke,bulkSelectMode,dispatchTarget,worksTool,inspectorDetailOpen,quickBuild,quickDrawerOpen});
   navigation.current={sheet,morePage,pendingWorks,pendingRoadStroke,bulkSelectMode,dispatchTarget,worksTool,inspectorDetailOpen,quickBuild,quickDrawerOpen};
 
-  const submitShared = useCallback((command: SharedCommand): boolean => {
+  const submitShared = useCallback((command: SharedCommand, base?: number): boolean => {
     const connection = sharedRef.current;
     if (!connection) return false;
     if (connection.room?.role === "visitor") {
       showToast({ id: "shared-edit", title: "Visiting island", subtitle: "Visitors can explore and inspect. The owner can grant Builder access." });
-    } else if (!connection.edit(command)) {
+    } else if (!connection.edit(command, base)) {
       showToast({ id: "shared-edit", title: connection.status === "live" ? "Saving the previous edit" : "Waiting for the shared island", tone: "alert" });
     }
     return true;
@@ -1837,6 +1838,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     id: string,
     patch: { level?: number; variant?: number | "next"; rotation?: number },
   ) => {
+    if (patch.level !== undefined && submitShared({ kind: "level", id, level: patch.level })) return;
     if (patch.variant !== undefined && submitShared({ kind: "style", ids: [id],
       choice: patch.variant === "next" ? { kind: "next" } : { kind: "set", variant: patch.variant } })) return;
     let mutated = false;
@@ -2236,10 +2238,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     // A gesture works on its own copy of the ground and is drawn straight from it; the city is written once, at the end.
     start:(vx,vz)=>{
       const tool=worksToolRef.current,cur=stateRef.current;
-      if(!tool?.live||cur.gameOver)return false;
+      if(!tool?.live||cur.gameOver||!sharedCanEdit)return false;
       const session=beginSculpt(cur,tool,vx,vz);
       if("reason" in session){setSculptNotice({text:session.reason,bad:true});return false;}
       liveSculpt.current=session;
+      liveRoomStroke.current = sharedRef.current ? { revision: sharedRef.current.snapshot?.revision ?? 0, tool, dabs: [] } : null;
       sculptCostShown.current=0;
       return true;
     },
@@ -2248,6 +2251,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if(!session)return;
       const cur=stateRef.current;
       const wasStopped=session.stopped;
+      if (!wasStopped) liveRoomStroke.current?.dabs.push({ path, dt });
       const dirty=dabSculpt(cur,session,path,dt);
       if(dirty.length)rendererRef.current?.previewSculpt(session,dirty);
       if(!wasStopped&&session.stopped)setSculptNotice({text:session.stopped,bad:true});
@@ -2257,7 +2261,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     },
     end:(cancelled)=>{
       const session=liveSculpt.current;
+      const roomStroke = liveRoomStroke.current;
       liveSculpt.current=null;
+      liveRoomStroke.current = null;
       if(sculptCostShown.current){sculptCostShown.current=0;setSculptDrag(null);}
       const world=rendererRef.current;
       world?.endSculptPreview();
@@ -2267,6 +2273,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         return;
       }
       if(!session.changedTiles.size)return;
+      if (roomStroke) {
+        submitShared({ kind: "live-sculpt", tool: roomStroke.tool, dabs: roomStroke.dabs }, roomStroke.revision);
+        return;
+      }
       commitState(d=>{
         if(commitSculpt(d,session)>=0)recomputeConnectivityAndMetrics(d);
       });
@@ -2899,7 +2909,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         <Button small label={shared.status === "live" ? (shared.pending ? "Saving…" : "Crew") : "Reconnect"}
           icon={<Users size={18} />} onClick={() => setSharedCrewOpen(true)} />
       </div>}
-      {shared && sharedCrewOpen && <SharedIslandCrew connection={shared} point={sharedPoint}
+      {shared && sharedCrewOpen && <SharedIslandCrew connection={shared} regionEnabled={sharedNavigation.regionEnabled} point={sharedPoint}
         onFocus={point => {
           if (rendererRef.current) rendererRef.current.focusGrid(point.gx, point.gz, 33);
           else setMapFocus([point.gx, point.gz]);
@@ -2998,10 +3008,21 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       )}
       {aqueductInfo&&aqueductKeys&&!worksTool&&!sheet&&(
         <AqueductCard info={aqueductInfo}
-          onShift={delta=>editCity(d=>{shiftAqueductRun(d,aqueductKeys,delta);})}
-          onStyle={style=>editCity(d=>{styleAqueductRun(d,aqueductKeys,style);})}
+          onShift={delta=>{
+            const [gx, gz] = aqueductKeys[0].split(",").map(Number);
+            if (!submitShared({ kind: "aqueduct", gx, gz, action: "shift", delta })) editCity(d=>{shiftAqueductRun(d,aqueductKeys,delta);});
+          }}
+          onStyle={style=>{
+            const [gx, gz] = aqueductKeys[0].split(",").map(Number);
+            if (!submitShared({ kind: "aqueduct", gx, gz, action: "style", style })) editCity(d=>{styleAqueductRun(d,aqueductKeys,style);});
+          }}
           onExtend={()=>{setAqueductKeys(null);setWorksTool({...worksToolFor("aqueduct"),style:aqueductInfo.style});}}
-          onRemove={()=>{const keys=aqueductKeys;editCity(d=>{removeAqueductRun(d,keys);});setAqueductKeys(null);
+          onRemove={()=>{
+            const keys=aqueductKeys;
+            const [gx, gz] = keys[0].split(",").map(Number);
+            setAqueductKeys(null);
+            if (submitShared({ kind: "aqueduct", gx, gz, action: "remove" })) return;
+            editCity(d=>{removeAqueductRun(d,keys);});
             showToast({id:"aqueduct-removed",title:"Aqueduct removed",subtitle:keys.length+" tiles cleared.",action:{label:"Undo",run:()=>editCity(d=>{undoInfrastructure(d);})}});}}
           onClose={()=>setAqueductKeys(null)}/>
       )}
@@ -3367,7 +3388,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             savedEra={savedEra} onClosePeriod={()=>setPreviewEra(null)}
             periodPicker={<PeriodPicker stage={gameState.currentStage} saved={savedEra} selected={requestedEra} locked={!gameState.exampleWorldId && !islandProductAvailable(productForEra(requestedEra))} ready={eraReady} error={eraError}
               originalNames={gameState.showOriginalNames === true} onSelect={value=>{setEraError("");setPreviewEra(value);}}
-              onApply={() => { if(!eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra))))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
+              onApply={() => {
+                if (!sharedCanManage || !eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra)))) return;
+                if (!submitShared({ kind: "era", era: requestedEra })) commitState(draft => { draft.appearanceEra = requestedEra; });
+                setPreviewEra(null);
+              }}
               onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onStopTutorial={()=>stopTutorial(false)}/>
         ) : sheet==="more" ? (

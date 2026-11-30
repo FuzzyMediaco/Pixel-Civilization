@@ -9,6 +9,7 @@ import { Button, DialogHeader } from "./ui";
 
 export type SharedIslandNavigation = {
   enabled: boolean;
+  regionEnabled: boolean;
   open: (route: SharedRoute) => void;
   leave: () => void;
 };
@@ -17,6 +18,7 @@ type RenderIsland = (navigation: SharedIslandNavigation, connection?: SharedIsla
 
 export function SharedIslandSession({ children }: { children: RenderIsland }) {
   const [access, setAccess] = useState<"loading" | "enabled" | "disabled">("loading");
+  const [regionEnabled, setRegionEnabled] = useState(false);
   const [route, setRoute] = useState(() => readSharedRoute(location.hash));
   const soloHash = useRef(route ? "" : location.hash);
 
@@ -25,8 +27,12 @@ export function SharedIslandSession({ children }: { children: RenderIsland }) {
     if (location.protocol === "file:" || navigator.userAgent.includes("PixelCivilizationOffline")) {
       setAccess("disabled");
     } else {
-      sharedRequest<{ enabled: boolean }>("status", undefined, controller.signal)
-        .then(result => { if (!controller.signal.aborted) setAccess(result.enabled ? "enabled" : "disabled"); })
+      sharedRequest<{ enabled: boolean; regionEnabled?: boolean }>("status", undefined, controller.signal)
+        .then(result => {
+          if (controller.signal.aborted) return;
+          setAccess(result.enabled ? "enabled" : "disabled");
+          setRegionEnabled(result.regionEnabled === true);
+        })
         .catch(() => { if (!controller.signal.aborted) setAccess("disabled"); });
     }
 
@@ -51,7 +57,7 @@ export function SharedIslandSession({ children }: { children: RenderIsland }) {
     setRoute(null);
   }
 
-  const navigation = { enabled: access === "enabled", open, leave };
+  const navigation = { enabled: access === "enabled", regionEnabled, open, leave };
   if (!route) return children(navigation);
   if (access === "enabled" && !route.token) return <LiveSharedIsland key={route.id} routeId={route.id} navigation={navigation}>{children}</LiveSharedIsland>;
   return <>

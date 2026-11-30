@@ -6,16 +6,18 @@ import { sharedDestination } from "../game/sharedNavigation";
 import type { SharedIslandConnection, SharedPoint } from "../game/useSharedIsland";
 import { GameDialog } from "./GameDialog";
 import { Button, DialogHeader, ListRow, Tabs } from "./ui";
+import { SharedRegion } from "./SharedRegion";
 import { sharedRoleName } from "./SharedIslandsLobby";
 
-export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose }: {
+export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose, regionEnabled }: {
   connection: SharedIslandConnection;
+  regionEnabled: boolean;
   point: SharedPoint | null;
   onFocus: (point: SharedPoint) => void;
   onLeave: () => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"crew" | "activity" | "projects">("crew");
+  const [tab, setTab] = useState<"crew" | "activity" | "projects" | "region">("crew");
   const [invite, setInvite] = useState(false);
   const [role, setRole] = useState<"builder" | "visitor">("builder");
   const [link, setLink] = useState("");
@@ -60,6 +62,7 @@ export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose 
         { id: "crew", label: "Crew", icon: <Users size={18} /> },
         { id: "activity", label: "Activity", icon: <Activity size={18} /> },
         { id: "projects", label: "Projects", icon: <Flag size={18} /> },
+        ...(regionEnabled ? [{ id: "region" as const, label: "Region", icon: <Globe2 size={18} /> }] : []),
       ]} />
       {status !== "live" && <ListRow icon={<Globe2 size={18} />} title={status === "reconnecting" ? "Reconnecting" : "Connection unavailable"}
         subtitle="You can inspect the last saved revision while you wait." onClick={connection.retry} />}
@@ -156,6 +159,7 @@ export function SharedIslandCrew({ connection, point, onFocus, onLeave, onClose 
           <Button type="submit" label="Pin project" icon={<Plus size={17} />} disabled={!canAct || !point} />
         </form>}
       </div>}
+      {regionEnabled && tab === "region" && <SharedRegion room={room} onFocus={position => { onFocus(position); onClose(); }} />}
       {feedback && <p role="status">{feedback}</p>}
       {error && <p className="pc-shared-error" role="alert">{error}</p>}
     </div>
