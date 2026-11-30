@@ -3,7 +3,7 @@ import { railSpanAllows } from "./bridgeWorks";
 import { GRID_SIZE, cellIndex, cellFromIndex, withinMap } from "./mapBounds";
 import { roadSiteAccess, parcelAccessSteps, PARCEL_SIDES, type AccessStep } from "./parcelEdges";
 import { ELEMENT_BY_ID } from "./catalog";
-import { roadPortOpen, buildWaterNavigation } from "./terrain";
+import { roadConnectionOpen, roadGradeSeamOpen, buildWaterNavigation } from "./terrain";
 import {
   buildOccupancyMap,
   getNetworkConnMask,
@@ -210,7 +210,7 @@ export class TravelNetwork {
           if (avoid?.has(nx + "," + nz)) continue;
           if(mode==="rail" && (!switchAllows(this.state,x,z,dx,dz) || !switchAllows(this.state,nx,nz,-dx,-dz) || !railSpanAllows(this.state,x,z,dx,dz)))continue;
           if (
-            hull ? !this.water.canStep(x, z, nx, nz, hull) : mode !== "rail" && !roadPortOpen(this.state, x, z, dx, dz)
+            hull ? !this.water.canStep(x, z, nx, nz, hull) : mode !== "rail" && !roadConnectionOpen(this.state, x, z, dx, dz, this.occupancy)
           )
             continue;
           const next = tileKey(nx, nz);
@@ -394,8 +394,9 @@ export class TravelNetwork {
             nz = z + dz,
             el = this.occupancy.get(nx + "," + nz);
           if (!el) continue;
-          if (ELEMENT_BY_ID[el.defId]?.isRoadNetwork) addStreet(nx, nz, steps + 1);
-          else if (!reached.has(el.id) && this.access(el).some((e) => e.gx === x && e.gz === z)) addSite(el, steps + 1);
+          if (ELEMENT_BY_ID[el.defId]?.isRoadNetwork) {
+            if (roadGradeSeamOpen(this.state, x, z, dx, dz, this.occupancy)) addStreet(nx, nz, steps + 1);
+          } else if (!reached.has(el.id) && this.access(el).some((e) => e.gx === x && e.gz === z)) addSite(el, steps + 1);
         }
       }
     }
@@ -471,6 +472,7 @@ export function travelSignature(s: GameState): string {
           e.defId,
           e.defId === "stone_bridges" ? e.variant : "",
           e.roadAxis??"", e.autoDrive?.side??"",e.autoDrive?.slot??"",
+          e.roadGrade ? [e.roadGrade.center, ...e.roadGrade.edges].join(",") : "",
           e.gx,
           e.gz,
           e.spanX,

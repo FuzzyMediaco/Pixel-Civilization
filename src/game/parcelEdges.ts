@@ -4,7 +4,8 @@ import { SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
 import { FARM_ANCHOR_IDS,FARM_MODULE_IDS,SCHOOL_IDS } from "./expansionCatalog";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import type { RoadAccessKind } from "./roadTopology";
-import { getTerrainCell, roadPortOpen } from "./terrain";
+import { getTerrainCell, roadConnectionOpen, roadPortOpen } from "./terrain";
+import { getRoadGrade, sampleRoadGrade, type RoadGrade } from "./roadGrades";
 import type { GameState, PlacedElement } from "./simulation";
 
 export type LocalSide = "back" | "right" | "front" | "left";
@@ -12,6 +13,7 @@ export type EdgeOverride = "auto" | "open" | "closed";
 export type ParcelPose = Pick<PlacedElement, "defId" | "gx" | "gz" | "spanX" | "spanZ" | "rotation"> & {
   edgeOverrides?: Partial<Record<LocalSide, EdgeOverride>>;
   autoDrive?: {side:LocalSide;slot:number};
+  roadGrade?: RoadGrade;
 };
 export const PARCEL_SIDES: readonly LocalSide[] = ["back", "right", "front", "left"];
 const offsets = [[0,-1],[1,0],[0,1],[-1,0]] as const;
@@ -181,6 +183,9 @@ export function getParcelEdges(el: ParcelPose, occupancy: ReadonlyMap<string, Pl
       // An estate's rounded-off corner tiles are not part of it.
       if (el.defId === COURTYARD_VILLA_ID && !estateTileClaimed(el.spanX, el.spanZ, gx - el.gx, gz - el.gz)) continue;
       const n = occupancy.get(`${gx + dx},${gz + dz}`);
+      const other = n && ELEMENT_BY_ID[n.defId];
+      const hereGrade = def.isRoadNetwork ? el.roadGrade ?? occupancy.get(`${gx},${gz}`)?.roadGrade : undefined;
+      const thereGrade = other?.isRoadNetwork ? n?.roadGrade : undefined;
       const slot = slotAt(el,world,gx,gz);
       if (state) {
         const ground = getTerrainCell(state,gx,gz);
@@ -195,11 +200,14 @@ export function getParcelEdges(el: ParcelPose, occupancy: ReadonlyMap<string, Pl
           else if (flora.has(def.id)) kind = "habitat";
           if(kind) out.push({side,slot,kind,neighbor:adjacent.water==="salt" ? "sea" : "freshwater",flowing:adjacent.source>0});
         }
-        if(Math.abs(ground.elevation-adjacent.elevation)>1.25 && !ports.has(def.id) && !wetUtil.has(def.id) && !ports.has(n?.defId??"") && !wetUtil.has(n?.defId??"")) continue;
+        if (!hereGrade && !thereGrade && Math.abs(ground.elevation - adjacent.elevation) > 1.25 &&
+            !ports.has(def.id) && !wetUtil.has(def.id) && !ports.has(n?.defId ?? "") && !wetUtil.has(n?.defId ?? "")) continue;
       }
-      if (!n || n === el) continue;
-      const other = ELEMENT_BY_ID[n.defId], otherSide = localSide((world + 2) % 4, other?.isNetwork ? 0 : n.rotation);
-      if (!other || n.edgeOverrides?.[otherSide] === "closed") continue;
+      if (!n || n === el || !other) continue;
+      const otherSide = localSide((world + 2) % 4, other.isNetwork ? 0 : n.rotation);
+      if (n.edgeOverrides?.[otherSide] === "closed") continue;
+      if ((hereGrade || thereGrade) && def.isRoadNetwork && other.isRoadNetwork &&
+          !roadConnectionOpen(state, gx, gz, dx, dz, occupancy)) continue;
       let kind = joint(def, other, side, otherSide, normalized(n.rotation) === normalized(el.rotation),
         el.edgeOverrides?.[side] === "open" || n.edgeOverrides?.[otherSide] === "open");
       const otherSlot=slotAt(n,(world+2)%4,gx+dx,gz+dz);
@@ -212,30 +220,38 @@ export function getParcelEdges(el: ParcelPose, occupancy: ReadonlyMap<string, Pl
           if (acceptsDriveSlot(sitePose, s, sl)) return true;
           const prefSlot = sitePose.defId === "mansions" ? 0 : 1;
           const [px, pz] = cellBeyondEdge(sitePose, s, prefSlot);
-          const prefNeighbor = occupancy.get(`${px},${pz}`);
-          return !(prefNeighbor && ELEMENT_BY_ID[prefNeighbor.defId]?.isRoadNetwork);
+          const preferredRoad = occupancy.get(`${px},${pz}`);
+          if (!preferredRoad || !ELEMENT_BY_ID[preferredRoad.defId]?.isRoadNetwork) return true;
+          if (!state || !preferredRoad.roadGrade) return false;
+          const rx = px < sitePose.gx ? 1 : px >= sitePose.gx + sitePose.spanX ? -1 : 0;
+          const rz = pz < sitePose.gz ? 1 : pz >= sitePose.gz + sitePose.spanZ ? -1 : 0;
+          const pavement = sampleRoadGrade(preferredRoad.roadGrade, (rx + 1) * 0.5, (rz + 1) * 0.5);
+          return !roadPortOpen(state, px, pz, rx, rz) || Math.abs(getTerrainCell(state, px + rx, pz + rz).elevation - pavement) > 1.25;
         };
         if ((!def.isNetwork && !checkSlot(el, side, slot)) || (!other.isNetwork && !checkSlot(n, otherSide, otherSlot))) continue;
       }
-      let stairRise:number|undefined;
-      if ((kind==="drive" || kind==="freight" || kind==="bus") && (def.isRoadNetwork || other.isRoadNetwork)) {
-        const rx=def.isRoadNetwork?gx:gx+dx, rz=def.isRoadNetwork?gz:gz+dz;
-        const dirX=def.isRoadNetwork?dx:-dx, dirZ=def.isRoadNetwork?dz:-dz;
-        if(!roadPortOpen(state,rx,rz,dirX,dirZ))continue;
-        if(state){
-          const span=state.infrastructure?.spans[rx+","+rz];
-          const along=span?.axis==="x"?dirX:dirZ;
+      let stairRise: number | undefined;
+      const vehicleAccess = kind === "drive" || kind === "freight" || kind === "bus";
+      const walkToRoad = kind === "walk" && Boolean(def.isRoadNetwork) !== Boolean(other.isRoadNetwork);
+      if ((vehicleAccess || walkToRoad) && (def.isRoadNetwork || other.isRoadNetwork)) {
+        const rx = def.isRoadNetwork ? gx : gx + dx, rz = def.isRoadNetwork ? gz : gz + dz;
+        const dirX = def.isRoadNetwork ? dx : -dx, dirZ = def.isRoadNetwork ? dz : -dz;
+        const grade = hereGrade ?? thereGrade ?? (state && getRoadGrade(state, rx, rz, occupancy));
+        if ((vehicleAccess || grade) && !roadPortOpen(state, rx, rz, dirX, dirZ)) continue;
+        if (state && (vehicleAccess || grade)) {
+          const span = state.infrastructure?.spans[rx + "," + rz];
+          const along = span?.axis === "x" ? dirX : dirZ;
           // A bridge's outer landing may meet a gate. Its suspended edges and steep inner ramp cannot.
-          const roadHeight=span ? (along===span.direction ? span.endHeight : span.startHeight) :
-            getTerrainCell(state,rx,rz).elevation;
-          if(span && (!span.ramp || !along || roadHeight>Math.min(span.startHeight,span.endHeight)+.05))continue;
-          const siteHeight=getTerrainCell(state,rx+dirX,rz+dirZ).elevation;
-          const rise=siteHeight-roadHeight;
-          if(Math.abs(rise)>1.25){
-            const siteDef=def.isRoadNetwork?other:def;
-            if(!(wetUtil.has(siteDef.id)||ports.has(siteDef.id)) || Math.abs(rise)>3)continue;
-            kind="walk";
-            stairRise=def.isRoadNetwork?rise:-rise;
+          const roadHeight = span ? (along === span.direction ? span.endHeight : span.startHeight) :
+            grade ? sampleRoadGrade(grade, (dirX + 1) * 0.5, (dirZ + 1) * 0.5) : getTerrainCell(state, rx, rz).elevation;
+          if (span && (!span.ramp || !along || roadHeight > Math.min(span.startHeight, span.endHeight) + 0.05)) continue;
+          const siteHeight = getTerrainCell(state, rx + dirX, rz + dirZ).elevation;
+          const rise = siteHeight - roadHeight;
+          if (Math.abs(rise) > 1.25) {
+            const siteDef = def.isRoadNetwork ? other : def;
+            if (!(wetUtil.has(siteDef.id) || ports.has(siteDef.id)) || Math.abs(rise) > 3) continue;
+            kind = "walk";
+            stairRise = def.isRoadNetwork ? rise : -rise;
           }
         }
       }
@@ -273,7 +289,7 @@ export function getParcelEffectSummary(edges: readonly ParcelEdge[]) {
 
 /** Prefer a compatible existing edge, preserve the selected rotation on ties. */
 export function autoFrontageRotation(def: CivElementDef, gx: number, gz: number, sx: number, sz: number,
-  preferred: number, occupancy: ReadonlyMap<string, PlacedElement>, fits?: (w:number,h:number)=>boolean): number {
+  preferred: number, occupancy: ReadonlyMap<string, PlacedElement>, fits?: (w:number,h:number)=>boolean, state?: GameState): number {
   if (def.isNetwork || def.passiveNature || def.domain !== "land") return preferred;
   let best = preferred, bestScore = 0;
   for (let turn = 0; turn < 4; turn++) {
@@ -284,7 +300,7 @@ export function autoFrontageRotation(def: CivElementDef, gx: number, gz: number,
       if (occupancy.has(`${x},${z}`)) overlapping = true;
     }
     if (overlapping) continue;
-    const score = getParcelEdges(candidate, occupancy).reduce((sum,e) => sum + (
+    const score = getParcelEdges(candidate, occupancy, state).reduce((sum,e) => sum + (
       e.kind==="drive" || e.kind==="freight" || e.kind==="bus" ? 18 : e.kind === "party" || e.kind === "platform" || (def.id==="atms" && e.kind==="arcade") ? 6 : e.kind === "garden" ? 3 : e.kind === "walk" ? 2 : e.kind==="arcade" ? 1 : 0),0);
     if (score > bestScore && (!fits || fits(candidate.spanX,candidate.spanZ))) {best = r; bestScore = score;}
   }
@@ -330,7 +346,7 @@ export interface RoadSiteAccess {
 
 /** The same physical curb cuts feed the road model, daily traffic and the placement ghost. */
 export function roadSiteAccess(
-  road: Pick<ParcelPose,"defId" | "gx" | "gz" | "edgeOverrides">,
+  road: Pick<ParcelPose,"defId" | "gx" | "gz" | "edgeOverrides" | "roadGrade">,
   occupancy: ReadonlyMap<string,PlacedElement>,
   state?: GameState,
 ): RoadSiteAccess[] {
