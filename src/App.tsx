@@ -1385,14 +1385,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         setGraphicsAttempt(null);
       }
     };
-    const onGraphicsContextLost = () => {
+    const onGraphicsContextLost = (statusMessage?: string) => {
       if (!active || retired) return;
       rememberView();
+      console.warn("Island WebGL context lost", {
+        width: canvas.width, height: canvas.height, sites: stateRef.current.elements.length,
+        status: statusMessage?.slice(0, 160),
+      });
       setGraphicsDetail("Reconnecting to the graphics device.");
       setGraphicsPhase("recovering");
       startDeadline(6_000, () => onGraphicsFailure("WebGL context did not restore in the foreground"));
     };
     document.addEventListener("visibilitychange", updateDeadline);
+    startDeadline(20_000, () => onGraphicsFailure("3D did not produce a first frame in the foreground"));
     try {
       world = new PixelWorldRenderer(canvas, stateRef.current, {
         onGraphicsFailure,
@@ -1443,7 +1448,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (ringObserverRef.current) world.setSelectionRingObserver(ringObserverRef.current);
       restoreIslandView(stateRef.current, graphicsCamera.current ?? stateRef.current.cameraView);
       (window as unknown as { __pixelWorld?: PixelWorldRenderer }).__pixelWorld = world;
-      startDeadline(20_000, () => onGraphicsFailure("3D did not produce a first frame in the foreground"));
     } catch (error) {
       onGraphicsFailure(error);
     }
