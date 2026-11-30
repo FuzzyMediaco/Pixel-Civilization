@@ -5,7 +5,8 @@ import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, ty
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, stageForCityCapability, transfer } from "./cityEconomy";
-import { brushDab } from "./brushEngine";
+import { SculptSession, type SculptTile } from "./sculptEngine";
+export { SculptSession } from "./sculptEngine";
 import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
@@ -25,6 +26,9 @@ import {
   syncTileCellFromVoxels,
   writeVoxelEditsToState,
   sampleVoxelColumn,
+  voxelArchClearance,
+  VOXELS_PER_TILE,
+  type VoxelColumnEdit,
   type VoxelCoord,
   type VoxelTilePatch,
 } from "./voxelTerrain";
@@ -140,6 +144,7 @@ export interface InfrastructureTool {
     | "hill"
     | "cliff"
     | "terrace"
+    | "arch"
     | "aqueduct"
     | "bridge"
     | "street"
@@ -338,6 +343,7 @@ export const TOOL_STAGES: Record<InfrastructureTool["kind"], number> = {
   hill: 4,
   cliff: 6,
   terrace: 6,
+  arch: 12,
   aqueduct: 6,
   bridge: 6,
   street: 2,
@@ -488,6 +494,7 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
   let points = interpolate(input, tool.kind === "bridge");
   const fail = (reason: string): WorksPreview => ({ valid: false, reason, cost: 0, points, affected: [] });
   if (!points.length) return fail("Choose a tile.");
+  if (tool.kind === "arch") return fail("Switch to 3D to draw a natural arch.");
   if (tool.kind === "street" && tool.lanes && ![2, 4, 6, 8,10,12].includes(tool.lanes))
     return fail("Choose an even total of 2 to 12 lanes.");
   const lockedStage = toolStageAccess(state, tool);
@@ -575,6 +582,8 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
       if(reason)return fail(reason);
     }
     if (tool.kind === "bridge" || tool.kind === "interchange") {
+      const clearance = voxelArchClearance(state, p.gx, p.gz, surfaceAt(state, p.gx, p.gz));
+      if (clearance < (tool.height ?? 2) + 2) return fail("The rock arch leaves too little room for the deck.");
       if (span && selectedSpan?.run !== span.run)
         return fail("An existing crossing occupies this cell. Inspect it to change its deck.");
       if (tool.kind === "interchange" && getTerrainCell(state, p.gx, p.gz).depth > 0.1)
@@ -604,7 +613,10 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
     } else if (tool.kind === "aqueduct") {
       if (def && !def.isNetwork && !def.passiveNature && !sourceIds.has(def.id) && !receiverIds.has(def.id))
         return fail("Aqueducts arch over roads, rails, water and parks, but not over buildings.");
-      if (span && span.deck + 0.8 >= (ductHeights.get(k) ?? conduitHeight(state, p, tool)))
+      const height = ductHeights.get(k) ?? conduitHeight(state, p, tool);
+      if (voxelArchClearance(state, p.gx, p.gz, height) < 0.9)
+        return fail("The channel would intersect a rock arch.");
+      if (span && span.deck + 0.8 >= height)
         return fail("Choose higher aqueduct supports to clear the bridge.");
     } else if (
       isTerrain(tool) &&
@@ -963,7 +975,7 @@ function fillExcavations(state: GameState, before: Map<string, Change>) {
         kind: depth > 0.65 ? "water" : depth ? "coast" : "land",
       };
       const [gx, gz] = k.split(",").map(Number);
-      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k]);
+      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k], { level, water: "fresh" });
     }
   }
 }
@@ -1047,7 +1059,10 @@ function accountCoastalWater(state: GameState, before: Map<string, Change>) {
         kind: depth > 0.65 ? "water" : depth > 0 ? "coast" : "land",
       };
       const [gx, gz] = k.split(",").map(Number);
-      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k]);
+      // A flowing river keeps the fall the brush gave it, column by column; one level per tile would leave steps and dry gaps.
+      if (freshReach && !Number.isFinite(impounded)) continue;
+      // A shore tile averages out as dry land; its low columns still belong to this water.
+      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k], { level: localLevel, water: ocean && !freshReach ? "salt" : "fresh" });
       if (i.voxels?.[k]?.beach?.length) syncTileCellFromVoxels(state, gx, gz);
     }
   }
@@ -1375,7 +1390,7 @@ export function redoInfrastructure(state: GameState): boolean {
   const i = state.infrastructure,
     edit = i?.redo?.at(-1);
   if (!i || !edit) return false;
-  if (edit.cost > state.money && buildingCharges(state)) return false;
+  if (edit.cost > 0 && edit.cost > state.money) return false;
   for (const c of edit.after) restore(i, c);
   transfer(state, "treasury", "outside", edit.cost, "Public works");
   i.redo!.pop();
@@ -1399,102 +1414,109 @@ export function recordInfrastructureEdit(state: GameState, keys: Iterable<string
   changed(i, true);
 }
 
-/** Merge the newest `count` undo entries into one, so a whole sculpting gesture undoes in one step. */
-export function mergeRecentInfrastructureEdits(state: GameState, count: number): void {
-  const undo = state.infrastructure?.undo;
-  if (!undo || count < 2 || undo.length < count) return;
-  const parts = undo.splice(undo.length - count, count);
-  const before = new Map<string, Change>(), after = new Map<string, Change>();
-  for (const part of parts) {
-    for (const c of part.before) if (!before.has(c.key)) before.set(c.key, c);
-    for (const c of part.after) after.set(c.key, c);
-  }
-  undo.push({
-    before: [...before.values()],
-    after: [...before.keys()].map((k) => after.get(k)!),
-    removed: parts.flatMap((p) => p.removed),
-    added: parts.flatMap((p) => p.added),
-    cost: parts.reduce((sum, p) => sum + p.cost, 0),
-  });
-}
-
 // ---------- Live sculpting ----------
 
-export interface SculptGesture {
-  tool: InfrastructureTool;
-  before: Map<string, Change>;
-  charged: Set<string>;
-  carry: Map<string, number>;
-  anchor: number;
-  cost: number;
-  dabs: number;
-  /** Why the brush stopped (out of money), if it did. */
-  stopped?: string;
-}
-
 /** The price of sculpting one tile with this tool, as charged by a classic stroke. */
-const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
+export const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
 
-/** Start a brush gesture at a voxel, or explain why the tool can't be used here yet. */
-export function beginSculptGesture(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptGesture | { reason: string } {
+function sculptToolRestriction(state: GameState, tool: InfrastructureTool): string | undefined {
   const stage = toolStageAccess(state, tool);
-  if (stage) return { reason: "Unlocks at Stage " + stage };
-  const s = sampleVoxelColumn(state, vx, vz);
-  const t = { ...tool };
-  if (["pond", "lake", "river", "canal", "spring"].includes(t.kind) && t.waterLevel === undefined)
-    t.waterLevel = s.depth > 0 ? s.waterLevel : Math.max(SEA, s.elevation - 0.25);
-  ensureInfrastructure(state);
-  return { tool: t, before: new Map(), charged: new Set(), carry: new Map(), anchor: s.elevation, cost: 0, dabs: 0 };
+  if (stage) return "Unlocks at Stage " + stage;
 }
 
-/** Apply one dab of the brush along `path` (voxel centres). Returns false once the brush has stopped. */
-export function sculptDab(state: GameState, g: SculptGesture, path: VoxelCoord[], stamp = false): boolean {
-  if (g.stopped || !path.length) return false;
-  const i = ensureInfrastructure(state);
+function sculptTileLocks(state: GameState) {
+  const i = state.infrastructure;
   const occ = buildOccupancyMap(state.elements);
-  const locked = (k: string) => {
-    if (i.spans[k] || i.conduits[k]) return true;
-    const el = occ.get(k);
+  return (key: string) => {
+    if (i?.spans[key] || i?.conduits[key] || i?.cells[key]?.gate) return true;
+    const [gx, gz] = key.split(",").map(Number);
+    if (shoulderAt(gx, gz, occ)) return true;
+    const el = occ.get(key);
     return Boolean(el && !ELEMENT_BY_ID[el.defId]?.passiveNature);
   };
-  const edits = brushDab(state, g.tool, path, { carry: g.carry, anchor: g.anchor, stamp, locked });
-  if (!edits.length) return true;
-  const tiles = new Set(edits.map((e) => e.tileKey));
-  const fresh = [...tiles].filter((k) => !g.charged.has(k));
-  const cost = buildingCharges(state) ? Math.ceil(fresh.length * sculptTileCost(g.tool)) : 0;
-  if (cost > state.money) {
-    g.stopped = "Not enough money to keep sculpting";
-    return false;
-  }
-  for (const k of tiles) if (!g.before.has(k)) g.before.set(k, capture(i, k));
-  for (const k of fresh) g.charged.add(k);
-  const meta: Partial<Pick<TerrainCell, "form" | "source" | "excavated">> = {};
-  if (g.tool.kind === "lower" || g.tool.kind === "canyon" || g.tool.kind === "valley") meta.excavated = true;
-  if (g.tool.kind === "spring") meta.source = g.tool.flow ?? 12;
-  else if (g.tool.kind === "river") meta.source = g.tool.flow ?? 4;
-  writeVoxelEditsToState(state, edits, meta);
-  if (cost) transfer(state, "treasury", "outside", cost, "Public works");
-  g.cost += cost;
-  g.dabs++;
-  changed(i, true);
-  return true;
 }
 
-/** Finish a gesture: settle any water it opened and record it as one undo step. */
-export function endSculptGesture(state: GameState, g: SculptGesture): void {
-  if (!g.before.size) return;
+/**
+ * Start a brush gesture at a column, or explain why the tool can't be used here yet.
+ * The session works on its own copy of the ground; nothing in `state` changes until commitSculpt.
+ */
+export function beginSculpt(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptSession | { reason: string } {
+  const reason = sculptToolRestriction(state, tool);
+  if (reason) return { reason };
+  return new SculptSession(state, tool, vx, vz, { locked: sculptTileLocks(state) });
+}
+
+function affordableSculptTiles(state: GameState, tool: InfrastructureTool): number {
+  if (!buildingCharges(state)) return Infinity;
+  return Math.max(0, Math.floor(Math.floor(state.money) / sculptTileCost(tool)));
+}
+
+/** Extend the working preview only while the changed footprint fits the current treasury. */
+export function dabSculpt(state: GameState, session: SculptSession, path: readonly VoxelCoord[], dt: number): SculptTile[] {
+  return session.dab(path, dt, affordableSculptTiles(state, session.tool));
+}
+
+/** What a gesture has cost so far: a set price for each tile it has changed, nothing where building is free. */
+export function sculptCost(state: GameState, session: SculptSession): number {
+  return buildingCharges(state) ? Math.ceil(session.tileCount * sculptTileCost(session.tool)) : 0;
+}
+
+/**
+ * Write a finished gesture into the city as one undo step.
+ * Returns what it cost, or -1 when the gesture changed nothing.
+ */
+export function commitSculpt(state: GameState, session: SculptSession): number {
+  if (!session.tileCount) return -1;
+  const limit = affordableSculptTiles(state, session.tool);
+  const restriction = sculptToolRestriction(state, session.tool);
+  if (restriction || session.tileCount > limit || !session.canCommitTo(state)) {
+    session.commitError = restriction ?? (session.tileCount > limit
+      ? "Not enough money to finish sculpting"
+      : "The ground changed while sculpting. Try again.");
+    return -1;
+  }
+  session.settle(limit);
+  const locked = sculptTileLocks(state);
+  if ([...session.changedTiles].some((tile) => locked(tile.key))) {
+    session.commitError = "Part of the ground is now occupied. Try again.";
+    return -1;
+  }
+  const cost = sculptCost(state, session);
   const i = ensureInfrastructure(state);
-  accountCoastalWater(state, g.before);
+  const edits: VoxelColumnEdit[] = [];
+  const before = new Map<string, Change>();
+  for (const t of session.changedTiles) {
+    // A tile saved at tile resolution has no columns of its own yet: give it all of them.
+    const whole = !i.voxels?.[t.key] && Boolean(i.cells[t.key]);
+    const cols = session.columnsToWrite(t, whole);
+    if (!cols.length) continue;
+    before.set(t.key, capture(i, t.key));
+    for (const { idx, col } of cols)
+      edits.push({ vx: t.gx * VOXELS_PER_TILE + (idx % VOXELS_PER_TILE), vz: t.gz * VOXELS_PER_TILE + Math.floor(idx / VOXELS_PER_TILE), gx: t.gx, gz: t.gz, idx, tileKey: t.key, col });
+  }
+  if (!edits.length) return -1;
+  const kind = session.kind;
+  const base: Partial<Pick<TerrainCell, "form" | "source" | "flowDir" | "excavated">> = {};
+  if (kind === "lower" || kind === "canyon" || kind === "valley") base.excavated = true;
+  if (kind === "spring") base.source = session.tool.flow ?? 12;
+  else if (kind === "river") base.source = session.tool.flow ?? 4;
+  writeVoxelEditsToState(state, edits, (tk) => {
+    const dir = session.course.get(tk);
+    return dir === undefined ? base : { ...base, flowDir: dir };
+  });
+  accountCoastalWater(state, before);
+  if (cost) transfer(state, "treasury", "outside", cost, "Public works");
   i.undo.push({
-    before: [...g.before.values()],
-    after: [...g.before.keys()].map((k) => capture(i, k)),
+    before: [...before.values()],
+    after: [...before.keys()].map((k) => capture(i, k)),
     removed: [],
     added: [],
-    cost: g.cost,
+    cost,
   });
   if (i.undo.length > UNDO_DEPTH) i.undo.shift();
   i.redo = [];
   changed(i, true);
+  return cost;
 }
 
 // ---------- Aqueduct runs ----------
@@ -1818,6 +1840,11 @@ export function buildWaterNavigation(state: GameState) {
     if (duct && duct.height - 0.45 - w.level < clearance) {
       clearance = duct.height - 0.45 - w.level;
       blockedBy = "aqueduct:" + k;
+    }
+    const archClearance = w.depth > 0 ? voxelArchClearance(state, x, z, w.level) : Infinity;
+    if (archClearance < clearance) {
+      clearance = archClearance;
+      blockedBy = "rock-arch:" + k;
     }
     const value = {
       ...w,

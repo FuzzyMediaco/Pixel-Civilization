@@ -27,7 +27,7 @@ export const COURSE: Lesson[] = [
     image:"scenes/round2-phone-money.webp", alt:"The Money panel shows cash flow and city accounts",
     tool:"Build Business", action:{element:"businesses",at:[1,1]}, prep:[{element:"roads",at:[0,0]},{element:"roads",at:[1,0]},{element:"house",at:[0,1]}], elements:["businesses","grocery_store","farms"], reference:"city" },
   { id:"ridge", title:"Sculpt land at the right scale", goal:"Raise a ridge and compare its elevation with the surrounding land.",
-    coach:"Shape big slopes first, then use small brushes to refine the edges. Inspect the height before placing road approaches. Leave space for gentler grades.",
+    coach:"Tap Mountain for one peak or drag for a ridge. For a natural arch, open Shapes → Arch and drag from one foot to the other. To make dunes, paint the ground Sand, then tap or drag Hill over it. Finish slopes with a smaller brush and leave room for gentle road approaches.",
     image:"works/tool-gallery-land.webp", alt:"Land sculpting tools grouped by the changes they make",
     tool:"Sculpt Mountain Ridge", action:{tool:{kind:"mountain",radius:1},at:[0,0]}, elements:["hills","mountains","canyons"], reference:"works" },
   { id:"river", title:"Shape waterways and shorelines", goal:"Cut a continuous channel across three cells.",
