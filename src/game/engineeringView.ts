@@ -1,4 +1,4 @@
-import { aqueductBayAt } from "./aqueductScene";
+import { aqueductBayAt, aqueductRoadCrossing } from "./aqueductScene";
 import type { EraKey } from "./eraStyles";
 import { sharesOceanSurface } from "./coastline";
 import { OceanColumnMask, OCEAN_MASK_MIXED } from "./oceanColumnMask";
@@ -804,7 +804,7 @@ export class EngineeringView {
       "|" +
       Object.keys(infra?.voxels ?? {}).length +
       "|" +
-      state.elements.map((e) => [e.id, e.defId, e.gx, e.gz, e.level, e.variant, e.disrepair, e.onFire].join("/")).join(";") +
+      state.elements.map((e) => [e.id, e.defId, e.gx, e.gz, e.level, e.variant, e.disrepair, e.onFire, e.roadAxis, e.roadGrade && JSON.stringify(e.roadGrade)].join("/")).join(";") +
       "|" +
       state.weather +
       "|" +
@@ -839,13 +839,15 @@ export class EngineeringView {
         dx, dz, phase: (gx * 7 + gz * 5) * 0.14,
       });
     }
-    for (const [k, duct] of Object.entries(infra.conduits)) {
+    const ducts = Object.entries(infra.conduits);
+    const roadOccupancy = ducts.length ? buildOccupancyMap(state.elements) : undefined;
+    for (const [k, duct] of ducts) {
       const [gx, gz] = k.split(",").map(Number),
         cx = gx * 4 + 2,
         cz = gz * 4 + 2,
         h = duct.height,
         r = hydro.runs.get(k)!;
-      const bay = aqueductBayAt(state, gx, gz, era, r.filled)!;
+      const bay = aqueductBayAt(state, gx, gz, era, r.filled, roadOccupancy)!;
       buildAqueductBay(solid, bay);
       for (let side = 0; side < 4; side++) {
         const [dx, dz] = DIRECTIONS[side];
@@ -1190,6 +1192,7 @@ export class EngineeringView {
 
     if (tool?.kind === "aqueduct" && plan.aqueduct) {
       const planned = plan.aqueduct;
+      const roadOccupancy = buildOccupancyMap(state.elements);
       const ducts = state.infrastructure?.conduits;
       const ghost = {
         box(x: number, y: number, z: number, width: number, height: number, depth: number) {
@@ -1208,6 +1211,7 @@ export class EngineeringView {
           return planned.changes.get(key) ?? ducts?.[key];
         });
         buildAqueductBay(ghost, {
+          ...aqueductRoadCrossing(state,gx,gz,ports,height,roadOccupancy),
           x: (gx + .5) * TILE_SIZE,
           z: (gz + .5) * TILE_SIZE,
           ground: getTerrainCell(state, gx, gz).elevation,
