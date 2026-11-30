@@ -4261,7 +4261,8 @@ fieldset.ui-transit-fields {
 .ui-sculptbar .ui-sb-hint.is-bad { background: #6b221be6; }
 .ui-sb-tools, .ui-sb-drawer { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .ui-sb-tools::-webkit-scrollbar, .ui-sb-drawer::-webkit-scrollbar { display: none; }
-.ui-sb-drawer { padding: 4px; border-radius: 10px; background: var(--ui-leaf); }
+.ui-sb-drawer { padding: 4px; border-radius: 10px; background: var(--ui-leaf); flex-wrap: wrap; overflow: visible; }
+.ui-sb-drawer .ui-sb-tool { flex: 1 0 54px; }
 .ui-sb-tool { position: relative; flex: 1 0 44px; min-width: 44px; height: 48px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 2px; border: 0; border-radius: 10px; background: transparent; color: var(--ui-green); font: 600 11px/1 var(--ui-font); cursor: pointer; }
 .ui-sb-tool span { color: var(--ui-ink); white-space: nowrap; }
 .ui-sb-tool.is-on { background: var(--ui-green); color: #fff; }
@@ -4338,3 +4339,4 @@ fieldset.ui-transit-fields {
 .ui-bulkbar2 .ui-sb-seg button { padding: 0 9px; }
 @media (max-width: 380px) { .ui-bulkbar2 .ui-sb-seg button { padding: 0 6px; } .ui-bulk-count { font-size: 0; } .ui-bulk-count b { font-size: 15px; } }
 .ui-placebar.ui-bulkbar2 { max-width: 640px; }
+.ui-sb-cost.is-live { color: var(--ui-green); }

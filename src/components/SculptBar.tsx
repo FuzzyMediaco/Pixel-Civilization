@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import {
   AlignVerticalJustifyEnd, ArrowDown, ArrowUp, ChartNoAxesColumnIncreasing, Check, ChevronUp, CircleDot, Columns3, Droplet,
   Droplets, Ellipsis, FoldVertical, LandPlot, Lock, Minus, Mountain, MountainSnow, Paintbrush, Redo2, Slash, Sparkle,
-  Sparkles, Spline, Undo2, Waves,
+  Rainbow, Sparkles, Spline, Undo2, Waves,
 } from "lucide-react";
 import { brushMetres, BRUSH_SIZES, LAND_TOOLS, landTool, landToolFor, type BrushSettings, type LandKind } from "../game/sculptTools";
 import { requiredToolStage, type Material } from "../game/terrain";
@@ -11,7 +11,7 @@ import type { GameState } from "../game/simulation";
 
 const ICONS: Record<string, typeof ArrowUp> = {
   ArrowUp, ArrowDown, Waves, Minus, Paintbrush, MountainSnow, CircleDot, FoldVertical, Slash, AlignVerticalJustifyEnd,
-  ChartNoAxesColumnIncreasing, Sparkles, LandPlot, Droplet, Droplets, Spline, Columns3, Sparkle,
+  ChartNoAxesColumnIncreasing, Sparkles, LandPlot, Droplet, Droplets, Spline, Columns3, Sparkle, Rainbow,
 };
 const SWATCHES: { id: Material; label: string; hex: string }[] = [
   { id: "grass", label: "Grass", hex: "#81b561" },
@@ -30,13 +30,13 @@ export function sculptLockStage(state: GameState, kind: LandKind, brush: BrushSe
 }
 
 export function SculptBar({
-  state, kind, brush, dragging, runningCost, perTile, canUndo, canRedo, notice,
+  state, kind, brush, runningCost, perTile, canUndo, canRedo, notice,
   onKind, onBrush, onUndo, onRedo, onDone, onAdvanced, onNotice,
 }: {
   state: GameState;
   kind: LandKind;
   brush: BrushSettings;
-  dragging: boolean;
+  /** What the stroke in progress has cost so far; 0 between strokes. */
   runningCost: number;
   /** Price per tile outside God mode; 0 when sculpting is free. */
   perTile: number;
@@ -79,17 +79,6 @@ export function SculptBar({
       </button>
     );
   };
-  if (dragging) {
-    const Icon = ICONS[current?.icon ?? ""] ?? Mountain;
-    return (
-      <div className="ui-placebar ui-sb-mini" role="status" aria-live="polite">
-        <Icon size={15} aria-hidden="true" />
-        <b>{current?.label}</b>
-        <span>{BRUSH_SIZES.find((s) => s.id === brush.size)?.label}</span>
-        {perTile > 0 && <span className="ui-sb-cost">${runningCost.toLocaleString()}</span>}
-      </div>
-    );
-  }
   const main = LAND_TOOLS.filter((t) => t.group === "main");
   const drawerTools = drawer ? LAND_TOOLS.filter((t) => t.group === drawer) : [];
   return (
@@ -149,7 +138,11 @@ export function SculptBar({
             {[1, 2, 3].map((n) => <i key={n} className={n <= brush.strength ? "is-on" : ""} />)}
           </button>
           <span className="ui-sb-grow" />
-          {perTile > 0 && <span className="ui-sb-cost" title={"Sculpting costs $" + perTile + " per tile"}>${perTile}/tile</span>}
+          {perTile > 0 && (
+            <span className={"ui-sb-cost" + (runningCost > 0 ? " is-live" : "")} title={"Sculpting costs $" + perTile + " per tile"} aria-live="polite">
+              {runningCost > 0 ? "$" + runningCost.toLocaleString() : "$" + perTile + "/tile"}
+            </span>
+          )}
           <button type="button" className="ui-sb-icon" aria-label="Undo" disabled={!canUndo} onClick={onUndo}><Undo2 size={16} /></button>
           <button type="button" className="ui-sb-icon" aria-label="Redo" disabled={!canRedo} onClick={onRedo}><Redo2 size={16} /></button>
           {onAdvanced && <button type="button" className="ui-sb-icon" aria-label="Advanced tools" onClick={onAdvanced}><Ellipsis size={16} /></button>}

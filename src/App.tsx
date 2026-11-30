@@ -16,7 +16,7 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculptGesture, sculptDab, endSculptGesture, aqueductRunAt, aqueductRunInfo, shiftAqueductRun, styleAqueductRun, removeAqueductRun, type GridPoint, type InfrastructureTool, type SculptGesture } from "./game/terrain";
+import { applyInfrastructureStroke, applyLandformPlacement, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, commitSculpt, sculptCost, aqueductRunAt, aqueductRunInfo, shiftAqueductRun, styleAqueductRun, removeAqueductRun, type GridPoint, type InfrastructureTool, type SculptSession } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { AqueductCard, AQUEDUCT_STONES } from "./components/AqueductCard";
@@ -470,8 +470,9 @@ export const App: React.FC = () => {
   const [sculptKind,setSculptKind]=useState<LandKind>("raise");
   const [sculptDrag,setSculptDrag]=useState<{cost:number}|null>(null);
   const [sculptNotice,setSculptNotice]=useState<{text:string;bad?:boolean}|undefined>();
-  const liveSculpt=useRef<{draft:GameState;g:SculptGesture}|null>(null);
-  const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],stamp:boolean)=>void;end:()=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
+  const liveSculpt=useRef<SculptSession|null>(null);
+  const sculptCostShown=useRef(0);
+  const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],dt:number)=>void;end:(cancelled:boolean)=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
   const [aqueductKeys,setAqueductKeys]=useState<string[]|null>(null);
   const openSculptRef=useRef<()=>void>(()=>{});
   const [pendingRoadStroke, setPendingRoadStroke] = useState<PendingNetworkStroke | null>(null);
@@ -1258,8 +1259,8 @@ export const App: React.FC = () => {
         },
         onInfrastructureStroke: (tool,points)=>setPendingWorks({tool:{...tool},points:points.map(p=>({...p}))}),
         onSculptStart: (vx,vz)=>sculptHandlers.current?.start(vx,vz) ?? false,
-        onSculptDab: (path,stamp)=>sculptHandlers.current?.dab(path,stamp),
-        onSculptEnd: ()=>sculptHandlers.current?.end(),
+        onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
+        onSculptEnd: (cancelled)=>sculptHandlers.current?.end(cancelled),
         onSelectAqueduct: (gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false,
       }, recovering3D);
       rendererRef.current = world;
@@ -2134,38 +2135,39 @@ export const App: React.FC = () => {
   };
   openSculptRef.current=openSculpt;
   sculptHandlers.current={
+    // A gesture works on its own copy of the ground and is drawn straight from it; the city is written once, at the end.
     start:(vx,vz)=>{
       const tool=worksToolRef.current,cur=stateRef.current;
       if(!tool?.live||cur.gameOver)return false;
-      // Voxel patches are copied on write, so the working copy shares them: only tiles the brush touches redraw.
-      const draft=cloneEditableGameState(cur);
-      const g=beginSculptGesture(draft,tool,vx,vz);
-      if("reason" in g){setSculptNotice({text:g.reason,bad:true});return false;}
-      liveSculpt.current={draft,g};
-      setSculptDrag({cost:0});
+      const session=beginSculpt(cur,tool,vx,vz);
+      if("reason" in session){setSculptNotice({text:session.reason,bad:true});return false;}
+      liveSculpt.current=session;
+      sculptCostShown.current=0;
       return true;
     },
-    dab:(path,stamp)=>{
-      const live=liveSculpt.current;
-      if(!live)return;
-      const went=sculptDab(live.draft,live.g,path,stamp);
-      if(!went&&live.g.stopped)setSculptNotice({text:live.g.stopped,bad:true});
-      rendererRef.current?.previewTerrain(live.draft);
-      setSculptDrag({cost:live.g.cost});
+    dab:(path,dt)=>{
+      const session=liveSculpt.current;
+      if(!session)return;
+      const dirty=session.dab(path,dt);
+      if(dirty.length)rendererRef.current?.previewSculpt(session,dirty);
+      const cur=stateRef.current,cost=sculptCost(cur,session);
+      if(cost>cur.money&&!session.stopped){session.stopped="Not enough money to keep sculpting";setSculptNotice({text:session.stopped,bad:true});}
+      // The bar only redraws when the price changes, never once per dab.
+      if(cost!==sculptCostShown.current){sculptCostShown.current=cost;setSculptDrag({cost});}
     },
-    end:()=>{
-      const live=liveSculpt.current;
+    end:(cancelled)=>{
+      const session=liveSculpt.current;
       liveSculpt.current=null;
-      setSculptDrag(null);
-      if(!live)return;
-      endSculptGesture(live.draft,live.g);
-      if(!live.g.before.size)return;
+      if(sculptCostShown.current){sculptCostShown.current=0;setSculptDrag(null);}
+      const world=rendererRef.current;
+      world?.endSculptPreview();
+      if(!session||cancelled||!session.changedTiles.size)return;
       commitState(d=>{
-        d.infrastructure=live.draft.infrastructure;
-        if(live.g.cost)transfer(d,"treasury","outside",live.g.cost,"Public works");
-        recomputeConnectivityAndMetrics(d);
+        if(commitSculpt(d,session)>=0)recomputeConnectivityAndMetrics(d);
       });
-      if(!live.g.stopped)setSculptNotice(undefined);
+      // Draw the finished ground in the same frame the preview goes away.
+      world?.syncState(stateRef.current,selectedIdsRef.current);
+      if(!session.stopped)setSculptNotice(undefined);
     },
     aqueduct:(gx,gz)=>{
       if(worksToolRef.current||bulkSelectMode)return false;
@@ -2862,7 +2864,7 @@ export const App: React.FC = () => {
         <Button label="Cancel" onClick={()=>setBrush(idleBrush)}/>
       </PlacementBar>}
       {worksTool?.live&&!pendingWorks&&sheet!=="sculpt"&&(
-        <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} dragging={!!sculptDrag} runningCost={sculptDrag?.cost??0}
+        <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} runningCost={sculptDrag?.cost??0}
           perTile={buildingCharges(gameState)?3+2*(worksTool.depth??1):0}
           canUndo={Boolean(gameState.infrastructure?.undo.length)} canRedo={canRedoInfrastructure(gameState)} notice={sculptNotice}
           onKind={k=>armSculpt(k,sculptBrush)} onBrush={setBrushPart}
@@ -3041,11 +3043,11 @@ export const App: React.FC = () => {
                 const tool = landToolFor(toolId, sculptBrush);
                 const vx = gx * VOXELS_PER_TILE + 8, vz = gz * VOXELS_PER_TILE + 8;
                 editCity((st) => {
-                  const g = beginSculptGesture(st, tool, vx, vz);
-                  if ("reason" in g) return;
-                  sculptDab(st, g, [{ vx, vz }], true);
-                  endSculptGesture(st, g);
-                  if (g.stopped) pushToast(st, "alert", "Sculpt", g.stopped);
+                  const session = beginSculpt(st, tool, vx, vz);
+                  if ("reason" in session) return;
+                  session.dab([{ vx, vz }], 0.1);
+                  if (sculptCost(st, session) > st.money) { pushToast(st, "alert", "Sculpt", "Not enough money for that."); return; }
+                  commitSculpt(st, session);
                 });
               }
               setSculptNotice({ text: landTool(toolId)?.hint ?? "" });

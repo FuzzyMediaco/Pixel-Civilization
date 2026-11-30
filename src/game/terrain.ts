@@ -5,7 +5,8 @@ import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, ty
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, transfer } from "./cityEconomy";
-import { brushDab } from "./brushEngine";
+import { SculptSession } from "./sculptEngine";
+export { SculptSession } from "./sculptEngine";
 import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
@@ -25,6 +26,8 @@ import {
   syncTileCellFromVoxels,
   writeVoxelEditsToState,
   sampleVoxelColumn,
+  VOXELS_PER_TILE,
+  type VoxelColumnEdit,
   type VoxelCoord,
   type VoxelTilePatch,
 } from "./voxelTerrain";
@@ -140,6 +143,7 @@ export interface InfrastructureTool {
     | "hill"
     | "cliff"
     | "terrace"
+    | "arch"
     | "aqueduct"
     | "bridge"
     | "street"
@@ -338,6 +342,7 @@ export const TOOL_STAGES: Record<InfrastructureTool["kind"], number> = {
   hill: 4,
   cliff: 6,
   terrace: 6,
+  arch: 12,
   aqueduct: 6,
   bridge: 6,
   street: 2,
@@ -961,7 +966,7 @@ function fillExcavations(state: GameState, before: Map<string, Change>) {
         kind: depth > 0.65 ? "water" : depth ? "coast" : "land",
       };
       const [gx, gz] = k.split(",").map(Number);
-      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k]);
+      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k], { level, water: "fresh" });
     }
   }
 }
@@ -1045,7 +1050,10 @@ function accountCoastalWater(state: GameState, before: Map<string, Change>) {
         kind: depth > 0.65 ? "water" : depth > 0 ? "coast" : "land",
       };
       const [gx, gz] = k.split(",").map(Number);
-      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k]);
+      // A flowing river keeps the fall the brush gave it, column by column; one level per tile would leave steps and dry gaps.
+      if (freshReach && !Number.isFinite(impounded)) continue;
+      // A shore tile averages out as dry land; its low columns still belong to this water.
+      syncVoxelPatchWaterFromCell(state, gx, gz, i.cells[k], { level: localLevel, water: ocean && !freshReach ? "salt" : "fresh" });
       if (i.voxels?.[k]?.beach?.length) syncTileCellFromVoxels(state, gx, gz);
     }
   }
@@ -1418,82 +1426,74 @@ export function mergeRecentInfrastructureEdits(state: GameState, count: number):
 
 // ---------- Live sculpting ----------
 
-export interface SculptGesture {
-  tool: InfrastructureTool;
-  before: Map<string, Change>;
-  charged: Set<string>;
-  carry: Map<string, number>;
-  anchor: number;
-  cost: number;
-  dabs: number;
-  /** Why the brush stopped (out of money), if it did. */
-  stopped?: string;
-}
-
 /** The price of sculpting one tile with this tool, as charged by a classic stroke. */
-const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
+export const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
 
-/** Start a brush gesture at a voxel, or explain why the tool can't be used here yet. */
-export function beginSculptGesture(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptGesture | { reason: string } {
+/**
+ * Start a brush gesture at a column, or explain why the tool can't be used here yet.
+ * The session works on its own copy of the ground; nothing in `state` changes until commitSculpt.
+ */
+export function beginSculpt(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptSession | { reason: string } {
   const stage = requiredToolStage(tool);
   if ((state.mode !== "god" || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage)
     return { reason: "Unlocks at Stage " + stage };
-  const s = sampleVoxelColumn(state, vx, vz);
-  const t = { ...tool };
-  if (["pond", "lake", "river", "canal", "spring"].includes(t.kind) && t.waterLevel === undefined)
-    t.waterLevel = s.depth > 0 ? s.waterLevel : Math.max(SEA, s.elevation - 0.25);
-  ensureInfrastructure(state);
-  return { tool: t, before: new Map(), charged: new Set(), carry: new Map(), anchor: s.elevation, cost: 0, dabs: 0 };
-}
-
-/** Apply one dab of the brush along `path` (voxel centres). Returns false once the brush has stopped. */
-export function sculptDab(state: GameState, g: SculptGesture, path: VoxelCoord[], stamp = false): boolean {
-  if (g.stopped || !path.length) return false;
-  const i = ensureInfrastructure(state);
+  const i = state.infrastructure;
   const occ = buildOccupancyMap(state.elements);
   const locked = (k: string) => {
-    if (i.spans[k] || i.conduits[k]) return true;
+    if (i?.spans[k] || i?.conduits[k]) return true;
     const el = occ.get(k);
     return Boolean(el && !ELEMENT_BY_ID[el.defId]?.passiveNature);
   };
-  const edits = brushDab(state, g.tool, path, { carry: g.carry, anchor: g.anchor, stamp, locked });
-  if (!edits.length) return true;
-  const tiles = new Set(edits.map((e) => e.tileKey));
-  const fresh = [...tiles].filter((k) => !g.charged.has(k));
-  const cost = buildingCharges(state) ? Math.ceil(fresh.length * sculptTileCost(g.tool)) : 0;
-  if (cost > state.money) {
-    g.stopped = "Not enough money to keep sculpting";
-    return false;
-  }
-  for (const k of tiles) if (!g.before.has(k)) g.before.set(k, capture(i, k));
-  for (const k of fresh) g.charged.add(k);
-  const meta: Partial<Pick<TerrainCell, "form" | "source" | "excavated">> = {};
-  if (g.tool.kind === "lower" || g.tool.kind === "canyon" || g.tool.kind === "valley") meta.excavated = true;
-  if (g.tool.kind === "spring") meta.source = g.tool.flow ?? 12;
-  else if (g.tool.kind === "river") meta.source = g.tool.flow ?? 4;
-  writeVoxelEditsToState(state, edits, meta);
-  if (cost) transfer(state, "treasury", "outside", cost, "Public works");
-  g.cost += cost;
-  g.dabs++;
-  changed(i, true);
-  return true;
+  return new SculptSession(state, tool, vx, vz, { locked });
 }
 
-/** Finish a gesture: settle any water it opened and record it as one undo step. */
-export function endSculptGesture(state: GameState, g: SculptGesture): void {
-  if (!g.before.size) return;
+/** What a gesture has cost so far: a set price for each tile it has changed, nothing where building is free. */
+export function sculptCost(state: GameState, session: SculptSession): number {
+  return buildingCharges(state) ? Math.ceil(session.tileCount * sculptTileCost(session.tool)) : 0;
+}
+
+/**
+ * Write a finished gesture into the city as one undo step.
+ * Returns what it cost, or -1 when the gesture changed nothing.
+ */
+export function commitSculpt(state: GameState, session: SculptSession): number {
+  session.settle();
   const i = ensureInfrastructure(state);
-  accountCoastalWater(state, g.before);
+  const edits: VoxelColumnEdit[] = [];
+  const before = new Map<string, Change>();
+  for (const t of session.changedTiles) {
+    // A tile saved at tile resolution has no columns of its own yet: give it all of them.
+    const whole = !i.voxels?.[t.key] && Boolean(i.cells[t.key]);
+    const cols = session.columnsToWrite(t, whole);
+    if (!cols.length) continue;
+    before.set(t.key, capture(i, t.key));
+    for (const { idx, col } of cols)
+      edits.push({ vx: t.gx * VOXELS_PER_TILE + (idx % VOXELS_PER_TILE), vz: t.gz * VOXELS_PER_TILE + Math.floor(idx / VOXELS_PER_TILE), gx: t.gx, gz: t.gz, idx, tileKey: t.key, col });
+  }
+  if (!edits.length) return -1;
+  const cost = Math.min(sculptCost(state, session), Math.max(0, Math.floor(state.money)));
+  const kind = session.kind;
+  const base: Partial<Pick<TerrainCell, "form" | "source" | "flowDir" | "excavated">> = {};
+  if (kind === "lower" || kind === "canyon" || kind === "valley") base.excavated = true;
+  if (kind === "spring") base.source = session.tool.flow ?? 12;
+  else if (kind === "river") base.source = session.tool.flow ?? 4;
+  writeVoxelEditsToState(state, edits, (tk) => {
+    const dir = session.course.get(tk);
+    return dir === undefined ? base : { ...base, flowDir: dir };
+  });
+  accountCoastalWater(state, before);
+  if (cost) transfer(state, "treasury", "outside", cost, "Public works");
   i.undo.push({
-    before: [...g.before.values()],
-    after: [...g.before.keys()].map((k) => capture(i, k)),
+    before: [...before.values()],
+    after: [...before.keys()].map((k) => capture(i, k)),
     removed: [],
     added: [],
-    cost: g.cost,
+    cost,
   });
   if (i.undo.length > UNDO_DEPTH) i.undo.shift();
   i.redo = [];
   changed(i, true);
+  return cost;
 }
 
 // ---------- Aqueduct runs ----------
