@@ -1,11 +1,11 @@
 import React from "react";
-import { Building2, Hammer, Layers, MoreHorizontal, Mountain } from "lucide-react";
+import { Building2, Construction, Hammer, MoreHorizontal, Mountain } from "lucide-react";
 
-export type NavSheet = "build" | "layers" | "city" | "sculpt" | "more";
+export type NavSheet = "build" | "works" | "city" | "sculpt" | "more";
 
 const ITEMS: { id: NavSheet; label: string; Icon: typeof Hammer; key: string; compact?: boolean }[] = [
   { id: "build", label: "Build", Icon: Hammer, key: "B" },
-  { id: "layers", label: "Layers", Icon: Layers, key: "L" },
+  { id: "works", label: "Works", Icon: Construction, key: "K" },
   { id: "city", label: "City", Icon: Building2, key: "C" },
   { id: "sculpt", label: "Sculpt", Icon: Mountain, key: "S" },
   { id: "more", label: "More", Icon: MoreHorizontal, key: "M", compact: true },
