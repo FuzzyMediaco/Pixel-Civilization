@@ -66,6 +66,7 @@ import type { RoadGrade } from "./roadGrades";
 import { gradedLaneOutline, type RoadRim } from "./gradedRoadMesh";
 import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
 import { planRoadRoute, type RoadConstructionPiece } from "./roadConstruction";
+import { roadStrokeRingBox, skippedRoadGeometry } from "./roadStrokePreview";
 import { roadPointerPath } from "./roadPointerPath";
 import { planRoadEarthworks } from "./roadEarthworks";
 import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefenseDisplay, type DefenseDisplay } from "./defenseDisplay";
@@ -177,7 +178,7 @@ export interface WorldCallbacks {
   onSelectAqueduct?: (gx: number, gz: number) => boolean;
   onTilePlace: (gx: number, gz: number) => void;
   onPendingNetworkStroke?: (stroke: PendingNetworkStroke) => void;
-  requireCompleteRoadRoute?: () => boolean;
+  requireRoadBudget?: () => boolean;
   maxRoadRouteLength?: () => number | undefined;
   onCancelPendingStroke?: () => void;
   onBulkSelectElements?: (ids: string[], mode: "add" | "toggle") => void;
@@ -627,12 +628,16 @@ export class PixelWorldRenderer {
   private lastPaintedGrid: [number, number] | null = null;
   private networkStroke: GridPoint[] = [];
   private liveNetworkDraft: PendingNetworkStroke | null = null;
-  private readonly networkPreviewTiles = new Map<string, { key: string; ghost: THREE.Group; outline: THREE.LineSegments }>();
+  private readonly networkPreviewTiles = new Map<string, { key: string; mask: number; ghost: THREE.Group; outline: THREE.LineSegments }>();
   private pendingNetworkStroke: PendingNetworkStroke | null = null;
   private hasPendingBridgeConfirm = false;
   private pendingBridgeStroke: { tool: InfrastructureTool; points: GridPoint[] } | null = null;
   private cancelPendingOnTap = false;
   private networkPreviewGroup = new THREE.Group();
+  private skippedRoadKey = "";
+  private skippedRoadMarks = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: .96, depthTest: false, depthWrite: false, toneMapped: false,
+  }));
   private bulkSelectMode = false;
   private bulkSelectFilter: BulkSelectFilter = "all";
   private bulkStrokeIds = new Set<string>();
@@ -773,6 +778,11 @@ export class PixelWorldRenderer {
     this.groupOutline.visible = false;
     this.overlayGroup.add(this.groupOutline);
     this.overlayGroup.add(this.networkPreviewGroup);
+    this.skippedRoadMarks.name = "Skipped road tiles";
+    this.skippedRoadMarks.raycast = () => {};
+    this.skippedRoadMarks.visible = false;
+    this.skippedRoadMarks.renderOrder = 22;
+    this.overlayGroup.add(this.skippedRoadMarks);
     this.buildingPulse.visible = false;
     this.buildingPulse.renderOrder = 20;
     this.overlayGroup.add(this.buildingPulse);
@@ -1231,6 +1241,17 @@ export class PixelWorldRenderer {
     this.customRingTarget = box;
     this.lastRingProjectionKey = "";
     this.projectSelectionRing();
+  }
+
+  public setRoadStrokeRingTarget(stroke: PendingNetworkStroke): void {
+    const plan = stroke.roadPlan ?? (ELEMENT_BY_ID[stroke.defId]?.isRoadNetwork ? this.planRoadPreview(stroke.defId, stroke.points) : undefined);
+    this.setCustomRingTarget(roadStrokeRingBox(stroke.points, plan, piece => {
+      const [x, z] = gridToWorldCenter(piece.gx, piece.gz, piece.spanX, piece.spanZ);
+      const ground = this.getGroundElevationForElement(piece.def, x, z) + VOXEL_SIZE;
+      const mask = this.networkPreviewTiles.get(tileKey(piece.gx, piece.gz))?.mask ?? 0;
+      const profile = networkRoadProfile(piece.def.id, mask);
+      return ground + (profile?.heights[8 * 16 + 8] ?? 0) * VOXEL_SIZE;
+    }));
   }
 
   /** Screen position of a room marker. Camera movement stays local to this viewer. */
@@ -2027,7 +2048,24 @@ export class PixelWorldRenderer {
     this.curbPreviews.delete(id);
   }
 
+  private updateSkippedRoadMarks(skipped: readonly GridPoint[]): void {
+    this.skippedRoadMarks.visible = skipped.length > 0;
+    if (!skipped.length) return;
+    const infra = this.gameState.infrastructure;
+    const key = [this.gameState.islandId, this.gameState.terrainVersion, infra?.stamp, infra?.revision,
+      ...skipped.map(p => tileKey(p.gx, p.gz))].join("|");
+    if (key === this.skippedRoadKey) return;
+    const geometry = skippedRoadGeometry(skipped, (x, z) => {
+      const sample = sampleTerrainAt(this.gameState, x, z);
+      return sample.depth > 0 ? sample.waterLevel : sample.elevation;
+    });
+    this.skippedRoadMarks.geometry.dispose();
+    this.skippedRoadMarks.geometry = geometry;
+    this.skippedRoadKey = key;
+  }
+
   private clearNetworkStrokePreview(): void {
+    this.updateSkippedRoadMarks([]);
     this.networkPreviewTiles.clear();
     while (this.networkPreviewGroup.children.length > 0) {
       const child = this.networkPreviewGroup.children[0];
@@ -2053,7 +2091,7 @@ export class PixelWorldRenderer {
     const max = this.callbacks.maxRoadRouteLength?.() ?? Infinity;
     const overLimit = points.length > max;
     const plan = planRoadRoute(this.gameState, defId, overLimit ? points.slice(0, max) : points,
-      level, rotation, this.brush.faceManually, { requireComplete: this.callbacks.requireCompleteRoadRoute?.() });
+      level, rotation, this.brush.faceManually, { requireBudget: this.callbacks.requireRoadBudget?.() });
     return overLimit ? { ...plan, valid: false, points: [...points], blocked: points[max],
       reason: `Shared islands can build up to ${max} road tiles per stroke.` } : plan;
   }
@@ -2070,6 +2108,7 @@ export class PixelWorldRenderer {
     const roadPlan = (drawing ? undefined : this.pendingNetworkStroke?.roadPlan) ??
       this.planRoadPreview(activeDefId, points);
     this.liveNetworkDraft = drawing ? {defId:activeDefId, points:[...points], roadPlan} : null;
+    this.updateSkippedRoadMarks(roadPlan.skipped);
     const occ = buildOccupancyMap(this.gameState.elements);
     const hypothetical = roadPlan.pieces.map(piece => {
       const road = previewRoad(piece, this.roadPreviewVariant(piece, occ), roadPlan.grades[tileKey(piece.gx, piece.gz)]);
@@ -2130,7 +2169,7 @@ export class PixelWorldRenderer {
       if (roadGrade) outline.renderOrder = 21;
       outline.position.set(wx, roadGrade ? 0 : baseY + VOXEL_SIZE + .08, wz);
       this.networkPreviewGroup.add(ghost, outline);
-      this.networkPreviewTiles.set(tile, {key, ghost, outline});
+      this.networkPreviewTiles.set(tile, {key, mask, ghost, outline});
     }
     for (const [tile, preview] of this.networkPreviewTiles) {
       if (visible.has(tile)) continue;
@@ -5336,6 +5375,8 @@ export class PixelWorldRenderer {
     }
     this.flatCursorEdges?.dispose();
     this.roadPreviewMaterial?.dispose();
+    this.skippedRoadMarks.geometry.dispose();
+    this.skippedRoadMarks.material.dispose();
     this.groupOutline.geometry.dispose();
     this.groupOutline.material.dispose();
     this.buildingPulse.geometry.dispose();

@@ -872,7 +872,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const { level, rotation, faceManually } = settings;
     const cur = stateRef.current;
     const room = sharedRef.current;
-    const plan = planRoadRoute(cur, def.id, points, level, rotation, faceManually, { requireComplete: !!room });
+    const plan = planRoadRoute(cur, def.id, points, level, rotation, faceManually, { requireBudget: !!room });
     if (review?.roadPlan && roadRouteReviewKey(plan) !== roadRouteReviewKey(review.roadPlan)) {
       setPendingRoadStroke({ ...review, roadPlan: plan });
       showToast({ id: "road-review", title: "Road preview updated", subtitle: "Review the route again before building." });
@@ -1311,7 +1311,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const cur = stateRef.current;
     const { level, rotation, faceManually } = brushRef.current;
     const maxTiles = sharedRef.current ? MAX_SHARED_ROUTE_LENGTH : undefined;
-    const currentPlan = planRoadRoute(cur, stroke.defId, stroke.points, level, rotation, faceManually, { requireComplete: !!maxTiles });
+    const currentPlan = planRoadRoute(cur, stroke.defId, stroke.points, level, rotation, faceManually, { requireBudget: !!maxTiles });
     if (currentPlan.valid) {
       setPendingRoadStroke({ ...stroke, roadPlan: currentPlan });
       return;
@@ -1594,7 +1594,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onTilePlace: handleTilePlace,
         onPendingNetworkStroke: handlePendingNetworkStroke,
         onCancelPendingStroke: handleCancelPendingStroke,
-        requireCompleteRoadRoute: () => !!sharedRef.current?.room,
+        requireRoadBudget: () => !!sharedRef.current?.room,
         maxRoadRouteLength: () => sharedRef.current?.room ? MAX_SHARED_ROUTE_LENGTH : undefined,
         onBulkSelectElements: handleBulkSelectElements,
         onTileMoveCommit: handleTileMoveCommit,
@@ -1673,20 +1673,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   useEffect(() => {rendererRef.current?.setBulkSelect(bulkSelectMode && !brush.movingGroupIds, bulkFilter);}, [graphicsAttempt, bulkSelectMode, bulkFilter, brush.movingGroupIds]);
   useEffect(() => {
     if (pendingRoadStroke && pendingRoadStroke.points.length >= 2) {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-      for (const p of pendingRoadStroke.points) {
-        if (p.gx < minX) minX = p.gx;
-        if (p.gx > maxX) maxX = p.gx;
-        if (p.gz < minZ) minZ = p.gz;
-        if (p.gz > maxZ) maxZ = p.gz;
-      }
-      rendererRef.current?.setCustomRingTarget({
-        gx: minX,
-        gz: minZ,
-        spanX: Math.max(1, maxX - minX + 1),
-        spanZ: Math.max(1, maxZ - minZ + 1),
-        topY: 1.5,
-      });
+      rendererRef.current?.setRoadStrokeRingTarget(pendingRoadStroke);
       return;
     }
     if (pendingWorks && pendingWorks.tool.kind === "bridge" && pendingWorks.points.length >= 2) {
@@ -2877,9 +2864,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const def = ELEMENT_BY_ID[pendingRoadStroke.defId];
     if (!def) return null;
     if (def.isRoadNetwork) {
-      if (shared && pendingRoadStroke.points.length > MAX_SHARED_ROUTE_LENGTH) return { def, validCount: 0, totalCost: 0, reason: "Draw a shorter route on this shared island.", detour: undefined };
-      const plan = pendingRoadStroke.roadPlan ?? planRoadRoute(gameState, def.id, pendingRoadStroke.points, brush.level, brush.rotation, brush.faceManually, { requireComplete: !!shared });
-      return { def, validCount: plan.valid ? plan.pieces.length : 0, totalCost: plan.cost, reason: plan.reason, detour: plan.detour };
+      if (shared && pendingRoadStroke.points.length > MAX_SHARED_ROUTE_LENGTH) return { def, validCount: 0, skippedCount: 0, totalCost: 0, reason: "Draw a shorter route on this shared island.", detour: undefined };
+      const plan = pendingRoadStroke.roadPlan ?? planRoadRoute(gameState, def.id, pendingRoadStroke.points, brush.level, brush.rotation, brush.faceManually, { requireBudget: !!shared });
+      return { def, validCount: plan.valid ? plan.pieces.length : 0, skippedCount: plan.skipped.length, totalCost: plan.cost, reason: plan.reason, detour: plan.detour };
     }
     const virtualState: GameState = {
       ...gameState,
@@ -2918,7 +2905,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       validCount++;
       totalCost += cost;
     }
-    return { def, validCount, totalCost, reason: undefined, detour: undefined };
+    return { def, validCount, skippedCount: 0, totalCost, reason: undefined, detour: undefined };
   }, [pendingRoadStroke, gameState, brush.level, brush.rotation, brush.faceManually, shared]);
 
   const isBridgeConfirm = Boolean(
@@ -2927,10 +2914,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const pendingConfirm: PendingConfirmAction | null = roadStrokeStats
     ? {
         key: `road:${roadStrokeStats.def.id}:${pendingRoadStroke!.points.map((p) => `${p.gx},${p.gz}`).join(";")}`,
-        label: roadStrokeStats.validCount > 0 ? `Build ${displayName(roadStrokeStats.def.id)} · ${roadStrokeStats.validCount} tiles` : "Road route blocked",
+        label: roadStrokeStats.validCount > 0
+          ? `Build ${displayName(roadStrokeStats.def.id)} · ${roadStrokeStats.validCount} ${roadStrokeStats.validCount === 1 ? "tile" : "tiles"}`
+          : "Road route blocked",
         sublabel:
           roadStrokeStats.validCount > 0
             ? (roadStrokeStats.totalCost > 0 ? `$${roadStrokeStats.totalCost.toLocaleString()}` : "Free")
+              + (roadStrokeStats.skippedCount ? ` · ${roadStrokeStats.skippedCount} skipped` : "")
             : pendingRoadStroke?.detourSearching ? "Checking nearby slopes…" : roadStrokeStats.reason || "No tiles can be built along this route",
         valid: roadStrokeStats.validCount > 0 && !shared?.pending,
         onConfirm: handleConfirmRoadStroke,
@@ -3414,7 +3404,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         hint={
           pendingRoadStroke
             ? pendingRoadStroke.detourSearching ? "Finding a route · Tap the map to cancel" : roadStrokeStats?.validCount
-              ? "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
+              ? roadStrokeStats.skippedCount ? "Tap ✓ to build the open tiles" : "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
               : roadStrokeStats?.detour
                 ? "Tap the route icon to look for a detour"
                 : "Tap the map to dismiss the preview and draw again"

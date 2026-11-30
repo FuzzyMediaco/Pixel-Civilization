@@ -155,15 +155,16 @@ function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>,
   if (!Object.hasOwn(ELEMENT_BY_ID, cmd.defId) || cmd.defId.startsWith("custom_")) throw Error("Choose a catalog element.");
   const def = ELEMENT_BY_ID[cmd.defId];
   const points = commandPoints(cmd.points, def.isNetwork ? MAX_SHARED_ROUTE_LENGTH : 1);
-  if (state.elements.length + points.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
   const rotation = Number.isInteger(cmd.rotation) && cmd.rotation >= 0 && cmd.rotation <= 3 ? cmd.rotation : 0;
   const level = Number.isInteger(cmd.level) ? cmd.level : 1;
   const manual = cmd.faceManually === true;
   if (def.isRoadNetwork) {
     const route = applyRoadRoute(state, def.id, points, level, rotation, manual, cmd.variant, id, true);
     if (!route.valid) throw Error(route.reason || "This route is unavailable.");
+    if (state.elements.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
     return "Built " + def.name + (route.placed.length > 1 ? " ×" + route.placed.length : "");
   }
+  if (state.elements.length + points.length > MAX_ELEMENTS) throw Error("This shared island has reached its element limit.");
   for (const [i, { gx, gz }] of points.entries()) {
     const prior = points[i - 1];
     if (prior && Math.abs(prior.gx - gx) + Math.abs(prior.gz - gz) !== 1) throw Error("The route must be continuous.");
