@@ -6,7 +6,7 @@ import { getParcelEdges, getParcelEdgeKey, roadSiteAccess } from "./parcelEdges"
 import type { DrivewayApron } from "./gradedDriveway";
 import { getParcelSoils } from "./parcelGeometry";
 import { corridorArt, roadBounds } from "./roadCorridors";
-import { getRoadGrade, type RoadGrade } from "./roadGrades";
+import { getRoadGrade, roadMaxHalfRise, ROAD_PAVEMENT_CLEARANCE, type RoadGrade } from "./roadGrades";
 import { buildOccupancyMap, getNetworkConnMask, gridToWorldCenter, type GameState, type PlacedElement } from "./simulation";
 import { getTerrainCell, tileKey } from "./terrain";
 import { stripsFlatGroundSlabInWorld } from "./terrainInteraction";
@@ -53,6 +53,7 @@ export function roadDrivewayAprons(
 ): DrivewayApron[] | undefined {
   if (!grade) return;
   const aprons: DrivewayApron[] = [];
+  const maxRise = grade.bench ? roadMaxHalfRise(road.defId, grade) + ROAD_PAVEMENT_CLEARANCE : 1.3;
   for (const { site, kind, dx, dz } of roadSiteAccess({ ...road, roadGrade: grade }, occupancy, state)) {
     const def = ELEMENT_BY_ID[site.defId];
     if (kind !== "drive" || def?.domain !== "land") continue;
@@ -60,7 +61,7 @@ export function roadDrivewayAprons(
     const [wx, wz] = gridToWorldCenter(site.gx, site.gz, site.spanX, site.spanZ);
     const height = site.estate ? site.estate.base + 0.025 : ground(def, wx, wz) + VOXEL_SIZE;
     const rise = height - grade.edges[side];
-    if (rise > 0.05 && rise <= 1.3) aprons.push({ side, height });
+    if (rise > 0.05 && rise <= maxRise) aprons.push({ side, height });
   }
   return aprons.length ? aprons : undefined;
 }

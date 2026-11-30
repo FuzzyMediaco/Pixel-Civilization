@@ -4,7 +4,7 @@ import "../src/game/designs/index";
 import { ELEMENT_BY_ID } from "../src/game/catalog";
 import { sampleGradedPavement } from "../src/game/gradedDriveway";
 import { roadDrivewayAprons } from "../src/game/renderLayout";
-import { sampleRoadMeshHeight } from "../src/game/roadGrades";
+import { sampleRoadMeshHeight, type RoadGrade } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, worldToGrid, type PlacedElement } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell } from "../src/game/terrain";
 import { buildDesignAsset } from "../src/game/voxelArchitect";
@@ -52,4 +52,21 @@ test("the graded road lifts its driveway apron to the actual lot while keeping t
   assert.equal(JSON.stringify(state.infrastructure), before);
   house.edgeOverrides = { front: "closed" };
   assert.equal(roadDrivewayAprons(state, road, grade, occ, ground), undefined);
+});
+
+
+test("a benched road apron reaches the cottage's higher voxel pad when simulation permits the drive", () => {
+  const state = createInitialGameState("god");
+  const cottage = site("cottages", 0, 0), road = site("dirt_roads", 0, 1);
+  const grade: RoadGrade = { center: 15.775, edges: [17.275, 14.275, 15.775, 15.775], bench: true };
+  road.roadGrade = grade;
+  state.elements = [cottage, road];
+  const infra = ensureInfrastructure(state);
+  infra.cells["0,0"] = { ...getTerrainCell(state, 0, 0), elevation: 18.5, depth: 0, water: "dry", kind: "land" };
+  const ground = () => 18.775 - VOXEL_SIZE, occ = buildOccupancyMap(state.elements);
+  const aprons = roadDrivewayAprons(state, road, grade, occ, ground);
+  assert.deepEqual(aprons, [{ side: 0, height: 18.775 }]);
+  assert.equal(sampleGradedPavement(grade, 0, -2, undefined, aprons), 18.775);
+  const levelRoad: RoadGrade = { center: 17.275, edges: [17.275, 17.275, 17.275, 17.275] };
+  assert.equal(roadDrivewayAprons(state, road, levelRoad, occ, ground), undefined);
 });
