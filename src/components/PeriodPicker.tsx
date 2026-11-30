@@ -30,6 +30,7 @@ export function PeriodPicker({stage,saved,selected,ready,error,originalNames,loc
   onSelect:(value: EraKey)=>void; onApply:()=>void; onOriginalNames:(value:boolean)=>void;
 }) {
   return <section className="era-picker" aria-label="Island time period">
+    <p><strong>Applied to island</strong> · {ERA_LABELS[saved]}</p>
     <EraSelect value={selected} onChange={onSelect}/>
     <p>{descriptions[selected] ?? productionPeriod(selected).description} {selected === "rome-forum" && `Alternate Roman designs for ${ROME_PILOT_IDS.length} types.`}</p>
     {selected !== "original" && <p><strong>Stage {stage} · {eraStageTreatment(selected,stage).name}</strong> — {eraStageTreatment(selected,stage).cue}</p>}

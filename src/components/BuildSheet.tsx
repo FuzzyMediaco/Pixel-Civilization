@@ -1,7 +1,10 @@
 import { eraElementName } from "../game/eraStyles";
 import { usePeriodNames } from "./PeriodPicker";
-import React, { useMemo, useRef } from "react";
-import { Construction, Eraser, GitFork, Landmark, Lock, Search, Shield, SlidersHorizontal, Waypoints, X } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import {
+  Box, Building2, Construction, Droplets, Ellipsis, Eraser, Gem, Gift, GitFork, Grid2X2, House, Landmark,
+  Lock, Route, Search, Shield, Ship, SlidersHorizontal, Sparkles, Sprout, Store, Trees, Waypoints, Wheat, X, Zap,
+} from "lucide-react";
 import { WORKS_TOOLS, worksToolFor, type LandKind } from "../game/sculptTools";
 import { requiredToolStage } from "../game/terrain";
 
@@ -16,9 +19,8 @@ import { buildingCharges, constructionCost, effective, unlockWealth } from "../g
 import { type IssueFix, suppliesNeed } from "../game/cityIssues";
 import { isCustomElementId } from "../game/customElements";
 import { buildingLockReason, type GameState } from "../game/simulation";
-import { CategoryFavicon } from "./CategoryFavicon";
 import { ElementFavicon } from "./ElementFavicon";
-import { BottomSheet, type SheetHeight } from "./ui";
+import { BottomSheet, Button, IconButton } from "./ui";
 
 export type BuildCategory = "suggested" | "all" | "custom" | "works" | ElementCategory;
 
@@ -27,21 +29,15 @@ export interface BuildSheetBrush {
   defId?: string;
 }
 
-const STAT_LINE = (d: CivElementDef) => {
-  if (d.popBase) return "+" + d.popBase + " homes";
-  if (d.power && d.power > 0) return "+" + d.power + " power";
-  if (d.water && d.water > 0) return "+" + d.water + " water";
-  if (d.food && d.food > 0) return "+" + d.food + " food";
-  if (d.waste && d.waste > 0) return "+" + d.waste + " waste";
-  if (d.fireRadius) return "Fire r" + d.fireRadius;
-  if (d.policeRadius) return "Police r" + d.policeRadius;
-  if (d.education) return "+" + d.education + " school";
-  if (d.recreation) return "+" + d.recreation + " park";
-  if (d.jobs) return "+" + d.jobs + " jobs";
-  if (d.isRoadNetwork) return "Road";
-  if (d.isRailNetwork) return "Rail";
-  return "";
+const CATEGORY_ICONS: Record<BuildCategory, typeof Sparkles> = {
+  suggested: Sparkles, all: Grid2X2, custom: Box, works: Construction,
+  starter: Sprout, christmas: Gift, housing: House, roads_transit: Route, commerce: Store,
+  agriculture: Wheat, power_waste: Zap, water_util: Droplets, civic_parks: Building2,
+  police_military: Shield, faith: Landmark, maritime: Ship, nature_terrain: Trees,
+  landmarks: Landmark, wealth_projects: Gem,
 };
+
+const PINNED_CATEGORIES: readonly BuildCategory[] = ["suggested", "housing", "roads_transit", "agriculture", "power_waste"];
 
 const SUGGESTED_IDS = [
   "roads",
@@ -85,8 +81,6 @@ export function BuildSheet({
   onClearFix,
   onPick,
   onPickWorks,
-  height,
-  onHeight,
   onClose,
 }: {
   state: GameState;
@@ -100,12 +94,12 @@ export function BuildSheet({
   onPick: (defId: string) => void;
   /** Arm a construction tool from the Works category (bridges, aqueducts, lanes, locks, dams, remove). */
   onPickWorks?: (kind: LandKind) => void;
-  height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
 }) {
   const { era, name: periodName } = usePeriodNames();
   const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const god = state.mode === "god";
   const charges = buildingCharges(state);
   const wealth = unlockWealth(state);
@@ -153,7 +147,7 @@ export function BuildSheet({
   }, [god, activeCat, searching, state, wealth]);
 
   const activeTitle = fix ? fix.label : searching ? `Search · ${items.length}` : CAT_LABELS[activeCat] ?? "Build";
-  const budgetLabel = charges ? `$${COMPACT_MONEY(state.money)}` : "Free";
+  const budgetLabel = charges ? `$${COMPACT_MONEY(state.money)}` : undefined;
 
   const hasCustom = useMemo(() => ELEMENTS.some((d) => isCustomElementId(d.id)), [ELEMENTS.length]);
 
@@ -165,19 +159,32 @@ export function BuildSheet({
     ...CATEGORY_META.map((c) => ({ id: c.id as BuildCategory, label: c.label })),
   ];
 
+  const closeCategories = () => {
+    setCategoriesOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  };
+  const pickCategory = (id: BuildCategory, fromList = false) => {
+    onClearFix();
+    onCat(id);
+    if (fromList) closeCategories();
+    else setCategoriesOpen(false);
+  };
+
   return (
     <BottomSheet
       id="sheet-build"
-      title={activeTitle}
-      subtitle={budgetLabel}
-      height={height}
-      onHeightChange={onHeight}
+      title="Build"
+      subtitle={activeTitle}
+      headerTrail={budgetLabel && <span className="ui-tag">{budgetLabel}</span>}
+      onBack={categoriesOpen ? closeCategories : undefined}
+      scrollKey={categoriesOpen ? "categories" : activeCat}
+      height="half"
       onClose={onClose}
       closeLabel="Close Build"
       dock={
         <div className="ui-sheet-dock is-tight">
           <div className="ui-build-toolbar">
-            <label className="ui-search is-compact">
+            <div className="ui-search is-compact">
               <Search size={13} aria-hidden="true" />
               <input
                 ref={inputRef}
@@ -185,9 +192,10 @@ export function BuildSheet({
                 value={query}
                 onChange={(e) => {
                   onClearFix();
+                  setCategoriesOpen(false);
                   onQuery(e.target.value);
                 }}
-                placeholder={`Search ${activeTitle.toLowerCase()}…`}
+                placeholder="Search elements…"
                 aria-label="Search buildable items"
               />
               {query && (
@@ -203,7 +211,7 @@ export function BuildSheet({
                   <X size={13} />
                 </button>
               )}
-            </label>
+            </div>
             {fix && (
               <button
                 type="button"
@@ -217,32 +225,57 @@ export function BuildSheet({
             )}
           </div>
           {!searching && (
-            <div className="ui-icon-strip is-compact" role="group" aria-label="Build categories">
-              {cats.map((c) => {
-                const on = activeCat === c.id;
+            <div className="ui-build-category-rail" role="group" aria-label="Build categories">
+              {PINNED_CATEGORIES.map((id) => {
+                const Icon = CATEGORY_ICONS[id];
                 return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={"ui-cat-icon-btn" + (on ? " is-active" : "")}
-                    aria-pressed={on}
-                    aria-label={c.label}
-                    title={c.label}
-                    onClick={() => {
-                      onClearFix();
-                      onCat(c.id);
-                    }}
-                  >
-                    {c.id === "works" ? <Construction size={17} aria-hidden="true" /> : <CategoryFavicon category={c.id} size={17} />}
-                  </button>
+                  <IconButton
+                    key={id}
+                    className="ui-build-category"
+                    variant={activeCat === id ? "primary" : undefined}
+                    aria-pressed={activeCat === id}
+                    aria-label={CAT_LABELS[id]}
+                    title={CAT_LABELS[id]}
+                    icon={<Icon size={18} />}
+                    onClick={() => pickCategory(id)}
+                  />
                 );
               })}
+              <button
+                ref={toggleRef}
+                type="button"
+                className={"ui-btn ui-iconbtn ui-build-category" + (categoriesOpen || !PINNED_CATEGORIES.includes(activeCat) ? " is-primary" : "")}
+                aria-expanded={categoriesOpen}
+                aria-controls={categoriesOpen ? "build-category-list" : undefined}
+                aria-label="All categories"
+                title="All categories"
+                onClick={() => setCategoriesOpen(!categoriesOpen)}
+              >
+                <Ellipsis size={18} aria-hidden="true" />
+              </button>
             </div>
           )}
         </div>
       }
     >
-      {activeCat === "works" && !searching && onPickWorks ? (
+      {categoriesOpen ? (
+        <div id="build-category-list" className="ui-build-category-list" role="group" aria-label="All categories">
+          {cats.map(({ id, label }) => {
+            const Icon = CATEGORY_ICONS[id];
+            return (
+              <Button
+                key={id}
+                className="ui-build-category-choice"
+                variant={activeCat === id ? "primary" : undefined}
+                aria-pressed={activeCat === id}
+                icon={<Icon size={18} />}
+                label={label}
+                onClick={() => pickCategory(id, true)}
+              />
+            );
+          })}
+        </div>
+      ) : activeCat === "works" && !searching && onPickWorks ? (
         <div className="ui-cards is-compact" role="list" aria-label="Works">
           {WORKS_TOOLS.map((t) => {
             const Icon = WORKS_ICONS[t.icon] ?? Construction;
@@ -264,41 +297,37 @@ export function BuildSheet({
         </div>
       ) : (
         <>
-          <div className="ui-cards is-compact" role="list" aria-label="Items">
+          <div className={"ui-cards is-compact ui-build-cards" + (god ? " is-god" : "")} role="group" aria-label="Items">
             {items.map((d, i) => {
               const cost = constructionCost(state, d);
               const poor = cost > 0 && state.money < cost;
-              const stat = STAT_LINE(d);
               const selected = brush.kind === "place" && brush.defId === d.id;
+              const label = periodName(d.id);
+              const price = cost > 0 ? "$" + cost.toLocaleString() : "Free";
               return (
                 <button
                   key={d.id}
                   type="button"
-                  role="listitem"
                   className="ui-card is-compact"
+                  title={label}
                   aria-pressed={selected}
                   disabled={poor}
                   aria-label={
-                    periodName(d.id) +
-                    (stat ? ", " + stat : "") +
-                    ", " +
-                    (cost ? "$" + cost.toLocaleString() : "Free") +
+                    label +
+                    (god ? "" : ", " + price) +
                     (poor ? ", not enough funds" : "")
                   }
                   onClick={() => onPick(d.id)}
                 >
+                  <b>{label}</b>
                   <ElementFavicon def={d} eager={i < 12} />
-                  <b>{periodName(d.id)}</b>
-                  {stat && <small>{stat}</small>}
-                  <span className={"ui-cost" + (poor ? " is-bad" : "")}>
-                    {cost ? "$" + cost.toLocaleString() : "Free"}
-                  </span>
+                  {!god && <span className={"ui-cost" + (poor ? " is-bad" : "")}>{price}</span>}
                 </button>
               );
             })}
           </div>
           {lockedCount > 0 && (
-            <p className="ui-muted" style={{ marginTop: 8, textAlign: "center" }}>
+            <p className="ui-empty">
               {lockedCount} more unlock at higher stages or city wealth.
             </p>
           )}

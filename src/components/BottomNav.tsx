@@ -26,7 +26,7 @@ export function BottomNav({
   visibleIds?: NavSheet[];
   /** Optional button to softly pulse as the next interactive tutorial step. */
   highlightId?: NavSheet;
-  /** Hide while a sheet or spiral is open. */
+  /** Hide during a map context interaction such as the selection ring. */
   hidden?: boolean;
 }) {
   const shown = visibleIds ? ITEMS.filter((item) => visibleIds.includes(item.id)) : ITEMS;

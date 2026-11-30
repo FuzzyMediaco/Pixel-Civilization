@@ -1,45 +1,24 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
-  Cloud,
-  CloudLightning,
-  CloudRain,
-  Compass,
-  Crosshair,
-  Eye,
-  Lock,
-  Moon,
-  Move,
-  RefreshCw,
-  RotateCcw,
-  RotateCw,
-  Shield,
-  ShieldAlert,
-  Sun,
-  Sunrise,
-  Sunset,
-  Unlock,
-  Wind,
-  X,
-  Zap,
-  ZoomIn,
-  ZoomOut,
+  ChevronDown, ChevronUp, Cloud, CloudLightning, CloudRain, Compass,
+  Crosshair, Eye, LocateFixed, Lock, Moon, Move, Pause, Play, RefreshCw,
+  RotateCcw, RotateCw, Shield, ShieldAlert, Sliders, Sun, Sunrise, Sunset,
+  Unlock, Wind, X, Zap, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { CRIME_UNLOCK_MIN_POP, CRIME_UNLOCK_STAGE } from "../game/catalog";
-import { type GameState, type WeatherKind, formatTimeOfDay, isNightTime } from "../game/simulation";
-import { type CameraMode } from "../game/worldRenderer";
+import { formatTimeOfDay, isNightTime, type GameState, type WeatherKind } from "../game/simulation";
+import type { CameraMode } from "../game/worldRenderer";
+import { Button, Tabs } from "./ui";
+import "./reportControls.css";
 
 export type ViewEnvTab = "weather" | "camera" | "defense";
 
 interface ViewEnvPanelProps {
-  open?: boolean;
   activeTab: ViewEnvTab;
   state: GameState;
   cameraMode: CameraMode;
   autoSpin: boolean;
   attackSeverity: number;
-  onChangeTab: (tab: ViewEnvTab) => void;
   onChangeCameraMode: (mode: CameraMode) => void;
   onSpinLeft: () => void;
   onSpinRight: () => void;
@@ -59,587 +38,208 @@ interface ViewEnvPanelProps {
   onClearAttack: () => void;
   onToggleGodCrime?: () => void;
   onTriggerCrime?: () => void;
-  onClose: () => void;
 }
 
-const WEATHER_BTNS: {
-  id: WeatherKind;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
+const weatherPresets = [
   { id: "clear", label: "Sunny", icon: Sun },
   { id: "cloudy", label: "Cloudy", icon: Cloud },
   { id: "rain", label: "Rain", icon: CloudRain },
   { id: "storm", label: "Storm", icon: CloudLightning },
-];
+] as const;
 
-const TIME_PRESETS = [
+const timePresets = [
   { label: "Dawn", hour: 6.2, icon: Sunrise },
-  { label: "Day", hour: 12.0, icon: Sun },
+  { label: "Day", hour: 12, icon: Sun },
   { label: "Sunset", hour: 18.2, icon: Sunset },
-  { label: "Night", hour: 23.0, icon: Moon },
+  { label: "Night", hour: 23, icon: Moon },
 ];
 
-export const ViewEnvPanel: React.FC<ViewEnvPanelProps> = ({
-  open,
-  activeTab,
-  state,
-  cameraMode,
-  autoSpin,
-  attackSeverity,
-  onChangeTab,
-  onChangeCameraMode,
-  onSpinLeft,
-  onSpinRight,
-  onToggleAutoSpin,
-  onZoomIn,
-  onZoomOut,
-  onRecentre,
-  onSetTimeOfDay,
-  onToggleTimeLocked,
-  onSetWeather,
-  onToggleWeatherLocked,
-  onSetWeatherIntensity,
-  onSetWindSpeed,
-  onTriggerLightning,
-  onChangeAttackSeverity,
-  onLaunchAttack,
-  onClearAttack,
-  onToggleGodCrime,
-  onTriggerCrime,
-  onClose,
-}) => {
-  const weatherLocked = state.mode !== "god";
-  const tab: ViewEnvTab = weatherLocked && activeTab === "weather" ? "camera" : activeTab;
+const cameraModes = [
+  { id: "pan", label: "Pan", icon: Move },
+  { id: "orbit", label: "Orbit", icon: Compass },
+  { id: "walk", label: "Walk", icon: Eye },
+] as const;
 
-  const m = state.metrics;
-  const night = isNightTime(state.timeOfDay ?? 10.5);
-  const intensity = state.weatherIntensity ?? 1.0;
-  const wind = state.windSpeed ?? 1.0;
-
+export function ViewEnvTabs({ activeTab, onChangeTab }: {
+  activeTab: ViewEnvTab;
+  onChangeTab: (tab: ViewEnvTab) => void;
+}) {
   return (
-    <div className="view-env">
-      {/* Compact Header + Tabs */}
-      <div className="flex items-center justify-between gap-1.5 border-b border-stone-200 pb-2">
-        <div className={"grid flex-1 gap-1 rounded-md bg-stone-200/75 p-0.5 "+(weatherLocked?"grid-cols-2":"grid-cols-3")}>
-          {!weatherLocked && <button
-            type="button"
-            aria-pressed={tab === "weather"}
-            onClick={() => onChangeTab("weather")}
-            className={`flex items-center justify-center gap-1 rounded py-1 text-[10px] font-extrabold transition-colors ${
-              tab === "weather" ? "bg-stone-900 text-white shadow-xs" : "text-stone-700 hover:bg-white/70"
-            }`}
-          >
-            <CloudLightning className="h-3 w-3" />
-            <span>Weather</span>
-          </button>}
-          <button
-            type="button"
-            aria-pressed={tab === "camera"}
-            onClick={() => onChangeTab("camera")}
-            className={`flex items-center justify-center gap-1 rounded py-1 text-[10px] font-extrabold transition-colors ${
-              tab === "camera" ? "bg-stone-900 text-white shadow-xs" : "text-stone-700 hover:bg-white/70"
-            }`}
-          >
-            <Compass className="h-3 w-3" />
-            <span>360°</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === "defense"}
-            onClick={() => onChangeTab("defense")}
-            className={`flex items-center justify-center gap-1 rounded py-1 text-[10px] font-extrabold transition-colors ${
-              tab === "defense" ? "bg-stone-900 text-white shadow-xs" : "text-stone-700 hover:bg-white/70"
-            }`}
-          >
-            <Shield className="h-3 w-3" />
-            <span>Defense</span>
-          </button>
+    <Tabs label="View sections" className="ui-studio-tabs" idPrefix="view-studio" value={activeTab} onChange={onChangeTab}
+      items={[
+        { id: "weather", label: "Weather", icon: <Sun size={16} aria-hidden="true" /> },
+        { id: "camera", label: "Camera", icon: <Compass size={16} aria-hidden="true" /> },
+        { id: "defense", label: "Defense", icon: <Shield size={16} aria-hidden="true" /> },
+      ]}
+    />
+  );
+}
+
+function StudioRange({ label, readout, min, max, step, value, onChange }: {
+  label: string;
+  readout: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="ui-studio-range">
+      <span><strong>{label}</strong><small aria-hidden="true">{readout}</small></span>
+      <input type="range" min={min} max={max} step={step} value={value} aria-label={label}
+        aria-valuetext={readout} onChange={event => onChange(Number(event.currentTarget.value))} />
+    </label>
+  );
+}
+
+export function ViewEnvPanel(props: ViewEnvPanelProps) {
+  const [advanced, setAdvanced] = useState(false);
+  const [defenseControls, setDefenseControls] = useState(false);
+  const { state, activeTab, attackSeverity } = props;
+  const tabBody = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroll = tabBody.current?.closest<HTMLElement>(".ui-sheet-body");
+    if (scroll) scroll.scrollTop = 0;
+  }, [activeTab]);
+  const god = state.mode === "god";
+  const m = state.metrics;
+  const time = state.timeOfDay ?? 10.5;
+  const night = isNightTime(time);
+  const intensity = state.weatherIntensity ?? 1;
+  const wind = state.windSpeed ?? 1;
+  const wave = state.activeAttack;
+  const sky = weatherPresets.find(p => p.id === state.weather) ?? weatherPresets[0];
+  const SkyIcon = sky.icon;
+  const roster = [
+    ["Soldiers", m.soldiersCount], ["Tanks", m.tanksCount], ["Naval", m.navalBoatsCount],
+    ["Police", m.copsCount], ["SWAT", m.swatCount], ["Total", m.totalDefenders],
+  ] as const;
+  return (
+    <div ref={tabBody} className="ui-studio-stack" role="tabpanel" id={"view-studio-panel-" + activeTab}
+      aria-labelledby={"view-studio-tab-" + activeTab} tabIndex={0}>
+      {activeTab === "weather" && <>
+        <section className="ui-panel-card">
+          <div className="ui-studio-heading">
+            <h3>Sky</h3>
+            {god
+              ? <Button small label={state.weatherLocked ? "Locked" : "Auto"} aria-label="Lock weather" aria-pressed={state.weatherLocked}
+                  icon={state.weatherLocked ? <Lock size={16} aria-hidden="true" /> : <Unlock size={16} aria-hidden="true" />}
+                  onClick={props.onToggleWeatherLocked} />
+              : <span className="ui-tag"><SkyIcon size={16} aria-hidden="true" />{sky.label}</span>}
+          </div>
+          {god ? <div className="ui-studio-grid ui-studio-grid-four" role="group" aria-label="Weather presets">
+            {weatherPresets.map(({id, label, icon: Icon}) => <Button key={id} small label={label}
+              icon={<Icon size={16} aria-hidden="true" />} variant={state.weather === id ? "primary" : "secondary"}
+              aria-pressed={state.weather === id} onClick={() => props.onSetWeather(id)} />)}
+          </div> : <p>Weather changes automatically.</p>}
+        </section>
+        <section className="ui-panel-card">
+          <div className="ui-studio-heading">
+            <h3>Time of day</h3>
+            {god
+              ? <Button small label={state.timeLocked ? "Frozen" : "Live"} aria-label="Freeze time" aria-pressed={state.timeLocked}
+                  icon={state.timeLocked ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                  onClick={props.onToggleTimeLocked} />
+              : <span className="ui-tag">{night ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}{formatTimeOfDay(time)}</span>}
+          </div>
+          {god ? <>
+            <StudioRange label="Time of day slider" readout={formatTimeOfDay(time)} min={0} max={23.9} step={0.1}
+              value={time} onChange={props.onSetTimeOfDay} />
+            <div className="ui-studio-grid ui-studio-grid-four" role="group" aria-label="Time presets">
+              {timePresets.map(({label, hour, icon: Icon}) => <Button key={label} small label={label}
+                icon={<Icon size={16} aria-hidden="true" />} onClick={() => props.onSetTimeOfDay(hour)} />)}
+            </div>
+          </> : <p>The island clock advances during play.</p>}
+        </section>
+        <section className="ui-panel-card">
+          <Button small block label="Advanced" aria-expanded={advanced} aria-controls="view-weather-advanced"
+            icon={advanced ? <ChevronUp size={16} aria-hidden="true" /> : <Sliders size={16} aria-hidden="true" />}
+            onClick={() => setAdvanced(!advanced)} />
+          <div className="ui-studio-stack" id="view-weather-advanced" hidden={!advanced}>
+            {god ? <>
+              <StudioRange label="Weather intensity" readout={Math.round(intensity * 100) + "%"} min={0.3} max={1.5}
+                step={0.05} value={intensity} onChange={props.onSetWeatherIntensity} />
+              <StudioRange label="Wind speed" readout={wind.toFixed(1) + "×"} min={0.2} max={2.5}
+                step={0.1} value={wind} onChange={props.onSetWindSpeed} />
+              <Button small block icon={<Zap size={16} aria-hidden="true" />} label="Trigger lightning"
+                onClick={props.onTriggerLightning} />
+            </> : <p><Wind size={16} aria-hidden="true" />Wind {wind.toFixed(1)}× · Intensity {Math.round(intensity * 100)}%</p>}
+          </div>
+        </section>
+        {night && m.crimeUnlocked && <div className="ui-panel-card">Night crime surge active (+45% risk)</div>}
+      </>}
+      {activeTab === "camera" && <section className="ui-panel-card">
+        <h3>Camera controls</h3>
+        <div className="ui-studio-grid" role="group" aria-label="Camera mode">
+          {cameraModes.map(({id, label, icon: Icon}) => <Button key={id} small label={label}
+            icon={<Icon size={16} aria-hidden="true" />} aria-pressed={props.cameraMode === id}
+            variant={props.cameraMode === id ? "primary" : "secondary"} onClick={() => props.onChangeCameraMode(id)} />)}
         </div>
-      </div>
-
-      {/* TAB 1: WEATHER STUDIO */}
-      {tab === "weather" && (
-        <div className="mt-2.5 space-y-2.5">
-          {/* Weather Presets + Lock */}
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
-                Weather Studio
-              </span>
-              <button
-                type="button"
-                aria-pressed={state.weatherLocked}
-                onClick={onToggleWeatherLocked}
-                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                  state.weatherLocked
-                    ? "border-amber-600 bg-amber-100 text-amber-900"
-                    : "border-stone-300 bg-white text-stone-600 hover:bg-stone-100"
-                }`}
-                title={state.weatherLocked ? "Weather locked" : "Weather cycles automatically"}
-              >
-                {state.weatherLocked ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
-                <span>{state.weatherLocked ? "Locked" : "Auto"}</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-4 gap-1">
-              {WEATHER_BTNS.map((w) => {
-                const Icon = w.icon;
-                const active = state.weather === w.id;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => onSetWeather(w.id)}
-                    className={`flex flex-col items-center gap-0.5 rounded-md border py-1 text-[10px] font-bold transition-colors ${
-                      active
-                        ? "border-stone-900 bg-stone-900 text-white"
-                        : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{w.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 24h Time Scrubber + Lock */}
-          <div className="border-t border-stone-200 pt-2">
-            <div className="mb-1 flex items-center justify-between">
-              <span className="font-mono-num flex items-center gap-1 text-[11px] font-extrabold text-stone-900">
-                {night ? <Moon className="h-3 w-3 text-indigo-600" /> : <Sun className="h-3 w-3 text-amber-500" />}
-                {formatTimeOfDay(state.timeOfDay ?? 10.5)}
-              </span>
-              <button
-                type="button"
-                aria-pressed={state.timeLocked}
-                onClick={onToggleTimeLocked}
-                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                  state.timeLocked
-                    ? "border-indigo-600 bg-indigo-100 text-indigo-900"
-                    : "border-stone-300 bg-white text-stone-600 hover:bg-stone-100"
-                }`}
-                title={state.timeLocked ? "Clock frozen" : "Day/Night clock advancing"}
-              >
-                {state.timeLocked ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
-                <span>{state.timeLocked ? "Frozen" : "Live"}</span>
-              </button>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={23.9}
-              step={0.1}
-              value={state.timeOfDay ?? 10.5}
-              onChange={(e) => onSetTimeOfDay(Number(e.target.value))}
-              className="h-1.5 w-full cursor-pointer accent-stone-900"
-              aria-label="Time of Day Slider"
-            />
-            <div className="mt-1 grid grid-cols-4 gap-1">
-              {TIME_PRESETS.map((p) => {
-                const Icon = p.icon;
-                return (
-                  <button
-                    key={p.label}
-                    type="button"
-                    onClick={() => onSetTimeOfDay(p.hour)}
-                    className="flex items-center justify-center gap-1 rounded border border-stone-300 bg-white py-1 text-[10px] font-bold text-stone-800 hover:bg-stone-100"
-                  >
-                    <Icon className="h-3 w-3 text-stone-600" />
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Intensity & Wind Sliders + Manual Lightning */}
-          <div className="space-y-2 border-t border-stone-200 pt-2">
-            <div>
-              <div className="flex items-center justify-between text-[10px] font-bold text-stone-700">
-                <span>Weather Intensity</span>
-                <span className="font-mono-num">{Math.round(intensity * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0.3}
-                max={1.5}
-                step={0.05}
-                value={intensity}
-                onChange={(e) => onSetWeatherIntensity(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer accent-sky-700"
-                aria-label="Weather Intensity"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between text-[10px] font-bold text-stone-700">
-                <span className="flex items-center gap-1">
-                  <Wind className="h-3 w-3 text-sky-700" />
-                  Wind Speed
-                </span>
-                <span className="font-mono-num">{wind.toFixed(1)}×</span>
-              </div>
-              <input
-                type="range"
-                min={0.2}
-                max={2.5}
-                step={0.1}
-                value={wind}
-                onChange={(e) => onSetWindSpeed(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer accent-sky-700"
-                aria-label="Wind Speed"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={onTriggerLightning}
-              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-indigo-400 bg-indigo-50 py-1.5 text-[11px] font-extrabold text-indigo-900 hover:bg-indigo-100"
-            >
-              <Zap className="h-3.5 w-3.5 text-amber-500" />
-              <span>Trigger Lightning Strike</span>
-            </button>
-          </div>
-
-          {night && m.crimeUnlocked && (
-            <div className="rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-900">
-              Night Crime Surge Active (+45% risk)
-            </div>
-          )}
+        <div className="ui-studio-grid" role="group" aria-label="Camera rotation">
+          <Button small label="−45°" aria-label="Rotate left 45°" icon={<RotateCcw size={16} aria-hidden="true" />} onClick={props.onSpinLeft} />
+          <Button small label="360°" aria-label="Auto-orbit 360°" icon={<RefreshCw size={16} aria-hidden="true" />}
+            aria-pressed={props.autoSpin} variant={props.autoSpin ? "primary" : "secondary"} onClick={props.onToggleAutoSpin} />
+          <Button small label="+45°" aria-label="Rotate right 45°" icon={<RotateCw size={16} aria-hidden="true" />} onClick={props.onSpinRight} />
         </div>
-      )}
-
-      {/* TAB 2: 360 CAMERA */}
-      {tab === "camera" && (
-        <div className="mt-2.5 space-y-2">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
-            360° Island Camera & Zoom
-          </div>
-
-          <div className="grid grid-cols-3 gap-1">
-            {(
-              [
-                { id: "pan", label: "Pan", icon: Move },
-                { id: "orbit", label: "Orbit", icon: Compass },
-                { id: "walk", label: "Walk", icon: Eye },
-              ] as const
-            ).map((c) => {
-              const Icon = c.icon;
-              const active = cameraMode === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={active}
-                onClick={() => onChangeCameraMode(c.id)}
-                  className={`flex items-center justify-center gap-1 rounded-md border py-1.5 text-[11px] font-bold transition-colors ${
-                    active
-                      ? "border-stone-900 bg-stone-900 text-white"
-                      : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{c.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-3 gap-1">
-            <button
-              type="button"
-              onClick={onSpinLeft}
-              className="flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white py-1.5 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>-45°</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={autoSpin}
-                onClick={onToggleAutoSpin}
-              className={`flex items-center justify-center gap-1 rounded-md border py-1.5 text-[11px] font-bold transition-colors ${
-                autoSpin
-                  ? "border-sky-700 bg-sky-700 text-white"
-                  : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
-              }`}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${autoSpin ? "animate-spin" : ""}`} />
-              <span>360°</span>
-            </button>
-            <button
-              type="button"
-              onClick={onSpinRight}
-              className="flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white py-1.5 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-              <span>+45°</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1">
-            <button
-              type="button"
-              onClick={onZoomIn}
-              className="flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white py-1.5 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-              <span>In</span>
-            </button>
-            <button
-              type="button"
-              onClick={onZoomOut}
-              className="flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white py-1.5 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-              <span>Out</span>
-            </button>
-            <button
-              type="button"
-              onClick={onRecentre}
-              className="flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white py-1.5 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
-            >
-              <span>Center</span>
-            </button>
-          </div>
+        <div className="ui-studio-grid" role="group" aria-label="Camera zoom and position">
+          <Button small label="Zoom in" icon={<ZoomIn size={16} aria-hidden="true" />} onClick={props.onZoomIn} />
+          <Button small label="Zoom out" icon={<ZoomOut size={16} aria-hidden="true" />} onClick={props.onZoomOut} />
+          <Button small label="Center" icon={<LocateFixed size={16} aria-hidden="true" />} onClick={props.onRecentre} />
         </div>
-      )}
-
-      {/* TAB 3: DEFENSE METRIC & ATTACK */}
-      {tab === "defense" && (
-        <div className="mt-2.5 space-y-2.5">
-          {/* Readiness Bar */}
-          <div className="rounded-lg border border-stone-200 bg-white p-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
-                Defense Metric
-              </span>
-              <span
-                className={`font-mono-num text-xs font-extrabold ${
-                  m.defenseRating >= 75
-                    ? "text-emerald-700"
-                    : m.defenseRating >= 35
-                      ? "text-amber-700"
-                      : "text-rose-700"
-                }`}
-              >
-                {m.defenseRating}% Ready
-              </span>
+      </section>}
+      {activeTab === "defense" && <>
+        <section className="ui-panel-card">
+          <div className="ui-studio-heading"><h3>Defense readiness</h3><span className="ui-tag">{m.defenseRating}% ready</span></div>
+          <meter min={0} max={100} value={m.defenseRating} low={35} high={75} optimum={100} aria-label="Defense readiness" />
+          <p>Power {m.defensePower.toLocaleString()} · Target {m.requiredDefensePower.toLocaleString()}</p>
+          <dl className="ui-studio-grid ui-defense-roster">
+            {roster.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}
+          </dl>
+          <p>Military and naval bases supply most defense. Police and SWAT help during raids.</p>
+          {wave && <div className="ui-studio-warning">
+            <ShieldAlert size={18} aria-hidden="true" />
+            <p><strong>Wave active</strong> · {wave.units.length} enemies · {wave.defenders.length} defenders<br />
+              Lost buildings {wave.buildingsDestroyed} · Casualties {wave.casualties}</p>
+          </div>}
+        </section>
+        {god ? <section className="ui-panel-card">
+          <Button small block label={defenseControls ? "Hide controls" : "Defense controls"}
+            icon={defenseControls ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            aria-expanded={defenseControls} aria-controls="view-defense-controls" onClick={() => setDefenseControls(!defenseControls)} />
+          <div id="view-defense-controls" className="ui-studio-stack" hidden={!defenseControls}>
+            <StudioRange label="Attack severity" readout={"Lv " + attackSeverity.toFixed(1)} min={1} max={5} step={0.5}
+              value={attackSeverity} onChange={props.onChangeAttackSeverity} />
+            <div className="ui-studio-actions">
+              <Button small variant="danger-solid" icon={<Crosshair size={16} aria-hidden="true" />}
+                label={wave ? "Reinforce" : "Launch attack"} onClick={() => props.onLaunchAttack(attackSeverity)} />
+              {wave && <Button small label="Call off" icon={<X size={16} aria-hidden="true" />} onClick={props.onClearAttack} />}
             </div>
-
-            <div className="mt-1 h-2 w-full overflow-hidden rounded-xs bg-stone-200">
-              <div
-                className={`h-full transition-all ${
-                  m.defenseRating >= 75
-                    ? "bg-emerald-600"
-                    : m.defenseRating >= 35
-                      ? "bg-amber-500"
-                      : "bg-rose-600"
-                }`}
-                style={{ width: `${m.defenseRating}%` }}
-              />
-            </div>
-
-            <div className="mt-1 flex items-center justify-between text-[10px] font-semibold text-stone-500">
-              <span className="font-mono-num">Power: {m.defensePower}</span>
-              <span className="font-mono-num">Target: {m.requiredDefensePower}</span>
-            </div>
+            {props.onToggleGodCrime && <>
+              <Button small label="Crime & police prowls" icon={<Shield size={16} aria-hidden="true" />}
+                aria-pressed={state.godCrimeEnabled} variant={state.godCrimeEnabled ? "primary" : "secondary"}
+                onClick={props.onToggleGodCrime} />
+              {state.godCrimeEnabled && <>
+                <p>{m.crimeRate}% risk · {state.crimeIncidents.length} prowling</p>
+                {props.onTriggerCrime && <Button small label="Trigger crime" icon={<ShieldAlert size={16} aria-hidden="true" />} onClick={props.onTriggerCrime} />}
+              </>}
+            </>}
           </div>
-
-          {/* Defender Forces Roster */}
-          <div className="grid grid-cols-3 gap-1 text-center">
-            <div className="rounded border border-emerald-200 bg-emerald-50/70 px-1 py-1">
-              <div className="font-mono-num text-xs font-extrabold text-emerald-900">
-                {m.soldiersCount}
-              </div>
-              <div className="text-[9px] font-bold text-emerald-700">Soldiers</div>
-            </div>
-            <div className="rounded border border-emerald-200 bg-emerald-50/70 px-1 py-1">
-              <div className="font-mono-num text-xs font-extrabold text-emerald-900">
-                {m.tanksCount}
-              </div>
-              <div className="text-[9px] font-bold text-emerald-700">Tanks</div>
-            </div>
-            <div className="rounded border border-sky-200 bg-sky-50/70 px-1 py-1">
-              <div className="font-mono-num text-xs font-extrabold text-sky-900">
-                {m.navalBoatsCount}
-              </div>
-              <div className="text-[9px] font-bold text-sky-700">Naval</div>
-            </div>
-            <div className="rounded border border-blue-200 bg-blue-50/60 px-1 py-1">
-              <div className="font-mono-num text-xs font-extrabold text-blue-900">
-                {m.copsCount}
-              </div>
-              <div className="text-[9px] font-bold text-blue-700">Police</div>
-            </div>
-            <div className="rounded border border-indigo-200 bg-indigo-50/60 px-1 py-1">
-              <div className="font-mono-num text-xs font-extrabold text-indigo-900">
-                {m.swatCount}
-              </div>
-              <div className="text-[9px] font-bold text-indigo-700">SWAT</div>
-            </div>
-            <div className="rounded border border-stone-200 bg-stone-100 px-1 py-1">
-              <div className="font-mono-num text-xs font-extrabold text-stone-900">
-                {m.totalDefenders}
-              </div>
-              <div className="text-[9px] font-bold text-stone-600">Total</div>
-            </div>
-          </div>
-
-          <p className="text-[10px] leading-snug text-stone-500">
-            Military & naval bases supply most island defense; police & SWAT pitch in with minor support during raids.
-          </p>
-
-          {/* Attack Modulator (God Mode) vs Stage Preset (Real / Survival) */}
-          <div className="border-t border-stone-200 pt-2">
-            {state.mode === "god" ? (
-              <div className="space-y-2">
-                <div>
-                  <div className="flex items-center justify-between text-[10px] font-bold text-stone-800">
-                    <span className="uppercase tracking-wider text-rose-700">
-                      Attack Severity
-                    </span>
-                    <span className="font-mono-num rounded bg-rose-100 px-1.5 py-0.5 text-rose-900">
-                      Lv {attackSeverity.toFixed(1)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={5}
-                    step={0.5}
-                    value={attackSeverity}
-                    onChange={(e) => onChangeAttackSeverity(Number(e.target.value))}
-                    className="mt-1 h-1.5 w-full cursor-pointer accent-rose-600"
-                    aria-label="Attack Severity"
-                  />
-                </div>
-
-                {state.activeAttack ? (
-                  <div className="space-y-1.5 rounded-lg border border-rose-300 bg-rose-50 p-2">
-                    <div className="flex items-center justify-between text-[11px] font-extrabold text-rose-900">
-                      <span className="flex items-center gap-1">
-                        <ShieldAlert className="h-3.5 w-3.5" />
-                        Wave Active
-                      </span>
-                      <span className="font-mono-num">
-                        {state.activeAttack.units.length} vs {state.activeAttack.defenders.length}
-                      </span>
-                    </div>
-                    <div className="font-mono-num text-[10px] text-rose-800">
-                      Lost Buildings: {state.activeAttack.buildingsDestroyed} · Pop:{" "}
-                      {state.activeAttack.casualties}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onLaunchAttack(attackSeverity)}
-                        className="rounded bg-rose-600 py-1 text-[10px] font-extrabold text-white hover:bg-rose-700"
-                      >
-                        +Reinforce
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onClearAttack}
-                        className="rounded border border-rose-400 bg-white py-1 text-[10px] font-bold text-rose-800 hover:bg-rose-100"
-                      >
-                        Call Off
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onLaunchAttack(attackSeverity)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-md bg-rose-600 py-1.5 text-xs font-extrabold text-white hover:bg-rose-700"
-                  >
-                    <Crosshair className="h-3.5 w-3.5" />
-                    <span>Launch Attack (Sev {attackSeverity.toFixed(1)})</span>
-                  </button>
-                )}
-
-                {onToggleGodCrime && (
-                  <div className="space-y-1.5 rounded-lg border border-stone-200 bg-white p-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-[11px] font-extrabold text-stone-900">
-                          Crime & Police Prowls
-                        </div>
-                        <div className="text-[9.5px] font-medium text-stone-500">
-                          {state.godCrimeEnabled
-                            ? `Active (${m.crimeRate}% risk · ${state.crimeIncidents.length} prowling)`
-                            : "Disabled — zero crime or prowlers"}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onToggleGodCrime}
-                        className={`shrink-0 rounded-md px-2.5 py-1 text-[10.5px] font-extrabold transition-colors ${
-                          state.godCrimeEnabled
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                            : "border border-stone-300 bg-stone-100 text-stone-700 hover:bg-stone-200"
-                        }`}
-                      >
-                        {state.godCrimeEnabled ? "Crime: ON" : "Crime: OFF"}
-                      </button>
-                    </div>
-
-                    {state.godCrimeEnabled && onTriggerCrime && (
-                      <button
-                        type="button"
-                        onClick={onTriggerCrime}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-md border border-fuchsia-400 bg-fuchsia-50 py-1 text-[10.5px] font-extrabold text-fuchsia-900 hover:bg-fuchsia-100"
-                      >
-                        <ShieldAlert className="h-3.5 w-3.5 text-fuchsia-700" />
-                        <span>Trigger Crime Prowl ({state.crimeIncidents.length} active)</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="rounded-lg border border-stone-200 bg-white p-2 text-[11px]">
-                  <div className="flex items-center justify-between font-bold text-stone-800">
-                    <span>Crime & Police</span>
-                    <span className="font-mono-num rounded bg-stone-900 px-1.5 py-0.5 text-[10px] text-white">
-                      {m.crimeUnlocked
-                        ? `${m.crimeRate}% Crime`
-                        : `Stage ${CRIME_UNLOCK_STAGE} (${(CRIME_UNLOCK_MIN_POP / 1000).toFixed(0)}k)`}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[10px] text-stone-500">
-                    {m.crimeUnlocked
-                      ? "Police Precincts & Jails unlocked — cover homes to keep crime low."
-                      : `No crime or prowlers until Stage ${CRIME_UNLOCK_STAGE} (${CRIME_UNLOCK_MIN_POP.toLocaleString()} pop) when Police unlock.`}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-stone-200 bg-white p-2 text-[11px]">
-                  <div className="flex items-center justify-between font-bold text-stone-800">
-                    <span>Stage Raid Severity</span>
-                    <span className="font-mono-num rounded bg-stone-900 px-1.5 py-0.5 text-[10px] text-white">
-                      {state.currentStage >= 10
-                        ? `Stage ${state.currentStage} · Sev ${m.stageAttackSeverity.toFixed(1)}`
-                        : "Unlocks Stage 10"}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[10px] text-stone-500">
-                    {state.activeAttack
-                      ? `Active Raid: ${state.activeAttack.units.length} enemies vs ${state.activeAttack.defenders.length} island defenders.`
-                      : state.currentStage >= 10
-                        ? "Attack wave severity scales automatically with your current stage."
-                        : "Build military bases and police before Stage 10 raids begin."}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+        </section> : <>
+          <section className="ui-panel-card">
+            <h3>Crime &amp; police</h3>
+            <p>{m.crimeUnlocked
+              ? m.crimeRate + "% risk. Keep homes covered by police to reduce crime."
+              : "Police and crime unlock at Stage " + CRIME_UNLOCK_STAGE + " (" + CRIME_UNLOCK_MIN_POP.toLocaleString() + " residents)."}</p>
+          </section>
+          <section className="ui-panel-card">
+            <h3>Military readiness</h3>
+            <p>{m.defenseUnlocked
+              ? "Stage " + state.currentStage + " · Severity " + m.stageAttackSeverity.toFixed(1)
+              : "Build military bases and police to prepare for raids."}</p>
+          </section>
+        </>}
+      </>}
     </div>
   );
-};
+}

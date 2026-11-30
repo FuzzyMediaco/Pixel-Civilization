@@ -33,7 +33,7 @@ import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Mo
 import { settleStreetFacing } from "./game/streetFacing";
 import { GameDialog } from "./components/GameDialog";
 import { SaveSlotsModal } from "./components/SaveSlotsModal";
-import { ViewEnvPanel, type ViewEnvTab } from "./components/ViewEnvPanel";
+import { ViewEnvPanel, ViewEnvTabs, type ViewEnvTab } from "./components/ViewEnvPanel";
 import { BottomNav, type NavSheet } from "./components/BottomNav";
 import { AlertPill, Hud, type HudStat } from "./components/Hud";
 import { BuildSheet, type BuildCategory } from "./components/BuildSheet";
@@ -47,7 +47,7 @@ import { productForMode, productForEra } from "./game/storeCatalog.mjs";
 import { EraPresentation, PeriodPicker } from "./components/PeriodPicker";
 import { eraStageTreatment } from "./game/eraStage";
 import { eraElementName, normalizeEra, type EraKey } from "./game/eraStyles";
-import { loadEraArt } from "./game/eraArtLoader";
+import { isEraArtReady, loadEraArt } from "./game/eraArtLoader";
 import { GuideModal, type GuideModalState } from "./components/GuideModal";
 import { InspectorSheet } from "./components/InspectorSheet";
 import { LayersSheet, LAYERS } from "./components/LayersSheet";
@@ -201,7 +201,6 @@ function pickAdjacentNetworkVariant(elements: PlacedElement[], gx: number, gz: n
   return 0;
 }
 
-const DEFAULT_HEIGHT: Record<NavSheet, SheetHeight> = {build: "peek", layers: "peek", city: "peek", sculpt: "peek", more: "peek"};
 const idleBrush = (b: BuildBrush): BuildBrush => ({...b, kind: "none", defId: undefined, movingElementId: undefined, movingGroupIds: undefined, groupDestination: undefined});
 
 export const App: React.FC = () => {
@@ -296,7 +295,6 @@ export const App: React.FC = () => {
   // One sheet at a time (plus the contextual inspector for a selection).
   const [sheet,setSheetState]=useState<NavSheet|null>(null);
   const sheetRef=useRef<NavSheet|null>(null);sheetRef.current=sheet;
-  const [sheetHeight,setSheetHeight]=useState<SheetHeight>("peek");
   const [inspectorHeight,setInspectorHeight]=useState<SheetHeight>("peek");
   const [cityTab,setCityTab]=useState<CityTab>("issues");
   const [morePage,setMorePage]=useState<MorePage>(null);
@@ -305,9 +303,12 @@ export const App: React.FC = () => {
   const [eraError, setEraError] = useState("");
   const storedEra = normalizeEra(gameState.appearanceEra);
   const savedEra=gameState.exampleWorldId || islandProductAvailable(productForEra(storedEra)) ? storedEra : "original";
-  const isPreviewing = sheet === "more" && morePage === "view";
+  const isPreviewing = sheet === "more" && morePage === "settings";
   const requestedEra = isPreviewing ? previewEra ?? savedEra : savedEra;
-  const displayedEra = requestedEra === readyEra ? readyEra : "original";
+  const eraReady = requestedEra === readyEra || isEraArtReady(requestedEra);
+  const displayedEra = eraReady ? requestedEra
+    : isPreviewing && !eraError ? readyEra
+    : isEraArtReady(savedEra) ? savedEra : "original";
   useEffect(() => {
     if (!isPreviewing) setPreviewEra(null);
   }, [isPreviewing]);
@@ -644,7 +645,6 @@ export const App: React.FC = () => {
     setSelectionUndo(null);
     const current = sheetRef.current;
     const next = toggle && current === id ? null : id;
-    if (next && next !== current) setSheetHeight(DEFAULT_HEIGHT[next]);
     if (next && !preserveSelection) setSelectedIds([]);
     setSheetState(next);
     if (next !== "more" || current !== "more") setMorePage(null);
@@ -659,7 +659,7 @@ export const App: React.FC = () => {
   const openTransit=useCallback(()=>{setCityTab("transit");openSheet("city",false,true);notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
   const openCity=useCallback((tab:CityTab)=>{setCityTab(tab);openSheet("city",false,tab==="transit");if(tab==="transit")notifyTutorial("open_transit");},[openSheet,notifyTutorial]);
   const openFix=useCallback((fix:IssueFix)=>{setBuildQuery("");setBuildFix(fix);openSheet("build");},[openSheet]);
-  const showLayer=useCallback((layer:HeatmapKind)=>{setActiveHeatmap(layer);openSheet("layers");setSheetHeight("peek");},[openSheet]);
+  const showLayer=useCallback((layer:HeatmapKind)=>{setActiveHeatmap(layer);openSheet("layers");},[openSheet]);
   const openMore=useCallback((page:MorePage)=>{openSheet("more");setMorePage(page);},[openSheet]);
 
   useEffect(() => {
@@ -2507,7 +2507,7 @@ export const App: React.FC = () => {
   const gameToasts:UiToast[]=gameState.toasts.map(t=>({id:t.id,title:t.title,subtitle:t.subtitle,tone:t.kind==="stage"?"gold":t.kind==="raid"||t.kind==="alert"?"alert":"normal"}));
   const layerName=LAYERS.find(l=>l.id===activeHeatmap)?.label;
   const hoverBad=brush.kind!=="none"&&hoverInfo&&!hoverInfo.valid?hoverInfo.reason:undefined;
-  const sheetProps={height:sheetHeight,onHeight:setSheetHeight,onClose:()=>openSheet(null)};
+  const sheetProps={onClose:()=>openSheet(null)};
   const ringCanUndo = Boolean(
     (deletedAnchor && selectionUndo && selectionUndo.steps > 0) ||
       (selected && selectionUndo?.targetId === selected.id && selectionUndo.steps > 0),
@@ -2777,7 +2777,6 @@ export const App: React.FC = () => {
             setQuickDrawerOpen(false);
             setFocusQuickDrawerConfig((c) => c + 1);
             openSettings();
-            setSheetHeight("half");
           }}
         />
       )}
@@ -3080,7 +3079,6 @@ export const App: React.FC = () => {
             setQuickBuild(null);
             setFocusQuickSculptConfig((c) => c + 1);
             openSettings();
-            setSheetHeight("half");
           }}
           onSubscribeProjection={subscribeRingProjection}
           onPickCategory={(cat) =>
@@ -3188,7 +3186,7 @@ export const App: React.FC = () => {
         ) : sheet==="layers" ? (
           <LayersSheet {...sheetProps} state={gameState} active={activeHeatmap} onSelect={l=>{setActiveHeatmap(l);if(l==="power")trackDrawerAction("heatmap_power",0.5);else if(l==="water")trackDrawerAction("heatmap_water",0.5);else if(l==="police")trackDrawerAction("heatmap_safety",0.5);else if(l==="traffic")trackDrawerAction("heatmap_traffic",0.5);if(l!=="none")notifyTutorial("pick_layer");}} onFix={openFix}/>
         ) : sheet==="city" ? (
-          <CitySheet {...sheetProps} state={gameState} tab={cityTab} onTab={t=>{setCityTab(t);if(t==="transit")notifyTutorial("open_transit");}} mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
+          <CitySheet {...sheetProps} height="viewport" state={gameState} tab={cityTab} onTab={t=>{setCityTab(t);if(t==="transit")notifyTutorial("open_transit");}} mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
             onLocateUnconnected={locateUnconnected} onFix={openFix} onShowLayer={showLayer} onShowPanel={showPanel} onMaintainAll={()=>{trackDrawerAction("repair_all",0.5);handleMaintainAll();}}
             transitProps={{
               onPickDestination:id=>{setDispatchTarget(id);setSheetState(null);},
@@ -3213,15 +3211,14 @@ export const App: React.FC = () => {
                 ? `${worksToolLabel(worksTool.kind)} · ${effectiveVoxelRadius(worksTool) * 2 + 1} vox (${((effectiveVoxelRadius(worksTool) * 2 + 1) * VOXEL_PITCH).toFixed(2)}m)`
                 : "0.25m voxel terrain"
             }
-            height={sheetHeight}
-            onHeightChange={setSheetHeight}
+            height="half"
             onClose={() => openSheet(null)}
             closeLabel="Close Sculpt"
           >
             <div className="ui-works-embedded">{worksPanel}</div>
           </BottomSheet>
         ) : sheet==="more" && morePage==="settings" ? (
-          <SettingsSheet {...sheetProps} state={gameState}
+          <SettingsSheet {...sheetProps} height="half" state={gameState}
             onBack={() => setMorePage(null)}
             headerLead={
               <IconButton
@@ -3242,37 +3239,39 @@ export const App: React.FC = () => {
             learnedBuildsCount={Object.values(buildHabits.elementCounts).reduce((a, b) => a + b, 0) + quickDrawerHabits.totalUses}
             onResetBuildHabits={handleResetBuildHabits}
             simSpeed={simSpeed} onSimSpeed={(v)=>{trackDrawerAction("sim_speed",0.5);setSimSpeed(v);}}
+            savedEra={savedEra} onClosePeriod={()=>setPreviewEra(null)}
+            periodPicker={<PeriodPicker stage={gameState.currentStage} saved={savedEra} selected={requestedEra} locked={!gameState.exampleWorldId && !islandProductAvailable(productForEra(requestedEra))} ready={eraReady} error={eraError}
+              originalNames={gameState.showOriginalNames === true} onSelect={value=>{setEraError("");setPreviewEra(value);}}
+              onApply={() => { if(!eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra))))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
+              onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onStopTutorial={()=>stopTutorial(false)}/>
         ) : sheet==="more" ? (
-          <MoreSheet onShop={()=>setShop("")} periodPicker={<PeriodPicker stage={gameState.currentStage} saved={savedEra} selected={requestedEra} locked={!gameState.exampleWorldId && !islandProductAvailable(productForEra(requestedEra))} ready={readyEra === requestedEra} error={eraError}
-            originalNames={gameState.showOriginalNames === true} onSelect={setPreviewEra}
-            onApply={() => { if(!gameState.exampleWorldId && !gate(productForEra(requestedEra)))return; commitState(draft => { draft.appearanceEra = requestedEra; }); setPreviewEra(null); }}
-            onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
+          <MoreSheet onShop={()=>setShop("")} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
             onSaves={()=>{trackDrawerAction("save_slots",0.5);setSheetState(null);setSlotError("");setSaveSlots(loadSaveSlots());setSavesModalOpen(true);}} onExamples={openExamples}
             onOpenHandbook={()=>{trackDrawerAction("handbook",0.5);openSheet(null);setGuideModal({kind:"unified",atlasRoute:{tab:"course"}});}}
             onOpenPixBuilder={()=>{trackDrawerAction("pix_advise",0.5);openPixStudio();}}
             onChangeMode={m=>{trackDrawerAction("game_mode",0.5);stopTutorial(false);if(handleSwitchMode(m))openSheet(null);}} onCopyIsland={()=>{stopTutorial(false);copyIsland();}}
             onReset={()=>setConfirmResetOpen(true)}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onResumeTutorial={handleResumeTutorial}
+            viewTabs={<ViewEnvTabs activeTab={viewEnvTab} onChangeTab={setViewEnvTab}/>}
             view={<ViewEnvPanel activeTab={viewEnvTab} state={gameState} cameraMode={cameraMode} autoSpin={autoSpin} attackSeverity={attackSeverity}
-              onChangeTab={setViewEnvTab} onChangeCameraMode={m=>{setCameraMode(m);rendererRef.current?.setCameraMode(m);}}
+              onChangeCameraMode={m=>{setCameraMode(m);rendererRef.current?.setCameraMode(m);}}
               onSpinLeft={()=>rendererRef.current?.rotateCameraBy(-Math.PI/4)} onSpinRight={()=>rendererRef.current?.rotateCameraBy(Math.PI/4)}
               onToggleAutoSpin={()=>{trackDrawerAction("camera_orbit",0.5);setAutoSpin(s=>!s);}} onZoomIn={()=>rendererRef.current?.zoomBy(0.76)} onZoomOut={()=>rendererRef.current?.zoomBy(1.3)}
               onRecentre={()=>{trackDrawerAction("camera_recenter",0.5);rendererRef.current?.recentreCamera();}} onSetTimeOfDay={handleSetTimeOfDay} onToggleTimeLocked={handleToggleTimeLocked}
               onSetWeather={handleSetWeather} onToggleWeatherLocked={handleToggleWeatherLocked} onSetWeatherIntensity={handleSetWeatherIntensity}
               onSetWindSpeed={handleSetWindSpeed} onTriggerLightning={handleTriggerLightning} onChangeAttackSeverity={setAttackSeverity}
-              onLaunchAttack={handleLaunchAttack} onClearAttack={handleClearAttack} onToggleGodCrime={handleToggleGodCrime} onTriggerCrime={handleTriggerCrime}
-              onClose={()=>setMorePage(null)}/>}
+              onLaunchAttack={handleLaunchAttack} onClearAttack={handleClearAttack} onToggleGodCrime={handleToggleGodCrime} onTriggerCrime={handleTriggerCrime}/>}
             godTools={gameState.mode==="god"&&<GodControls s={gameState} el={selected} change={editCity}
               onStep={()=>{setSimSpeed(0);commitState(s=>{stepSimulation(s,1,true);recomputeConnectivityAndMetrics(s);});rendererRef.current?.advanceStreetTraffic(1);}}
               onSave={()=>{if(snapshot(stateRef.current))showToast({id:"snap",title:"Snapshot saved",subtitle:"Restore it from God tools at any time."});}}
               canRestore={hasSnapshot} onRestore={()=>{try{const raw=readPlayerItem("pixel_civ_lab_snapshot");if(raw)activateSandbox(cloneGameStateSnapshot(JSON.parse(raw)));}catch{showToast({id:"snap",title:"Unable to restore snapshot",subtitle:"The saved data could not be opened.",tone:"alert"});}}}
-              onDistrict={()=>{const current=stateRef.current;const district=createCanalDistrict();if(saveActiveMode(current)&&snapshot(current.exampleWorldId?loadModeState("god"):current)){activateSandbox(district);openTransit();setSheetHeight("peek");rendererRef.current?.focusGrid(0,-1,74);}}}/>}/>
+              onDistrict={()=>{const current=stateRef.current;const district=createCanalDistrict();if(saveActiveMode(current)&&snapshot(current.exampleWorldId?loadModeState("god"):current)){activateSandbox(district);openTransit();rendererRef.current?.focusGrid(0,-1,74);}}}/>}/>
         ) : null}
       </AnimatedSheetHost>
 
       {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():openSheet(id,true)} badges={{city:issues.length}}
-        visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={!!sheet || ringOpen}/>}
+        visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={ringOpen}/>}
 
       {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity}
         onClose={()=>setRailSite(undefined)} onFocus={e=>{setRailSite(undefined);setSheetState(null);focusSite(e.id);}}
@@ -3283,7 +3282,7 @@ export const App: React.FC = () => {
         onClose={() => setSavesModalOpen(false)} onAddSlot={handleAddSaveSlot} onSaveToSlot={handleSaveToSlot} onLoadSlot={handleLoadSlot} error={slotError}
         onRenameSlot={handleRenameSlot} onDeleteSlot={handleDeleteSlot}
         linkedWorlds={linkedWorlds} onImportWorld={handleImportWorld} onExportWorld={handleExportWorld}/>
-      {guideModal && <GuideModal currentEra={displayedEra} showOriginalNames={gameState.showOriginalNames === true} modal={guideModal} currentMode={gameState.mode} onChange={setGuideModal} onClose={() => setGuideModal(null)}
+      {guideModal && <GuideModal currentEra={savedEra} showOriginalNames={gameState.showOriginalNames === true} modal={guideModal} currentMode={gameState.mode} onChange={setGuideModal} onClose={() => setGuideModal(null)}
         onPlayWorld={visitExample}/>}
       {pixModal.open && (
         <PixBuilderModal

@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronRight,
   Compass,
+  Clock,
+  Palette,
   Eye,
   EyeOff,
   FastForward,
@@ -23,6 +25,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { ERA_LABELS, type EraKey } from "../game/eraStyles";
 import { type GameMode } from "../game/catalog";
 import type { QuickBuildMode } from "../game/quickBuildTree";
 import {
@@ -110,7 +113,6 @@ const DRAWER_GROUPS: QuickDrawerCatalogGroup[] = ["Quick Menus", "City & Map", "
 export function SettingsSheet({
   state,
   height,
-  onHeight,
   onClose,
   cursorBehavior,
   onCursorBehavior,
@@ -128,6 +130,9 @@ export function SettingsSheet({
   onResetBuildHabits,
   simSpeed = 1,
   onSimSpeed,
+  savedEra,
+  periodPicker,
+  onClosePeriod,
   onUndo,
   tutorialMode,
   onStartTutorial,
@@ -137,7 +142,6 @@ export function SettingsSheet({
 }: {
   state: GameState;
   height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
   cursorBehavior: CursorBehavior;
   onCursorBehavior: (b: CursorBehavior) => void;
@@ -155,6 +159,9 @@ export function SettingsSheet({
   onResetBuildHabits?: () => void;
   simSpeed?: number;
   onSimSpeed?: (v: number) => void;
+  savedEra: EraKey;
+  periodPicker: React.ReactNode;
+  onClosePeriod: () => void;
   onUndo: () => void;
   tutorialMode?: GameMode | null;
   onStartTutorial?: (m: GameMode) => void;
@@ -162,6 +169,8 @@ export function SettingsSheet({
   headerLead?: React.ReactNode;
   onBack?: () => void;
 }) {
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
   const [quickMenusOpen, setQuickMenusOpen] = useState(true);
   const [quickDrawerOpen, setQuickDrawerOpen] = useState(false);
   const [quickEditOpen, setQuickEditOpen] = useState(false);
@@ -208,7 +217,6 @@ export function SettingsSheet({
       title="Settings"
       subtitle={`${activeFastMeta.name} · ${quickDrawerPrefs.mode === "manual" ? "Manual drawer" : "Adaptive drawer"}`}
       height={height}
-      onHeightChange={onHeight}
       onClose={onClose}
       onBack={onBack}
       closeLabel="Close Settings"
@@ -227,32 +235,46 @@ export function SettingsSheet({
               <Undo2 size={14} aria-hidden="true" />
               <span>Undo</span>
             </button>
-            {onSimSpeed && (
-              <div className="ui-speed-seg" role="group" aria-label="Simulation speed">
-                {[
-                  { v: 0, label: "Pause", icon: <Pause size={12} /> },
-                  { v: 1, label: "1×", icon: <Play size={12} /> },
-                  { v: 2, label: "2×", icon: <FastForward size={12} /> },
-                  { v: 4, label: "4×", icon: <FastForward size={12} /> },
-                ].map((s) => (
-                  <button
-                    key={s.v}
-                    type="button"
-                    aria-pressed={simSpeed === s.v}
-                    title={`Simulation speed: ${s.label}`}
-                    onClick={() => onSimSpeed(s.v)}
-                  >
-                    {s.icon}
-                    <span>{s.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       }
     >
       <div className="ui-settings-stack">
+        <div className="ui-qm-accordion">
+          <button type="button" className="ui-qm-toggle ui-settings-section-toggle" aria-expanded={periodOpen}
+            aria-controls="settings-period" onClick={() => { if (periodOpen) onClosePeriod(); setPeriodOpen(!periodOpen); }}>
+            <span className="ui-qm-toggle-title">
+              <Palette size={18} aria-hidden="true" />
+              <strong>Time period</strong>
+              <span className="ui-qm-pill">{ERA_LABELS[savedEra]}</span>
+            </span>
+            {periodOpen ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+          </button>
+          <div id="settings-period" className="ui-qm-body" hidden={!periodOpen}>{periodOpen && periodPicker}</div>
+        </div>
+        <div className="ui-qm-accordion">
+          <button type="button" className="ui-qm-toggle ui-settings-section-toggle" aria-expanded={speedOpen}
+            aria-controls="settings-speed" onClick={() => setSpeedOpen(!speedOpen)}>
+            <span className="ui-qm-toggle-title">
+              <Clock size={18} aria-hidden="true" />
+              <strong>Simulation speed</strong>
+              <span className="ui-qm-pill">{simSpeed === 0 ? "Paused" : `${simSpeed}×`}</span>
+            </span>
+            {speedOpen ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+          </button>
+          <div id="settings-speed" className="ui-qm-body" hidden={!speedOpen}>
+            <div className="ui-studio-grid ui-studio-grid-four" role="group" aria-label="Simulation speed">
+              {[
+                { v: 0, label: "Pause", icon: <Pause size={16} aria-hidden="true" /> },
+                { v: 1, label: "1×", icon: <Play size={16} aria-hidden="true" /> },
+                { v: 2, label: "2×", icon: <FastForward size={16} aria-hidden="true" /> },
+                { v: 4, label: "4×", icon: <FastForward size={16} aria-hidden="true" /> },
+              ].map(({v, label, icon}) => <Button key={v} small label={label} icon={icon}
+                aria-pressed={simSpeed === v} disabled={!onSimSpeed}
+                variant={simSpeed === v ? "primary" : "secondary"} onClick={() => onSimSpeed?.(v)} />)}
+            </div>
+          </div>
+        </div>
         {/* Collapsible Quick Menus section */}
         <div className="ui-qm-accordion">
           <button

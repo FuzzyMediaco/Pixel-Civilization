@@ -44,3 +44,12 @@ test("the unconnected building alert advances as roads connect the counted sites
   assert.equal(state.elements.find(isUnconnectedBuilding), undefined);
   assert.equal(cityIssues(state).find(i => i.id === "disconnected"), undefined);
 });
+
+test("stored civic administration notices stay out of the city issue lists", () => {
+  const state = createInitialGameState("real");
+  state.diagnostics = ["administration", "gov"].map(id => ({
+    id, severity: "info", title: id, detail: "", fixHint: "",
+  }));
+
+  assert.deepEqual(cityIssues(state).map(issue => issue.id), ["gov"]);
+});

@@ -1,7 +1,7 @@
 import { usePeriodNames } from "./PeriodPicker";
 import { eraStageTreatment } from "../game/eraStage";
-import React from "react";
-import { AlertTriangle, ArrowUpRight, Coins, Eye, Hammer, TrainFront, Trophy, Users, Wrench } from "lucide-react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { AlertTriangle, ArrowUpRight, Coins, Eye, FlaskConical, Hammer, HeartPulse, MapPin, Shield, TrainFront, Trophy, Users, Wallet, Wrench } from "lucide-react";
 import { ELEMENT_BY_ID, STAGES } from "../game/catalog";
 import { WEALTH_PROJECTS } from "../game/wealthProjects";
 import {
@@ -21,13 +21,23 @@ import {
 } from "../game/cityEconomy";
 import { cityIssues, type CityIssue, type IssueFix } from "../game/cityIssues";
 import { isEssentialUtility, MAINTENANCE_INTERVAL_SEC, maintenanceStatus, type GameState, type HeatmapKind, type PlacedElement } from "../game/simulation";
-import { CityEconomyPanel } from "./CityEconomyPanel";
+import { CityEconomyPanel, economyTabTitles, type EconomyTab } from "./CityEconomyPanel";
 import { CityReport } from "./CityReport";
 import { growthLimit } from "./Hud";
 import { TransitContent, type TransitContentProps } from "./TransitSheet";
-import { BottomSheet, ListRow, type SheetHeight, Tabs } from "./ui";
+import { BottomSheet, ListRow, type SheetHeight, type TabItem, Tabs } from "./ui";
+import "./reportControls.css";
 
 export type CityTab = "issues" | "people" | "money" | "goals" | "transit";
+
+const ECONOMY_REPORTS: TabItem<EconomyTab>[] = [
+  { id: "population", label: economyTabTitles.population, icon: <Users size={18} aria-hidden="true" /> },
+  { id: "happiness", label: economyTabTitles.happiness, icon: <HeartPulse size={18} aria-hidden="true" /> },
+  { id: "wealth", label: economyTabTitles.wealth, icon: <Wallet size={18} aria-hidden="true" /> },
+  { id: "site", label: economyTabTitles.site, icon: <MapPin size={18} aria-hidden="true" /> },
+  { id: "safety", label: economyTabTitles.safety, icon: <Shield size={18} aria-hidden="true" /> },
+  { id: "controls", label: economyTabTitles.controls, icon: <FlaskConical size={18} aria-hidden="true" /> },
+];
 
 const fmtMoney = (v: number) => {
   const abs = Math.abs(v);
@@ -94,7 +104,6 @@ export function CitySheet({
   onMaintainAll,
   transitProps,
   height,
-  onHeight,
   onClose,
 }: {
   state: GameState;
@@ -110,7 +119,6 @@ export function CitySheet({
   onMaintainAll: () => void;
   transitProps?: Omit<TransitContentProps, "state" | "mutate" | "selected" | "onFocus">;
   height: SheetHeight;
-  onHeight: (h: SheetHeight) => void;
   onClose: () => void;
 }) {
   const issues = cityIssues(state);
@@ -118,7 +126,7 @@ export function CitySheet({
   const limit = growthLimit(state);
   const {era} = usePeriodNames();
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, state.currentStage - 1))];
-  const next = state.currentStage < 20 ? STAGES[state.currentStage] : undefined;
+  const next = STAGES[state.currentStage];
   const growthIssue = issues.find((i) => i.id === "growth_limit");
   const tax = taxRateOf(state);
   const charges = buildingCharges(state);
@@ -139,6 +147,25 @@ export function CitySheet({
   const wealthSeries = history.slice(-30).map((h) => h.wealth ?? h.money);
   const upcomingTier = wealthTiers().find((t) => t > peakWealth);
   const transitLineCount = state.mobility?.lines.length ?? 0;
+  const [report, setReport] = useState<EconomyTab>("population");
+  const currentReport = report === "controls" && state.mode !== "god" ? "population" : report;
+  const reports = state.mode === "god" ? ECONOMY_REPORTS : ECONOMY_REPORTS.slice(0, -1);
+  const reportBody = useRef<HTMLDivElement>(null);
+  const reportPositions = useRef<Partial<Record<EconomyTab, number>>>({});
+  const rememberReport = () => {
+    const body = reportBody.current?.closest<HTMLElement>(".ui-sheet-body");
+    if (body) reportPositions.current[currentReport] = body.scrollTop;
+  };
+  const selectReport = (value: EconomyTab) => {
+    if (currentReport === value) return;
+    rememberReport();
+    setReport(value);
+  };
+
+  useLayoutEffect(() => {
+    const body = reportBody.current?.closest<HTMLElement>(".ui-sheet-body");
+    if (tab === "people" && body) body.scrollTop = reportPositions.current[currentReport] ?? 0;
+  }, [tab, currentReport]);
 
   const trailing = (i: CityIssue) =>
     i.repairAll ? (
@@ -193,7 +220,6 @@ export function CitySheet({
       title="City"
       subtitle={state.mode === "god" ? "God mode" : "Stage " + stage.stage + " · " + eraStageTreatment(era,stage.stage).name}
       height={height}
-      onHeightChange={onHeight}
       onClose={onClose}
       closeLabel="Close City"
       scrollKey={tab}
@@ -202,7 +228,10 @@ export function CitySheet({
           <Tabs
             label="City sections"
             value={tab}
-            onChange={onTab}
+            onChange={value => {
+              if (tab === "people") rememberReport();
+              onTab(value);
+            }}
             items={[
               { id: "issues", label: "Issues", icon: <AlertTriangle size={13} />, badge: problems.length },
               { id: "people", label: "People", icon: <Users size={13} /> },
@@ -211,6 +240,8 @@ export function CitySheet({
               { id: "transit", label: "Transit", icon: <TrainFront size={13} />, badge: transitLineCount > 0 ? undefined : 0 },
             ]}
           />
+          {tab === "people" && <Tabs label="People reports" idPrefix="people-report" iconOnly
+            value={currentReport} items={reports} onChange={selectReport} />}
         </div>
       }
     >
@@ -314,44 +345,14 @@ export function CitySheet({
       )}
 
       {tab === "people" && (
-        <div className="ui-city-section">
-          <div className="ui-kpi-strip" role="group" aria-label="Population overview">
-            <div className="ui-kpi-card">
-              <span className="ui-kpi-label">Population</span>
-              <strong className="ui-kpi-val">{state.population.toLocaleString("en")}</strong>
-              <small className="ui-kpi-sub">
-                {limit ? `Cap ${limit.cap.toLocaleString("en")} (${limit.need})` : `Stage ${stage.stage}`}
-              </small>
-            </div>
-            <div className="ui-kpi-card">
-              <span className="ui-kpi-label">Happiness</span>
-              <strong className={"ui-kpi-val" + (state.happiness < 55 ? " is-bad" : state.happiness < 70 ? " is-warn" : " is-good")}>
-                {Math.round(state.happiness)}%
-              </strong>
-              <small className="ui-kpi-sub">
-                {problems.length > 0 ? "Service shortages" : "Balanced services"}
-              </small>
-            </div>
-            <div className="ui-kpi-card">
-              <span className="ui-kpi-label">Jobs filled</span>
-              <strong className="ui-kpi-val">
-                {Object.values(econ.sites).reduce((sum, s) => sum + s.workers, 0).toLocaleString("en")}
-              </strong>
-              <small className="ui-kpi-sub">of {Math.round(econ.report.jobs).toLocaleString("en")} jobs</small>
-            </div>
+        <div className="ui-city-section" ref={reportBody} role="tabpanel" tabIndex={0}
+          id={"people-report-panel-" + currentReport} aria-labelledby={"people-report-tab-" + currentReport}>
+          <div className="ui-panel-card ui-people-card">
+            <h3>{economyTabTitles[currentReport]}</h3>
+            <CityEconomyPanel state={state} mutate={mutate} selected={selected} onFocus={onFocus}
+              activePanel={currentReport} onPanelChange={selectReport}
+              onFix={onFix} onShowLayer={onShowLayer} />
           </div>
-          <div className="ui-panel-card">
-            <CityEconomyPanel state={state} mutate={mutate} selected={selected} onFocus={onFocus} initialPanel="population" />
-          </div>
-          <details className="ui-fold" open>
-            <summary>
-              <span>Wellbeing &amp; household needs</span>
-              <small>{Math.round(state.happiness)}% happy</small>
-            </summary>
-            <div className="ui-fold-body">
-              <CityEconomyPanel state={state} mutate={mutate} selected={selected} onFocus={onFocus} initialPanel="happiness" />
-            </div>
-          </details>
         </div>
       )}
 
