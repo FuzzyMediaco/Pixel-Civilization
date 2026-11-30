@@ -466,6 +466,8 @@ const rawWaterSites = new Set([
 ]);
 function potableSiteOutput(state: GameState, el: PlacedElement, nominal: number, water: Hydro) {
   const def = ELEMENT_BY_ID[el.defId];
+  // Older towns use the ordinary underground network until Public Works is installed.
+  if (def.id === "water_towers" && !state.infrastructure) return nominal;
   if (def.passiveNature || rawWaterSites.has(def.id)) return 0;
   const factor = def.id === "water_treatment_plant" ? (state.infrastructure ? 0.5 : 1) : freshWaterFactor(state, el, water);
   return Math.max(0, nominal * factor - (water.withdrawals.get(el.id) ?? 0));
@@ -1597,6 +1599,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     el.landValue = Math.round(sampleFieldAvg(layout.landValue, el) * 100) / 100;
     // Rail Freight needs a running freight line serving the site, not just nearby track.
     el.synergies = (layout.synergies.get(el.id) ?? []).filter(tag => tag !== "irrigated" && (tag !== "rail_freight" || railServed.has(el.id)));
+    if (def?.category === "agriculture" && border.bankWater) el.synergies.push("irrigated");
     if (def?.popBase && pol > 1.2) {
       el.nuisancePenalty = Math.round((pol - 1.2) * 3);
     }
@@ -1792,7 +1795,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       m.waterSupply += Math.round(potableSiteOutput(state, el, nominal, water));
     }
     for (const el of elements) {
-      if (ELEMENT_BY_ID[el.defId]?.category === "agriculture" && (water.services.get(el.id)?.irrigation ?? 0) > 0) {
+      if (ELEMENT_BY_ID[el.defId]?.category === "agriculture" && !el.synergies?.includes("irrigated") &&
+          (water.services.get(el.id)?.irrigation ?? 0) > 0) {
         el.synergies?.push("irrigated");
         if (el.connected && !el.onFire) m.synergyCount++;
       }
