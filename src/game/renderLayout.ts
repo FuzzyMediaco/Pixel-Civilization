@@ -1,4 +1,4 @@
-import { VOXEL_SIZE } from "./voxelCore";
+import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import { BuildingCollisionIndex } from "./buildingCollision";
@@ -19,8 +19,9 @@ export function roadGradeRenderKey(state: GameState, road: RoadRenderSite, grade
   const bounds = roadBounds(road);
   const infrastructure = state.infrastructure;
   const pieces = [state.islandId, String(state.terrainVersion ?? 1), tileKey(road.gx, road.gz), grade.center, ...grade.edges];
-  for (let z = Math.floor(bounds.minZ); z <= bounds.maxZ; z++) {
-    for (let x = Math.floor(bounds.minX); x <= bounds.maxX; x++) {
+  const skirtReach = VOXEL_SIZE / TILE_SIZE;
+  for (let z = Math.floor(bounds.minZ - skirtReach); z <= bounds.maxZ + skirtReach; z++) {
+    for (let x = Math.floor(bounds.minX - skirtReach); x <= bounds.maxX + skirtReach; x++) {
       const key = tileKey(x, z);
       const patch = infrastructure?.voxels?.[key];
       if (!patch) {

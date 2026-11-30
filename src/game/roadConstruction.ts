@@ -151,7 +151,7 @@ export function applyRoadRoute(state: GameState, defId: string, points: readonly
 
   state.elements = [...state.elements.filter(road => !replaced.has(road.id)), ...placed];
   if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Construction");
-  if (plan.gradeCritical) applyRoadEarthworks(state, placed);
+  if (plan.gradeCritical) applyRoadEarthworks(state, placed, plan.grades);
   for (const road of placed) settleStreetFacing(state, road, faceManually, occupancy);
   return {...plan, placed};
 }
@@ -224,6 +224,6 @@ export function applyRoadRegrade(state: GameState, id: string, scope: RoadRegrad
     else delete road.roadGrade;
     return Boolean(profile);
   });
-  applyRoadEarthworks(state, changed);
+  applyRoadEarthworks(state, changed, plan.grades);
   return plan;
 }
