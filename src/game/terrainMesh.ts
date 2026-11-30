@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { terraceSandColor } from "./beachTerraces";
 import { SEA, type Material } from "./terrain";
+import { OceanColumnMask, OCEAN_MASK_BLOCKED } from "./oceanColumnMask";
 import { COL_BEACH, COL_STRATA, COL_WET, COLUMN_MATERIALS } from "./voxelTerrain";
 
 /** Thickness of one layer of strata on a rock face, metres. */
@@ -90,7 +91,7 @@ export class TerrainMesher {
   private readonly fresh = [rgb(0x57c0d2), rgb(0x3a99b8)];
   private readonly beachCache = new Map<number, RGB>();
 
-  constructor(palette: TerrainPalette, private readonly oceanWithWaves: boolean) {
+  constructor(palette: TerrainPalette, private readonly oceanWithWaves: boolean, private readonly oceanColumns: OceanColumnMask) {
     this.top = COLUMN_MATERIALS.map((m) => rgb(palette.top[m]));
     this.side = COLUMN_MATERIALS.map((m) => rgb(palette.side[m]));
     this.lip = COLUMN_MATERIALS.map((m, i) => (m === "grass" || m === "wetland" || m === "snow" ? this.top[i] : null));
@@ -106,27 +107,29 @@ export class TerrainMesher {
   /**
    * Add one tile to the buffers.
    * `heights` are the tile's own ground heights; `heightAt` answers for columns beyond its edge.
-   * Returns true when the tile holds dry or fresh-water ground below sea level, where the open sea must not be drawn.
+   * Returns the tile’s ocean mask mode. Mixed tiles retain the exact column mask in the ocean atlas.
    */
-  tile(src: ColumnSource, heights: Float32Array, gx: number, gz: number, heightAt: (vx: number, vz: number) => number, solid: QuadBuffer, water: QuadBuffer, spanAt?: SpanLookup): boolean {
+  tile(src: ColumnSource, heights: Float32Array, gx: number, gz: number, heightAt: (vx: number, vz: number) => number, solid: QuadBuffer, water: QuadBuffer, spanAt?: SpanLookup): number {
     const baseVx = gx * N, baseVz = gz * N, x0 = gx * N * VOXEL_PITCH, z0 = gz * N * VOXEL_PITCH;
     const drawn = (i: number) => (src.f[i] & COL_BEACH ? heights[i] : Math.round(heights[i] * 4) / 4);
-    let needsOceanMask = !this.oceanWithWaves;
     for (let lz = -PAD; lz < N + PAD; lz++) for (let lx = -PAD; lx < N + PAD; lx++) {
       const inside = lx >= 0 && lx < N && lz >= 0 && lz < N;
       padded[(lz + PAD) * PW + lx + PAD] = inside ? drawn(lz * N + lx) : heightAt(baseVx + lx, baseVz + lz);
     }
-    for (let i = 0; i < N * N; i++) {
-      const y = padded[(Math.floor(i / N) + PAD) * PW + (i % N) + PAD];
-      if ((src.w[i] === 0 && y < SEA - 0.02) || (src.w[i] === 1 && src.wl[i] < SEA - 0.02)) { needsOceanMask = true; break; }
-    }
+    const oceanMask = this.oceanWithWaves
+      ? this.oceanColumns.writeTile(gx, gz, (i) => {
+        const y = padded[(Math.floor(i / N) + PAD) * PW + (i % N) + PAD];
+        return y < SEA - 0.01 && !(src.w[i] === 2 && src.wl[i] - y > 0.01 && Math.abs(src.wl[i] - SEA) < 0.035);
+      })
+      : OCEAN_MASK_BLOCKED;
     for (let lz = 0; lz < N; lz++) for (let lx = 0; lx < N; lx++) {
       const i = lz * N + lx, p = (lz + PAD) * PW + lx + PAD;
       const y = padded[p], mat = src.m[i], w = src.w[i], wl = src.wl[i], f = src.f[i];
       const depth = w ? Math.max(0, wl - y) : 0;
       const ax = x0 + lx * VOXEL_PITCH, az = z0 + lz * VOXEL_PITCH, bx = ax + VOXEL_PITCH, bz = az + VOXEL_PITCH;
       const checker = (baseVx + lx + baseVz + lz) & 1;
-      const skipDeepSeabed = !needsOceanMask && w === 2 && y < -2.25;
+      const usesLiveOcean = this.oceanWithWaves && w === 2 && depth > 0.01 && Math.abs(wl - SEA) < 0.035;
+      const skipDeepSeabed = usesLiveOcean && y < -2.25;
       if (!skipDeepSeabed) {
         let c = this.top[mat];
         const wetSand = Boolean(f & COL_WET) && mat === 1;
@@ -162,7 +165,6 @@ export class TerrainMesher {
       }
       // Fresh water, canals, raised pools and masked basins draw their own surface;
       // open sea at the tide line is left to the animated ocean.
-      const usesLiveOcean = !needsOceanMask && w === 2 && Math.abs(wl - SEA) < 0.035;
       if (depth > 0.02 && !usesLiveOcean) {
         const isFoam = depth < 0.085 && (w === 2 || (checker === 0 && depth < 0.065));
         const c = isFoam ? this.foam : w === 2 ? this.salt[depth > 1.35 ? 2 : depth > 0.55 ? 1 : 0] : this.fresh[depth > 1 ? 1 : 0];
@@ -170,7 +172,7 @@ export class TerrainMesher {
       }
     }
     this.spans(src, baseVx, baseVz, x0, z0, solid, spanAt);
-    return needsOceanMask;
+    return oceanMask;
   }
 
   /** A rock face drawn as level bands of alternating stone, the way layered sandstone weathers. */

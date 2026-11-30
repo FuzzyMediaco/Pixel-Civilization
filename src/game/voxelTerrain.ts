@@ -382,6 +382,43 @@ export function sampleFootprintTerrain(
   };
 }
 
+/** Connected low ground can share the tide; a separate dry or freshwater pocket keeps its water. */
+function tidalColumns(state: GameState, gx: number, gz: number): Uint8Array {
+  const n = VOXELS_PER_TILE, x = gx * n, z = gz * n;
+  const low = new Uint8Array(n * n), flooded = new Uint8Array(n * n);
+  const queue: number[] = [];
+  const wet = (vx: number, vz: number) => {
+    const loc = voxelToTileLocal(vx, vz);
+    if (state.infrastructure?.cells[tileKey(loc.gx, loc.gz)]?.gate === "closed") return false;
+    const sample = sampleVoxelColumn(state, vx, vz);
+    return sample.water === "salt" && sample.depth > 0.01 && Math.abs(sample.waterLevel - SEA) < 0.035;
+  };
+  for (let lz = 0; lz < n; lz++) for (let lx = 0; lx < n; lx++) {
+    const i = lz * n + lx, sample = sampleVoxelColumn(state, x + lx, z + lz);
+    if (sample.elevation >= SEA - 0.01) continue;
+    low[i] = 1;
+    if ((sample.water === "salt" && sample.depth > 0.01 && Math.abs(sample.waterLevel - SEA) < 0.035) ||
+        (lx === 0 && wet(x - 1, z + lz)) || (lx === n - 1 && wet(x + n, z + lz)) ||
+        (lz === 0 && wet(x + lx, z - 1)) || (lz === n - 1 && wet(x + lx, z + n))) {
+      flooded[i] = 1;
+      queue.push(i);
+    }
+  }
+  const add = (i: number) => {
+    if (!low[i] || flooded[i]) return;
+    flooded[i] = 1;
+    queue.push(i);
+  };
+  for (let step = 0; step < queue.length; step++) {
+    const i = queue[step], lx = i % n;
+    if (lx) add(i - 1);
+    if (lx < n - 1) add(i + 1);
+    if (i >= n) add(i - n);
+    if (i < n * (n - 1)) add(i + n);
+  }
+  return flooded;
+}
+
 /**
  * Propagate tile-level hydraulic updates (from spill conservation, dam retention,
  * or coastal saltwater connection) directly back into the tile's 0.25m voxel columns
@@ -407,12 +444,15 @@ export function syncVoxelPatchWaterFromCell(
   };
   const baseVx = gx * VOXELS_PER_TILE;
   const baseVz = gz * VOXELS_PER_TILE;
+  const tide = pool?.water === "salt" && Math.abs(pool.level - SEA) < 0.035 ? tidalColumns(state, gx, gz) : undefined;
 
   for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
     for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
       const idx = lz * VOXELS_PER_TILE + lx;
       const existing = patch.cols[idx];
       const sand = patch.beach?.[idx];
+      // A separate pocket has no hydraulic path to the tide.
+      if (tide && !tide[idx]) continue;
       if (sand != null && (!existing || existing.beach)) {
         // A mixed dry/wet tile still has a tide in every column below sea level.
         // An elevated or enclosed waterwork can temporarily cover the same sand.
@@ -439,18 +479,20 @@ export function syncVoxelPatchWaterFromCell(
     }
   }
   // Ensure untouched natural columns inside an excavated spill basin also receive water if below cell.waterLevel
-  if (cell.depth > 0.01 && cell.water !== "dry") {
+  const floodLevel = tide ? SEA : cell.waterLevel;
+  const floodWater = tide ? "salt" : cell.water;
+  if (tide || (cell.depth > 0.01 && cell.water !== "dry")) {
     for (let lz = 0; lz < VOXELS_PER_TILE; lz++) {
       for (let lx = 0; lx < VOXELS_PER_TILE; lx++) {
         const idx = lz * VOXELS_PER_TILE + lx;
-        if (patch.cols[idx] || patch.beach?.[idx] != null) continue;
+        if (patch.cols[idx] || patch.beach?.[idx] != null || (tide && !tide[idx])) continue;
         const s = sampleVoxelColumn(state, baseVx + lx, baseVz + lz);
-        if (s.elevation < cell.waterLevel - 0.01) {
+        if (s.elevation < floodLevel - 0.01) {
           setColumn(idx, {
             y: s.elevation,
             m: s.material,
-            w: cell.water,
-            wl: cell.waterLevel,
+            w: floodWater,
+            wl: floodLevel,
             wet: true,
             form: cell.form,
           });

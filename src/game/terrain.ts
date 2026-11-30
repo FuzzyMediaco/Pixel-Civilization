@@ -979,6 +979,18 @@ function fillExcavations(state: GameState, before: Map<string, Change>) {
     }
   }
 }
+/** Use the shared 0.25m edge for shallow natural shore water a tile's centre can miss. */
+function naturalTideAlongEdge(state: GameState, gx: number, gz: number, dx: number, dz: number): boolean {
+  if (getTerrainCell(state, gx, gz).depth > 0.1) return true;
+  const x = gx * VOXELS_PER_TILE + (dx < 0 ? VOXELS_PER_TILE - 1 : 0);
+  const z = gz * VOXELS_PER_TILE + (dz < 0 ? VOXELS_PER_TILE - 1 : 0);
+  for (let edge = 0; edge < VOXELS_PER_TILE; edge++) {
+    const column = sampleVoxelColumn(state, x + (dz ? edge : 0), z + (dx ? edge : 0));
+    if (column.water === "salt" && column.depth > 0.02) return true;
+  }
+  return false;
+}
+
 function accountCoastalWater(state: GameState, before: Map<string, Change>) {
   fillExcavations(state, before);
   const i = ensureInfrastructure(state),
@@ -1010,7 +1022,7 @@ function accountCoastalWater(state: GameState, before: Map<string, Change>) {
         if (nb?.depth && nb.gate !== "closed" && !seen.has(k)) {
           seen.add(k);
           queue.push(k);
-        } else if (!nb && getTerrainCell(state, x + dx, z + dz).depth > 0.1) {
+        } else if (!nb && naturalTideAlongEdge(state, x + dx, z + dz, dx, dz)) {
           ocean = true;
           seaEdges.push(queue[n]);
         } else if (!nb || !nb.depth) {

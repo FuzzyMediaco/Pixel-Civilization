@@ -1,6 +1,7 @@
 import type { EraKey } from "./eraStyles";
 import { sharesOceanSurface } from "./coastline";
-import { GRID_SIZE, GRID_HALF, cellIndex } from "./mapBounds";
+import { OceanColumnMask, OCEAN_MASK_MIXED } from "./oceanColumnMask";
+import { GRID_SIZE, GRID_HALF, cellIndex, cellFromIndex } from "./mapBounds";
 import { buildVoxelGeometry, getPixelVoxelMaterial, TILE_SIZE, type PixelVox } from "./voxelCore";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { bridgeDeckWidth, bridgeRunProfiles, type BridgeRunProfile } from "./bridgeWorks";
@@ -125,12 +126,8 @@ function bridgeGeometry(voxels: PixelVox, axis: "x" | "z", cx: number, deck: num
   return geometry.translate(cx, deck, cz);
 }
 
-function maskFragment(channel: "r" | "g") {
-  return `vec2 worksUV=(vWorksXZ+vec2(${(GRID_HALF * TILE_SIZE).toFixed(1)}))/${(GRID_SIZE * TILE_SIZE).toFixed(1)};
- if(all(greaterThanEqual(worksUV,vec2(0.0)))&&all(lessThan(worksUV,vec2(1.0)))&&texture2D(uWorksMask,worksUV).${channel}>0.5) discard;`;
-}
-export const maskTerrainFragment = maskFragment("r");
-export const maskOceanFragment = maskFragment("g");
+export const maskTerrainFragment = `vec2 worksUV=(vWorksXZ+vec2(${(GRID_HALF * TILE_SIZE).toFixed(1)}))/${(GRID_SIZE * TILE_SIZE).toFixed(1)};
+ if(all(greaterThanEqual(worksUV,vec2(0.0)))&&all(lessThan(worksUV,vec2(1.0)))&&texture2D(uWorksMask,worksUV).r>0.5) discard;`;
 const terrainChunkSize = 4;
 const terrainChunkKey = (gx: number, gz: number) =>
   tileKey(Math.floor(gx / terrainChunkSize), Math.floor(gz / terrainChunkSize));
@@ -143,6 +140,7 @@ export class EngineeringView {
   readonly group = new THREE.Group();
   readonly preview = new THREE.Group();
   readonly mask: THREE.DataTexture;
+  readonly oceanColumns = new OceanColumnMask();
   private pixels = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
   private material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -193,10 +191,10 @@ export class EngineeringView {
     group: THREE.Group;
     tiles: Map<string, THREE.Group>;
     hidden: THREE.Object3D[];
-    mask: Map<number, [number, number]>;
+    mask: Map<number, { land: number; sea: number; packed?: Uint8Array }>;
   } | null = null;
   constructor(private readonly drawOceanWithWaves = false) {
-    this.mesher = new TerrainMesher({ top: VOXEL_EARTH, side: VOXEL_EARTH_SIDE }, drawOceanWithWaves);
+    this.mesher = new TerrainMesher({ top: VOXEL_EARTH, side: VOXEL_EARTH_SIDE }, drawOceanWithWaves, this.oceanColumns);
     this.terrainMaterial.flatShading = false;
     this.terrainMaterial.onBeforeCompile = (s) => {
       s.vertexShader =
@@ -247,6 +245,7 @@ export class EngineeringView {
     const version = state.terrainVersion ?? 1;
     const stamp = [state.islandId, version, infra?.coastlineStamp ?? infra?.stamp ?? infra?.revision].join("/");
     if ((!infra || infra.coastlineStamp !== undefined) && stamp === this.terrainStamp) return;
+    if (stamp !== this.terrainStamp) this.endSculptPreview();
     this.terrainStamp = stamp;
 
     const beachLayout = infra?.beachTerraceLayout ?? "";
@@ -362,21 +361,25 @@ export class EngineeringView {
       out[0] = t ? t.ob[i] : 0; out[1] = t ? t.ot[i] : 0;
     };
     for (const t of redraw) {
+      const pixel = cellIndex(t.gx, t.gz) * 4;
+      if (!preview.mask.has(pixel)) {
+        const land = this.pixels[pixel], sea = this.pixels[pixel + 1];
+        preview.mask.set(pixel, { land, sea, packed: sea === OCEAN_MASK_MIXED ? this.oceanColumns.readTile(t.gx, t.gz) : undefined });
+      }
       const old = preview.tiles.get(t.key);
       if (old) { this.clear(old); old.removeFromParent(); }
       this.solidQuads.reset();
       this.waterQuads.reset();
-      const needsOceanMask = this.mesher.tile(t, t.h, t.gx, t.gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
+      const oceanMask = this.mesher.tile(t, t.h, t.gx, t.gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
       const g = new THREE.Group();
       const ground = this.solidQuads.mesh(this.terrainMaterial), water = this.waterQuads.mesh(this.voxelWaterMat);
       if (ground) g.add(ground);
       if (water) g.add(water);
       preview.group.add(g);
       preview.tiles.set(t.key, g);
-      const pixel = cellIndex(t.gx, t.gz) * 4;
-      if (!preview.mask.has(pixel)) preview.mask.set(pixel, [this.pixels[pixel], this.pixels[pixel + 1]]);
       this.pixels[pixel] = 255;
-      this.pixels[pixel + 1] = needsOceanMask ? 255 : 0;
+      this.pixels[pixel + 1] = oceanMask;
+      this.pixels[pixel + 3] = session.changedTiles.has(t) ? 255 : 0;
     }
     this.mask.needsUpdate = true;
   }
@@ -410,7 +413,15 @@ export class EngineeringView {
     this.clear(preview.group);
     preview.group.removeFromParent();
     for (const mesh of preview.hidden) mesh.visible = true;
-    for (const [pixel, [land, sea]] of preview.mask) { this.pixels[pixel] = land; this.pixels[pixel + 1] = sea; }
+    for (const [pixel, { land, sea, packed }] of preview.mask) {
+      this.pixels[pixel] = land;
+      this.pixels[pixel + 1] = sea;
+      this.pixels[pixel + 3] = 0;
+      if (packed) {
+        const [gx, gz] = cellFromIndex(pixel / 4);
+        this.oceanColumns.restoreTile(gx, gz, packed);
+      }
+    }
     this.mask.needsUpdate = true;
   }
   private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks) {
@@ -432,8 +443,8 @@ export class EngineeringView {
         const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
         out[0] = near.ob[i]; out[1] = near.ot[i];
       };
-      const needsOceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
-      this.pixels[maskPixel + 1] = needsOceanMask ? 255 : 0;
+      const oceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
+      this.pixels[maskPixel + 1] = oceanMask;
       if (cell.depth > 0) {
         if (cell.gateKind) {
           const axis = cell.flowDir === 1 || cell.flowDir === 3;
@@ -1339,5 +1350,6 @@ export class EngineeringView {
     this.voxelWaterMat.dispose();
     this.previewMat.dispose();
     this.mask.dispose();
+    this.oceanColumns.texture.dispose();
   }
 }

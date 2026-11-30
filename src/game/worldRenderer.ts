@@ -8,6 +8,7 @@ import { presentationActivity, eraActiveSites } from "./eraActivity";
 import { eraStageTreatment, drawStageMarker } from "./eraStage";
 import { isBeachParcel } from "./beachTerrain";
 import { beachSurfMask, editedCoastline } from "./coastline";
+import { maskOceanFragment } from "./oceanColumnMask";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
 import { getTravelNetwork, travelSignature, type TravelNetwork } from "./travelNetwork";
@@ -45,7 +46,7 @@ import {
   worldToGrid,
 } from "./simulation";
 import { TempleLights } from "./faithVisuals";
-import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE, maskOceanFragment } from "./engineeringView";
+import { EngineeringView, VOXEL_EARTH, VOXEL_EARTH_SIDE } from "./engineeringView";
 import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadPortOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint } from "./terrain";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, sampleVoxelColumn, worldToVoxel, type VoxelCoord } from "./voxelTerrain";
 import { isFlowTool, type SculptSession, type SculptTile } from "./sculptEngine";
@@ -974,7 +975,7 @@ export class PixelWorldRenderer {
     oceanGeo.rotateX(-Math.PI / 2);
 
     const oceanMat = new THREE.ShaderMaterial({
-      uniforms: { ...this.oceanUniforms, uCoast: { value: this.coastlineTexture }, uBeachSurf: { value: this.beachSurfTexture }, uWorksMask: { value: this.engineering.mask } },
+      uniforms: { ...this.oceanUniforms, uCoast: { value: this.coastlineTexture }, uBeachSurf: { value: this.beachSurfTexture }, uWorksMask: { value: this.engineering.mask }, uOceanColumnMask: { value: this.engineering.oceanColumns.texture } },
       transparent: true,
       vertexShader: `
         varying vec3 vWorldPos;
@@ -986,6 +987,7 @@ export class PixelWorldRenderer {
       `,
       fragmentShader: `
         uniform sampler2D uWorksMask;
+        uniform sampler2D uOceanColumnMask;
         uniform float uTime;
         uniform float uDaylight;
         varying vec3 vWorldPos;
@@ -1021,9 +1023,9 @@ export class PixelWorldRenderer {
 
           float shoreBand = abs(m + 1.85 + sin(uTime * 1.55 + dot(water, vec2(0.2, 0.17))) * 0.55);
           float baseAA = clamp(fwidth(m) * 0.5, 0.12, 2.5);
-          float foam = (1.0 - smoothstep(max(0.0, 0.67 - baseAA), 0.67 + baseAA, shoreBand)) / max(1.0, baseAA);
+          float foam = (1.0 - oceanPreview) * (1.0 - smoothstep(max(0.0, 0.67 - baseAA), 0.67 + baseAA, shoreBand)) / max(1.0, baseAA);
           vec3 naturalShore = mix(col, vec3(0.94, 0.99, 1.0), foam * 0.91);
-          float beach = texture2D(uBeachSurf, water / ${size.toFixed(1)} + 0.5).r;
+          float beach = (1.0 - oceanPreview) * texture2D(uBeachSurf, water / ${size.toFixed(1)} + 0.5).r;
           float opacity = 0.91;
           float shoreAA = clamp(fwidth(m) * 0.55, 0.045, 1.25);
           if (beach > 0.0) {

@@ -1,5 +1,8 @@
 import { editedCoastline, sharesOceanSurface } from "../src/game/coastline";
 import { GRID_SIZE, GRID_MIN, GRID_MAX, cellIndex, cellFromIndex } from "../src/game/mapBounds";
+import { EngineeringView } from "../src/game/engineeringView";
+import { OCEAN_MASK_MIXED } from "../src/game/oceanColumnMask";
+import { sampleVoxelColumn, syncVoxelPatchWaterFromCell, writeVoxelEditsToState, VOXELS_PER_TILE, type VoxelColumn } from "../src/game/voxelTerrain";
 import { getTravelNetwork } from "../src/game/travelNetwork";
 import { setEconomicControl } from "../src/game/cityEconomy";
 import test from "node:test";
@@ -15,6 +18,11 @@ import { ELEMENT_BY_ID } from "../src/game/catalog";
 import {
   applyInfrastructureStroke as draw,
   getTerrainCell,
+  ensureInfrastructure,
+  recordInfrastructureEdit,
+  redoInfrastructure,
+  tileKey,
+  SEA,
   buildWaterNavigation,
   requestVesselPassage,
   roadTravelOpen,
@@ -470,4 +478,73 @@ test("a dredged tidal bay shares the open ocean surface even beyond the original
   assert.equal(coast[cellIndex(-72, -43)], bg[cellIndex(-72, -43)]);
   assert.ok(draw(s, { kind: "pond", waterLevel: 2, depth: 2 }, [p(3, 4)]).valid);
   assert.ok(!sharesOceanSurface(getTerrainCell(s, 3, 4)));
+});
+
+test("the ocean mask follows individual sculpted columns and restores with undo and redo", () => {
+  const s = createInitialGameState("god"), gx = 90, gz = 91, key = tileKey(gx, gz);
+  const n = VOXELS_PER_TILE;
+  recordInfrastructureEdit(s, [key], 0, () => {
+    const edits = Array.from({ length: n * n }, (_, idx) => {
+      const lx = idx % n, lz = Math.floor(idx / n);
+      const col: VoxelColumn = lx < 6
+        ? { y: -4, m: "sand", w: "salt", wl: SEA }
+        : lx < 9 ? { y: -1.5, m: "clay", w: "dry" }
+        : lx < 12 ? { y: -2, m: "sand", w: "fresh", wl: -1 }
+        : { y: 0.75, m: "grass", w: "dry" };
+      return { gx, gz, idx, tileKey: key, vx: gx * n + lx, vz: gz * n + lz, col };
+    });
+    writeVoxelEditsToState(s, edits);
+  });
+  const view = new EngineeringView(true);
+  const mode = () => view.mask.image.data[cellIndex(gx, gz) * 4 + 1];
+  const packed = () => [...view.oceanColumns.readTile(gx, gz)];
+  view.sync(s);
+  assert.equal(mode(), OCEAN_MASK_MIXED);
+  assert.deepEqual(packed(), Array.from({ length: 2 * n }, (_, i) => i % 2 ? 0x0f : 0xc0));
+  assert.ok(undoInfrastructure(s));
+  view.sync(s);
+  assert.equal(mode(), 0);
+  assert.ok(redoInfrastructure(s));
+  view.sync(s);
+  assert.equal(mode(), OCEAN_MASK_MIXED);
+  assert.deepEqual(packed().slice(0, 2), [0xc0, 0x0f]);
+  view.dispose();
+});
+
+test("a connected tidal shelf keeps its voxel water even when the parcel summary is dry", () => {
+  const s = createInitialGameState("god"), gx = 90, gz = 91, n = VOXELS_PER_TILE, key = tileKey(gx, gz);
+  const i = ensureInfrastructure(s);
+  i.cells[key] = { ...getTerrainCell(s, gx, gz), elevation: 0.8, water: "dry", depth: 0, kind: "land" };
+  i.voxels = {
+    [key]: { v: 1, cols: Object.fromEntries(Array.from({ length: n * n }, (_, idx): [number, VoxelColumn] => {
+      if (idx === 8 * n + 12) return [idx, { y: -2, m: "sand", w: "fresh", wl: -1 }];
+      if (idx === 12 * n + 12) return [idx, { y: -2, m: "rock", w: "dry" }];
+      if (Math.floor(idx / n) === 5 && idx % n < 7) return [idx, { y: -2, m: "sand", w: "dry" }];
+      return [idx, { y: 1, m: "grass", w: "dry" }];
+    })) },
+  };
+  assert.equal(sampleVoxelColumn(s, gx * n - 1, gz * n + 5).water, "salt");
+  const before = i.voxels[key];
+  syncVoxelPatchWaterFromCell(s, gx, gz, i.cells[key], { level: SEA, water: "salt" });
+  assert.equal(sampleVoxelColumn(s, gx * n + 6, gz * n + 5).water, "salt");
+  assert.equal(sampleVoxelColumn(s, gx * n + 7, gz * n + 5).water, "dry");
+  assert.equal(sampleVoxelColumn(s, gx * n + 12, gz * n + 8).water, "fresh");
+  assert.equal(sampleVoxelColumn(s, gx * n + 12, gz * n + 12).water, "dry");
+  assert.equal(before.cols[5 * n].w, "dry", "voxel history snapshots remain unmodified");
+  assert.equal(i.cells[key].water, "dry", "tile-based simulation still uses the parcel summary");
+});
+
+test("edited open water cannot retain the former foam outline in the shore transition", () => {
+  const s = createInitialGameState("god");
+  const key = tileKey(75, 73), highRes = GRID_SIZE * 4;
+  const before = new Uint8Array(highRes * highRes);
+  const tide = new Uint8Array(highRes * highRes).fill(1);
+  const previousShore = ((73 - GRID_MIN) * 4 + 1) * highRes + (81 - GRID_MIN) * 4 + 1;
+  before[previousShore] = Math.round((36 - 2.2) * 255 / 48);
+  const farShore = ((73 - GRID_MIN) * 4 + 1) * highRes + (90 - GRID_MIN) * 4 + 1;
+  before[farShore] = before[previousShore];
+  ensureInfrastructure(s).voxels = { [key]: { v: 1, cols: { 0: { y: -3, m: "sand", w: "salt", wl: SEA } } } };
+  const after = editedCoastline(s, before, tide);
+  assert.equal(after[previousShore], 0, "drowned foam uses the new open ocean distance");
+  assert.equal(after[farShore], before[farShore], "untouched shores keep their existing surf");
 });

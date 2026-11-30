@@ -27,8 +27,9 @@ import {
 import { sampleVoxelColumn, voxelArchClearance, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 import { DEFAULT_BRUSH, LAND_TOOLS, landToolFor, worksToolFor, type BrushSettings } from "../src/game/sculptTools";
 import { EngineeringView } from "../src/game/engineeringView";
+import { OCEAN_MASK_MIXED } from "../src/game/oceanColumnMask";
 import { ELEMENT_BY_ID } from "../src/game/catalog";
-import { GRID_MAX, GRID_MIN } from "../src/game/mapBounds";
+import { cellIndex, GRID_MAX, GRID_MIN } from "../src/game/mapBounds";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
 
 type P = [number, number];
@@ -544,4 +545,30 @@ test("a river crossing a deep notch keeps a downhill centerline in either draw d
       previous = col.waterLevel;
     }
   }
+});
+
+
+test("cancelling a live coastal edit restores the saved mixed tide mask", () => {
+  const s = god(), gx = 90, gz = 91, key = gx + "," + gz;
+  const n = VOXELS_PER_TILE;
+  const infra = ensureInfrastructure(s);
+  infra.cells[key] = getTerrainCell(s, gx, gz);
+  infra.voxels = { [key]: { v: 1, cols: { 0: { y: -2, m: "sand", w: "dry" }, 1: { y: -2, m: "sand", w: "salt", wl: SEA } } } };
+  const view = new EngineeringView(true);
+  view.sync(s);
+  const pixel = () => [...view.mask.image.data.slice(cellIndex(gx, gz) * 4, cellIndex(gx, gz) * 4 + 4)];
+  const before = pixel(), packed = view.oceanColumns.readTile(gx, gz);
+  assert.equal(before[1], OCEAN_MASK_MIXED);
+  const session = beginSculpt(s, landToolFor("lower", { ...DEFAULT_BRUSH, size: "fine" }), gx * n + 1, gz * n);
+  assert.ok(!("reason" in session));
+  const tile = session.tile(gx, gz)!;
+  tile.w[1] = 0;
+  session.changedTiles.add(tile);
+  view.previewSculpt(session, [tile]);
+  assert.equal(pixel()[3], 255);
+  assert.notDeepEqual(view.oceanColumns.readTile(gx, gz), packed);
+  view.endSculptPreview();
+  assert.deepEqual(view.oceanColumns.readTile(gx, gz), packed);
+  assert.deepEqual(pixel(), before);
+  view.dispose();
 });
