@@ -98,7 +98,8 @@ const FILTERS: { id: SelectionFilter; label: string }[] = [
   { id: "waste", label: "Waste" },
 ];
 const KEYS: [string, string][] = [
-  ["B / L / C / S / M", "Build, Layers, City, Sculpt, More"],
+  ["B / K / C / S / M", "Build, Works, City, Sculpt, More"],
+  ["L / H", "City → Layers"],
   ["T", "City → Transit"],
   ["R", "Rotate"],
   ["Del", "Demolish selection"],
