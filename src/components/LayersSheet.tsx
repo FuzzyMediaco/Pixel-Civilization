@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { cityIssues, type IssueFix } from "../game/cityIssues";
 import { type GameState, type HeatmapKind } from "../game/simulation";
+import { hydraulics } from "../game/terrain";
 import { BottomSheet, Button, IconButton, ListRow } from "./ui";
 
 type Readout = { value: string; status?: string; bad?: boolean };
@@ -68,7 +69,13 @@ export const LAYERS: {
   { id: "defense", label: "Defense", group: "services", Icon: Shield, legend: ["exposed", "defended"], read: (s) => ({ value: "Readiness " + s.metrics.defenseRating + "%" }) },
   { id: "transit", label: "Routes", group: "networks", Icon: Route, legend: ["obstructed", "on route"], read: (s) => ({ value: (s.mobility?.lines.length ?? 0) + " lines" }) },
   { id: "lanes", label: "Lanes", group: "networks", Icon: Car, legend: ["2 lanes", "6–8 lanes"], read: () => ({ value: "Lane count per road" }) },
-  { id: "flow", label: "Flow", group: "networks", Icon: Waves, legend: ["dry", "flowing"], read: (s) => ({ value: Object.keys(s.infrastructure?.conduits ?? {}).length + " segments" }) },
+  { id: "flow", label: "Flow", group: "networks", Icon: Waves, legend: ["dry", "flowing"], read: (s) => {
+    const conduits = Object.keys(s.infrastructure?.conduits ?? {});
+    if (!conduits.length) return { value: "No aqueducts" };
+    const { runs } = hydraulics(s);
+    const wet = conduits.filter(key => (runs.get(key)?.flow ?? 0) > 0).length;
+    return { value: wet.toLocaleString() + " flowing", status: (conduits.length - wet).toLocaleString() + " dry" };
+  } },
   { id: "clearance", label: "Clearance", group: "networks", Icon: Droplets, legend: ["blocked", "ample room"], read: () => ({ value: "Bridge & ferry clearance" }) },
   { id: "neighbors", label: "Edges", group: "networks", Icon: Trees, legend: ["missing", "linked"], read: () => ({ value: "Shared parcel entrances" }) },
 ];
@@ -210,6 +217,7 @@ export function LayersSheet({
               <span>{layer.legend[0]}</span>
               <span>{layer.legend[1]}</span>
             </div>
+            {layer.id === "flow" && read.status && <p className="ui-aq-message">Close Layers, then tap an aqueduct to check its flow.</p>}
           </div>
         )}
 
