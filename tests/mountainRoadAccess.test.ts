@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getParcelEdges, roadSiteAccess } from "../src/game/parcelEdges";
 import { getRoadTripNetwork } from "../src/game/roadTraffic";
+import { corridorArt } from "../src/game/roadCorridors";
+import { sampleRoadMeshHeight } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, recomputeConnectivityAndMetrics, type PlacedElement } from "../src/game/simulation";
 import { planFirstStreetFacing } from "../src/game/streetFacing";
 import { ensureInfrastructure, getTerrainCell, roadConnectionOpen, roadPavementAt, roadPortOpen, roadTravelOpen, surfaceTravelHeight } from "../src/game/terrain";
@@ -86,4 +88,17 @@ test("frontage follows a graded curb instead of the terrain under the road", () 
   assert.equal(getParcelEdges(house, occupancy, state).some(edge => edge.kind === "drive"), false);
   assert.equal(roadSiteAccess(road, occupancy, state).length, 0);
   assert.equal(planFirstStreetFacing(road, occupancy, state).length, 0);
+});
+
+
+test("lane-offset pavement samples use the same width taper as the road mesh", () => {
+  const { state, place } = fixture();
+  const highway = place("highways", 0, 0);
+  highway.roadAxis = "x";
+  highway.roadGrade = { center: .25, edges: [.15, .65, .15, .05] };
+  place("roads", 1, 0);
+  const occupancy = buildOccupancyMap(state.elements), corridor = corridorArt(highway, occupancy);
+  assert.ok(corridor);
+  const expected = sampleRoadMeshHeight(highway.roadGrade, 1, 1.25, corridor);
+  assert.equal(roadPavementAt(state, 0, 0, .75, .8125, "x", occupancy), expected);
 });

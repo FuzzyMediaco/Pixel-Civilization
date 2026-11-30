@@ -1,8 +1,8 @@
 import { AQUEDUCT_LEVELS, AQUEDUCT_TILE_COST, AQUEDUCT_UNLOCK_STAGE, type AqueductLevel } from "./aqueductLevels";
 export { AQUEDUCT_LEVELS, AQUEDUCT_TILE_COST, AQUEDUCT_UNLOCK_STAGE, type AqueductLevel } from "./aqueductLevels";
-import {corridorConflict,shoulderAt} from "./roadCorridors";
+import {corridorArt,corridorConflict,shoulderAt} from "./roadCorridors";
 import {roadWidth,standardRoadLanes} from "./roadStandards";
-import { getRoadGrade, isGradeRoad, roadNaturalPavementHeight, sampleRoadGrade, type RoadGrade } from "./roadGrades";
+import { getRoadGrade, isGradeRoad, roadNaturalPavementHeight, sampleRoadMeshHeight, type RoadGrade } from "./roadGrades";
 import {FARM_ANCHOR_IDS,FARM_MODULE_IDS} from "./expansionCatalog";
 import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, type RailBridgeKind} from "./bridgeWorks";
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
@@ -2366,9 +2366,13 @@ function roadSurfaceAt(
     const cached = occupancy ? undefined : streetSnapshot(state);
     const occupied = occupancy ?? cached?.map;
     const road = occupied?.get(key);
-    if (cached && !cached.grades.has(key)) cached.grades.set(key, getRoadGrade(state, gx, gz, occupied));
-    const grade = road?.roadGrade || !cached ? getRoadGrade(state, gx, gz, occupied) : cached.grades.get(key);
-    if (grade) return sampleRoadGrade(grade, localX, localZ);
+    const reuse = cached && !road?.roadGrade;
+    if (reuse && !cached.grades.has(key)) cached.grades.set(key, getRoadGrade(state, gx, gz, occupied));
+    const grade = reuse ? cached.grades.get(key) : getRoadGrade(state, gx, gz, occupied);
+    if (grade) {
+      const corridor = road?.roadAxis && occupied ? corridorArt(road, occupied) : undefined;
+      return sampleRoadMeshHeight(grade, (localX - 0.5) * TILE_SIZE, (localZ - 0.5) * TILE_SIZE, corridor);
+    }
     if (nativePavedTop && road && isGradeRoad(state, road)) return roadNaturalPavementHeight(state, gx, gz);
   }
   const cell = getTerrainCell(state, gx, gz), profile = builtStreet(state, gx, gz);
