@@ -3,9 +3,11 @@ import { test } from "node:test";
 import {
   getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
-import { buildOccupancyMap, createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
+import { buildOccupancyMap, createInitialGameState, getNetworkConnMask, type GameState, type PlacedElement } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged, roadPavementEdge } from "../src/game/terrain";
 import { VOXELS_PER_TILE } from "../src/game/voxelTerrain";
+import { applyRoadRoute, planRoadRoute } from "../src/game/roadConstruction";
+import { getTravelNetwork } from "../src/game/travelNetwork";
 
 const road = (gx: number, gz = 0, defId = "roads") => ({ gx, gz, defId });
 const placed = (gx: number, gz = 0, defId = "roads"): PlacedElement => ({
@@ -169,4 +171,24 @@ test("normal road approaches anchor to a catalog bridge's actual ramp pavement",
   const occupied = buildOccupancyMap(built.elements);
   const bridgeMouth = roadPavementEdge(built,0,0,1,0,occupied);
   assert.equal(forecast.profiles["1,0"].edges[3],bridgeMouth);
+});
+
+test("one stroke joins graded roads on both sides of a new automatic bridge", () => {
+  const state = city();
+  [.9, .5, -2, .5, .9].forEach((height, gx) => cell(state,gx,0,height));
+  const { cells } = ensureInfrastructure(state);
+  cells["2,0"] = {...cells["2,0"], water: "salt", waterLevel: -.25, depth: 2, kind: "water"};
+  const points = Array.from({length: 5}, (_, gx) => ({gx, gz: 0}));
+  const plan = planRoadRoute(state,"roads",points,1,0);
+  assert.ok(plan.valid,plan.reason);
+  let id = 0;
+  const built = applyRoadRoute(state,"roads",points,1,0,false,undefined,()=>`river-road-${id++}`);
+  assert.equal(built.valid,true,built.reason);
+  assert.deepEqual(built.placed.map(road => road.defId),["roads","roads","bridges","roads","roads"]);
+  assert.deepEqual(built.grades,plan.grades);
+  const occupied = buildOccupancyMap(state.elements);
+  assert.equal(built.grades["1,0"].edges[1],roadPavementEdge(state,2,0,-1,0,occupied));
+  assert.equal(built.grades["3,0"].edges[3],roadPavementEdge(state,2,0,1,0,occupied));
+  assert.deepEqual(built.placed.map(road => getNetworkConnMask(state.elements,road,occupied,state) & 15),[2,10,10,10,8]);
+  assert.deepEqual(getTravelNetwork(state).path([[0,0]],[[4,0]],"bus"),points.map(({gx,gz}) => [gx,gz]));
 });

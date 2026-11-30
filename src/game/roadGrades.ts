@@ -272,7 +272,7 @@ function preferredHeights(vertices: GradeNode[]): Map<GradeNode, number> {
 }
 
 function existingMouth(
-  state: GameState, occupied: Occupancy, road: PlacedElement, side: number, plannedDeckContext: () => GameState,
+  state: GameState, occupied: Occupancy, road: RoadSite, side: number, plannedDeckContext: () => GameState,
 ): number | undefined {
   const span = state.infrastructure?.spans[tileKey(road.gx, road.gz)];
   if (span && !span.run.startsWith("junction-") && span.mode !== "rail") {
@@ -345,7 +345,7 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
   const plannedDeckContext = () => deckContext ??= {
     ...state,
     elements: [
-      ...state.elements,
+      ...[...new Set(occupied.values())].filter(site => !sites.has(tileKey(site.gx, site.gz))),
       ...[...sites.values()].map(site => ({ spanX: 1, spanZ: 1, ...site }) as PlacedElement),
     ],
   };
@@ -369,7 +369,7 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
       if (!isDry(samples)) return fail(WET, road);
       if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
       applySamples(edge, samples);
-      const before = open && !route.has(neighborKey) ? occupied.get(neighborKey) : undefined;
+      const before = open && !route.has(neighborKey) ? sites.get(neighborKey) ?? occupied.get(neighborKey) : undefined;
       const anchor = before && existingMouth(state, occupied, before, opposite, plannedDeckContext);
       if (anchor !== undefined) setAnchor(edge, anchor);
       else if (before && !ELEMENT_BY_ID[before.defId]?.isNetwork && !ELEMENT_BY_ID[before.defId]?.passiveNature) {
