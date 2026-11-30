@@ -153,3 +153,20 @@ test("a fitted hillside route keeps the road above its terrain at every edited v
   }
   assert.deepEqual(planRoadEarthworks(state,roads,plan.profiles),[]);
 });
+
+test("a narrow bump on a flat street receives a localized bench without excavating the flat block", () => {
+  const state = island(), site = road();
+  plateau(state,0,0,2);
+  const infra = ensureInfrastructure(state);
+  const tuft = 7 + 3 * 16, verge = 1 + 3 * 16;
+  const cols = Object.fromEntries(Array.from({length:256},(_,i) => [i, {y:i===tuft || i===verge ? 2.5 : 2, m:"clay" as const}]));
+  infra.voxels = {"0,0":{v:1, cols}};
+  const plan = planRoadGrades(state,[site]);
+  assert.ok(plan.valid,plan.reason);
+  const edits = planRoadEarthworks(state,[site],plan.profiles);
+  assert.deepEqual(edits.map(e => [e.idx,e.col.y]), [[tuft,2]]);
+  state.elements.push(site);
+  applyRoadEarthworks(state,[site],plan.profiles);
+  assert.equal(sampleVoxelColumn(state,7,3).elevation,2);
+  assert.equal(sampleVoxelColumn(state,1,3).elevation,2.5);
+});

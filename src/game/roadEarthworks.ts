@@ -2,7 +2,7 @@ import { withinMap } from "./mapBounds";
 import { corridorArt, roadBounds } from "./roadCorridors";
 import {
   getRoadGrade, isGradeRoad, ROAD_GRADE_CUT, ROAD_GRADE_FILL, ROAD_PAVEMENT_CLEARANCE,
-  roadPavementContains, sampleRoadMeshHeight, validRoadGrade, type RoadGrade,
+  roadColumnSurfaceHeight, roadPavementContains, roadSubgradeHeight, validRoadGrade, type RoadGrade,
 } from "./roadGrades";
 import { buildOccupancyMap, getNetworkConnMask, type GameState, type PlacedElement } from "./simulation";
 import { ensureInfrastructure, markInfrastructureChanged, SEA, tileKey } from "./terrain";
@@ -12,6 +12,7 @@ import { sampleVoxelColumn, VOXEL_PITCH, VOXELS_PER_TILE, voxelToTileLocal, writ
 type Profiles = Readonly<Record<string, RoadGrade>>;
 const HALF_TILE = TILE_SIZE / 2;
 const EPSILON = 1e-6;
+
 function columnEdit(state: GameState, vx: number, vz: number, top: number): VoxelColumnEdit | undefined {
   const {gx, gz, idx} = voxelToTileLocal(vx, vz), key = tileKey(gx, gz);
   const infra = state.infrastructure, patch = infra?.voxels?.[key], source = patch?.cols[idx];
@@ -21,7 +22,7 @@ function columnEdit(state: GameState, vx: number, vz: number, top: number): Voxe
   const ceiling = top - ROAD_PAVEMENT_CLEARANCE;
   if (ground.elevation <= ceiling + EPSILON && ground.elevation >= top - VOXEL_PITCH - EPSILON) return;
   // Target the final native step directly. Clipping the delta would let each retry excavate deeper.
-  const y = Math.floor((ceiling + EPSILON) / VOXEL_PITCH) * VOXEL_PITCH;
+  const y = roadSubgradeHeight(top);
   const delta = y - ground.elevation;
   if (Math.abs(delta) < EPSILON || delta < -ROAD_GRADE_CUT - EPSILON || delta > ROAD_GRADE_FILL + EPSILON || y <= SEA + .35) return;
   const col = source ? {...source, y} : {y, m: ground.material, ...(ground.form && {form:ground.form})};
@@ -56,9 +57,7 @@ export function planRoadEarthworks(state: GameState, roads: readonly PlacedEleme
         const z = (vz - road.gz * VOXELS_PER_TILE + .5) * VOXEL_PITCH - HALF_TILE;
         if (!roadPavementContains(road.defId, mask, x, z, corridor)) continue;
         // A flat-topped voxel must clear the low corner of either pavement at an intersection.
-        const r = VOXEL_PITCH / 2;
-        const top = Math.min(sampleRoadMeshHeight(grade, x-r, z-r, corridor), sampleRoadMeshHeight(grade, x+r, z-r, corridor),
-          sampleRoadMeshHeight(grade, x-r, z+r, corridor), sampleRoadMeshHeight(grade, x+r, z+r, corridor));
+        const top = roadColumnSurfaceHeight(grade, x, z, corridor);
         const coord = tileKey(vx, vz), previous = tops.get(coord);
         if (!previous || top < previous.top) tops.set(coord, {vx, vz, top});
       }
