@@ -933,6 +933,17 @@ export function computeVoxelStrokeEdits(
         break;
     }
 
+    const span = base.overhang;
+    // The 2D tools edit the ground below the span. Filling the opening joins the
+    // overhang into solid terrain, matching a 3D Raise gesture.
+    if (span && y >= span[0]) {
+      y = Math.max(y, span[1]);
+      if (wl !== undefined && y >= wl) {
+        w = "dry";
+        wl = undefined;
+        wet = false;
+      }
+    }
     edits.set(k, {
       vx,
       vz,
@@ -940,7 +951,12 @@ export function computeVoxelStrokeEdits(
       gz,
       idx,
       tileKey: tk,
-      col: { y, m, w, wl, wet, form },
+      col: {
+        y, m, w, wl, wet, form,
+        ...(base.painted || tool.kind === "paint" ? { p: 1 } : {}),
+        ...(base.strata ? { s: 1 } : {}),
+        ...(span && span[0] > y ? { o: [...span] } : {}),
+      },
     });
     touchedTiles.add(tk);
   }
@@ -1005,7 +1021,7 @@ export function writeVoxelEditsToState(
       } else {
         patch = { v: 1, cols: {} };
         const coarse = infra.cells[edit.tileKey];
-        if (coarse && edit.col.beach) {
+        if (coarse) {
           // Keep untouched columns of a tile from an older, tile-resolution save.
           for (let idx = 0; idx < VOXELS_PER_TILE ** 2; idx++)
             patch.cols[idx] = { y: coarse.elevation, m: coarse.material, w: coarse.water, wl: coarse.waterLevel,
@@ -1048,7 +1064,7 @@ export function cloneVoxelPatch(patch: VoxelTilePatch | undefined): VoxelTilePat
   if (!patch) return undefined;
   const cols: Record<number, VoxelColumn> = {};
   for (const [k, v] of Object.entries(patch.cols)) {
-    cols[Number(k)] = { ...v };
+    cols[Number(k)] = { ...v, ...(v.o ? { o: [...v.o] } : {}) };
   }
   return { v: 1, cols, ...(patch.beach ? { beach: patch.beach.slice() } : {}) };
 }

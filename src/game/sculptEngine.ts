@@ -70,13 +70,22 @@ export interface SculptTile {
   /** What was last handed to the renderer, to tell when a tile really needs redrawing. */
   drawn: Int32Array;
   drawnSpan: Int32Array;
-  /** Differs from the start of the gesture. */
-  changed: boolean;
+  /** Which columns would actually change the saved tile, and their current count. */
+  edits: Uint8Array;
+  editCount: number;
 }
 
 const drawnSignature = (h: number, m: number, w: number, wl: number, f = 0) =>
   ((Math.round(h * 4) + 256) << 16) | (w ? ((Math.round(wl * 8) + 512) & 0x3ff) << 6 : 0) | (f & COL_STRATA ? 32 : 0) | (m << 2) | w;
 const spanSignature = (ob: number, ot: number) => (ot > ob ? ((Math.round(ob * 4) + 256) << 12) | (Math.round(ot * 4) + 256) : 0);
+
+function columnChanged(t: SculptTile, ti: number, wi: number): boolean {
+  return Math.round(H[wi] * 4) !== Math.round(t.h0[ti] * 4) ||
+    M[wi] !== t.m0[ti] || W[wi] !== t.w0[ti] ||
+    (W[wi] !== DRY && Math.round(WL[wi] * 100) !== Math.round(t.wl0[ti] * 100)) ||
+    F[wi] !== t.f0[ti] || FORM[wi] !== t.form0[ti] ||
+    spanSignature(OB[wi], OT[wi]) !== spanSignature(t.ob0[ti], t.ot0[ti]);
+}
 
 // ---------- Noise ----------
 /** A well-mixed 0..1 value for a lattice point. */
@@ -156,6 +165,12 @@ export class SculptSession {
   dabs = 0;
   /** Why the brush stopped early, if it did (out of money). */
   stopped?: string;
+  /** Why a release could not commit the accepted work, if final validation rejected it. */
+  commitError?: string;
+  private readonly islandId: GameState["islandId"];
+  private readonly terrainVersion: GameState["terrainVersion"];
+  private readonly mode: GameState["mode"];
+  private readonly terrainStamp: string;
   private readonly seed: number;
   private readonly scale: number;
   private readonly strengthIndex: number;
@@ -167,6 +182,10 @@ export class SculptSession {
 
   constructor(private readonly state: GameState, tool: InfrastructureTool, vx: number, vz: number, private readonly options: SculptOptions = {}) {
     this.tool = tool;
+    this.islandId = state.islandId;
+    this.terrainVersion = state.terrainVersion;
+    this.mode = state.mode;
+    this.terrainStamp = SculptSession.terrainStamp(state);
     this.kind = tool.kind;
     this.radius = Math.max(1, Math.round(tool.voxelRadius ?? 8));
     const s = tool.strength ?? 1;
@@ -187,17 +206,17 @@ export class SculptSession {
 
   /** The working copy of a tile, loaded the first time the brush comes near it. Null outside the map. */
   tile(gx: number, gz: number): SculptTile | null {
+    if (!withinMap(gx, gz)) return null;
     const id = (gz - GRID_MIN) * GRID_SIZE + (gx - GRID_MIN);
     const have = this.tiles.get(id);
     if (have !== undefined) return have;
-    if (!withinMap(gx, gz)) { this.tiles.set(id, null); return null; }
     const src = readTileColumns(this.state, gx, gz), key = tileKey(gx, gz);
     const t: SculptTile = {
       gx, gz, key, locked: Boolean(this.options.locked?.(key)),
       h: Float32Array.from(src.y), h0: src.y, m: Uint8Array.from(src.m), m0: src.m, w: Uint8Array.from(src.w), w0: src.w,
       wl: Float32Array.from(src.wl), wl0: src.wl, f: Uint8Array.from(src.f), f0: src.f, form: Uint8Array.from(src.form), form0: src.form,
       ob: Float32Array.from(src.ob), ob0: src.ob, ot: Float32Array.from(src.ot), ot0: src.ot,
-      cov: new Float32Array(AREA), along: new Float32Array(AREA), ang: new Float32Array(AREA), drawn: new Int32Array(AREA), drawnSpan: new Int32Array(AREA), changed: false,
+      cov: new Float32Array(AREA), along: new Float32Array(AREA), ang: new Float32Array(AREA), drawn: new Int32Array(AREA), drawnSpan: new Int32Array(AREA), edits: new Uint8Array(AREA), editCount: 0,
     };
     for (let i = 0; i < AREA; i++) { t.drawn[i] = drawnSignature(t.h[i], t.m[i], t.w[i], t.wl[i], t.f[i]); t.drawnSpan[i] = spanSignature(t.ob[i], t.ot[i]); }
     this.tiles.set(id, t);
@@ -209,12 +228,28 @@ export class SculptSession {
     const t = this.tile(Math.floor(vx / N), Math.floor(vz / N));
     return t ? t.h[this.local(vx, vz)] : 0;
   }
+  private startHeightAt(vx: number, vz: number): number {
+    const t = this.tile(Math.floor(vx / N), Math.floor(vz / N));
+    return t ? t.h0[this.local(vx, vz)] : 0;
+  }
+
   /** Top of whatever is at a column: the ground, or the water standing on it. */
   surfaceAt(vx: number, vz: number): number {
     const t = this.tile(Math.floor(vx / N), Math.floor(vz / N));
     if (!t) return 0;
     const i = this.local(vx, vz);
     return t.w[i] !== DRY ? Math.max(t.h[i], t.wl[i]) : t.h[i];
+  }
+
+  private static terrainStamp(state: GameState): string {
+    const i = state.infrastructure;
+    return i?.coastlineStamp ?? i?.stamp ?? String(i?.revision ?? 0);
+  }
+
+  /** A copied simulation state may advance while a stroke is open. Its ground must still match. */
+  canCommitTo(state: GameState): boolean {
+    return this.islandId === state.islandId && this.terrainVersion === state.terrainVersion &&
+      this.mode === state.mode && this.terrainStamp === SculptSession.terrainStamp(state);
   }
 
   /** Number of tiles this gesture has changed so far (what the player pays for). */
@@ -224,9 +259,9 @@ export class SculptSession {
    * Move the brush along `path` (column coordinates, at least one point) over `dt` seconds.
    * Returns the tiles that now look different and need redrawing.
    */
-  dab(path: readonly VoxelCoord[], dt: number): SculptTile[] {
+  dab(path: readonly VoxelCoord[], dt: number, tileLimit = Infinity): SculptTile[] {
     if (this.stopped || !path.length) return [];
-    if (this.kind === "arch") return this.arch(path);
+    if (this.kind === "arch") return this.arch(path, tileLimit);
     const R = this.radius, flow = FLOW.has(this.kind);
     // Flow brushes need room around the ring for raised ground to settle into. It starts small and
     // widens only as the settling ground actually reaches it, so wide brushes stay quick.
@@ -238,7 +273,7 @@ export class SculptSession {
     reserve(n);
     this.gather(x0, z0, x1, z1, Wd);
     this.weights(path, x0, z0, Wd, Dp, R);
-    this.trackCourse(path);
+    const wasRestless = this.restless;
     if (flow) {
       this.flow(dt, Wd, Dp, R);
       if (this.spread < R + 12 && this.nearEdge(Wd, Dp)) this.spread += 8;
@@ -248,6 +283,12 @@ export class SculptSession {
     this.guardLocked(Wd, Dp);
     this.closeSpans(Wd, Dp);
     this.settleWater(Wd, Dp);
+    if (!this.fitsTileLimit(x0, z0, x1, z1, Wd, tileLimit)) {
+      this.restless = wasRestless;
+      this.stopped = "Not enough money to keep sculpting";
+      return [];
+    }
+    this.trackCourse(path);
     this.dabs++;
     return this.scatter(x0, z0, x1, z1, Wd);
   }
@@ -293,7 +334,7 @@ export class SculptSession {
   }
 
   // ---------- Window in and out ----------
-  private gather(x0: number, z0: number, x1: number, z1: number, Wd: number) {
+  private gather(x0: number, z0: number, x1: number, z1: number, Wd: number, original = false) {
     const tx0 = Math.floor(x0 / N), tz0 = Math.floor(z0 / N), tx1 = Math.floor(x1 / N), tz1 = Math.floor(z1 / N);
     for (let tz = tz0; tz <= tz1; tz++) for (let tx = tx0; tx <= tx1; tx++) {
       const t = this.tile(tx, tz);
@@ -305,11 +346,38 @@ export class SculptSession {
         const { h, h0, cov, along, ang, wl, m, m0, w, f, form, ob, ot } = t;
         for (let k = 0; k < len; k++) {
           const a = row + k, b = src + k;
-          H[a] = h[b]; H0[a] = h0[b]; COV[a] = cov[b]; ALONG[a] = along[b]; ANG[a] = ang[b]; WL[a] = wl[b];
-          M[a] = m[b]; M0[a] = m0[b]; W[a] = w[b]; F[a] = f[b]; FORM[a] = form[b]; FREE[a] = free; OB[a] = ob[b]; OT[a] = ot[b];
+          H[a] = original ? h0[b] : h[b]; H0[a] = h0[b];
+          COV[a] = cov[b]; ALONG[a] = along[b]; ANG[a] = ang[b]; WL[a] = original ? t.wl0[b] : wl[b];
+          M[a] = original ? m0[b] : m[b]; M0[a] = m0[b]; W[a] = original ? t.w0[b] : w[b];
+          F[a] = original ? t.f0[b] : f[b]; FORM[a] = original ? t.form0[b] : form[b]; FREE[a] = free;
+          OB[a] = original ? t.ob0[b] : ob[b]; OT[a] = original ? t.ot0[b] : ot[b];
         }
       }
     }
+  }
+
+  /** Check the scratch window before applying it, leaving the last affordable preview intact. */
+  private fitsTileLimit(x0: number, z0: number, x1: number, z1: number, Wd: number, limit: number, replace = false, preserveFootprint = false) {
+    if (limit === Infinity && !preserveFootprint) return true;
+    let total = replace ? 0 : this.tileCount;
+    for (let tz = Math.floor(z0 / N); tz <= Math.floor(z1 / N); tz++) {
+      for (let tx = Math.floor(x0 / N); tx <= Math.floor(x1 / N); tx++) {
+        const t = this.tile(tx, tz);
+        if (!t || t.locked) continue;
+        let count = replace ? 0 : t.editCount;
+        const cx0 = Math.max(x0, tx * N), cx1 = Math.min(x1, tx * N + N - 1);
+        const cz0 = Math.max(z0, tz * N), cz1 = Math.min(z1, tz * N + N - 1);
+        for (let z = cz0; z <= cz1; z++) {
+          let wi = (z - z0) * Wd + (cx0 - x0), ti = (z - tz * N) * N + (cx0 - tx * N);
+          for (let x = cx0; x <= cx1; x++, wi++, ti++) {
+            count += Number(columnChanged(t, ti, wi)) - (replace ? 0 : t.edits[ti]);
+          }
+        }
+        if (preserveFootprint && (count > 0) !== (t.editCount > 0)) return false;
+        total += Number(count > 0) - Number(!replace && t.editCount > 0);
+      }
+    }
+    return total <= limit;
   }
 
   private scatter(x0: number, z0: number, x1: number, z1: number, Wd: number): SculptTile[] {
@@ -326,14 +394,16 @@ export class SculptSession {
           const h = H[wi];
           t.h[ti] = h; t.cov[ti] = COV[wi]; t.along[ti] = ALONG[wi]; t.ang[ti] = ANG[wi]; t.m[ti] = M[wi]; t.w[ti] = W[wi]; t.wl[ti] = WL[wi]; t.f[ti] = F[wi]; t.form[ti] = FORM[wi];
           t.ob[ti] = OB[wi]; t.ot[ti] = OT[wi];
+          const edit = Number(columnChanged(t, ti, wi));
+          t.editCount += edit - t.edits[ti];
+          t.edits[ti] = edit;
           const sig = drawnSignature(h, M[wi], W[wi], WL[wi], F[wi]), span = spanSignature(OB[wi], OT[wi]);
           if (sig !== t.drawn[ti] || span !== t.drawnSpan[ti]) { t.drawn[ti] = sig; t.drawnSpan[ti] = span; redraw = true; }
         }
       }
-      if (redraw) {
-        out.push(t);
-        if (!t.changed) { t.changed = true; this.changedTiles.add(t); }
-      }
+      if (redraw) out.push(t);
+      if (t.editCount) this.changedTiles.add(t);
+      else this.changedTiles.delete(t);
     }
     return out;
   }
@@ -400,17 +470,8 @@ export class SculptSession {
    * A rock arch from where the finger went down to where it is now. Each call takes back the last
    * arch and builds a new one, so the arch follows the finger until it lifts. A tap builds one as wide as the brush.
    */
-  private arch(path: readonly VoxelCoord[]): SculptTile[] {
+  private arch(path: readonly VoxelCoord[], tileLimit: number): SculptTile[] {
     const start = (this.archStart ??= path[0]), end = path[path.length - 1], R = this.radius;
-    const redraw = new Set<SculptTile>();
-    for (const t of this.archTiles) {
-      t.h.set(t.h0); t.m.set(t.m0); t.w.set(t.w0); t.wl.set(t.wl0); t.f.set(t.f0); t.form.set(t.form0); t.ob.set(t.ob0); t.ot.set(t.ot0);
-      for (let i = 0; i < AREA; i++) { t.drawn[i] = drawnSignature(t.h[i], t.m[i], t.w[i], t.wl[i], t.f[i]); t.drawnSpan[i] = spanSignature(t.ob[i], t.ot[i]); }
-      t.changed = false;
-      this.changedTiles.delete(t);
-      redraw.add(t);
-    }
-    this.archTiles.clear();
     let ax = start.vx + 0.5, az = start.vz + 0.5, bx = end.vx + 0.5, bz = end.vz + 0.5;
     let len = Math.hypot(bx - ax, bz - az);
     if (len < Math.max(6, R * 0.75)) {
@@ -426,22 +487,27 @@ export class SculptSession {
     const x0 = Math.floor(cx) - reach, z0 = Math.floor(cz) - reach, x1 = Math.ceil(cx) + reach, z1 = Math.ceil(cz) + reach;
     const Wd = x1 - x0 + 1, Dp = z1 - z0 + 1;
     reserve(Wd * Dp);
-    this.gather(x0, z0, x1, z1, Wd);
-    const footA = this.heightAt(Math.floor(ax), Math.floor(az)), footB = this.heightAt(Math.floor(bx), Math.floor(bz));
+    this.gather(x0, z0, x1, z1, Wd, true);
+    const footA = this.startHeightAt(Math.floor(ax), Math.floor(az)), footB = this.startHeightAt(Math.floor(bx), Math.floor(bz));
     const seed = this.seed, grain = 1 / Math.max(2, halfWidth * 0.7);
     for (let z = 0; z < Dp; z++) for (let x = 0; x < Wd; x++) {
       const i = z * Wd + x;
       if (!FREE[i]) continue;
       const rx = x + x0 + 0.5 - cx, rz = z + z0 + 0.5 - cz;
-      const u = (rx * ux + rz * uz) / halfSpan, v = (-rx * uz + rz * ux) / halfWidth;
-      if (Math.abs(u) >= 1 || Math.abs(v) >= 1) continue;
+      const u = (rx * ux + rz * uz) / halfSpan;
+      if (Math.abs(u) >= 1) continue;
       const wx = x + x0, wz = z + z0;
       const rough = fbm(wx * grain, wz * grain, seed) - 0.5;
+      // Weathering narrows the crown and leaves broader, irregular rock feet.
+      const shoulder = 0.76 + 0.24 * smoothstep(0.3, 0.95, Math.abs(u)) + rough * 0.21;
+      const lean = halfWidth * 0.14 * Math.sin(u * 2.5 + seed);
+      const v = (-rx * uz + rz * ux - lean) / (halfWidth * shoulder);
+      if (Math.abs(v) >= 1) continue;
       const across = 1 - 0.24 * v * v - 0.5 * Math.pow(Math.abs(v), 6);
       const base = footA + (footB - footA) * (u + 1) * 0.5;
       const outer = rise * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 2.6))) * across + rough * thick * 0.35;
       if (outer < 0.3) continue;
-      const open = Math.abs(u) / 0.6;
+      const open = Math.abs(u + rough * 0.06 + 0.045) / 0.6;
       const inner = open < 1 ? (rise - thick) * Math.sqrt(1 - open * open) * (0.97 + rough * 0.1) : 0;
       const top = Math.min(MAX_ELEVATION, base + outer);
       if (open < 1 && inner > 0.6 && base + inner > H[i] + 0.5) {
@@ -460,8 +526,22 @@ export class SculptSession {
     }
     this.guardLocked(Wd, Dp);
     this.settleWater(Wd, Dp);
+    if (!this.fitsTileLimit(x0, z0, x1, z1, Wd, tileLimit, true)) {
+      this.stopped = "Not enough money to keep sculpting";
+      return [];
+    }
+    const redraw = new Set<SculptTile>();
+    for (const t of this.archTiles) {
+      t.h.set(t.h0); t.m.set(t.m0); t.w.set(t.w0); t.wl.set(t.wl0); t.f.set(t.f0); t.form.set(t.form0); t.ob.set(t.ob0); t.ot.set(t.ot0);
+      for (let i = 0; i < AREA; i++) { t.drawn[i] = drawnSignature(t.h[i], t.m[i], t.w[i], t.wl[i], t.f[i]); t.drawnSpan[i] = spanSignature(t.ob[i], t.ot[i]); }
+      t.edits.fill(0); t.editCount = 0;
+      this.changedTiles.delete(t);
+      redraw.add(t);
+    }
+    this.archTiles.clear();
     this.dabs++;
-    for (const t of this.scatter(x0, z0, x1, z1, Wd)) { this.archTiles.add(t); redraw.add(t); }
+    for (const t of this.scatter(x0, z0, x1, z1, Wd)) redraw.add(t);
+    for (const t of this.changedTiles) this.archTiles.add(t);
     return [...redraw];
   }
 
@@ -761,19 +841,37 @@ export class SculptSession {
     const big = 1 / Math.max(3, R * 0.6);
     const salt = kind === "bay", form = kind === "bay" ? FORM_BAY : kind === "canal" ? FORM_CANAL : kind === "river" ? FORM_RIVER : kind === "spring" ? FORM_SPRING : FORM_LAKE;
     const still = kind === "pond" || kind === "lake" || kind === "spring";
-    // A river runs downhill: where the land drops away, the water drops with it instead of standing in mid-air.
-    if (kind === "river") this.blur(Wd, Dp, Math.max(2, Math.round(R * 0.75)), H0);
     for (let z = 0; z < Dp; z++) for (let x = 0; x < Wd; x++) {
       const i = z * Wd + x, cov = COV[i];
       if (!cov || !FREE[i]) continue;
       const wx = x + x0, wz = z + z0;
-      // Rivers fall gently downstream; still water sits level.
-      const level = kind === "river"
-        ? Math.round(Math.min(this.waterLevel - Math.min(0.8, ALONG[i] * 0.004), Math.round(TMP[i] * 4) / 4 - 0.25) * 100) / 100
-        : this.waterLevel;
+      if (kind === "river") {
+        // Sample the bed under the nearest point on the stroke. A canyon wall beside the
+        // stroke must not raise the water level at one edge of the same cross section.
+        const dist = (1 - cov) * (R + 0.5);
+        const bx = Math.floor(wx + 0.5 - dist * Math.cos(ANG[i]));
+        const bz = Math.floor(wz + 0.5 - dist * Math.sin(ANG[i]));
+        const ix = bx - x0, iz = bz - z0;
+        const bed = ix >= 0 && ix < Wd && iz >= 0 && iz < Dp
+          ? H0[iz * Wd + ix]
+          : this.startHeightAt(bx, bz);
+        const level = Math.round(Math.min(this.waterLevel - Math.min(0.8, ALONG[i] * 0.004), snapVoxelY(bed) - 0.25) * 100) / 100;
+        const base = H0[i];
+        const floor = level - depth * smoothstep(0.25, 0.63, cov);
+        // A dry shoulder tapers into the original bank instead of ending in a narrow earth wall.
+        H[i] = clamp(snapVoxelY(Math.min(base, base + (floor - base) * smoothstep(0, 0.26, cov))), MIN_ELEVATION, MAX_ELEVATION);
+        if (cov > 0.25 && H[i] < level - 0.02) {
+          W[i] = FRESH;
+          WL[i] = level;
+          FORM[i] = FORM_RIVER;
+          F[i] = (F[i] | COL_WET) & ~COL_BEACH;
+          if (!(F[i] & COL_PAINTED)) M[i] = SAND;
+        }
+        continue;
+      }
+      const level = this.waterLevel;
       let bank: number;
       if (kind === "canal") bank = cov > 0.24 ? 1 : cov / 0.24;
-      else if (kind === "river") bank = smoothstep(0, 0.62, cov);
       else bank = smoother(clamp((cov * (0.9 + 0.2 * fbm(wx * big, wz * big, seed))) / 0.8, 0, 1));
       const carve = depth * bank, base = H0[i];
       if (carve > 0.08) {
@@ -829,7 +927,7 @@ export class SculptSession {
    * Finish the gesture: let any ground still steeper than it can hold come to rest.
    * Returns the tiles that changed while settling.
    */
-  settle(): SculptTile[] {
+  settle(tileLimit = Infinity): SculptTile[] {
     if (!this.restless || !this.changedTiles.size) return [];
     this.restless = false;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -842,7 +940,11 @@ export class SculptSession {
     WGT.fill(0, 0, Wd * Dp);
     this.relax(Wd, Dp, 10);
     this.surfaceAfterFlow(Wd, Dp);
+    this.guardLocked(Wd, Dp);
+    this.closeSpans(Wd, Dp);
     this.settleWater(Wd, Dp);
+    // Settling may refine the last view, but never changes the set of paid tiles.
+    if (!this.fitsTileLimit(x0, z0, x1, z1, Wd, tileLimit, false, tileLimit !== Infinity)) return [];
     return this.scatter(x0, z0, x1, z1, Wd);
   }
 
@@ -852,10 +954,7 @@ export class SculptSession {
     const out: { idx: number; col: VoxelColumn }[] = [];
     for (let i = 0; i < AREA; i++) {
       const y = snapVoxelY(clamp(t.h[i], MIN_ELEVATION, MAX_ELEVATION));
-      const same = !whole && y === snapVoxelY(t.h0[i]) && t.m[i] === t.m0[i] && t.w[i] === t.w0[i] && (t.w[i] === DRY || Math.abs(t.wl[i] - t.wl0[i]) < 0.005) &&
-        (t.f[i] & (COL_PAINTED | COL_BEACH | COL_STRATA)) === (t.f0[i] & (COL_PAINTED | COL_BEACH | COL_STRATA)) && t.form[i] === t.form0[i] &&
-        spanSignature(t.ob[i], t.ot[i]) === spanSignature(t.ob0[i], t.ot0[i]);
-      if (same) continue;
+      if (!whole && !t.edits[i]) continue;
       const wet = t.w[i] !== DRY, span = t.ot[i] > t.ob[i] + 0.1 && t.ob[i] > y;
       out.push({
         idx: i,

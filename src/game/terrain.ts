@@ -5,7 +5,7 @@ import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, ty
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, transfer } from "./cityEconomy";
-import { SculptSession } from "./sculptEngine";
+import { SculptSession, type SculptTile } from "./sculptEngine";
 export { SculptSession } from "./sculptEngine";
 import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
@@ -488,6 +488,7 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
   let points = interpolate(input, tool.kind === "bridge");
   const fail = (reason: string): WorksPreview => ({ valid: false, reason, cost: 0, points, affected: [] });
   if (!points.length) return fail("Choose a tile.");
+  if (tool.kind === "arch") return fail("Switch to 3D to draw a natural arch.");
   if (tool.kind === "street" && tool.lanes && ![2, 4, 6, 8,10,12].includes(tool.lanes))
     return fail("Choose an even total of 2 to 12 lanes.");
   if (
@@ -1405,46 +1406,47 @@ export function recordInfrastructureEdit(state: GameState, keys: Iterable<string
   changed(i, true);
 }
 
-/** Merge the newest `count` undo entries into one, so a whole sculpting gesture undoes in one step. */
-export function mergeRecentInfrastructureEdits(state: GameState, count: number): void {
-  const undo = state.infrastructure?.undo;
-  if (!undo || count < 2 || undo.length < count) return;
-  const parts = undo.splice(undo.length - count, count);
-  const before = new Map<string, Change>(), after = new Map<string, Change>();
-  for (const part of parts) {
-    for (const c of part.before) if (!before.has(c.key)) before.set(c.key, c);
-    for (const c of part.after) after.set(c.key, c);
-  }
-  undo.push({
-    before: [...before.values()],
-    after: [...before.keys()].map((k) => after.get(k)!),
-    removed: parts.flatMap((p) => p.removed),
-    added: parts.flatMap((p) => p.added),
-    cost: parts.reduce((sum, p) => sum + p.cost, 0),
-  });
-}
-
 // ---------- Live sculpting ----------
 
 /** The price of sculpting one tile with this tool, as charged by a classic stroke. */
 export const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
+
+function sculptToolRestriction(state: GameState, tool: InfrastructureTool): string | undefined {
+  const stage = requiredToolStage(tool);
+  if ((state.mode !== "god" || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage)
+    return "Unlocks at Stage " + stage;
+}
+
+function sculptTileLocks(state: GameState) {
+  const i = state.infrastructure;
+  const occ = buildOccupancyMap(state.elements);
+  return (key: string) => {
+    if (i?.spans[key] || i?.conduits[key] || i?.cells[key]?.gate) return true;
+    const [gx, gz] = key.split(",").map(Number);
+    if (shoulderAt(gx, gz, occ)) return true;
+    const el = occ.get(key);
+    return Boolean(el && !ELEMENT_BY_ID[el.defId]?.passiveNature);
+  };
+}
 
 /**
  * Start a brush gesture at a column, or explain why the tool can't be used here yet.
  * The session works on its own copy of the ground; nothing in `state` changes until commitSculpt.
  */
 export function beginSculpt(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptSession | { reason: string } {
-  const stage = requiredToolStage(tool);
-  if ((state.mode !== "god" || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage)
-    return { reason: "Unlocks at Stage " + stage };
-  const i = state.infrastructure;
-  const occ = buildOccupancyMap(state.elements);
-  const locked = (k: string) => {
-    if (i?.spans[k] || i?.conduits[k]) return true;
-    const el = occ.get(k);
-    return Boolean(el && !ELEMENT_BY_ID[el.defId]?.passiveNature);
-  };
-  return new SculptSession(state, tool, vx, vz, { locked });
+  const reason = sculptToolRestriction(state, tool);
+  if (reason) return { reason };
+  return new SculptSession(state, tool, vx, vz, { locked: sculptTileLocks(state) });
+}
+
+function affordableSculptTiles(state: GameState, tool: InfrastructureTool): number {
+  if (!buildingCharges(state)) return Infinity;
+  return Math.max(0, Math.floor(Math.floor(state.money) / sculptTileCost(tool)));
+}
+
+/** Extend the working preview only while the changed footprint fits the current treasury. */
+export function dabSculpt(state: GameState, session: SculptSession, path: readonly VoxelCoord[], dt: number): SculptTile[] {
+  return session.dab(path, dt, affordableSculptTiles(state, session.tool));
 }
 
 /** What a gesture has cost so far: a set price for each tile it has changed, nothing where building is free. */
@@ -1457,7 +1459,22 @@ export function sculptCost(state: GameState, session: SculptSession): number {
  * Returns what it cost, or -1 when the gesture changed nothing.
  */
 export function commitSculpt(state: GameState, session: SculptSession): number {
-  session.settle();
+  if (!session.tileCount) return -1;
+  const limit = affordableSculptTiles(state, session.tool);
+  const restriction = sculptToolRestriction(state, session.tool);
+  if (restriction || session.tileCount > limit || !session.canCommitTo(state)) {
+    session.commitError = restriction ?? (session.tileCount > limit
+      ? "Not enough money to finish sculpting"
+      : "The ground changed while sculpting. Try again.");
+    return -1;
+  }
+  session.settle(limit);
+  const locked = sculptTileLocks(state);
+  if ([...session.changedTiles].some((tile) => locked(tile.key))) {
+    session.commitError = "Part of the ground is now occupied. Try again.";
+    return -1;
+  }
+  const cost = sculptCost(state, session);
   const i = ensureInfrastructure(state);
   const edits: VoxelColumnEdit[] = [];
   const before = new Map<string, Change>();
@@ -1471,7 +1488,6 @@ export function commitSculpt(state: GameState, session: SculptSession): number {
       edits.push({ vx: t.gx * VOXELS_PER_TILE + (idx % VOXELS_PER_TILE), vz: t.gz * VOXELS_PER_TILE + Math.floor(idx / VOXELS_PER_TILE), gx: t.gx, gz: t.gz, idx, tileKey: t.key, col });
   }
   if (!edits.length) return -1;
-  const cost = Math.min(sculptCost(state, session), Math.max(0, Math.floor(state.money)));
   const kind = session.kind;
   const base: Partial<Pick<TerrainCell, "form" | "source" | "flowDir" | "excavated">> = {};
   if (kind === "lower" || kind === "canyon" || kind === "valley") base.excavated = true;

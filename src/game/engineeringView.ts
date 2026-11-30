@@ -1,5 +1,4 @@
 import type { EraKey } from "./eraStyles";
-import { terraceSandColor } from "./beachTerraces";
 import { sharesOceanSurface } from "./coastline";
 import { GRID_SIZE, GRID_HALF, cellIndex } from "./mapBounds";
 import { buildVoxelGeometry, getPixelVoxelMaterial, TILE_SIZE, type PixelVox } from "./voxelCore";
@@ -66,7 +65,6 @@ export const VOXEL_EARTH_SIDE: Record<Material, number> = {
   snow: 0xc4d0d0,
 };
 const earth = VOXEL_EARTH;
-const earthAlt = VOXEL_EARTH_ALT;
 /** The island's fine 0.25 m checker, faded with distance; shared by the island and sculpted ground. */
 const CHECKER = `
           if (vVoxelTop > 0.5) {
@@ -138,6 +136,8 @@ const terrainChunkKey = (gx: number, gz: number) =>
   tileKey(Math.floor(gx / terrainChunkSize), Math.floor(gz / terrainChunkSize));
 
 type TerrainTile = { gx: number; gz: number; cell: TerrainCell; signature: string; patch?: VoxelTilePatch };
+const hasVoxelGround = (patch?: VoxelTilePatch) => Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length));
+const previewableTerrain = (tile: TerrainTile) => hasVoxelGround(tile.patch) || !tile.cell.gateKind;
 
 export class EngineeringView {
   readonly group = new THREE.Group();
@@ -291,18 +291,25 @@ export class EngineeringView {
       const tiles = tilesByChunk.get(key);
       if (!tiles) continue;
       const chunk = new THREE.Group();
-      const solid = new Blocks(), voxelWater = new Blocks();
+      const structures = new Blocks(), legacy = new Blocks();
       this.solidQuads.reset();
       this.waterQuads.reset();
-      for (const tile of tiles) this.meshTerrainTile(state, tile, solid, voxelWater);
+      for (const tile of tiles) {
+        const solid = hasVoxelGround(tile.patch) || tile.cell.gateKind ? structures : legacy;
+        this.meshTerrainTile(state, tile, solid);
+      }
       for (const [quads, material] of [[this.solidQuads, this.terrainMaterial], [this.waterQuads, this.voxelWaterMat]] as const) {
         const mesh = quads.mesh(material);
         if (!mesh) continue;
-        mesh.userData.voxelGround = true;
+        mesh.userData.sculptGround = true;
         chunk.add(mesh);
       }
-      if (solid.positions.length) chunk.add(solid.mesh(this.terrainMaterial));
-      if (voxelWater.positions.length) chunk.add(voxelWater.mesh(this.voxelWaterMat));
+      if (legacy.positions.length) {
+        const ground = legacy.mesh(this.terrainMaterial);
+        ground.userData.sculptGround = true;
+        chunk.add(ground);
+      }
+      if (structures.positions.length) chunk.add(structures.mesh(this.terrainMaterial));
       this.terrainGroup.add(chunk);
       this.terrainChunks.set(key, chunk);
     }
@@ -342,7 +349,10 @@ export class EngineeringView {
         const nb = session.tile(t.gx + dx, t.gz + dz);
         if (!nb) continue;
         if (preview.tiles.has(nb.key)) redraw.add(nb);
-        else if (this.terrainTiles.get(nb.key)?.patch) { this.takeOverChunk(session, nb, redraw); redraw.add(nb); }
+        else {
+          const saved = this.terrainTiles.get(nb.key);
+          if (saved && previewableTerrain(saved)) this.takeOverChunk(session, nb, redraw);
+        }
       }
     }
     const heightAt = (vx: number, vz: number) => Math.round(session.heightAt(vx, vz) * 4) / 4;
@@ -377,7 +387,7 @@ export class EngineeringView {
     if (!chunk) return;
     let hid = false;
     for (const child of chunk.children) {
-      if (!child.userData.voxelGround || !child.visible) continue;
+      if (!child.userData.sculptGround || !child.visible) continue;
       child.visible = false;
       this.sculptPreview!.hidden.push(child);
       hid = true;
@@ -386,7 +396,7 @@ export class EngineeringView {
     const cx = Math.floor(t.gx / terrainChunkSize) * terrainChunkSize, cz = Math.floor(t.gz / terrainChunkSize) * terrainChunkSize;
     for (let gz = cz; gz < cz + terrainChunkSize; gz++) for (let gx = cx; gx < cx + terrainChunkSize; gx++) {
       const saved = this.terrainTiles.get(tileKey(gx, gz));
-      if (!saved?.patch) continue;
+      if (!saved || !previewableTerrain(saved)) continue;
       const tile = session.tile(gx, gz);
       if (tile) redraw.add(tile);
     }
@@ -403,10 +413,10 @@ export class EngineeringView {
     for (const [pixel, [land, sea]] of preview.mask) { this.pixels[pixel] = land; this.pixels[pixel + 1] = sea; }
     this.mask.needsUpdate = true;
   }
-  private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks, voxelWater: Blocks) {
+  private meshTerrainTile(state: GameState, { gx, gz, cell, patch }: TerrainTile, solid: Blocks) {
     const x = gx * 4, z = gz * 4;
     const maskPixel = cellIndex(gx, gz) * 4;
-    const hasVoxels = Boolean(patch && (patch.beach?.length || Object.keys(patch.cols).length > 0));
+    const hasVoxels = hasVoxelGround(patch);
     const tidal = !hasVoxels && this.drawOceanWithWaves && sharesOceanSurface(cell);
     this.pixels[maskPixel] = 255; // Edited ground gets its own geometry.
     this.pixels[maskPixel + 1] = tidal ? 0 : 255;
