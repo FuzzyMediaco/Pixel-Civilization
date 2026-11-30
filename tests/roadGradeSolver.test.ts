@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, sampleRoadGrade, validRoadGrade,
+  getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, roadSubgradeHeight, sampleRoadGrade, validRoadGrade,
 } from "../src/game/roadGrades";
 import { buildOccupancyMap, createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged } from "../src/game/terrain";
@@ -143,4 +143,16 @@ test("a rock obstruction anywhere on the carriageway blocks, but a wet far verge
   const before = JSON.stringify(infra.voxels);
   assert.deepEqual(planRoadGrades(state,[road(0)]),{valid:true,profiles:{}});
   assert.equal(JSON.stringify(infra.voxels),before);
+});
+
+test("a flat route keeps an explicit profile to bench a small authored hump within the road", () => {
+  const state = city(), infra = ensureInfrastructure(state);
+  const pitch = VOXELS_PER_TILE;
+  infra.voxels = {"0,0":{cols:{[pitch*3+7]:{y:.5}}}};
+  const plan = planRoadGrades(state,[road(0)]);
+  assert.equal(plan.valid,true,plan.reason);
+  const grade = plan.profiles["0,0"];
+  assert.ok(grade && Math.abs(grade.center-.025) < 1e-6);
+  assert.equal(roadSubgradeHeight(.249),0);
+  assert.equal(roadSubgradeHeight(.275),.25);
 });

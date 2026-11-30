@@ -4,7 +4,7 @@ import { corridorArt, corridorTransform, roadBounds, type CorridorArt } from "./
 import { roadWidth, type RoadAxis } from "./roadStandards";
 import { buildOccupancyMap, type GameState, type PlacedElement } from "./simulation";
 import { getTerrainCell, islandMargin, roadPortOpen, tileKey, type GridPoint } from "./terrain";
-import { TILE_SIZE } from "./voxelCore";
+import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
 
 /** Absolute pavement heights in metres. Shared mouths are ordered north, east, south, west. */
@@ -79,6 +79,19 @@ export function sampleRoadMeshHeight(grade: RoadGrade, x: number, z: number, cor
   if (corridor?.axis === "x") z /= corridorTransform(corridor, x, 1);
   else if (corridor) x /= corridorTransform(corridor, z, 1);
   return sampleRoadGrade(grade, .5 + x / TILE_SIZE, .5 + z / TILE_SIZE);
+}
+
+/** The low corner sets the cut depth for the full, flat top of a terrain column. */
+export function roadColumnSurfaceHeight(grade: RoadGrade, x: number, z: number, corridor?: CorridorArt): number {
+  const radius = VOXEL_SIZE / 2;
+  return Math.min(sampleRoadMeshHeight(grade, x - radius, z - radius, corridor),
+    sampleRoadMeshHeight(grade, x + radius, z - radius, corridor),
+    sampleRoadMeshHeight(grade, x - radius, z + radius, corridor),
+    sampleRoadMeshHeight(grade, x + radius, z + radius, corridor));
+}
+
+export function roadSubgradeHeight(pavementTop: number): number {
+  return Math.floor((pavementTop - ROAD_PAVEMENT_CLEARANCE + .000001) / VOXEL_SIZE) * VOXEL_SIZE;
 }
 
 /** Only the lane and its driveway aprons need a grade. Decorative verges keep their terrain. */
@@ -272,9 +285,9 @@ const STEEP = "The terrain is too steep for this road. Draw a longer route acros
 const WET = "The road and its shoulders need dry ground. Use a crossing at the water.";
 const ARCH = "A rock overhang obstructs this road. Choose a route around it.";
 
-function pavedVoxelProblem(
+function checkPavedVoxels(
   state: GameState, road: RoadSite, profile: RoadGrade, sites: ReadonlyMap<string, RoadSite>, occupied: Occupancy,
-): string | undefined {
+): { reason?: string; bench?: true } | undefined {
   const voxels = state.infrastructure?.voxels;
   if (!voxels) return;
   const { minX, minZ, maxX, maxZ } = roadBounds(road);
@@ -288,6 +301,7 @@ function pavedVoxelProblem(
     else if (def && !def.isNetwork && !def.passiveNature) mask |= 1 << (side + 4);
   }
   const pitch = VOXELS_PER_TILE;
+  let bench: true | undefined;
   for (let gz = Math.floor(minZ); gz < maxZ; gz++) for (let gx = Math.floor(minX); gx < maxX; gx++) {
     const patch = voxels[tileKey(gx, gz)];
     if (!patch) continue;
@@ -297,11 +311,17 @@ function pavedVoxelProblem(
       const x = ((vx + .5) / pitch - road.gx - .5) * TILE_SIZE, z = ((vz + .5) / pitch - road.gz - .5) * TILE_SIZE;
       if (!roadPavementContains(road.defId, mask, x, z, corridor)) continue;
       const sample = sampleVoxelColumn(state, vx, vz);
-      if (!isDry([sample])) return WET;
-      if (sample.overhang) return ARCH;
-      if (!fits([sample], sampleRoadMeshHeight(profile, x, z, corridor))) return STEEP;
+      if (!isDry([sample])) return { reason: WET };
+      if (sample.overhang) return { reason: ARCH };
+      const top = roadColumnSurfaceHeight(profile, x, z, corridor);
+      if (sample.elevation <= top - ROAD_PAVEMENT_CLEARANCE + EPSILON &&
+          sample.elevation >= top - VOXEL_SIZE - EPSILON) continue;
+      const delta = roadSubgradeHeight(top) - sample.elevation;
+      if (delta < -ROAD_GRADE_CUT - EPSILON || delta > ROAD_GRADE_FILL + EPSILON) return { reason: STEEP };
+      if (Math.abs(delta) > EPSILON) bench = true;
     }
   }
+  return { bench };
 }
 
 /** Fit road centres and shared mouths to the corridor, or reject the whole stroke without touching terrain. */
@@ -366,11 +386,11 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
     const road = center.road, top = heights.get(center)!;
     const profile: RoadGrade = { center: top, edges:[heights.get(edges[0])!, heights.get(edges[1])!, heights.get(edges[2])!, heights.get(edges[3])!] };
     if (!validRoadGrade(profile)) return fail(STEEP, road);
-    const obstacle = pavedVoxelProblem(state, road, profile, sites, occupied);
-    if (obstacle) return fail(obstacle, road);
+    const ground = checkPavedVoxels(state, road, profile, sites, occupied);
+    if (ground?.reason) return fail(ground.reason, road);
     const native = roadNaturalPavementHeight(state, road.gx, road.gz);
     const naturalFlat = Math.abs(top - native) <= EPSILON && profile.edges.every(edge => Math.abs(edge - native) <= EPSILON);
-    if (naturalFlat && !state.infrastructure?.voxels?.[key] && !road.roadAxis) continue;
+    if (naturalFlat && !ground?.bench && !state.infrastructure?.voxels?.[key] && !road.roadAxis) continue;
     for (const [side] of DIRECTIONS.entries()) {
       const samples = readStation(read, road, side, .25);
       if (!isDry(samples)) return fail(WET, road);
@@ -378,7 +398,7 @@ export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occ
       const mid = (profile.center + profile.edges[side]) / 2;
       if (!fits(samples, mid)) return fail(STEEP, road);
     }
-    if (!naturalFlat) profiles[key] = profile;
+    if (!naturalFlat || ground?.bench) profiles[key] = profile;
   }
   return { valid: true, profiles };
 }
