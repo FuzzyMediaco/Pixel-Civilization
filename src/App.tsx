@@ -10,7 +10,7 @@ import { cloneEditableGameState, rememberBuildingEdit, undoBuildingEdit } from "
 import { catalogBridgeStyle, restyleCatalogBridge } from "./game/catalogBridge";
 import { bridgeTier } from "./game/bridgeWorks";
 import { dispatchFire } from "./game/projectOperations";
-import { dispatchVessel, previewWaterPassage, visualFootprint } from "./game/mobility";
+import { dispatchVessel, previewWaterPassage } from "./game/mobility";
 import { buildingCharges, constructionCost, transfer } from "./game/cityEconomy";
 import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
@@ -62,7 +62,7 @@ import { CitySheet, type CityTab } from "./components/CitySheet";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { MoreSheet, type CursorBehavior, type MorePage } from "./components/MoreSheet";
 import { IdleModeBanner, ManagerDecisionCard } from "./components/ManagerDecisionCard";
-import { IslandMapFallback } from "./components/IslandMapFallback";
+import { GraphicsRecovery, type GraphicsRecoveryPhase } from "./components/GraphicsRecovery";
 import { PixBuilderModal, type PixTab } from "./components/PixBuilderModal";
 import { TutorialOverlay } from "./components/TutorialOverlay";
 import { AnimatedSheetHost, BottomSheet, Button, ConfirmDialog, IconButton, Toasts, type SheetHeight, type UiToast } from "./components/ui";
@@ -231,6 +231,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const gate=(product:string|undefined)=>{if(islandProductAvailable(product))return true;setShop(product??"");return false;};
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PixelWorldRenderer | null>(null);
+  const graphicsPhaseRef = useRef<GraphicsRecoveryPhase | "ready">("starting");
+  const graphicsCamera = useRef<GameState["cameraView"]>(undefined);
 
   const [initialIsland]=useState(() => shared?.snapshot ?
     { city: shared.snapshot.world, slot: null } : resumeAccessibleIsland(location.hash));
@@ -270,7 +272,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     return ok;
   }, []);
   const captureView = useCallback((state: GameState) => {
-    const view = rendererRef.current?.getCameraView();
+    const view = graphicsPhaseRef.current === "ready" ? rendererRef.current?.getCameraView() : undefined;
     if (view) state.cameraView = view;
   }, []);
   const [islandAutosave] = useState(() => new IslandAutosave(() => {
@@ -453,19 +455,37 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [idlePaused, setIdlePaused] = useState(false);
   const [autoLastAction, setAutoLastAction] = useState("");
   const [followGrowth, setFollowGrowth] = useState(true);
-  const [graphics, setGraphics] = useState<"3d" | "map" | "retrying">("3d");
-  const mapFallback = graphics !== "3d";
-  const recovering3D = graphics === "retrying";
-  const render3D = graphics !== "map";
-  const [mapFocus, setMapFocus] = useState<[number, number]>();
-  const [mapBuildingPulse, setMapBuildingPulse] = useState<{ id: string; startedAt: number }>();
+  const [graphicsPhase, setGraphicsPhaseState] = useState<GraphicsRecoveryPhase | "ready">("starting");
+  const [graphicsAttempt, setGraphicsAttempt] = useState<{ id: number; reduced: boolean } | null>({ id: 0, reduced: false });
+  const [graphicsDetail, setGraphicsDetail] = useState<string>();
+  const [graphicsReloading, setGraphicsReloading] = useState(false);
+  const reloadInProgress = useRef(false);
+  const setGraphicsPhase = useCallback((phase: GraphicsRecoveryPhase | "ready") => {
+    graphicsPhaseRef.current = phase;
+    setGraphicsPhaseState(phase);
+  }, []);
+  const reloadGraphics = async () => {
+    if (reloadInProgress.current || sharedRef.current?.pending) return;
+    reloadInProgress.current = true;
+    setGraphicsReloading(true);
+    try {
+      if (!sharedRef.current) {
+        if (!saveActiveMode(stateRef.current)) throw Error("Unable to save this island");
+        await flushDevice();
+      }
+      window.location.reload();
+    } catch {
+      reloadInProgress.current = false;
+      setGraphicsReloading(false);
+      setGraphicsDetail("Your island is still open. Free some device storage and try reloading again.");
+    }
+  };
   const followGrowthRef = useRef(true);
   followGrowthRef.current = followGrowth;
   const showAutoAction = useCallback((outcome: AutoStepOutcome) => {
     setAutoLastAction(outcome.summary);
     if (outcome.focusGrid && followGrowthRef.current && stateRef.current.mode === "idle" && !sheetRef.current) {
-      if (rendererRef.current) rendererRef.current.watchConstruction(...outcome.focusGrid);
-      else setMapFocus(outcome.focusGrid);
+      rendererRef.current?.watchConstruction(...outcome.focusGrid);
     }
   }, []);
   const [managerDecision, setManagerDecision] = useState<ManagerDecision | null>(null);
@@ -519,20 +539,19 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [hasSnapshot,setHasSnapshot]=useState(()=>{try{return !!readPlayerItem("pixel_civ_lab_snapshot");}catch{return false;}});
   const [cameraMode, setCameraMode] = useState<CameraMode>("pan");
   const [autoSpin, setAutoSpin] = useState(false);
-  const restoreIslandView = useCallback((state: GameState) => {
+  const restoreIslandView = useCallback((state: GameState, view = state.cameraView) => {
     setUiToasts([]);
-    setMapBuildingPulse(undefined);
     const world = rendererRef.current;
     if (!world) return;
     world.cancelSculptGesture();
-    const restored = world.restoreCameraView(state.cameraView);
+    const restored = world.restoreCameraView(view);
     if (!restored) {
       const example = EXAMPLE_WORLDS.find(w => w.id === state.exampleWorldId);
       const point = example && (example.viewpoints[state.exampleViewpoint ?? -1] ?? example.camera);
       if (point) world.focusGrid(point.gx, point.gz, point.zoom);
     }
-    setCameraMode(restored ? state.cameraView!.mode : "pan");
-    setAutoSpin(restored && state.cameraView!.autoSpin === true);
+    setCameraMode(restored && view ? view.mode : "pan");
+    setAutoSpin(restored && view?.autoSpin === true);
   }, []);
 
   const [viewEnvTab, setViewEnvTab] = useState<ViewEnvTab>("weather");
@@ -1302,39 +1321,95 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     });
   }, []);
 
-  // A retry mounts a fresh canvas and leaves the 2D map visible until the first 3D frame.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!render3D || !canvas) return;
+    if (!graphicsAttempt || !canvas) return;
 
     let world: PixelWorldRenderer | undefined;
     let active = true;
-    let failed = false;
-    let awaitingRecovery = recovering3D;
-    let retryTimer: number | undefined;
-    const onGraphicsFailure = (error?: unknown) => {
-      if (!active || failed) return;
-      failed = true;
-      window.clearTimeout(retryTimer);
-      if (error) console.warn("Island 3D graphics unavailable", error);
-      if (world && !awaitingRecovery) captureView(stateRef.current);
-      setGraphics("map");
-      if (world || awaitingRecovery) showToast({
-        id: "island-graphics",
-        title: awaitingRecovery ? "3D is still unavailable" : "3D paused",
-        subtitle: "You can keep playing on the 2D map.",
-        tone: "alert",
-      });
+    let retired = false;
+    let waitingForWebGL = false;
+    let timer: number | undefined;
+    let remaining = 0;
+    let armedAt = 0;
+    let onDeadline: (() => void) | undefined;
+
+    // A hidden mobile tab may have no animation frames. Count only time it can actually draw.
+    const pauseDeadline = () => {
+      if (timer === undefined) return;
+      window.clearTimeout(timer);
+      timer = undefined;
+      remaining -= performance.now() - armedAt;
     };
+    const clearDeadline = () => {
+      pauseDeadline();
+      onDeadline = undefined;
+    };
+    const updateDeadline = () => {
+      if (document.hidden) { pauseDeadline(); return; }
+      if (!onDeadline || timer !== undefined) return;
+      armedAt = performance.now();
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        const callback = onDeadline;
+        onDeadline = undefined;
+        callback?.();
+      }, Math.max(0, remaining));
+    };
+    const startDeadline = (duration: number, expire: () => void) => {
+      clearDeadline();
+      remaining = duration;
+      onDeadline = expire;
+      updateDeadline();
+    };
+    const rememberView = () => {
+      if (graphicsPhaseRef.current !== "ready") return;
+      const view = world?.getCameraView();
+      if (view) {
+        graphicsCamera.current = view;
+        if (!sharedRef.current) stateRef.current.cameraView = view;
+      }
+    };
+    const onGraphicsFailure = (error?: unknown) => {
+      if (!active || retired) return;
+      retired = true;
+      clearDeadline();
+      rememberView();
+      console.warn("Island 3D graphics failed", { attempt: graphicsAttempt.id, reduced: graphicsAttempt.reduced, error });
+      if (!graphicsAttempt.reduced) {
+        setGraphicsPhase("recovering");
+        setGraphicsDetail("Restarting the 3D renderer with lighter graphics.");
+        setGraphicsAttempt({ id: graphicsAttempt.id + 1, reduced: true });
+      } else {
+        setGraphicsPhase("failed");
+        setGraphicsDetail("Reload the game to try starting 3D again.");
+        setGraphicsAttempt(null);
+      }
+    };
+    const onGraphicsContextLost = (statusMessage?: string) => {
+      if (!active || retired || waitingForWebGL) return;
+      waitingForWebGL = true;
+      rememberView();
+      console.warn("Island WebGL context lost", {
+        width: canvas.width, height: canvas.height, sites: stateRef.current.elements.length,
+        status: statusMessage?.slice(0, 160),
+      });
+      setGraphicsDetail("Reconnecting to the graphics device.");
+      setGraphicsPhase("recovering");
+      startDeadline(6_000, () => onGraphicsFailure("WebGL context did not restore in the foreground"));
+    };
+    document.addEventListener("visibilitychange", updateDeadline);
+    startDeadline(20_000, () => onGraphicsFailure("3D did not produce a first frame in the foreground"));
     try {
       world = new PixelWorldRenderer(canvas, stateRef.current, {
         onGraphicsFailure,
+        onGraphicsContextLost,
         onFirstFrame: () => {
-          window.clearTimeout(retryTimer);
-          if (active && !failed && awaitingRecovery) {
-            awaitingRecovery = false;
-            setGraphics("3d");
-          }
+          if (!active || retired) return;
+          waitingForWebGL = false;
+          clearDeadline();
+          setGraphicsPhase("ready");
+          setGraphicsDetail(undefined);
         },
         onTilePlace: handleTilePlace,
         onPendingNetworkStroke: handlePendingNetworkStroke,
@@ -1370,27 +1445,28 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onSculptDab: (path,dt)=>sculptHandlers.current?.dab(path,dt),
         onSculptEnd: (cancelled)=>sculptHandlers.current?.end(cancelled),
         onSelectAqueduct: (gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false,
-      }, recovering3D);
+      }, graphicsAttempt.reduced);
       rendererRef.current = world;
       world.setAppearanceEra(displayedEraRef.current);
       if (ringObserverRef.current) world.setSelectionRingObserver(ringObserverRef.current);
-      restoreIslandView(stateRef.current);
+      restoreIslandView(stateRef.current, graphicsCamera.current ?? stateRef.current.cameraView);
       (window as unknown as { __pixelWorld?: PixelWorldRenderer }).__pixelWorld = world;
-      if (recovering3D) retryTimer = window.setTimeout(() => onGraphicsFailure(), 12_000);
     } catch (error) {
       onGraphicsFailure(error);
     }
 
     return () => {
       active = false;
-      window.clearTimeout(retryTimer);
+      clearDeadline();
+      document.removeEventListener("visibilitychange", updateDeadline);
       if (rendererRef.current === world) rendererRef.current = null;
       const debug = window as unknown as { __pixelWorld?: PixelWorldRenderer };
       if (debug.__pixelWorld === world) delete debug.__pixelWorld;
       world?.dispose();
     };
   }, [
-    render3D,
+    graphicsAttempt,
+    setGraphicsPhase,
     handleTilePlace,
     dismissMapPanel,
     handlePendingNetworkStroke,
@@ -1402,19 +1478,17 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     commitState,
     submitShared,
     restoreIslandView,
-    captureView,
-    showToast,
     openTransit,
   ]);
 
-  useEffect(() => {rendererRef.current?.syncState(gameState, selectedIds);}, [render3D, gameState, selectedIds]);
-  useEffect(() => {rendererRef.current?.setQuickBuildTile(quickBuild ? { gx: quickBuild.gx, gz: quickBuild.gz } : null);}, [render3D, quickBuild]);
-  useEffect(() => {rendererRef.current?.setPendingNetworkStroke(pendingRoadStroke);}, [render3D, pendingRoadStroke]);
+  useEffect(() => {rendererRef.current?.syncState(gameState, selectedIds);}, [graphicsAttempt, gameState, selectedIds]);
+  useEffect(() => {rendererRef.current?.setQuickBuildTile(quickBuild ? { gx: quickBuild.gx, gz: quickBuild.gz } : null);}, [graphicsAttempt, quickBuild]);
+  useEffect(() => {rendererRef.current?.setPendingNetworkStroke(pendingRoadStroke);}, [graphicsAttempt, pendingRoadStroke]);
   useEffect(() => {
     const bridgePending = Boolean(pendingWorks && pendingWorks.tool.kind === "bridge" && pendingWorks.points.length >= 2);
     rendererRef.current?.setHasPendingBridgeConfirm(bridgePending, bridgePending ? pendingWorks : null);
-  }, [render3D, pendingWorks]);
-  useEffect(() => {rendererRef.current?.setBulkSelect(bulkSelectMode && !brush.movingGroupIds, bulkFilter);}, [render3D, bulkSelectMode, bulkFilter, brush.movingGroupIds]);
+  }, [graphicsAttempt, pendingWorks]);
+  useEffect(() => {rendererRef.current?.setBulkSelect(bulkSelectMode && !brush.movingGroupIds, bulkFilter);}, [graphicsAttempt, bulkSelectMode, bulkFilter, brush.movingGroupIds]);
   useEffect(() => {
     if (pendingRoadStroke && pendingRoadStroke.points.length >= 2) {
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -1472,12 +1546,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           }
         : null,
     );
-  }, [render3D, pendingRoadStroke, pendingWorks, quickBuild, deletedAnchor]);
-  useEffect(()=>{rendererRef.current?.setInfrastructureTool(worksTool);},[render3D, worksTool]);
-  useEffect(() => {rendererRef.current?.setBrush(brush);}, [render3D, brush]);
-  useEffect(() => {rendererRef.current?.setHeatmap(activeHeatmap);}, [render3D, activeHeatmap]);
-  useEffect(() => {rendererRef.current?.setAutoSpin(autoSpin);}, [render3D, autoSpin]);
-  useEffect(() => {rendererRef.current?.setSelectionFilter(selectionFilter);}, [render3D, selectionFilter]);
+  }, [graphicsAttempt, pendingRoadStroke, pendingWorks, quickBuild, deletedAnchor]);
+  useEffect(()=>{rendererRef.current?.setInfrastructureTool(worksTool);},[graphicsAttempt, worksTool]);
+  useEffect(() => {rendererRef.current?.setBrush(brush);}, [graphicsAttempt, brush]);
+  useEffect(() => {rendererRef.current?.setHeatmap(activeHeatmap);}, [graphicsAttempt, activeHeatmap]);
+  useEffect(() => {rendererRef.current?.setAutoSpin(autoSpin);}, [graphicsAttempt, autoSpin]);
+  useEffect(() => {rendererRef.current?.setSelectionFilter(selectionFilter);}, [graphicsAttempt, selectionFilter]);
   // A new brush starts a new running placement total; the first few brushes show a how-to hint.
   useEffect(() => {
     if (brush.kind !== "place") return;
@@ -1505,7 +1579,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       lastMs = now;
 
       const spd = simSpeedRef.current;
-      if (spd <= 0 || document.hidden) return;
+      if (spd <= 0 || document.hidden || graphicsPhaseRef.current !== "ready") return;
 
       const visible = !document.hidden;
       const next: GameState = {
@@ -1543,7 +1617,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const mode = current.mode;
       if (current.activePlaySec < lastPlay) nextProjectAt = current.activePlaySec + 1.5;
       lastPlay = current.activePlaySec;
-      if (document.hidden || simSpeedRef.current <= 0 || current.gameOver ||
+      if (document.hidden || graphicsPhaseRef.current !== "ready" || simSpeedRef.current <= 0 || current.gameOver ||
         (mode !== "idle" && mode !== "manager") ||
         (mode === "idle" && idlePausedRef.current) || managerDecisionRef.current) return;
       if (current.activePlaySec < nextProjectAt) return;
@@ -1594,7 +1668,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   // Keyboard: B/L/C/T/M homes, R rotate, Del demolish immediately, Ctrl+Z undo, Esc steps back one level.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if(e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if(graphicsPhaseRef.current !== "ready" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
       const target=e.target instanceof HTMLElement ? e.target : undefined;
       const typing=!!target?.closest('input,textarea,select,[contenteditable="true"]');
       if((e.ctrlKey||e.metaKey) && e.code==="KeyZ" && !typing){e.preventDefault();undoRef.current();return;}
@@ -1685,7 +1759,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [openSheet,rotateSelected,commitBuildingEdit, submitShared]);
 
-  const resetTools=()=>{setFollowedService(undefined);setMapFocus(undefined);setDispatchTarget(undefined);setPendingWorks(null);setAqueductSelection(null);setPendingRoadStroke(null);setBulkSelectMode(false);setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
+  const resetTools=()=>{setFollowedService(undefined);setDispatchTarget(undefined);setPendingWorks(null);setAqueductSelection(null);setPendingRoadStroke(null);setBulkSelectMode(false);setQuickBuild(null);setQuickDrawerOpen(false);setWorksTool(null);setSheetState(null);setMorePage(null);setInspectorDetailOpen(false);setDeletedAnchor(null);setSelectionUndo(null);rendererRef.current?.followService();};
 
   // UI Handlers
   const handleSwitchMode = (mode: GameMode) => {
@@ -1704,7 +1778,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     autoProfileRef.current = createAutoCivProfile();
     setManagerDecision(null);
     setAutoLastAction("");
-    setMapFocus(undefined);
     setIdlePaused(false);
     return true;
   };
@@ -1993,7 +2066,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     autoProfileRef.current = createAutoCivProfile();
     setManagerDecision(null);
     setAutoLastAction("");
-    setMapFocus(undefined);
     setIdlePaused(false);
   };
 
@@ -2258,7 +2330,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     return aqueductRunAt(gameState, aqueductSelection.gx, aqueductSelection.gz, aqueductSelection.scope);
   }, [aqueductSelection, conduits]);
   const aqueductInfo = useMemo(() => aqueductKeys ? aqueductRunInfo(gameState, aqueductKeys) : null, [aqueductKeys, gameState]);
-  useEffect(() => { rendererRef.current?.setHighlightTiles(aqueductKeys ?? []); }, [render3D, aqueductKeys]);
+  useEffect(() => { rendererRef.current?.setHighlightTiles(aqueductKeys ?? []); }, [graphicsAttempt, aqueductKeys]);
 
   const undoWorks = (scope: "undo" | "redo" = "undo") => {
     if (submitShared({ kind: scope, scope: "terrain" })) return;
@@ -2345,8 +2417,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const point = site ?? (Number.isFinite(gx) && Number.isFinite(gz) ? {gx, gz} : undefined);
     if (!point) return;
     setInspectPoint({gx: point.gx, gz: point.gz});
-    if (rendererRef.current) rendererRef.current.focusGrid(point.gx, point.gz, 34);
-    else setMapFocus([point.gx, point.gz]);
+    rendererRef.current?.focusGrid(point.gx, point.gz, 34);
   };
   const aqueductFlow = aqueductKeys?.length ? aqueductSummary(gameState, aqueductKeys) : undefined;
   const firstDuct = aqueductKeys?.[0] ? conduits?.[aqueductKeys[0]] : undefined;
@@ -2451,11 +2522,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
   const focusSite=(id:string)=>{
     setSelectedIds([id]);
-    if (rendererRef.current) rendererRef.current.focusElement(id);
-    else {
-      const site=stateRef.current.elements.find(el=>el.id===id);
-      if (site) setMapFocus([site.gx,site.gz]);
-    }
+    rendererRef.current?.focusElement(id);
   };
   const locateUnconnected = () => {
     const site = stateRef.current.elements.find(isUnconnectedBuilding);
@@ -2465,18 +2532,14 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setFollowedService(undefined);
 
     const world = rendererRef.current;
-    if (world) {
-      if (cameraMode === "walk") {
-        setCameraMode("pan");
-        world.setCameraMode("pan");
-      }
-      setAutoSpin(false);
-      world.setAutoSpin(false);
-      world.focusElement(site.id, true);
-    } else {
-      setMapFocus(undefined);
-      setMapBuildingPulse({ id: site.id, startedAt: performance.now() });
+    if (!world) return;
+    if (cameraMode === "walk") {
+      setCameraMode("pan");
+      world.setCameraMode("pan");
     }
+    setAutoSpin(false);
+    world.setAutoSpin(false);
+    world.focusElement(site.id, true);
   };
   const snapshot=(s:GameState)=>{
     if (sharedRef.current) return false;
@@ -2555,7 +2618,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   }, [gameState, pendingWorks]);
   const pendingAqueduct = useMemo<AqueductMapDraft | null>(() => pendingWorks?.tool.kind === "aqueduct" && worksPreview
     ? {...pendingWorks, plan: worksPreview} : null, [pendingWorks, worksPreview]);
-  useEffect(() => { rendererRef.current?.setPendingAqueductDraft(pendingAqueduct); }, [render3D, pendingAqueduct]);
+  useEffect(() => { rendererRef.current?.setPendingAqueductDraft(pendingAqueduct); }, [graphicsAttempt, pendingAqueduct]);
   const projectedAqueduct = useMemo(() => {
     if (!pendingAqueduct?.plan.valid || !pendingAqueduct.plan.aqueduct) return null;
     const future: GameState = {...gameState, infrastructure: gameState.infrastructure
@@ -2691,53 +2754,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       : null;
 
   const placing=!!(brushDef||movingEl||brush.movingGroupIds||worksTool||pendingWorks||dispatchTarget);
-  const mapTile = ({gx,gz}:GridPoint) => {
-    if (dispatchTarget) {
-      if (!submitShared({ kind: "vessel", id: dispatchTarget, action: "sail", destination: [gx, gz] })) commitState(draft => dispatchVessel(draft, dispatchTarget, "sail", [gx, gz]));
-      setDispatchTarget(undefined);
-      openTransit();
-      return;
-    }
-    setInspectPoint({gx,gz});
-    const state = stateRef.current;
-    const hit = state.elements.find(el => {
-      const b = visualFootprint(el, state.mobility?.voyages[el.id]);
-      return gx + .5 >= b.gx && gx + .5 < b.gx + b.spanX && gz + .5 >= b.gz && gz + .5 < b.gz + b.spanZ;
-    });
-    if (bulkSelectMode && hit) {
-      const isRoad = ELEMENT_BY_ID[hit.defId]?.isNetwork;
-      if (bulkFilter==="all" || (bulkFilter==="roads" ? isRoad : !isRoad)) handleBulkSelectElements([hit.id],"toggle");
-      return;
-    }
-    if (hit) handleSelectElement(hit.id);
-    else if (!bulkSelectMode) handleSelectElement(null);
-  };
-  const mapStroke = (points:GridPoint[]) => {
-    if (pendingWorks || pendingRoadStroke || !points.length) return;
-    const first=points[0];
-    if (worksTool) setPendingWorks({tool:worksTool,points});
-    else if (brush.movingGroupIds) setBrush(current=>({...current,groupDestination:[first.gx,first.gz]}));
-    else if (movingEl) handleTileMoveCommit(movingEl.id,first.gx,first.gz);
-    else if (brushDef) {
-      if (!brushDef.isNetwork) {
-        handleTilePlace(first.gx,first.gz);
-        return;
-      }
-      const route:GridPoint[]=[{gx:first.gx,gz:first.gz}];
-      for (const next of points.slice(1)) {
-        let {gx,gz}=route.at(-1)!;
-        while (gx!==next.gx || gz!==next.gz) {
-          if (Math.abs(next.gx-gx)>=Math.abs(next.gz-gz)) gx+=Math.sign(next.gx-gx);
-          else gz+=Math.sign(next.gz-gz);
-          route.push({gx,gz});
-        }
-      }
-      if (route.length>1) handlePendingNetworkStroke({defId:brushDef.id,points:route});
-      else handleTilePlace(first.gx,first.gz);
-    }
-  };
   const showQuickBuildRing = Boolean(
-    !mapFallback && quickBuild &&
+    quickBuild &&
       !sheet &&
       !inspectorDetailOpen &&
       !guideModal &&
@@ -2803,7 +2821,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       !inspectorDetailOpen &&
       !guideModal &&
       !pixModal.open &&
-      ((!mapFallback && pendingConfirm) ||
+      (pendingConfirm ||
         (!bulkSelectMode && !placing && (selectedIds.length > 1 || (selected && selectedDef) || deletedAnchor))),
   );
   const showInspector=!!(selected&&selectedDef&&inspectorDetailOpen&&!sheet&&!placing&&!bulkSelectMode&&!guideModal&&!pixModal.open);
@@ -2822,9 +2840,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       gameState.gameOver,
   );
   const inFocusMenu = Boolean(ringOpen || hardHideChrome);
-  const projectFallbackRing = useCallback((position: SelectionRingProjection | null) => {
-    ringObserverRef.current?.(position);
-  }, []);
   const hideChrome = hardHideChrome;
   const issues=alertIssues(gameState);
   const showAlert=!hideChrome&&!tutorialState&&!ringOpen&&!quickDrawerOpen&&!sheet&&issues.length>0;
@@ -3098,25 +3113,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   return (
     <EraPresentation.Provider value={{era: displayedEra, originalNames: gameState.showOriginalNames === true}}>
     <EraThumbnailContext.Provider value={displayedEra}>
-    <main className={"island-app relative h-screen w-screen overflow-hidden select-none bg-[#c2e9ff]"+(showAlert?" has-alert":"")+(inFocusMenu?" has-focus-menu":"")+(ringOpen?" is-ring-open":"")}>
-      {render3D && <canvas ref={canvasRef} className={"absolute inset-0 block h-full w-full cursor-crosshair touch-none" + (recovering3D ? " invisible" : "")}
-        aria-hidden={recovering3D} aria-label="Pixel Civilization 3D Voxel Island" />}
-      {mapFallback && <IslandMapFallback key={gameState.mode + (gameState.exampleWorldId ?? "")} state={gameState} focus={gameState.mode === "idle" && !followGrowth ? undefined : mapFocus} buildingPulse={mapBuildingPulse}
-            recovering3D={recovering3D} onRetry3D={() => setGraphics(current => current === "map" ? "retrying" : current)}
-            startAt={activeExample?.viewpoints[gameState.exampleViewpoint ?? -1] ?? activeExample?.camera}
-            following={followedService} onStopFollowing={()=>setFollowedService(undefined)} heatmap={activeHeatmap}
-            draw={Boolean(worksTool || brushDef || movingEl || brush.movingGroupIds)} drawTool={worksTool ?? (brush.kind === "none" ? undefined : brush)}
-            sculptRadius={worksTool?.live ? effectiveVoxelRadius(worksTool) : undefined}
-            aqueductTool={worksTool?.kind==="aqueduct" ? worksTool : undefined} pendingAqueduct={pendingAqueduct} aqueductSelection={aqueductKeys ?? []}
-            onAqueductDraft={draft=>{
-              setAqueductReviewError(undefined);
-              setPendingWorks({tool:draft.tool,points:draft.points,captured:{state:gameState,plan:draft.plan}});
-            }}
-            onSelectAqueduct={(gx,gz)=>sculptHandlers.current?.aqueduct(gx,gz) ?? false}
-            onStroke={mapStroke} onTap={dismissMapPanel} onInspect={mapTile}
-            sharedMarkers={sharedMarkers.length ? sharedMarkers : undefined} ringTarget={showSelectionRing ? deletedAnchor ?? (selected && visualFootprint(selected, gameState.mobility?.voyages[selected.id])) : undefined} onRingProjection={projectFallbackRing} />}
-
-      {!mapFallback && sharedMarkers.length > 0 && <SharedIslandMarkers markers={sharedMarkers} renderer={rendererRef} />}
+    <main inert={graphicsPhase !== "ready"} className={"island-app relative h-screen w-screen overflow-hidden select-none bg-[#c2e9ff]"+(showAlert?" has-alert":"")+(inFocusMenu?" has-focus-menu":"")+(ringOpen?" is-ring-open":"")}>
+      {graphicsAttempt && <canvas key={graphicsAttempt.id} ref={canvasRef}
+        className="absolute inset-0 block h-full w-full cursor-crosshair touch-none" aria-label="Pixel Civilization 3D Voxel Island" />}
+      {sharedMarkers.length > 0 && <SharedIslandMarkers markers={sharedMarkers} renderer={rendererRef} />}
       {showHud && (
         <Hud
           state={gameState}
@@ -3151,8 +3151,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       {shared && sharedCrewOpen && <SharedIslandCrew connection={shared} regionEnabled={sharedNavigation.regionEnabled} point={sharedPoint}
         showPlayerMarkers={showPlayerMarkers} onTogglePlayerMarkers={() => setShowPlayerMarkers(value => !value)}
         onFocus={point => {
-          if (rendererRef.current) rendererRef.current.focusGrid(point.gx, point.gz, 33);
-          else setMapFocus([point.gx, point.gz]);
+          rendererRef.current?.focusGrid(point.gx, point.gz, 33);
         }} onLeave={sharedNavigation.leave} onClose={() => setSharedCrewOpen(false)} />}
       {!hideChrome && !ringOpen && gameState.mode === "idle" && (
         <IdleModeBanner
@@ -3212,10 +3211,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         subtitle={(brushCost?"$"+brushCost.toLocaleString()+(brushDef.isNetwork?" / tile":" each"):"Free")+(placeStats?.defId===brushDef.id?" · "+placeStats.count+" placed"+(placeStats.spent?" = $"+placeStats.spent.toLocaleString():""):"")}
         hint={
           pendingRoadStroke
-            ? (mapFallback ? undefined : "Tap ✓ above the road stretch to build · Tap anywhere else to cancel")
+            ? "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
             : hoverBad ??
               (brushDef.isRoadNetwork
-                ? (mapFallback ? "Tap to place a tile · Drag to draw a route" : "Tap to place a tile · Drag to draw a route, then tap ✓")
+                ? "Tap to place a tile · Drag to draw a route, then tap ✓"
                 : hintsLeft > 0
                   ? (brushDef.isNetwork || cursorBehavior === "place"
                       ? "Tap or drag to draw · 2-finger pan/zoom · Space+drag or Right-drag camera · × to exit"
@@ -3303,10 +3302,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             title={worksToolLabel(worksTool.kind)}
             subtitle={
               worksTool.kind === "bridge"
-                ? (mapFallback ? "Drag from one bank to the other" : "Drag from one bank to the other, then tap ✓")
+                ? "Drag from one bank to the other, then tap ✓"
                 : isVoxelBrush
-                  ? `${diam} vox (${meters}m) · Drag to sculpt${mapFallback ? " · Shift+drag to pan" : " · 2-finger pan/zoom"}`
-                  : mapFallback ? "Drag to draw · Shift+drag to pan" : "Drag on the map · 2-finger or Space+drag to move camera"
+                  ? `${diam} vox (${meters}m) · Drag to sculpt · 2-finger pan/zoom`
+                  : "Drag on the map · 2-finger or Space+drag to move camera"
             }
           >
             {isTerrainFlip && (
@@ -3335,13 +3334,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           </PlacementBar>
         );
       })()}
-      {mapFallback && pendingConfirm && <div className="ui-placebar is-works" role="toolbar" aria-label="Confirm construction">
-        <span className="ui-icard-body"><span className="ui-icard-title">{pendingConfirm.label}</span>
-          <span className="ui-icard-sub">{pendingConfirm.sublabel}</span></span>
-        <Button label="Cancel" small onClick={handleCancelPendingStroke}/>
-        <Button label="Build" small variant="primary" disabled={!pendingConfirm.valid} onClick={pendingConfirm.onConfirm}/>
-      </div>}
-      {pendingWorks&&worksPreview&&isBridgeConfirm&&!mapFallback&&(
+      {pendingWorks&&worksPreview&&isBridgeConfirm&&(
         <p className={"ui-placebar-hint" + (worksPreview.valid ? "" : " is-bad")} role={worksPreview.valid ? "status" : "alert"}>
           {worksPreview.valid
             ? `Tap ✓ above the ${worksPreview.points.length}-tile bridge to build · Tap anywhere else to cancel`
@@ -3522,7 +3515,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           el={selected}
           def={selectedDef}
           deletedName={deletedAnchor?.name}
-          pendingConfirm={mapFallback ? null : pendingConfirm}
+          pendingConfirm={pendingConfirm}
           bulkCount={selectedIds.length}
           bulkActive={bulkSelectMode}
           canUndo={ringCanUndo}
@@ -3604,7 +3597,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               },
               following:followedService,
               focusLine:returnLine,
-              onGrid:(x,z,line)=>{setReturnLine(line);setInspectPoint({gx:x,gz:z});if(rendererRef.current)rendererRef.current.focusGrid(x,z);else setMapFocus([x,z]);setSelectedIds([]);openWorks();},
+              onGrid:(x,z,line)=>{setReturnLine(line);setInspectPoint({gx:x,gz:z});rendererRef.current?.focusGrid(x,z);setSelectedIds([]);openWorks();},
               onRailOps:id=>setRailSite(id),
             }}/>
         ) : sheet==="sculpt" ? (
@@ -3753,6 +3746,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       )}
       {shop!==null && <IslandShop initial={shop} onClose={()=>setShop(null)} saveNow={()=>saveActiveMode(stateRef.current)}/>}
     </main>
+    {graphicsPhase !== "ready" && <GraphicsRecovery phase={graphicsPhase} onReload={reloadGraphics}
+      detail={shared?.pending && graphicsPhase === "failed" ? "Waiting for the shared island to confirm your last edit." : graphicsDetail}
+      reloadDisabled={Boolean(shared?.pending)} reloading={graphicsReloading} />}
     </EraThumbnailContext.Provider>
     </EraPresentation.Provider>
   );

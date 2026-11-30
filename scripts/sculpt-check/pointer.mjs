@@ -71,23 +71,7 @@ try {
     maxFrameIntervalMs: frames.at(-1) }));
   console.log("PASS exact 3D cursor, sub-threshold motion, stationary live projection, and pinch cancellation");
 
-  await t.ev(() => window.__pixelWorld.renderer.getContext().getExtension("WEBGL_lose_context").loseContext());
-  const map = t.page.locator('canvas[aria-label="Pixel Civilization island map"]');
-  await map.waitFor();
-  await map.evaluate(canvas => {
-    const ctx = canvas.getContext("2d"), original = ctx.arc;
-    ctx.arc = function (...args) {
-      window.sculptMapArc = args.slice(0, 2);
-      original.apply(this, args);
-    };
-  });
-  await touch("touchStart", [[174, 332]]);
-  await touch("touchMove", [[218, 363]]);
-  await t.page.waitForFunction(() => window.sculptMapArc && Math.hypot(window.sculptMapArc[0] - 218, window.sculptMapArc[1] - 363) < 0.1);
-  await touch("touchEnd");
-  await t.page.getByRole("toolbar", { name: "Confirm works" }).getByRole("button", { name: "Apply" }).waitFor();
   assert.deepEqual(t.errs, []);
-  console.log("PASS exact 2D footprint and Apply flow", await t.ev(() => window.sculptMapArc));
 } finally {
   await t.browser.close();
 }
