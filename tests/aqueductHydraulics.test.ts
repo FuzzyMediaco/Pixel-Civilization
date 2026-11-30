@@ -118,3 +118,25 @@ test("an explicit reservoir outlet keeps filling instead of reversing its own fl
   advanceReservoirs(state, 2);
   assert.ok(Math.abs(readWaterService(state, reservoir).stored - 1.2) < 0.000001);
 });
+
+test("branches rejoining a narrower outlet only withdraw the delivered flow", () => {
+  const state = city(), infra = ensureInfrastructure(state);
+  const storage = site("municipal_reservoir", -1, 0), farm = site("farms", 2, 2);
+  storage.level = 5;
+  state.elements.push(storage, farm);
+  infra.storage[storage.id] = 50;
+  infra.conduits = {
+    "0,0": {height: 4, ports: 6, style: 0, outlet: "auto", upgradeLevel: 5},
+    "1,0": {height: 3, ports: 12, style: 0, outlet: "auto", upgradeLevel: 5},
+    "0,1": {height: 3, ports: 3, style: 0, outlet: "auto", upgradeLevel: 5},
+    "1,1": {height: 2, ports: 13, style: 0, outlet: "auto"},
+    "1,2": {height: 1, ports: 1, style: 0, outlet: "east"},
+  };
+  const water = hydraulics(state);
+  assert.equal(readWaterService(state, farm).irrigation, 12);
+  assert.equal(water.runs.get("0,0")?.flow, 12);
+  assert.equal(water.runs.get("1,1")?.flow, 12);
+  assert.equal(water.withdrawals.get(storage.id), 12);
+  advanceReservoirs(state, 2);
+  assert.ok(Math.abs(infra.storage[storage.id] - 49.4) < 0.000001);
+});

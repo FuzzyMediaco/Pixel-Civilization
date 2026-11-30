@@ -2540,6 +2540,9 @@ type Pipe = {
   distance: number;
   incoming: number;
   clean: number;
+  accepted: number;
+  feed: { from: Pipe; side: number; sent: number }[];
+  draws: { source: string; amount: number }[];
   result: ConduitFlow;
 };
 
@@ -2583,7 +2586,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
     };
     runs.set(k, result);
     pipes.set(k, { key: k, height: conduit.height, capacity, inlet, edges: [], from: [], outlets: [],
-      distance: Infinity, incoming: 0, clean: 0, result });
+      distance: Infinity, incoming: 0, clean: 0, accepted: 0, feed: [], draws: [], result });
   }
   for (const pipe of pipes.values()) {
     const [x, z] = pipe.key.split(",").map(Number);
@@ -2682,7 +2685,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       flow += accepted;
       if (intake.kind === "well" || intake.kind === "desalination" || byId.get(intake.source)?.defId === "water_towers") clean += accepted;
       sourceRates.set(intake.source, (sourceRates.get(intake.source) ?? 0) - accepted);
-      withdrawals.set(intake.source, (withdrawals.get(intake.source) ?? 0) + accepted);
+      pipe.draws.push({ source: intake.source, amount: accepted });
       if (result.inlet === undefined) {
         result.inlet = intake.side;
         result.head = intake.head;
@@ -2690,9 +2693,6 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       }
     }
     if (!flow || !outletCount) continue;
-    result.filled = true;
-    result.flow = flow;
-    result.reason = undefined;
     const quality = clean / flow;
     let share = flow / outletCount, remaining = flow;
     let receivers = outletCount;
@@ -2701,10 +2701,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       const use = Math.min(share, to.capacity - to.incoming);
       to.incoming += use;
       to.clean += use * quality;
-      if (use > EPS) {
-        result.downstream = (result.downstream ?? 0) | (1 << side);
-        to.result.upstream ??= (side + 2) % 4;
-      }
+      if (use > EPS) to.feed.push({ from: pipe, side, sent: use });
       to.result.head = Math.max(to.result.head, Math.min(result.head, pipe.height));
       to.result.source ??= result.source;
       remaining -= use;
@@ -2713,6 +2710,7 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
       const use = remaining / receivers--;
       remaining -= use;
       if (use <= EPS) continue;
+      pipe.accepted += use;
       if (outlet.building) {
         const potable = recordedDelivery(outlet.building, use, use * quality, result);
         result.deliveredPotable += potable;
@@ -2733,12 +2731,36 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
         result.target ??= outlet.id;
       }
     }
-    result.flow -= Math.max(0, remaining);
+  }
+  // Count only water accepted at a terminal. A split can rejoin a smaller downstream
+  // channel, so its preliminary allocations cannot all become reservoir withdrawals.
+  for (let index = queue.length - 1; index >= 0; index--) {
+    const pipe = queue[index], result = pipe.result;
+    const total = pipe.incoming + pipe.draws.reduce((sum, draw) => sum + draw.amount, 0);
+    if (!total) continue;
+    const fraction = Math.min(1, pipe.accepted / total);
+    for (const { source, amount } of pipe.draws) {
+      const used = amount * fraction;
+      sourceRates.set(source, (sourceRates.get(source) ?? 0) + (amount - used));
+      if (used > EPS) withdrawals.set(source, (withdrawals.get(source) ?? 0) + used);
+    }
+    if (pipe.accepted <= EPS) continue;
+    result.flow = pipe.accepted;
+    result.filled = true;
+    result.reason = undefined;
+    for (const { from, side, sent } of pipe.feed) {
+      const use = sent * fraction;
+      if (use <= EPS) continue;
+      from.accepted += use;
+      from.result.downstream = (from.result.downstream ?? 0) | (1 << side);
+      result.upstream ??= (side + 2) % 4;
+    }
   }
   for (const pipe of pipes.values()) {
     if (pipe.result.flow) continue;
     pipe.result.filled = pipe.inlet.length > 0;
-    pipe.result.reason ??= pipe.distance === Infinity ? "No downhill outlet is open" : "No water reaching this segment";
+    pipe.result.reason ??= pipe.distance === Infinity ? "No downhill outlet is open" :
+      pipe.incoming > EPS ? "Downstream outlet reached capacity" : "No water reaching this segment";
   }
   if (powered) {
     for (const pump of state.elements) {
