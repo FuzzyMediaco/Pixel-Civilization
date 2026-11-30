@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import {
   Briefcase,
   Car,
@@ -80,22 +80,24 @@ export const LAYERS: {
   { id: "neighbors", label: "Edges", group: "networks", Icon: Trees, legend: ["missing", "linked"], read: () => ({ value: "Shared parcel entrances" }) },
 ];
 
-export function LayersSheet({
-  state,
-  active,
-  onSelect,
-  onClose,
-  onFix,
-}: {
+interface LayersContentProps {
   state: GameState;
   active: HeatmapKind;
-  onSelect: (k: HeatmapKind) => void;
-  onClose: () => void;
+  onSelect: (layer: HeatmapKind) => void;
   onFix: (fix: IssueFix) => void;
-}) {
+}
+
+export function LayersContent({ state, active, onSelect, onFix }: LayersContentProps) {
   const mainTools = useRef<HTMLDivElement>(null);
-  const layer = LAYERS.find((l) => l.id === active);
-  const [group, setGroup] = useState<SecondaryGroup | null>(() => secondaryGroup(layer?.group));
+  const groupId = useId();
+  const layer = LAYERS.find((item) => item.id === active);
+  const activeGroup = secondaryGroup(layer?.group);
+  const [expanded, setExpanded] = useState({ layer: active, group: activeGroup });
+  const group = expanded.layer === active ? expanded.group : activeGroup;
+  const selectLayer = (next: HeatmapKind, nextGroup: SecondaryGroup | null) => {
+    setExpanded({ layer: next, group: nextGroup });
+    onSelect(next);
+  };
   const read = layer?.read(state);
   const issues = cityIssues(state).filter(
     (i) => i.severity !== "good" && (!layer || ("layer" in (i.show ?? {}) && (i.show as { layer: HeatmapKind }).layer === layer.id)),
@@ -125,8 +127,7 @@ export function LayersSheet({
                 aria-label={"Show " + (LAYERS.find(({ id }) => id === showLayer)?.label ?? "map") + " layer"}
                 icon={<Eye size={16} />}
                 onClick={() => {
-                  setGroup(secondaryGroup(LAYERS.find(({ id }) => id === showLayer)?.group));
-                  onSelect(showLayer);
+                  selectLayer(showLayer, secondaryGroup(LAYERS.find(({ id }) => id === showLayer)?.group));
                 }}
               />
             ) : undefined}
@@ -144,90 +145,87 @@ export function LayersSheet({
       aria-pressed={active === item.id}
       icon={<item.Icon size={16} aria-hidden="true" />}
       variant={active === item.id ? "primary" : undefined}
-      onClick={() => {
-        setGroup(secondaryGroup(item.group));
-        onSelect(active === item.id ? "none" : item.id);
-      }}
+      onClick={() => selectLayer(active === item.id ? "none" : item.id, secondaryGroup(item.group))}
     />
   );
 
   const clearLayer = () => {
-    const restore = mainTools.current?.querySelector<HTMLButtonElement>(
-      layer?.group && layer.group !== "main" ? '[aria-controls="layers-' + layer.group + '"]' : '[aria-pressed="true"]',
-    );
-    restore?.focus({ preventScroll: true });
-    setGroup(null);
-    onSelect("none");
+    const selector = activeGroup ? `[aria-controls="${groupId}-${activeGroup}"]` : '[aria-pressed="true"]';
+    mainTools.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+    selectLayer("none", null);
   };
 
+  return (
+    <div className="ui-layers-content">
+      <div ref={mainTools} className="ui-layer-tools" role="group" aria-label="Map layers">
+        {LAYERS.filter((item) => item.group === "main").map(layerTool)}
+        {SECONDARY_GROUPS.map(({ id, label, Icon }) => (
+          <IconButton
+            key={id}
+            className="ui-layer-tool"
+            aria-label={label}
+            aria-expanded={group === id}
+            aria-controls={`${groupId}-${id}`}
+            icon={<Icon size={16} aria-hidden="true" />}
+            variant={group === id || activeGroup === id ? "primary" : undefined}
+            onClick={() => setExpanded({ layer: active, group: group === id ? null : id })}
+          />
+        ))}
+      </div>
+      {SECONDARY_GROUPS.map(({ id, label }) => (
+        <div
+          key={id}
+          id={`${groupId}-${id}`}
+          className="ui-layer-tools"
+          data-layer-group={id}
+          role="group"
+          aria-label={label === "Services" ? "Service layers" : "Network layers"}
+          hidden={group !== id}
+        >
+          {LAYERS.filter((item) => item.group === id).map(layerTool)}
+        </div>
+      ))}
+      {layer && read && (
+        <div className="ui-legend-card">
+          <div className="ui-card-head">
+            <strong>{layer.label}</strong>
+            <span className={read.bad ? "ui-layer-readout is-bad" : "ui-layer-readout"}>
+              {read.value}{read.status ? " · " + read.status : ""}
+            </span>
+            <Button label="Clear" className="ui-layer-action" aria-label="Clear active layer" onClick={clearLayer} />
+          </div>
+          <div className="ui-legend" aria-hidden="true" />
+          <div className="ui-legend-labels">
+            <span>{layer.legend[0]}</span>
+            <span>{layer.legend[1]}</span>
+          </div>
+          {layer.id === "flow" && read.status && <p className="ui-aq-message">Close the menu, then tap an aqueduct to check its flow.</p>}
+        </div>
+      )}
+
+      {issues.length > 0 && (layer ? (
+        <details key={layer.id}>
+          <summary className="ui-btn ui-layer-action">Related issues ({issues.length})</summary>
+          {issueRows}
+        </details>
+      ) : issueRows)}
+    </div>
+  );
+}
+
+export function LayersSheet({ onClose, ...props }: LayersContentProps & { onClose: () => void }) {
+  const layer = LAYERS.find((item) => item.id === props.active);
   return (
     <BottomSheet
       id="sheet-layers"
       title={layer ? layer.label : "Layers"}
-      subtitle={read ? undefined : "Coverage overlays"}
+      subtitle={layer ? undefined : "Coverage overlays"}
       height={layer ? "fit" : "peek"}
       onClose={onClose}
       closeLabel="Close Layers"
-      headerTrail={layer && <Button label="Clear" className="ui-layer-action" aria-label="Clear active layer" onClick={clearLayer} />}
-      scrollKey={active}
-      dock={
-        <div className="ui-sheet-dock">
-          <div ref={mainTools} className="ui-layer-tools" role="group" aria-label="Map layers">
-            {LAYERS.filter((item) => item.group === "main").map(layerTool)}
-            {SECONDARY_GROUPS.map(({ id, label, Icon }) => (
-              <IconButton
-                key={id}
-                className="ui-layer-tool"
-                aria-label={label}
-                aria-expanded={group === id}
-                aria-controls={"layers-" + id}
-                icon={<Icon size={16} aria-hidden="true" />}
-                variant={group === id || layer?.group === id ? "primary" : undefined}
-                onClick={() => setGroup(group === id ? null : id)}
-              />
-            ))}
-          </div>
-          {SECONDARY_GROUPS.map(({ id, label }) => (
-            <div
-              key={id}
-              id={"layers-" + id}
-              className="ui-layer-tools"
-              data-layer-group={id}
-              role="group"
-              aria-label={label === "Services" ? "Service layers" : "Network layers"}
-              hidden={group !== id}
-            >
-              {LAYERS.filter((item) => item.group === id).map(layerTool)}
-            </div>
-          ))}
-        </div>
-      }
+      scrollKey={props.active}
     >
-      <div className="ui-layers-content">
-        {layer && read && (
-          <div className="ui-legend-card">
-            <div className="ui-card-head">
-              <strong>{layer.label}</strong>
-              <span className={read.bad ? "ui-layer-readout is-bad" : "ui-layer-readout"}>
-                {read.value}{read.status ? " · " + read.status : ""}
-              </span>
-            </div>
-            <div className="ui-legend" aria-hidden="true" />
-            <div className="ui-legend-labels">
-              <span>{layer.legend[0]}</span>
-              <span>{layer.legend[1]}</span>
-            </div>
-            {layer.id === "flow" && read.status && <p className="ui-aq-message">Close Layers, then tap an aqueduct to check its flow.</p>}
-          </div>
-        )}
-
-        {issues.length > 0 && (layer ? (
-          <details key={layer.id}>
-            <summary className="ui-btn ui-layer-action">Related issues ({issues.length})</summary>
-            {issueRows}
-          </details>
-        ) : issueRows)}
-      </div>
+      <LayersContent {...props} />
     </BottomSheet>
   );
 }
