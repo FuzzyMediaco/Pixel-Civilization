@@ -258,6 +258,7 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     const down = (event: PointerEvent) => {
       if (event.button !== 0 && event.button !== 2) return;
       if (event.pointerType === "touch") {
+        if (!event.isPrimary && !touches.size) return;
         touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (touches.size > 1) {
           canvas.setPointerCapture(event.pointerId);

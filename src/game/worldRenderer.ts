@@ -4260,6 +4260,8 @@ export class PixelWorldRenderer {
   };
 
   private onPointerDown = (e: PointerEvent) => {
+    // The primary touch may have started on the HUD, outside the canvas.
+    if (this.worksTool?.live && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
     this.stopWatchingConstruction();
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size >= 2) {
