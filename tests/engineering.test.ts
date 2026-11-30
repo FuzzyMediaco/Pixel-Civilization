@@ -228,7 +228,7 @@ test("a fed channel delivers irrigation across its length and banks stop receivi
   assert.ok(draw(s, { kind: "spring", depth: 1.5, flow: 10 }, [p(-4, 0)]).valid);
   recomputeConnectivityAndMetrics(s);
   assert.equal(readWaterService(s, farm).irrigation, 10);
-  assert.equal(s.metrics.waterSupply, baseline + 10);
+  assert.equal(s.metrics.waterSupply, baseline);
   assert.ok(draw(s, { kind: "lock", gate: "closed" }, [p(0, 0)]).valid);
   recomputeConnectivityAndMetrics(s);
   assert.equal(readWaterService(s, farm).irrigation, 0);

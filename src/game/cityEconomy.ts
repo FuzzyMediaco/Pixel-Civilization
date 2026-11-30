@@ -7,7 +7,7 @@ import {VEHICLE_ROADS} from "./roadStandards";
 import type { getParcelEffectSummary } from "./parcelEdges";
 import { ELEMENT_BY_ID, STAGES, getMaxElementLevel, getUpgradeCost, isRealModeChristmas, type CivElementDef } from "./catalog";
 import type { CityMetrics, GameState, PlacedElement } from "./simulation";
-import { hydraulics } from "./terrain";
+import { hydraulics, type WaterService } from "./terrain";
 import { CROP_SITE_IDS, elementOutput, isRetailFoodSite } from "./cityDynamics";
 import { levelMultiplier } from "./levelScaling";
 import { PROJECT_BY_ID } from "./wealthProjects";
@@ -455,6 +455,7 @@ export function evaluateEconomy(
   districts: ReadonlyMap<string, string> = new Map(),
   congested: ReadonlySet<string> = new Set(),
   freightRail: ReadonlySet<string> = new Set(),
+  waterForPower: (powered: boolean) => ReadonlyMap<string, WaterService> = powered => hydraulics(s, powered).services,
 ) {
   const e = economyOf(s),
     r = e.report,
@@ -497,10 +498,20 @@ export function evaluateEconomy(
         (s.population * (ELEMENT_BY_ID[h.defId].popBase ?? 0) * elementOutput(h.defId, h.level)) / Math.max(1, weighted),
     );
   }
-  const water = hydraulics(s).services,
-    report = districtReport(s),
+  const report = districtReport(s),
     reuse = live.filter((x) => x.defId === "water_reuse_works"),
     exchanges = live.filter((x) => x.defId === "growers_exchange");
+  const factories = live.filter((x) => industry(x.defId));
+  let powerSaved = 0;
+  for (const site of live) {
+    if (site.defId === "district_heat_works" && factories.some(factory => closeSites(factory, site, 3))) {
+      powerSaved += homes.filter(home => closeSites(home, site, 4)).length * 2 * elementOutput(site.defId, site.level);
+    }
+  }
+  m.powerDemand = Math.max(0, m.powerDemand - powerSaved);
+  r.reserveOutput = Math.min(r.reservePower, Math.max(0, m.powerDemand - m.powerSupply));
+  m.powerSupply = effective(s, "power", m.powerSupply + r.reserveOutput);
+  const water = waterForPower(s.mode === "god" || (m.powerSupply > 0 && m.powerSupply >= m.powerDemand));
   const farms = live.filter((x) => crops.has(x.defId));
   const pondCoverage=new Map<string,number>(), bulkStorage=new Set<string>();
   for(const farm of new Set(report.farms.values())){
@@ -522,10 +533,8 @@ export function evaluateEconomy(
     for(const el of dry)pondCoverage.set(el.id,coverage);
     for(const p of outlets)p.site.irrigationOut=supply?Math.min(supply,wanted)*p.rate/supply:0;
   }
-  const banks = live.filter((x) => x.defId === "banks" || x.defId === "atms"),
-    factories = live.filter((x) => industry(x.defId));
-  let potable = 0,
-    powerSaved = 0;
+  const banks = live.filter((x) => x.defId === "banks" || x.defId === "atms");
+  let potable = 0;
   r.workers = Math.round(effective(s, "workforce", s.population * 0.5));
   r.capacity = Math.round(base * (s.mode==="god"?31:21));
   r.occupied = s.population;
@@ -621,8 +630,6 @@ export function evaluateEconomy(
       }
       potable += Math.min(36 * scale, a.cistern);
     }
-    if (d.id === "district_heat_works" && factories.some((x) => closeSites(x, el, 3)))
-      powerSaved += homes.filter((x) => closeSites(x, el, 4)).length * 2 * scale;
     const bank = banks.some((x) => group(x) === g && closeSites(x, el, 5))
       ? effective(s, "banking", 100) / 100
       : 0;
@@ -700,11 +707,8 @@ export function evaluateEconomy(
   m.waterSupply = effective(
     s,
     "water",
-    m.waterSupply + potable + sum([...water.values()].map((w) => w.potable)),
+    m.waterSupply + potable,
   );
-  m.powerDemand = Math.max(0, m.powerDemand - powerSaved);
-  r.reserveOutput = Math.min(r.reservePower, Math.max(0, m.powerDemand - m.powerSupply));
-  m.powerSupply = effective(s, "power", m.powerSupply + r.reserveOutput);
   e.peak = Math.max(e.peak, unlockWealth(s));
 }
 /** Irrigation pond reservoir size (water units) at a level — use this for any UI readout. */
