@@ -110,7 +110,7 @@ function connectedRoadPieces(sites: PlacedElement[]): PlacedElement[][] {
 }
 
 /** Fit all selected neighbors together. Remove an actual obstruction before refitting either side's exposed mouths. */
-function fitRoadStroke(state: GameState, pieces: RoadConstructionPiece[], occupancy: Map<string,PlacedElement>, skipped: Map<string,SkippedRoadTile>) {
+function fitRoadStroke(state: GameState, pieces: RoadConstructionPiece[], occupancy: ReadonlyMap<string,PlacedElement>, skipped: Map<string,SkippedRoadTile>) {
   const pending = [pieces.map((piece,index) => pendingRoad("route-preview-" + index,piece,0))];
   const grades: Record<string,RoadGrade> = {};
   while (pending.length) {
