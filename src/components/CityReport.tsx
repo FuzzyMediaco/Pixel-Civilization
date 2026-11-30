@@ -269,14 +269,14 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
 
           {tab === "stages" && (
             <div className="space-y-2">
-              <label className="ui-row">
-                <span>Browse stages</span>
-                <select className="ui-btn" value={ladderPage} onChange={event => setLadderPage(Number(event.target.value))}>
+              <div className="ui-row">
+                <label htmlFor="city-report-stage-range">Browse stages</label>
+                <select id="city-report-stage-range" className="ui-btn" value={ladderPage} onChange={event => setLadderPage(Number(event.target.value))}>
                   {Array.from({ length: Math.ceil(STAGES.length / 10) }, (_, page) => (
                     <option key={page} value={page}>{page * 10 + 1}–{Math.min(STAGES.length, (page + 1) * 10)}</option>
                   ))}
                 </select>
-              </label>
+              </div>
               {state.mode === "real" && <p className="ui-card-meta">Christmas Village elements are available from the start in Real mode.</p>}
               {STAGES.slice(ladderPage * 10, (ladderPage + 1) * 10).map((st) => {
                 const reached = state.highestStageReached >= st.stage || state.mode === "god";
