@@ -1,4 +1,5 @@
 import { currentSession } from "./accounts.mjs";
+import { regionEnabled, sharedRegionRequest } from "./shared-region.mjs";
 import { AccountError, json, readJson } from "./account-http.mjs";
 import { MAX_SHARED_WORLD_BYTES, SHARED_ID, sharedEnabled } from "./shared-access.mjs";
 
@@ -18,7 +19,9 @@ export async function sharedRequest(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.slice("/api/shared/".length);
     const enabled = sharedEnabled(env);
-    if (path === "status" && request.method === "GET") return json({ enabled });
+    if (path === "status" && request.method === "GET") {
+      return json(regionEnabled(env) ? { enabled, regionEnabled: true } : { enabled });
+    }
     if (!enabled) throw new AccountError(503, "Shared Islands are unavailable on this edition.", "unavailable");
 
     const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
@@ -33,6 +36,9 @@ export async function sharedRequest(request, env) {
     const user = session.user.id;
     const account = request.headers.get("X-Game-Account");
     if (account && user !== account) throw new AccountError(409, "The signed-in account changed.", "account_changed");
+    if (path === "region" || path.startsWith("region/")) {
+      return await sharedRegionRequest(request, env, user, path.slice(7));
+    }
     if (path === "rooms" && request.method === "GET") {
       const { results } = await db.prepare(`SELECT room_id AS id, name, mode, role, era,
         COALESCE(last_activity, joined_at) AS lastActivity FROM game_shared_islands

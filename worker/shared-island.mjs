@@ -5,6 +5,7 @@ import { withinMap } from "../src/game/mapBounds.ts";
 import { normalizeEra } from "../src/game/eraStyles.ts";
 import { makeSharedPatch } from "../src/game/sharedPatch.ts";
 import { SHARED_PROTOCOL } from "../src/game/sharedProtocol.ts";
+import { regionalFerryTerminals } from "../src/game/sharedRegion.ts";
 import { AccountError, json } from "./account-http.mjs";
 import { MAX_SHARED_WORLD_BYTES, SHARED_ID, SHARED_INVITE, requireSharedProducts, sharedEnabled } from "./shared-access.mjs";
 
@@ -139,6 +140,18 @@ export class SharedIsland extends DurableObject {
     if (invite.expires <= Date.now()) problem(403, "expired", "This invite has expired.");
     if (Object.keys(this.room.members).length >= 4) problem(409, "full", "This island already has four members.");
     return { hash, invite };
+  }
+
+  regionStatus(user, ids) {
+    return this.serialize(() => {
+      const member = this.member(user);
+      if (!member || !this.world) return null;
+      const owner = this.room.owner === user;
+      return {
+        name: this.room.name, owner,
+        terminals: owner ? regionalFerryTerminals(this.world, ids) : [],
+      };
+    });
   }
 
   async manage(actor, action, body) {
