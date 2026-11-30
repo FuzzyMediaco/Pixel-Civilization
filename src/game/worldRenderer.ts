@@ -4841,8 +4841,6 @@ export class PixelWorldRenderer {
           if (moved <= 4) return;
           const start = this.pendingTouchStart;
           this.pendingTouchStart = null;
-          const startKey = `${start.gx},${start.gz}`;
-          this.paintedTilesInStroke.add(startKey);
           this.lastPaintedGrid = [start.gx, start.gz];
           this.networkStroke = [{ gx: start.gx, gz: start.gz }];
           strokeChanged = true;
@@ -4851,12 +4849,8 @@ export class PixelWorldRenderer {
         const [tx, tz] = g;
         if (!this.lastPaintedGrid) {
           this.lastPaintedGrid = [tx, tz];
-          const key = `${tx},${tz}`;
-          if (!this.paintedTilesInStroke.has(key)) {
-            this.paintedTilesInStroke.add(key);
-            this.networkStroke.push({ gx: tx, gz: tz });
-            strokeChanged = true;
-          }
+          this.networkStroke.push({ gx: tx, gz: tz });
+          strokeChanged = true;
         } else {
           let [cx, cz] = this.lastPaintedGrid;
           let guard = 0;
@@ -4867,14 +4861,11 @@ export class PixelWorldRenderer {
             } else if (cz !== tz) {
               cz += Math.sign(tz - cz);
             }
-            const key = `${cx},${cz}`;
-            if (!this.paintedTilesInStroke.has(key)) {
-              this.paintedTilesInStroke.add(key);
-              this.networkStroke.push({ gx: cx, gz: cz });
-              strokeChanged = true;
-            }
+            // Keep revisits so the trail stays continuous. Construction charges each tile once.
+            this.networkStroke.push({ gx: cx, gz: cz });
+            strokeChanged = true;
           }
-          this.lastPaintedGrid = [tx, tz];
+          this.lastPaintedGrid = [cx, cz];
         }
         if (strokeChanged) {
           this.rebuildNetworkStrokePreview();

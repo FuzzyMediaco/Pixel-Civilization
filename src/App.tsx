@@ -3750,7 +3750,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? "next"})}
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
-            onRegradeRoad={canManualEdit && isGradeRoad(gameState, selected) ? () => regradeRoad(selected.id) : undefined}
+            onRegradeRoad={canManualEdit && !selected.roadGrade && isGradeRoad(gameState, selected) ? () => regradeRoad(selected.id) : undefined}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:catalogBridgeStyle(gameState, selected)+1})}
             onFix={openFix} onShowLayer={showLayer}
             links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks(true)):undefined}/>}

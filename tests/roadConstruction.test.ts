@@ -78,6 +78,16 @@ test("Shared regrade validates the reviewed network before recording a building 
   assert.equal(built.undoKind, "building");
   assert.equal(built.undoable, true);
   assert.ok(built.state.elements.some(element => element.roadGrade));
+  const fitted = built.state.elements.find(element => element.roadGrade)!;
+  assert.equal(planRoadRegrade(built.state, fitted.id, "connected").valid, false);
   assert.equal(undoBuildingEdit(built.state).ok, true);
   assert.ok(built.state.elements.every(element => !element.roadGrade));
+});
+
+test("a route can retrace a tile without duplicating construction or breaking continuity", () => {
+  const {state, points} = roadFixture([0, 0, 0]);
+  const bends = [...points, points[1], {gx:1,gz:1}];
+  const plan = applyRoadRoute(state, "roads", bends, 1, 0);
+  assert.equal(plan.valid, true, plan.reason);
+  assert.equal(plan.placed.length, 4);
 });

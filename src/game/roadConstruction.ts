@@ -186,6 +186,7 @@ export function planRoadRegrade(state: GameState, id: string, scope: RoadRegrade
   if (state.gameOver) return {...empty, reason: "This island has reached the end of its Survival run."};
   const start = state.elements.find(road => road.id === id);
   if (!surfaceRoad(state, start)) return {...empty, reason: "Choose a surface road or path to regrade."};
+  if (start.roadGrade) return {...empty, reason: "This road already has a fitted grade."};
   const occupancy = buildOccupancyMap(state.elements);
   const roads = [start];
   const seen = new Set([start.id]);
@@ -193,7 +194,7 @@ export function planRoadRegrade(state: GameState, id: string, scope: RoadRegrade
     for (const road of roads) {
       for (const [dx, dz] of DIRECTIONS) {
         const next = occupancy.get(tileKey(road.gx + dx, road.gz + dz));
-        if (!surfaceRoad(state, next) || seen.has(next.id) || !sameRoadUse(next, ELEMENT_BY_ID[start.defId]) ||
+        if (!surfaceRoad(state, next) || next.roadGrade || seen.has(next.id) || !sameRoadUse(next, ELEMENT_BY_ID[start.defId]) ||
             !roadPortOpen(state, road.gx, road.gz, dx, dz)) continue;
         if (roads.length === ROAD_REGRADE_LIMIT) return {...empty, reason: "Choose one segment for a network this large."};
         roads.push(next);
@@ -202,7 +203,7 @@ export function planRoadRegrade(state: GameState, id: string, scope: RoadRegrade
     }
   }
   roads.sort((a, b) => a.gx - b.gx || a.gz - b.gz);
-  // The solver fits all selected cells anew and reads the old occupancy for fixed external edges.
+  // Keep previously fitted pavement fixed. Its roadbed has already been cut or filled.
   const grade = planRoadGrades(state, roads, occupancy);
   const expected = roadSelectionFingerprint(roads);
   const result: RoadRegradePlan = {valid: grade.valid, reason: grade.reason, blocked: grade.blocked, roads, grades: grade.profiles, expected};
