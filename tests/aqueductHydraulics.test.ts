@@ -104,3 +104,17 @@ test("withdrawal lowers a reservoir by the delivered volume and stops when it ru
   assert.equal(readWaterService(state, farm).irrigation, 0);
   assert.equal(hydraulics(state).potableDelivery, 0);
 });
+
+test("an explicit reservoir outlet keeps filling instead of reversing its own flow", () => {
+  const state = city();
+  const reservoir = site("municipal_reservoir", 3);
+  state.elements.push(reservoir);
+  assert.ok(applyInfrastructureStroke(state, { kind: "spring", depth: 1, flow: 12 }, [point(-1)]).valid);
+  assert.ok(applyInfrastructureStroke(state, { kind: "aqueduct", height: 2, level: true, outlet: "east" }, [point(0), point(2)]).valid);
+  advanceReservoirs(state, 2);
+  assert.ok(Math.abs(readWaterService(state, reservoir).stored - 0.6) < 0.000001);
+  assert.equal(readWaterService(state, reservoir).freshwater, 12);
+  assert.equal(hydraulics(state).withdrawals.has(reservoir.id), false);
+  advanceReservoirs(state, 2);
+  assert.ok(Math.abs(readWaterService(state, reservoir).stored - 1.2) < 0.000001);
+});

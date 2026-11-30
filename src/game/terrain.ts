@@ -2551,7 +2551,9 @@ export function hydraulics(state: GameState, powered = pumpPowered(state)): Hydr
   const pipes = new Map<string, Pipe>();
   for (const [k, conduit] of Object.entries(ducts)) {
     const [gx, gz] = k.split(",").map(Number);
-    const candidates = sourceIntakes(state, gx, gz, powered, occ, byCell);
+    const outletSide = AQUEDUCT_OUTLETS.indexOf(conduit.outlet) - 1;
+    const candidates = sourceIntakes(state, gx, gz, powered, occ, byCell)
+      .filter(intake => outletSide < 0 || intake.side !== outletSide);
     const inlet = candidates.filter(intake => intake.rate > 0 && intake.head + EPS >= conduit.height);
     const capacity = AQUEDUCT_LEVELS[conduitLevel(conduit) - 1].capacity;
     const result: ConduitFlow = {
