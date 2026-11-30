@@ -4175,7 +4175,8 @@ export class PixelWorldRenderer {
       // Raymarch the 0.25m voxel surface (including natural stepped coastlines, raised hills, and submerged beds).
       const ray=this.raycaster.ray;const topHit=new THREE.Vector3();
       const ceilingY = this.gameState.infrastructure?.revision ? 28 : 4;
-      if(ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-ceilingY),topHit)&&ray.direction.y<-.01){
+      if(ray.direction.y<-.01){
+        ray.at(Math.max(0, (ceilingY - ray.origin.y) / ray.direction.y), topHit);
         const step = fineVoxelAim ? 0.25 : 0.55;
         for(let d=0;d<Math.min(550,(topHit.y+12)/-ray.direction.y);d+=step){
           const x=topHit.x+ray.direction.x*d,z=topHit.z+ray.direction.z*d;
