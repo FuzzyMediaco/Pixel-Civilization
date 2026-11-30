@@ -26,6 +26,7 @@ import {
   syncTileCellFromVoxels,
   writeVoxelEditsToState,
   sampleVoxelColumn,
+  voxelArchClearance,
   VOXELS_PER_TILE,
   type VoxelColumnEdit,
   type VoxelCoord,
@@ -579,6 +580,8 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
       if(reason)return fail(reason);
     }
     if (tool.kind === "bridge" || tool.kind === "interchange") {
+      const clearance = voxelArchClearance(state, p.gx, p.gz, surfaceAt(state, p.gx, p.gz));
+      if (clearance < (tool.height ?? 2) + 2) return fail("The rock arch leaves too little room for the deck.");
       if (span && selectedSpan?.run !== span.run)
         return fail("An existing crossing occupies this cell. Inspect it to change its deck.");
       if (tool.kind === "interchange" && getTerrainCell(state, p.gx, p.gz).depth > 0.1)
@@ -608,7 +611,10 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
     } else if (tool.kind === "aqueduct") {
       if (def && !def.isNetwork && !def.passiveNature && !sourceIds.has(def.id) && !receiverIds.has(def.id))
         return fail("Aqueducts arch over roads, rails, water and parks, but not over buildings.");
-      if (span && span.deck + 0.8 >= (ductHeights.get(k) ?? conduitHeight(state, p, tool)))
+      const height = ductHeights.get(k) ?? conduitHeight(state, p, tool);
+      if (voxelArchClearance(state, p.gx, p.gz, height) < 0.9)
+        return fail("The channel would intersect a rock arch.");
+      if (span && span.deck + 0.8 >= height)
         return fail("Choose higher aqueduct supports to clear the bridge.");
     } else if (
       isTerrain(tool) &&
@@ -1382,7 +1388,7 @@ export function redoInfrastructure(state: GameState): boolean {
   const i = state.infrastructure,
     edit = i?.redo?.at(-1);
   if (!i || !edit) return false;
-  if (edit.cost > state.money && buildingCharges(state)) return false;
+  if (edit.cost > 0 && edit.cost > state.money) return false;
   for (const c of edit.after) restore(i, c);
   transfer(state, "treasury", "outside", edit.cost, "Public works");
   i.redo!.pop();
@@ -1833,6 +1839,11 @@ export function buildWaterNavigation(state: GameState) {
     if (duct && duct.height - 0.45 - w.level < clearance) {
       clearance = duct.height - 0.45 - w.level;
       blockedBy = "aqueduct:" + k;
+    }
+    const archClearance = w.depth > 0 ? voxelArchClearance(state, x, z, w.level) : Infinity;
+    if (archClearance < clearance) {
+      clearance = archClearance;
+      blockedBy = "rock-arch:" + k;
     }
     const value = {
       ...w,

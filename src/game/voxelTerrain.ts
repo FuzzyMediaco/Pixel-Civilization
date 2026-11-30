@@ -272,6 +272,26 @@ export function readTileColumns(
   return out;
 }
 
+const archEnvelope = new WeakMap<VoxelTilePatch, { soffit: number; land: number }>();
+
+/** Worst-case clearance under an arch within one parcel. Most parcels need only a patch lookup. */
+export function voxelArchClearance(state: GameState, gx: number, gz: number, waterLevel = -Infinity): number {
+  const patch = state.infrastructure?.voxels?.[tileKey(gx, gz)];
+  if (!patch) return Infinity;
+  let envelope = archEnvelope.get(patch);
+  if (!envelope) {
+    envelope = { soffit: Infinity, land: Infinity };
+    for (const col of Object.values(patch.cols)) {
+      const o = col.o;
+      if (!o || o[0] <= col.y || o[1] <= o[0]) continue;
+      envelope.soffit = Math.min(envelope.soffit, o[0]);
+      envelope.land = Math.min(envelope.land, o[0] - col.y);
+    }
+    archEnvelope.set(patch, envelope);
+  }
+  return Math.min(envelope.land, envelope.soffit - waterLevel);
+}
+
 /**
  * Shared deterministic world-position terrain sampler (used by renderer, grounding,
  * placement validation, shoreline masking, and works preview).

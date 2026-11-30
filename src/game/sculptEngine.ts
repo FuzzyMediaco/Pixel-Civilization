@@ -155,7 +155,7 @@ export class SculptSession {
   readonly anchor: number;
   /** Water surface for this gesture's water tools. */
   readonly waterLevel: number;
-  readonly tiles = new Map<number, SculptTile | null>();
+  readonly tiles = new Map<number, SculptTile>();
   /** Tiles whose ground differs from the start of the gesture. */
   readonly changedTiles = new Set<SculptTile>();
   /** The path's direction through each tile it crossed (rivers and canals flow along it). */
@@ -478,8 +478,11 @@ export class SculptSession {
       const half = Math.max(8, R * 1.5);
       ax = start.vx + 0.5 - half; bx = start.vx + 0.5 + half; az = bz = start.vz + 0.5; len = half * 2;
     }
+    const ux = (bx - ax) / len, uz = (bz - az) / len;
     len = Math.min(len, 220);
-    const cx = (ax + bx) / 2, cz = (az + bz) / 2, ux = (bx - ax) / Math.hypot(bx - ax, bz - az), uz = (bz - az) / Math.hypot(bx - ax, bz - az);
+    bx = ax + ux * len;
+    bz = az + uz * len;
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2;
     const halfSpan = len / 2, halfWidth = clamp(R * 0.45, 2.5, 14);
     // Proportions of a sandstone arch: about half as tall as it is wide, with a band of rock a quarter of that thick.
     const rise = clamp(len * 0.25 * 0.7 * this.scale, 1.5, 18), thick = clamp(rise * 0.26, 0.75, 4.5);

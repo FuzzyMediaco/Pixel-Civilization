@@ -1,14 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createInitialGameState, type GameState } from "../src/game/simulation";
+import { checkPlacementValid, createInitialGameState, type GameState } from "../src/game/simulation";
 import {
   AQUEDUCT_RISE,
   applyInfrastructureStroke,
   aqueductRunAt,
   aqueductRunInfo,
   beginSculpt,
+  buildWaterNavigation,
   canRedoInfrastructure,
   commitSculpt,
+  dabSculpt,
+  ensureInfrastructure,
+  getTerrainCell,
   redoInfrastructure,
   removeAqueductRun,
   requiredToolStage,
@@ -20,9 +24,12 @@ import {
   type InfrastructureTool,
   type SculptSession,
 } from "../src/game/terrain";
-import { sampleVoxelColumn, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
+import { sampleVoxelColumn, voxelArchClearance, VOXELS_PER_TILE } from "../src/game/voxelTerrain";
 import { DEFAULT_BRUSH, LAND_TOOLS, landToolFor, worksToolFor, type BrushSettings } from "../src/game/sculptTools";
 import { EngineeringView } from "../src/game/engineeringView";
+import { ELEMENT_BY_ID } from "../src/game/catalog";
+import { GRID_MAX, GRID_MIN } from "../src/game/mapBounds";
+import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
 
 type P = [number, number];
 const line = (a: P, b: P, n = 30): P[] => Array.from({ length: n + 1 }, (_, i) => [Math.round(a[0] + ((b[0] - a[0]) * i) / n), Math.round(a[1] + ((b[1] - a[1]) * i) / n)] as P);
@@ -402,4 +409,120 @@ test("the engine's tile size matches the terrain's", async () => {
   const s = god();
   const session = new SculptSession(s, landToolFor("raise", DEFAULT_BRUSH), 0, 0);
   assert.equal(session.tile(0, 0)!.h.length, VOXELS_PER_TILE * VOXELS_PER_TILE);
+});
+
+
+test("a paid brush keeps the last affordable footprint and undo and redo use the exact quote", () => {
+  const s = createInitialGameState("real");
+  s.money = 7;
+  const tool = landToolFor("paint", { ...DEFAULT_BRUSH, size: "fine", material: "rock" });
+  const center = { vx: -200, vz: 8 }, next = { vx: -184, vz: 8 };
+  const session = beginSculpt(s, tool, center.vx, center.vz);
+  assert.ok(!("reason" in session));
+  assert.equal(dabSculpt(s, session, [center], 1 / 60).length, 1);
+  const quote = sculptCost(s, session);
+  assert.equal(quote, 5);
+  assert.deepEqual(dabSculpt(s, session, [center, next], 1 / 60), []);
+  assert.match(session.stopped ?? "", /money/);
+  assert.equal(sculptCost(s, session), quote);
+  assert.equal(commitSculpt(s, session), quote);
+  assert.equal(s.money, 2);
+  assert.equal(at(s, [center.vx, center.vz]).material, "rock");
+  assert.equal(at(s, [next.vx, next.vz]).material, "grass");
+  assert.ok(undoInfrastructure(s));
+  assert.equal(s.money, 7);
+  s.money = 4;
+  assert.equal(redoInfrastructure(s), false);
+  assert.equal(at(s, [center.vx, center.vz]).material, "grass");
+  s.money = 10;
+  assert.equal(redoInfrastructure(s), true);
+  assert.equal(s.money, 5);
+});
+
+test("an entire gesture is rejected when funds or terrain occupancy changed before release", () => {
+  const s = createInitialGameState("real");
+  const point = { vx: -200, vz: 8 };
+  const tool = landToolFor("paint", { ...DEFAULT_BRUSH, size: "fine", material: "rock" });
+  const begin = () => {
+    const session = beginSculpt(s, tool, point.vx, point.vz);
+    assert.ok(!("reason" in session));
+    assert.ok(dabSculpt(s, session, [point], 1 / 60).length > 0);
+    return session;
+  };
+  const before = JSON.stringify(s.infrastructure ?? null);
+  const impoverished = begin();
+  s.money = 4;
+  assert.equal(commitSculpt(s, impoverished), -1);
+  assert.match(impoverished.commitError ?? "", /money/);
+  assert.equal(s.money, 4);
+  assert.equal(JSON.stringify(s.infrastructure ?? null), before);
+  s.money = 100;
+  const occupied = begin();
+  s.elements.push({ id: "new", defId: "house", gx: -13, gz: 0, spanX: 1, spanZ: 1, rotation: 0, level: 1, variant: 0 } as GameState["elements"][number]);
+  assert.equal(commitSculpt(s, occupied), -1);
+  assert.match(occupied.commitError ?? "", /occupied/);
+  assert.equal(s.money, 100);
+  assert.equal(JSON.stringify(s.infrastructure ?? null), before);
+});
+
+test("stroke previews cover legacy coarse ground and reveal that ground again on cancel", () => {
+  const s = god();
+  const terra = ensureInfrastructure(s);
+  terra.cells["-13,0"] = { ...getTerrainCell(s, -13, 0), elevation: 4, water: "dry", depth: 0, kind: "land" };
+  const view = new EngineeringView(true);
+  view.sync(s);
+  const oldGround = view.group.getObjectByName("Edited terrain")?.children.flatMap((mesh) => mesh.children).find((mesh) => mesh.userData.sculptGround);
+  assert.ok(oldGround?.visible);
+  const tool = landToolFor("lower", { ...DEFAULT_BRUSH, size: "fine" });
+  const session = beginSculpt(s, tool, -200, 8);
+  assert.ok(!("reason" in session));
+  const dirty = dabSculpt(s, session, [{ vx: -200, vz: 8 }], 0.3);
+  assert.ok(dirty.length);
+  view.previewSculpt(session, dirty);
+  assert.equal(oldGround.visible, false);
+  view.endSculptPreview();
+  assert.equal(oldGround.visible, true);
+  assert.equal(at(s, [-200, 8]).elevation, 4);
+  assert.equal(terra.voxels?.["-13,0"], undefined);
+});
+
+test("classic edits preserve arch geometry and undisturbed coarse columns through export", () => {
+  const s = god();
+  const terra = ensureInfrastructure(s);
+  terra.cells["-13,0"] = { ...getTerrainCell(s, -13, 0), elevation: 3, water: "dry", depth: 0, kind: "land" };
+  const paint = { kind: "paint", material: "sand", precision: "voxel", voxelRadius: 0 } as const;
+  assert.equal(applyInfrastructureStroke(s, paint, [{ gx: -13, gz: 0, vx: -200, vz: 8 }]).valid, true);
+  assert.equal(at(s, [-199, 8]).elevation, 3);
+  gesture(s, "arch", { size: "m" }, line([-230, 8], [-170, 8], 25), 1);
+  const overhang = at(s, [-200, 8]).overhang;
+  assert.ok(overhang);
+  const strataBefore = Object.values(s.infrastructure!.voxels!).flatMap((patch) => Object.values(patch.cols)).filter((col) => col.s).length;
+  assert.ok(strataBefore > 0);
+  assert.equal(applyInfrastructureStroke(s, paint, [{ gx: -13, gz: 0, vx: -200, vz: 8 }]).valid, true);
+  const [restored] = readWorldFile(serializeWorld("Canyon and Arch", s));
+  assert.deepEqual(at(restored.state, [-200, 8]).overhang, overhang);
+  assert.equal(Object.values(restored.state.infrastructure!.voxels!).flatMap((patch) => Object.values(patch.cols)).filter((col) => col.s).length, strataBefore);
+});
+
+test("arch clearance allows a surface route while keeping buildings and tall vessels out of rock", () => {
+  const s = god();
+  const infra = ensureInfrastructure(s);
+  const key = "-13,0", column = 8 * VOXELS_PER_TILE + 8;
+  infra.voxels = { [key]: { v: 1, cols: { [column]: { y: 0, m: "grass", w: "dry", o: [3, 4] } } } };
+  assert.equal(voxelArchClearance(s, -13, 0), 3);
+  assert.equal(checkPlacementValid(s, ELEMENT_BY_ID.roads, -13, 0, 1, 1).valid, true);
+  assert.match(checkPlacementValid(s, ELEMENT_BY_ID.house, -13, 0, 1, 1).reason ?? "", /rock arch/);
+  infra.cells[key] = { ...getTerrainCell(s, -13, 0), water: "fresh", depth: 1, waterLevel: 1, kind: "water" };
+  const nav = buildWaterNavigation(s);
+  assert.equal(nav.cell(-13, 0).clearance, 2);
+  assert.equal(nav.canPass(-13, 0, { draft: 0.2, beam: 1, height: 1.7 }), true);
+  assert.equal(nav.canPass(-13, 0, { draft: 0.2, beam: 1, height: 2.1 }), false);
+});
+
+test("a brush cannot alias an off-map column onto an existing tile on the opposite coast", () => {
+  const s = god();
+  const session = beginSculpt(s, landToolFor("raise", { ...DEFAULT_BRUSH, size: "fine" }), GRID_MIN * VOXELS_PER_TILE, VOXELS_PER_TILE);
+  assert.ok(!("reason" in session));
+  assert.ok(session.tile(GRID_MIN, 1));
+  assert.equal(session.tile(GRID_MAX + 1, 0), null);
 });
