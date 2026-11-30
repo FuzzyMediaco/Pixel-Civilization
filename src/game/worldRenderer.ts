@@ -127,7 +127,7 @@ export interface BuildBrush {
   faceManually?: boolean;
 }
 
-export type BulkSelectFilter = "all" | "roads" | "buildings";
+export type BulkSelectFilter = "all" | "roads" | "buildings" | "aqueducts";
 
 /** A finger must rest this long, or start to move, before it sculpts; a second finger arriving first means pan or zoom. */
 const TOUCH_SCULPT_DELAY_MS = 90;
@@ -166,6 +166,7 @@ export interface WorldCallbacks {
   networkElementLimit?: () => number | undefined;
   onCancelPendingStroke?: () => void;
   onBulkSelectElements?: (ids: string[], mode: "add" | "toggle") => void;
+  onBulkSelectAqueducts?: (keys: string[], mode: "add" | "toggle") => void;
   onGroupMoveTarget?: (gx: number, gz: number) => void;
   onTileMoveCommit: (elementId: string, gx: number, gz: number) => void;
   onInspectTile?: (gx:number,gz:number)=>boolean|void;
@@ -437,6 +438,7 @@ export class PixelWorldRenderer {
   private shownAqueductDraft: AqueductMapDraft | null = null;
   private aqueductPickGeometry = new Map<string, THREE.Box3[]>();
   private aqueductPickStamp = "";
+  private aqueductHasBays = false;
   private liveGesture: { pending: VoxelCoord[]; last: VoxelCoord; initial: boolean; lastDab: number; nextDabAt: number } | null = null;
   /** A touch that will start sculpting once it has rested or moved, unless a second finger joins it first. */
   private pendingSculpt: { vox: VoxelCoord; path: VoxelCoord[]; x: number; y: number; timer: number } | null = null;
@@ -623,6 +625,7 @@ export class PixelWorldRenderer {
   private bulkSelectMode = false;
   private bulkSelectFilter: BulkSelectFilter = "all";
   private bulkStrokeIds = new Set<string>();
+  private bulkAqueductStroke = false;
   private bulkLastGrid: [number, number] | null = null;
   private bulkHasDragged = false;
   private activePointers = new Map<number, { x: number; y: number }>();
@@ -1181,6 +1184,7 @@ export class PixelWorldRenderer {
     this.bulkSelectFilter = filter;
     if (!active) {
       this.bulkStrokeIds.clear();
+      this.bulkAqueductStroke = false;
       this.bulkLastGrid = null;
       this.bulkHasDragged = false;
     }
@@ -2221,6 +2225,10 @@ export class PixelWorldRenderer {
       this.cursorOutline.visible = false;
       if (this.ghostGroup) this.ghostGroup.visible = false;
       this.updateRadiusRing();
+      if (this.bulkSelectMode) {
+        if (this.highlightKeys.length) this.engineering.showAqueductSelection(this.gameState, this.highlightKeys, true);
+        else this.engineering.showPreview(this.gameState, null);
+      }
       this.callbacks.onHoverInfo?.(null);
       return;
     }
@@ -4252,8 +4260,16 @@ export class PixelWorldRenderer {
 
   /** The first actual channel or arch in front of the terrain, including narrow or elevated bays. */
   private raycastAqueduct(clientX: number, clientY: number): [number, number] | null {
-    const ducts = this.gameState.infrastructure?.conduits;
-    if (!ducts || !Object.keys(ducts).length) return null;
+    const infra = this.gameState.infrastructure;
+    const ducts = infra?.conduits;
+    if (!ducts) return null;
+    const stamp = `${this.gameState.islandId}/${infra.stamp ?? infra.revision}/${this.appearanceEra}`;
+    if (stamp !== this.aqueductPickStamp) {
+      this.aqueductPickStamp = stamp;
+      this.aqueductPickGeometry.clear();
+      this.aqueductHasBays = Object.keys(ducts).length > 0;
+    }
+    if (!this.aqueductHasBays) return null;
     const rect = this.canvas.getBoundingClientRect();
     this.pointerNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.camera.updateMatrixWorld();
@@ -4261,12 +4277,6 @@ export class PixelWorldRenderer {
     const ray = this.raycaster.ray, { origin, direction } = ray;
     const surface = pickSculptPointer(origin, direction, this.readSculptPointerColumn);
     let nearest = surface ? Math.hypot(surface.x - origin.x, surface.y - origin.y, surface.z - origin.z) + .12 : this.camera.far;
-    const infra = this.gameState.infrastructure;
-    const stamp = `${this.gameState.islandId}/${infra?.stamp ?? infra?.revision}/${this.appearanceEra}`;
-    if (stamp !== this.aqueductPickStamp) {
-      this.aqueductPickStamp = stamp;
-      this.aqueductPickGeometry.clear();
-    }
     let picked: [number, number] | null = null;
     let previousX: number | undefined, previousZ: number | undefined;
     const visited = new Set<string>(), hit = new THREE.Vector3();
@@ -4497,6 +4507,7 @@ export class PixelWorldRenderer {
     if (!def) return false;
     if (this.bulkSelectFilter === "roads") return Boolean(def.isRoadNetwork || def.isRailNetwork);
     if (this.bulkSelectFilter === "buildings") return !def.isNetwork;
+    if (this.bulkSelectFilter === "aqueducts") return false;
     return true;
   }
 
@@ -4512,6 +4523,21 @@ export class PixelWorldRenderer {
       }
     }
     return added;
+  }
+
+  private sweepBulkAqueduct(from: { x: number; y: number }, to: { x: number; y: number }, includeStart: boolean): void {
+    // Trace the visible channel at screen height, including the space between coalesced touch events.
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4));
+    const keys: string[] = [];
+    for (let step = includeStart ? 0 : 1; step <= steps; step++) {
+      const hit = this.raycastAqueduct(THREE.MathUtils.lerp(from.x,to.x,step/steps), THREE.MathUtils.lerp(from.y,to.y,step/steps));
+      if (!hit) continue;
+      const key = tileKey(...hit);
+      if (this.bulkStrokeIds.has(key)) continue;
+      this.bulkStrokeIds.add(key);
+      keys.push(key);
+    }
+    if (keys.length) this.callbacks.onBulkSelectAqueducts?.(keys, "add");
   }
 
   private raycastPlacedElement(clientX: number, clientY: number): string | null {
@@ -4636,7 +4662,10 @@ export class PixelWorldRenderer {
     if (e.button === 0 && this.bulkSelectMode) {
       this.bulkStrokeIds.clear();
       this.bulkHasDragged = false;
-      this.bulkLastGrid = g ? [g[0], g[1]] : null;
+      this.bulkAqueductStroke = this.bulkSelectFilter === "aqueducts" ||
+        (this.bulkSelectFilter === "all" && !this.selectedIds.length &&
+          (this.highlightKeys.length > 0 || Boolean(this.raycastAqueduct(e.clientX, e.clientY))));
+      this.bulkLastGrid = g;
       return;
     }
 
@@ -4789,8 +4818,9 @@ export class PixelWorldRenderer {
       return;
     }
 
-    const dx = e.clientX - this.lastPointerPos.x;
-    const dy = e.clientY - this.lastPointerPos.y;
+    const previousPointer = this.lastPointerPos;
+    const dx = e.clientX - previousPointer.x;
+    const dy = e.clientY - previousPointer.y;
     this.lastPointerPos = { x: e.clientX, y: e.clientY };
 
     // PC camera pan/orbit overrides always take priority over placement strokes
@@ -4829,6 +4859,15 @@ export class PixelWorldRenderer {
       this.updateAqueductStroke(e.clientX, e.clientY);
       return;
     }
+    if (this.bulkSelectMode && this.bulkAqueductStroke && this.pointerButton === 0) {
+      const started = this.bulkHasDragged;
+      if (started || Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 5) {
+        this.bulkHasDragged = true;
+        this.sweepBulkAqueduct(started ? previousPointer : this.pointerDownPos, this.lastPointerPos, !started);
+      }
+      return;
+    }
+
     const isStroke = this.bulkSelectMode || this.worksStroke.length > 0 ||
       (this.brush.kind === "place" && this.brush.defId && ELEMENT_BY_ID[this.brush.defId]?.isNetwork);
     const g = isStroke ? this.hoverAt(e.clientX, e.clientY) : null;
@@ -4982,7 +5021,22 @@ export class PixelWorldRenderer {
     }
 
     if (this.bulkSelectMode && e.button === 0) {
+      if (this.bulkAqueductStroke && !this.isDraggingCamera) {
+        const to = {x:e.clientX, y:e.clientY};
+        if (this.bulkHasDragged || Math.hypot(to.x - this.pointerDownPos.x, to.y - this.pointerDownPos.y) > 5) {
+          this.sweepBulkAqueduct(this.bulkHasDragged ? this.lastPointerPos : this.pointerDownPos, to, !this.bulkHasDragged);
+        } else {
+          const hit = this.raycastAqueduct(to.x, to.y);
+          if (hit) this.callbacks.onBulkSelectAqueducts?.([tileKey(...hit)], "toggle");
+        }
+        this.bulkAqueductStroke = false;
+        this.bulkHasDragged = false;
+        this.bulkLastGrid = null;
+        this.bulkStrokeIds.clear();
+        return;
+      }
       const wasDragged = this.bulkHasDragged;
+      this.bulkAqueductStroke = false;
       this.bulkHasDragged = false;
       this.bulkLastGrid = null;
       this.bulkStrokeIds.clear();

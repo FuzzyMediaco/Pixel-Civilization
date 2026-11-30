@@ -1,5 +1,5 @@
 import React, { useId, useState } from "react";
-import { ArrowDown, ArrowUp, GitBranch, Layers3, Minus, Palette, Plus, SquareDashed, Trash2, Waypoints, Waves } from "lucide-react";
+import { ArrowDown, ArrowUp, CopyCheck, GitBranch, Layers3, Minus, Palette, Plus, SquareDashed, Trash2, Waypoints, Waves } from "lucide-react";
 import { AQUEDUCT_RISE, type AqueductRunInfo } from "../game/terrain";
 import {
   AqueductEnds, AqueductFlowTag, AqueductHeader, AqueductLevelField, AqueductOutletField, AqueductStones, aqueductTiles,
@@ -41,7 +41,7 @@ const TABS: TabItem<DetailTab>[] = [
 
 export function AqueductCard({
   info, scope = "segment", onScope, endpoints, diagnostics, onShift, onStyle, onOutlet, onLevel,
-  onExtend, onRemove, selectionToken, onClose, onLocateSource, onLocateDestination, disabled, shiftBlocked,
+  onExtend, onRemove, onBulkSelect, selectionToken, onClose, onLocateSource, onLocateDestination, disabled, shiftBlocked,
 }: {
   info: AqueductRunInfo;
   scope?: AqueductScope;
@@ -54,6 +54,7 @@ export function AqueductCard({
   onLevel?: (level: AqueductLevel) => void;
   onExtend: (key?: string) => void;
   onRemove: (selectionToken?: string) => void;
+  onBulkSelect?: () => void;
   selectionToken?: string;
   onClose: () => void;
   onLocateSource?: () => void;
@@ -92,6 +93,7 @@ export function AqueductCard({
               onScope(id);
             }} />
         ))}
+        {onBulkSelect && <IconButton aria-label="Bulk select aqueduct tiles" icon={<CopyCheck size={16} aria-hidden="true" />} onClick={onBulkSelect} />}
       </div>}
       <Tabs label="Aqueduct details" items={TABS} value={tab} onChange={setTab} idPrefix={id} />
       <div className="ui-aq-surface ui-aq-body" role="tabpanel" id={id + "-panel-" + tab} aria-labelledby={id + "-tab-" + tab}>

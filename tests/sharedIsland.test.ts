@@ -240,3 +240,35 @@ test("shared God facility controls retain their existing target and range rules"
   assert.throws(() => applySharedCommand(room, { kind: "facility", id: "well", key: "fill", value: 20 }), /storage amount/);
   assert.throws(() => applySharedCommand(sharedWorld("real"), { kind: "facility", id: "well", key: "pressure", value: 10 }), /God mode/);
 });
+
+test("bulk aqueduct edits apply to exactly the reviewed tiles and undo as one edit", () => {
+  const tool = {kind:"aqueduct", level:true, height:4, style:1} as const;
+  const original = applySharedCommand(sharedWorld("god"), {
+    kind:"works", tool, points:[{gx:1,gz:3},{gx:5,gz:3}],
+  }).state;
+  const keys = ["2,3","4,3"];
+  const selected = (world: typeof original) => ({
+    kind:"aqueduct" as const, keys, expected:aqueductSelectionFingerprint(world,keys),
+  });
+  const before = structuredClone(original.infrastructure!.conduits);
+  const styled = applySharedCommand(original, {...selected(original),action:"style",style:3});
+  assert.equal(styled.undoKind,"terrain");
+  for (const [key,duct] of Object.entries(styled.state.infrastructure!.conduits)) {
+    assert.deepEqual(duct, keys.includes(key) ? {...before[key],style:3} : before[key]);
+  }
+  assert.throws(() => applySharedCommand(styled.state, {...selected(original),action:"remove"}), /aqueduct changed/);
+  assert.throws(() => applySharedCommand(styled.state, {...selected(styled.state),keys:["02,3"],action:"remove"}), /existing aqueduct tiles/);
+  const shifted = applySharedCommand(styled.state, {...selected(styled.state),action:"shift",delta:.5});
+  for (const key of keys) assert.equal(shifted.state.infrastructure!.conduits[key].height,before[key].height+.5);
+  const upgraded = applySharedCommand(shifted.state, {...selected(shifted.state),action:"level",delta:1}).state;
+  assert.equal(upgraded.infrastructure!.conduits["2,3"].upgradeLevel,2);
+  assert.equal(upgraded.infrastructure!.conduits["4,3"].upgradeLevel,2);
+  assert.equal(upgraded.infrastructure!.conduits["3,3"].upgradeLevel,1);
+  const removed = applySharedCommand(upgraded, {...selected(upgraded),action:"remove"});
+  assert.equal(removed.undoable,true);
+  assert.deepEqual(Object.keys(removed.state.infrastructure!.conduits),["1,3","3,3","5,3"]);
+  assert.equal(removed.state.infrastructure!.conduits["3,3"].ports,0);
+  const restored = applySharedCommand(removed.state,{kind:"undo",scope:"terrain"}).state;
+  assert.deepEqual(restored.infrastructure!.conduits,upgraded.infrastructure!.conduits);
+  assert.deepEqual(original.infrastructure!.conduits,before);
+});

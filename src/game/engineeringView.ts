@@ -1310,16 +1310,18 @@ export class EngineeringView {
     if (blocks.positions.length) this.preview.add(blocks.mesh(this.previewMat));
   }
 
-  /** Show the selected conduit segments at channel height, including their actual connected arms. */
-  showAqueductSelection(state: GameState, keys: readonly string[]): void {
-    const stamp = `${state.islandId}/${state.infrastructure?.stamp ?? state.infrastructure?.revision}/${keys.join(";")}`;
+  /** Outline the selected channel arms. Bulk outlines sit above the highest stone gantries. */
+  showAqueductSelection(state: GameState, keys: readonly string[], bulk = false): void {
+    const stamp = `${state.islandId}/${state.infrastructure?.stamp ?? state.infrastructure?.revision}/${bulk}/${keys.join(";")}`;
     if (stamp === this.aqueductSelectionStamp) return;
     this.aqueductSelectionStamp = stamp;
     this.clear(this.preview);
     const ducts = state.infrastructure?.conduits;
     if (!ducts) return;
-    const blocks = new Blocks(), color = 0xffdb83;
-    const half = .54, line = .12, roof = .62;
+    const blocks = new Blocks(), color = bulk ? 0xff5a5f : 0xffdb83;
+    const half = bulk ? .75 : .54;
+    const line = bulk ? .21 : .12;
+    const roof = bulk ? 1.46 : .62;
     for (const key of keys) {
       const duct = ducts[key];
       if (!duct) continue;
