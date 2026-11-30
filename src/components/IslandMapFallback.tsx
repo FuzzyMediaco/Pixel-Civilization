@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef } from "react";
 import { Box, Minus, Plus } from "lucide-react";
 import { Button, IconButton } from "./ui";
 import { ELEMENT_BY_ID } from "../game/catalog";
-import { GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "../game/mapBounds";
+import { GRID_MIN, GRID_MAX, withinMap } from "../game/mapBounds";
+import { MapTerrainRaster } from "../game/mapTerrainRaster";
 import { visualFootprint } from "../game/mobility";
 import { roadBounds } from "../game/roadCorridors";
 import { computeHeatmapCells, maintenanceStatus, type GameState, type HeatmapKind } from "../game/simulation";
-import { getTerrainCell, type GridPoint } from "../game/terrain";
+import type { GridPoint } from "../game/terrain";
 import { TILE_SIZE, VOXELS_PER_TILE } from "../game/voxelCore";
 
 import type { SharedMapMarker } from "../game/useSharedIsland";
@@ -33,22 +34,6 @@ interface Props {
   sharedMarkers?: SharedMapMarker[];
 }
 
-function paintTerrain(map: HTMLCanvasElement, state: GameState) {
-  map.width = map.height = GRID_SIZE;
-  const ctx = map.getContext("2d");
-  if (!ctx) return;
-  for (let z = GRID_MIN; z <= GRID_MAX; z++) {
-    for (let x = GRID_MIN; x <= GRID_MAX; x++) {
-      const cell = getTerrainCell(state, x, z);
-      const grain = ((Math.imul(x, 733) ^ Math.imul(z, 571)) & 7) - 4;
-      ctx.fillStyle = cell.kind === "land" ? `hsl(94 35% ${53 + grain + cell.elevation * 3}%)`
-        : cell.kind === "coast" ? "#dfcb92"
-        : `hsl(192 62% ${50 + grain * .3 - cell.depth * 2.1}%)`;
-      ctx.fillRect(x - GRID_MIN, z - GRID_MIN, 1, 1);
-    }
-  }
-}
-
 export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, buildingPulse, draw, drawTool, sculptRadius, following, onStopFollowing, heatmap, startAt, onStroke, onTap, onInspect, ringTarget, onRingProjection, sharedMarkers }: Props) {
   const layer = useMemo(() => computeHeatmapCells(state, heatmap), [state, heatmap]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -60,8 +45,7 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("The island map needs a 2D canvas context.");
-    const terrain = document.createElement("canvas");
-    let terrainKey = "";
+    const terrain = new MapTerrainRaster();
     let frame = 0;
     let firstPaint = true;
     let last = 0;
@@ -130,11 +114,6 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
         gz = pulseSite.gz + pulseSite.spanZ / 2;
         zoom = Math.min(36, Math.min(canvas.clientWidth, canvas.clientHeight) / (Math.max(pulseSite.spanX, pulseSite.spanZ) + 4));
       }
-      const cacheKey = (state.terrainVersion ?? 1) + ":" + (state.infrastructure?.stamp ?? "");
-      if (terrainKey !== cacheKey) {
-        terrainKey = cacheKey;
-        paintTerrain(terrain, state);
-      }
       const w = canvas.clientWidth, h = canvas.clientHeight;
       const scale = Math.min(2, window.devicePixelRatio || 1);
       const width = Math.round(w * scale), height = Math.round(h * scale);
@@ -147,7 +126,7 @@ export function IslandMapFallback({ state, recovering3D, onRetry3D, focus, build
       ctx.fillRect(0, 0, w, h);
       const left = w / 2 - gx * zoom, top = h / 2 - gz * zoom;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(terrain, Math.floor(left + GRID_MIN * zoom), Math.floor(top + GRID_MIN * zoom), GRID_SIZE * zoom, GRID_SIZE * zoom);
+      terrain.draw(ctx, state, Math.floor(left + GRID_MIN * zoom), Math.floor(top + GRID_MIN * zoom), zoom, w, h, scale);
       for (const tile of current.layer) {
         const x = left + tile.gx * zoom, y = top + tile.gz * zoom;
         if (x+zoom < 0 || y+zoom < 0 || x > w || y > h) continue;
