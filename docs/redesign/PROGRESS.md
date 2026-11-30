@@ -89,3 +89,5 @@
 - 2026-11-29 — Added Retry 3D to the fallback map and lower-memory recovery after WebGL startup failure or context loss. [Before and after and saved-city rehearsal](../review/graphics-recovery/).
 
 - 2026-11-30 · #88 and #86 merged and published the approved menu redesign and 100-stage progression at `a3b554a`. Sculpt and Shared Islands have a separate release candidate. See [rollout verification](../review/approved-game-rollout.md).
+
+- 2026-11-30 — Build uses three rows of direct category buttons on standard phones, opens tall enough for four full item rows, and opens focused Search from the header. [Phone before and after](../review/fixed-sheets/build-catalog-rows.webp).
