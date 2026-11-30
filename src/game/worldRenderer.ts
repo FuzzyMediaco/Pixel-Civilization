@@ -1,6 +1,6 @@
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
-import { RenderLayout, roadApronRenderKey, roadDrivewayAprons, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
+import { RenderLayout, roadBeneathConduit, roadApronRenderKey, roadDrivewayAprons, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
 import { bridgeDeckWidth } from "./bridgeWorks";
 import { periodCar } from "./periodTransit";
 import { eraElementSpec, type EraKey } from "./eraStyles";
@@ -12,7 +12,7 @@ import { maskOceanFragment } from "./oceanColumnMask";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
 import { getTravelNetwork, travelSignature, type TravelNetwork } from "./travelNetwork";
-import { advanceCarSegment, departureInterval, getRoadTripNetwork, roadTripPoints, trafficFleetTarget, type RoadTrip, type RoadTripNetwork, type TripPoint } from "./roadTraffic";
+import { advanceCarSegment, departureInterval, getRoadTripNetwork, roadTripPoints, roadVehicleContact, trafficFleetTarget, type RoadTrip, type RoadTripNetwork, type TripPoint } from "./roadTraffic";
 import { FarmActivityVisuals } from "./farmActivity";
 import { ChimneyPlumes, type ChimneyOutlet } from "./chimneyPlumes";
 import { visualFootprint } from "./mobility";
@@ -63,6 +63,7 @@ import { cellBeyondEdge, getParcelEdgeKey, getParcelEdges } from "./parcelEdges"
 import { getParcelSoils } from "./parcelGeometry";
 import { roadBounds, corridorArt, corridorTransform, type CorridorArt } from "./roadCorridors";
 import type { RoadGrade } from "./roadGrades";
+import { gradedLaneOutline, type RoadRim } from "./gradedRoadMesh";
 import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
 import { planRoadRoute, type RoadConstructionPiece } from "./roadConstruction";
 import { roadPointerPath } from "./roadPointerPath";
@@ -133,7 +134,6 @@ const TOUCH_SCULPT_DELAY_MS = 90;
 export interface PendingNetworkStroke {
   defId: string;
   points: GridPoint[];
-  switchback?: boolean;
   detourSearching?: boolean;
   /** A held road preview is frozen until Apply. Commit revalidates against the current state. */
   roadPlan?: ReturnType<typeof planRoadRoute>;
@@ -560,7 +560,6 @@ export class PixelWorldRenderer {
   private curbPreviews = new Map<string,{key:string; original:THREE.Group; ghost:THREE.Group; wasVisible:boolean}>();
   private cursorOutline!: THREE.LineSegments;
   private flatCursorEdges?: THREE.BufferGeometry;
-  private cursorGradeKey = "";
   private roadPreviewMaterial?: THREE.Material;
   private groupOutline = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ transparent: true, opacity: 0.92 }));
@@ -710,7 +709,7 @@ export class PixelWorldRenderer {
     this.scene.matrixAutoUpdate = false;
     this.placedGroup.matrixAutoUpdate = false;
     this.farmActivity = new FarmActivityVisuals(this.scene, () => this.camera);
-    this.mobilityVisuals = new MobilityVisuals(this.scene, getVehicleGeometry);
+    this.mobilityVisuals = new MobilityVisuals(this.scene, getVehicleGeometry, (x, z, heading, reach) => this.gradedRide(x, z, heading, reach));
     this.scene.background = new THREE.Color(0xc2e9ff);
     this.scene.fog = new THREE.FogExp2(0xd7f0ff, 0.0021);
 
@@ -2101,8 +2100,9 @@ export class PixelWorldRenderer {
         for (let z = Math.floor(bounds.minZ); z <= bounds.maxZ; z++) for (let x = Math.floor(bounds.minX); x <= bounds.maxX; x++)
           bed.push(earthKeys.get(tileKey(x, z)) ?? "");
       }
+      const beneathChannel = Boolean(roadGrade && roadBeneathConduit(this.gameState, road));
       const key = [road.defId, road.level, road.variant, road.spanX, road.spanZ, this.appearanceEra, mask, baseY,
-        JSON.stringify(corridor), roadPlan.valid, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade),
+        JSON.stringify(corridor), roadPlan.valid, beneathChannel, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade),
         roadApronRenderKey(roadAprons), bed.join("/")].join("|");
       visible.add(tile);
       const previous = this.networkPreviewTiles.get(tile);
@@ -2114,18 +2114,18 @@ export class PixelWorldRenderer {
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
       });
       const ghost = buildPlacedGroupFromAsset(asset, true, roadPlan.valid);
-      if (roadGrade && roadPlan.valid) this.showRoadPreviewAboveGround(ghost);
+      if (roadGrade && roadPlan.valid && !beneathChannel) this.showRoadPreviewAboveGround(ghost);
       ghost.position.set(wx, baseY + .04, wz);
       let edges: THREE.BufferGeometry;
       if (roadGrade) {
-        edges = this.gradedRoadOutline(roadGrade, corridor, roadAprons);
+        edges = this.gradedRoadOutline(roadGrade, corridor, roadAprons, asset.roadRim);
       } else {
         const box = new THREE.BoxGeometry((bounds.maxX - bounds.minX) * TILE_SIZE, .25, (bounds.maxZ - bounds.minZ) * TILE_SIZE);
         edges = new THREE.EdgesGeometry(box);
         box.dispose();
       }
       const outline = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
-        color: roadPlan.valid ? 0x64f5df : 0xff5a5f, transparent: true, opacity: .92, depthTest: !roadGrade,
+        color: roadPlan.valid ? 0x64f5df : 0xff5a5f, transparent: true, opacity: .92, depthTest: !roadGrade || beneathChannel,
       }));
       if (roadGrade) outline.renderOrder = 21;
       outline.position.set(wx, roadGrade ? 0 : baseY + VOXEL_SIZE + .08, wz);
@@ -2161,16 +2161,15 @@ export class PixelWorldRenderer {
     deck.renderOrder = 20;
   }
 
-  private setGradedCursor(key: string, grade?: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[]): void {
-    if (this.cursorGradeKey === key) return;
+  private setGradedCursor(grade?: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[], rim?: RoadRim, beneathChannel = false): void {
     if (this.cursorOutline.geometry !== this.flatCursorEdges) this.cursorOutline.geometry.dispose();
-    this.cursorOutline.geometry = grade ? this.gradedRoadOutline(grade, corridor, aprons) : this.flatCursorEdges!;
-    (this.cursorOutline.material as THREE.LineBasicMaterial).depthTest = !grade;
+    this.cursorOutline.geometry = grade ? this.gradedRoadOutline(grade, corridor, aprons, rim) : this.flatCursorEdges!;
+    (this.cursorOutline.material as THREE.LineBasicMaterial).depthTest = !grade || beneathChannel;
     this.cursorOutline.renderOrder = grade ? 21 : 0;
-    this.cursorGradeKey = key;
   }
 
-  private gradedRoadOutline(grade: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[]): THREE.BufferGeometry {
+  private gradedRoadOutline(grade: RoadGrade, corridor?: CorridorArt, aprons?: readonly DrivewayApron[], rim?: RoadRim): THREE.BufferGeometry {
+    if (grade.terrain && rim) return gradedLaneOutline(rim, grade, corridor, aprons);
     const half = TILE_SIZE / 2;
     const perimeter = [[-half, -half], [half, -half], [half, half], [-half, half]];
     const points = perimeter.flatMap(([x0, z0], side) => {
@@ -2391,7 +2390,7 @@ export class PixelWorldRenderer {
     const roadAprons = chk.valid ? roadDrivewayAprons(this.gameState, pose, roadGrade, occupancy,
       (def, x, z) => this.getGroundElevationForElement(def, x, z)) : undefined;
     const geometryKey = roadGrade ? roadGradeRenderKey(this.gameState, pose, roadGrade) + "|" + roadApronRenderKey(roadAprons) : "";
-    this.setGradedCursor(roadGrade ? geometryKey + JSON.stringify(corridor) : "", roadGrade, corridor, roadAprons);
+    const beneathChannel = Boolean(roadGrade && roadBeneathConduit(this.gameState, pose));
     this.cursorOutline.visible = true;
     if (roadGrade) {
       this.cursorOutline.scale.set(1, 1, 1);
@@ -2412,7 +2411,7 @@ export class PixelWorldRenderer {
     const localSpanX = def.isNetwork || !oddRot ? spanX : spanZ;
     const localSpanZ = def.isNetwork || !oddRot ? spanZ : spanX;
     const beachPreview = def.id === "beaches" || (isBeachParcel(def.id) && Boolean(moving?.beachGrade));
-    const wantedGhostKey = `${geometryKey}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
+    const wantedGhostKey = `${geometryKey}|${beneathChannel}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
     if (this.ghostKey !== wantedGhostKey) {
       if (this.ghostGroup) {
         this.overlayGroup.remove(this.ghostGroup);
@@ -2427,7 +2426,8 @@ export class PixelWorldRenderer {
         shoreSeaLevel: SEA - baseY,
         shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined });
       this.ghostGroup = buildPlacedGroupFromAsset(asset, true, chk.valid);
-      if (roadGrade && chk.valid) this.showRoadPreviewAboveGround(this.ghostGroup);
+      if (roadGrade && chk.valid && !beneathChannel) this.showRoadPreviewAboveGround(this.ghostGroup);
+      this.setGradedCursor(roadGrade, corridor, roadAprons, asset.roadRim, beneathChannel);
       this.overlayGroup.add(this.ghostGroup);
       this.ghostKey = wantedGhostKey;
     }
@@ -2658,9 +2658,11 @@ export class PixelWorldRenderer {
       const kind = military && id % 3 === 0 ? "military_truck" : kinds[id % kinds.length];
       const mesh = new THREE.Mesh(getVehicleGeometry(kind, id % 8, this.appearanceEra), getPixelVoxelMaterial());
       mesh.castShadow = !this.isSoftwareGl;
-      mesh.position.set(x, this.streetHeight(x, z, !!gate.dx) + VOXEL_SIZE + 0.02, z);
       mesh.rotation.order = "YXZ";
       mesh.rotation.y = Math.atan2(points[1].x - points[0].x, points[1].z - points[0].z);
+      const ride = this.gradedRide(x, z, mesh.rotation.y);
+      mesh.position.set(x, (ride?.height ?? this.streetHeight(x, z, !!gate.dx) + VOXEL_SIZE) + 0.02, z);
+      mesh.rotation.x = ride?.pitch ?? 0;
       this.trafficGroup.add(mesh);
       this.trafficAgents.push({
         id,
@@ -2741,16 +2743,13 @@ export class PixelWorldRenderer {
       car.velocity = movement.velocity;
       const wx = (a.x + dx * car.progress) * TILE_SIZE,
         wz = (a.z + dz * car.progress) * TILE_SIZE;
-      const deck = this.streetHeight(wx, wz, Math.abs(dx) > Math.abs(dz));
-      car.mesh.position.set(wx, deck + VOXEL_SIZE + 0.02, wz);
       const angle = Math.atan2(dx, dz) - car.mesh.rotation.y;
       const turn = Math.min(1, dt * 12);
       car.mesh.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * turn;
-      const [gx, gz] = worldToGrid(wx, wz);
-      const street = this.streets.get(tileKey(gx, gz));
-      const pitch = street?.grade
-        ? this.streetPitch(street.grade, street.corridor, street.roadAprons, gx, gz, wx, wz, dx / length, dz / length) : 0;
-      car.mesh.rotation.x += (pitch - car.mesh.rotation.x) * turn;
+      const ride = this.gradedRide(wx, wz, car.mesh.rotation.y);
+      const deck = ride?.height ?? this.streetHeight(wx, wz, Math.abs(dx) > Math.abs(dz)) + VOXEL_SIZE;
+      car.mesh.position.set(wx, deck + 0.02, wz);
+      car.mesh.rotation.x = ride?.pitch ?? 0;
       if (car.progress >= 1 - 0.00001) {
         car.segment++;
         car.progress = 0;
@@ -2758,13 +2757,23 @@ export class PixelWorldRenderer {
     }
   }
 
-  private streetPitch(grade: RoadGrade, corridor: CorridorArt | undefined, aprons: readonly DrivewayApron[] | undefined,
-    gx: number, gz: number, wx: number, wz: number, dx: number, dz: number): number {
-    const x = wx - (gx + .5) * TILE_SIZE, z = wz - (gz + .5) * TILE_SIZE;
-    const reach = .32;
-    const front = sampleGradedPavement(grade, x + dx * reach, z + dz * reach, corridor, aprons);
-    const back = sampleGradedPavement(grade, x - dx * reach, z - dz * reach, corridor, aprons);
-    return -Math.atan2(front - back, reach * 2);
+  private gradedRide(wx: number, wz: number, heading: number, reach = .32) {
+    const [gx, gz] = worldToGrid(wx, wz);
+    const street = this.streets.get(tileKey(gx, gz));
+    const alongX = wx - (gx + .5) * TILE_SIZE, alongZ = wz - (gz + .5) * TILE_SIZE;
+    if (!street?.grade && Math.max(Math.abs(alongX), Math.abs(alongZ)) < TILE_SIZE / 2 - reach) return;
+    const dx = Math.sin(heading), dz = Math.cos(heading), eastWest = Math.abs(dx) > Math.abs(dz);
+    const axleTile = (offset: number) => tileKey(...worldToGrid(wx + dx * offset, wz + dz * offset));
+    if (!street?.grade && !this.streets.get(axleTile(reach))?.grade && !this.streets.get(axleTile(-reach))?.grade) return;
+    return roadVehicleContact(reach, offset => {
+      const key = axleTile(offset);
+      if (!this.streets.has(key)) {
+        const lot = this.renderLayout.occupancy.get(key);
+        const parcel = lot && this.renderLayout.parcels.get(lot.id);
+        if (parcel) return parcel.baseY + VOXEL_SIZE;
+      }
+      return this.streetHeight(wx + dx * offset, wz + dz * offset, eastWest) + VOXEL_SIZE;
+    });
   }
 
   public advanceStreetTraffic(seconds: number): void {
@@ -3784,7 +3793,6 @@ export class PixelWorldRenderer {
       if(!pose && vis.copOfficer)vis.copOfficer.root.visible=false;
       if (vis.copCar && pose) {
         const cx=pose.gx*TILE_SIZE,cz=pose.gz*TILE_SIZE, {dx,dz}=pose;
-        vis.copCar.position.set(cx,pose.height+.025,cz);
         if (Math.hypot(dx, dz) > 0.01) {
           const targetCopAngle = Math.atan2(dx, dz);
           const diff = Math.atan2(
@@ -3792,8 +3800,12 @@ export class PixelWorldRenderer {
             Math.cos(targetCopAngle - vis.copAngle),
           );
           vis.copAngle += diff * Math.min(1, dt * 12);
+          vis.copCar.rotation.order = "YXZ";
           vis.copCar.rotation.y = vis.copAngle;
         }
+        const ride = this.gradedRide(cx, cz, vis.copAngle);
+        vis.copCar.position.set(cx, (ride?.height ?? pose.height) + .025, cz);
+        vis.copCar.rotation.x = ride?.pitch ?? 0;
 
         // Flash red & blue police sirens and activate headlights!
         const flash = Math.floor(elapsed * 10) % 2 === 0;

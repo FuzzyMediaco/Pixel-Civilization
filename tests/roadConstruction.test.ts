@@ -4,7 +4,7 @@ import { ELEMENT_BY_ID } from "../src/game/catalog";
 import { undoBuildingEdit } from "../src/game/constructionHistory";
 import { applyRoadRoute, planRoadRegrade, planRoadRoute } from "../src/game/roadConstruction";
 import { applySharedCommand } from "../src/game/sharedIsland";
-import { suggestSwitchback } from "../src/game/roadSwitchbacks";
+import { suggestRoadDetour } from "../src/game/roadDetour";
 import { createInitialGameState } from "../src/game/simulation";
 import { ensureInfrastructure, getTerrainCell, tileKey } from "../src/game/terrain";
 
@@ -45,21 +45,28 @@ test("a gentle road route shares paved mouths, reuses existing pieces, and pays 
   assert.deepEqual(built.state.infrastructure?.cells, before.infrastructure?.cells);
 });
 
-test("steep and underfunded graded routes are atomic on both entry points", () => {
+test("direct steep road grades match in solo and Shared Islands while budgets still apply", () => {
   const steep = roadFixture([0, 5, 5]);
   const poor = roadFixture([0, .4, .8], "real");
   poor.state.money = ELEMENT_BY_ID.roads.cost;
 
-  for (const [{state, points}, reason] of [[steep, /steep/i], [poor, /Need \$/]] as const) {
-    const before = structuredClone(state);
-    const preview = planRoadRoute(state, "roads", points, 1, 0);
-    assert.equal(preview.valid, false);
-    assert.equal(preview.gradeCritical, true);
-    assert.match(preview.reason ?? "", reason);
-    assert.equal(applyRoadRoute(state, "roads", points, 1, 0).placed.length, 0);
-    assert.throws(() => applySharedCommand(state, {kind: "place", defId: "roads", points, level: 1, rotation: 0}), reason);
-    assert.deepEqual(state, before);
-  }
+  const route = planRoadRoute(steep.state, "roads", steep.points, 1, 0);
+  assert.ok(route.valid, route.reason);
+  assert.deepEqual(route.points, steep.points);
+  assert.ok(Object.values(route.grades).some(grade => grade.terrain));
+  const solo = applyRoadRoute(structuredClone(steep.state), "roads", steep.points, 1, 0);
+  const shared = applySharedCommand(steep.state, {kind:"place",defId:"roads",points:steep.points,level:1,rotation:0});
+  assert.equal(solo.placed.length, steep.points.length);
+  assert.deepEqual(shared.state.elements.map(site => site.roadGrade), solo.placed.map(site => site.roadGrade));
+
+  const before = structuredClone(poor.state);
+  const preview = planRoadRoute(poor.state, "roads", poor.points, 1, 0);
+  assert.equal(preview.valid, false);
+  assert.equal(preview.gradeCritical, true);
+  assert.match(preview.reason ?? "", /Need \$/);
+  assert.equal(applyRoadRoute(poor.state, "roads", poor.points, 1, 0).placed.length, 0);
+  assert.throws(() => applySharedCommand(poor.state, {kind:"place",defId:"roads",points:poor.points,level:1,rotation:0}), /Need \$/);
+  assert.deepEqual(poor.state, before);
 });
 
 test("Shared regrade validates the reviewed network before recording a building edit", () => {
@@ -129,7 +136,7 @@ test("a real lot inside a road route stays intact and can be bypassed with a det
   assert.equal(blocked.detour, "obstacle");
   assert.match(blocked.reason ?? "", /House blocks this route/);
   assert.equal(applyRoadRoute(city, "roads", points, 1, 0).placed.length, 0);
-  const alternate = suggestSwitchback(city, "roads", blocked.points, 1, 0);
+  const alternate = suggestRoadDetour(city, "roads", blocked.points, 1, 0);
   assert.ok(alternate);
   assert.equal(alternate.some(({gx,gz}) => gx === 1 && gz === 0), false);
   assert.equal(applyRoadRoute(city, "roads", alternate, 1, 0).valid, true);

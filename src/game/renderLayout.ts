@@ -15,11 +15,24 @@ import { sampleTerrainAt, worldToVoxel, type VoxelColumnEdit, type VoxelTilePatc
 type RoadRenderSite = Pick<PlacedElement, "gx" | "gz" | "defId" | "spanX" | "spanZ" | "roadAxis">;
 const roadGroundKeys = new WeakMap<VoxelTilePatch, string>();
 
+/** A deck preview below an existing channel must still be hidden by its arches and trough. */
+export function roadBeneathConduit(state: GameState, road: RoadRenderSite): boolean {
+  const conduits = state.infrastructure?.conduits;
+  if (!conduits) return false;
+  const bounds = roadBounds(road);
+  for (let z = Math.floor(bounds.minZ); z < bounds.maxZ; z++) {
+    for (let x = Math.floor(bounds.minX); x < bounds.maxX; x++) {
+      if (conduits[tileKey(x, z)]) return true;
+    }
+  }
+  return false;
+}
+
 /** Rebuild a graded road only when its profile or the ground beneath its own footprint changes. */
 export function roadGradeRenderKey(state: GameState, road: RoadRenderSite, grade: RoadGrade): string {
   const bounds = roadBounds(road);
   const infrastructure = state.infrastructure;
-  const pieces = [state.islandId, String(state.terrainVersion ?? 1), tileKey(road.gx, road.gz), grade.center, ...grade.edges];
+  const pieces = [state.islandId, String(state.terrainVersion ?? 1), tileKey(road.gx, road.gz), grade.terrain ? "terrain" : "", grade.center, ...grade.edges];
   const skirtReach = VOXEL_SIZE / TILE_SIZE;
   for (let z = Math.floor(bounds.minZ - skirtReach); z <= bounds.maxZ + skirtReach; z++) {
     for (let x = Math.floor(bounds.minX - skirtReach); x <= bounds.maxX + skirtReach; x++) {

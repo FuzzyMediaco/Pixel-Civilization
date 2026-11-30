@@ -1,9 +1,11 @@
 import { ELEMENT_BY_ID } from "./catalog";
 import { withinMap } from "./mapBounds";
+import { roadSiteAccess } from "./parcelEdges";
 import { corridorArt, corridorTransform, roadBounds, type CorridorArt } from "./roadCorridors";
+import { MAX_ELEVATION, MIN_ELEVATION } from "./sculptEngine";
 import { roadWidth, type RoadAxis } from "./roadStandards";
 import { buildOccupancyMap, type GameState, type PlacedElement } from "./simulation";
-import { getTerrainCell, islandMargin, roadPavementEdge, roadPortOpen, tileKey, type GridPoint } from "./terrain";
+import { CONDUIT_CLEARANCE, getTerrainCell, islandMargin, roadPavementEdge, roadPortOpen, tileKey, type GridPoint } from "./terrain";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
 
@@ -13,6 +15,8 @@ export interface RoadGrade {
   edges: [number, number, number, number];
   /** This narrow road was designed to be benched into authored terrain. */
   bench?: true;
+  /** Follow the drawn alignment on a slope outside normal engineering limits. */
+  terrain?: true;
 }
 
 type RoadSite = Pick<PlacedElement, "gx" | "gz" | "defId" | "roadAxis" | "overWater">;
@@ -30,6 +34,8 @@ export const ROAD_GRADE_FILL = 1.05;
 export const ROAD_PAVEMENT_CLEARANCE = .025;
 const STANDARD_EARTHWORK = { cut: ROAD_GRADE_CUT, fill: ROAD_GRADE_FILL } as const;
 const MOUNTAIN_EARTHWORK = { cut: 2.25, fill: 1.75 } as const;
+const TERRAIN_EARTHWORK = { cut: Infinity, fill: Infinity } as const;
+type Treatment = Pick<RoadGrade, "bench" | "terrain">;
 const BENCH_ROADS = new Set(["roads", "two_lane_roads", "pretty_roads", "dirt_roads", "country_roads"]);
 const EPSILON = .00001;
 const MAX_ROAD_HEIGHT = 64;
@@ -62,12 +68,14 @@ export function canBenchRoad(state: GameState, site: RoadSite): boolean {
     !cell?.gate && !cell?.source && cell?.freeLevel == null && (!cell || cell.water === "dry"));
 }
 
-export function roadEarthworkLimits(grade?: Pick<RoadGrade, "bench">): Readonly<{ cut: number; fill: number }> {
+export function roadEarthworkLimits(grade?: Treatment): Readonly<{ cut: number; fill: number }> {
+  if (grade?.terrain) return TERRAIN_EARTHWORK;
   return grade?.bench === true ? MOUNTAIN_EARTHWORK : STANDARD_EARTHWORK;
 }
 
 /** Each half tile is two horizontal game metres. Divided roads require the gentlest approaches. */
-export function roadMaxHalfRise(defId: string, grade?: Pick<RoadGrade, "bench">): number {
+export function roadMaxHalfRise(defId: string, grade?: Treatment): number {
+  if (grade?.terrain) return Infinity;
   if (grade?.bench && BENCH_ROADS.has(defId)) return BENCH_HALF_RISE;
   return roadWidth(defId) > 1 ? .44 : TRACK_IDS.has(defId) ? TRACK_HALF_RISE : .65;
 }
@@ -137,8 +145,10 @@ export function validRoadGrade(value: unknown): value is RoadGrade {
   const grade = value as Partial<RoadGrade>;
   const validHeight = (height: unknown): height is number =>
     typeof height === "number" && Number.isFinite(height) && Math.abs(height) <= MAX_ROAD_HEIGHT;
-  const { center, edges, bench } = grade;
-  const maxRise = bench ? BENCH_HALF_RISE : TRACK_HALF_RISE;
+  const { center, edges, bench, terrain } = grade;
+  if (terrain !== undefined && (terrain !== true || bench !== undefined)) return false;
+  if (terrain && (!validHeight(center) || center < MIN_ELEVATION - EPSILON || center > pavement(MAX_ELEVATION) + EPSILON)) return false;
+  const maxRise = terrain ? Infinity : bench ? BENCH_HALF_RISE : TRACK_HALF_RISE;
   return (bench === undefined || bench === true) && validHeight(center) && Array.isArray(edges) && edges.length === 4 &&
     DIRECTIONS.every((_, side) => validHeight(edges[side]) && Math.abs(edges[side] - center) <= maxRise + EPSILON);
 }
@@ -180,11 +190,11 @@ function surfaceReader(state: GameState) {
 
 type Footprint = { mask: number; corridor?: CorridorArt };
 
-function roadFootprint(state: GameState, road: RoadSite, sites: ReadonlyMap<string, RoadSite>, occupied: Occupancy): Footprint {
+function roadFootprint(state: GameState, road: RoadSite, occupied: Occupancy): Footprint {
   const corridor = corridorArt(road, occupied);
   let mask = 0;
   for (const [side, [dx, dz]] of DIRECTIONS.entries()) {
-    const key = tileKey(road.gx + dx, road.gz + dz), neighbor = sites.get(key) ?? occupied.get(key);
+    const key = tileKey(road.gx + dx, road.gz + dz), neighbor = occupied.get(key);
     if (!neighbor || !roadPortOpen(state, road.gx, road.gz, dx, dz)) continue;
     const def = ELEMENT_BY_ID[neighbor.defId];
     if (def?.isRoadNetwork) mask |= 1 << side;
@@ -334,7 +344,9 @@ function existingMouth(
   }
 }
 
-const STEEP = "The terrain is too steep for this road. Draw a longer route across the slope or use a crossing.";
+const REFIT = "The road needs a terrain-following grade.";
+const HEADROOM = "The aqueduct channel is too low for the road above this ground. Raise the channel to make room.";
+const FIXED_BANK = "The existing landing is lower than the protected ground under this aqueduct.";
 const WET = "The road and its shoulders need dry ground. Use a crossing at the water.";
 const ARCH = "A rock overhang obstructs this road. Choose a route around it.";
 
@@ -362,21 +374,108 @@ function checkPavedVoxels(
       if (sample.elevation <= top - ROAD_PAVEMENT_CLEARANCE + EPSILON &&
           sample.elevation >= top - VOXEL_SIZE - EPSILON) continue;
       const delta = roadSubgradeHeight(top) - sample.elevation;
-      if (delta < -cut - EPSILON || delta > fill + EPSILON) return { reason: STEEP };
+      if (delta < -cut - EPSILON || delta > fill + EPSILON) return { reason: REFIT };
       if (Math.abs(delta) > EPSILON) bedEdit = true;
     }
   }
   return { bedEdit };
 }
 
-/** Fit road centres and shared mouths to the corridor, or reject the whole stroke without touching terrain. */
-export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy?: Occupancy): RoadGradePlan {
-  const standard = fitRoadGrades(state, roads, occupancy, false);
-  if (standard.reason !== STEEP || !roads.some(road => canBenchRoad(state, road))) return standard;
-  return fitRoadGrades(state, roads, occupancy, true);
+interface ProtectedBed {
+  road: RoadSite;
+  vertices: GradeNode[];
+  ceiling: number;
+  corners: { weights: number[]; floor: number }[];
 }
 
-function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: Occupancy | undefined, allowBench: boolean): RoadGradePlan {
+// The aqueduct's support geometry uses the native grade. Keep its unedited columns below
+// the whole pavement, including wide shoulders crossing a conduit on a neighboring tile.
+function protectedAqueductBed(state: GameState, road: RoadSite, {mask, corridor}: Footprint): Omit<ProtectedBed, "vertices"> | undefined {
+  const conduits = state.infrastructure?.conduits;
+  if (!conduits) return;
+  const {minX, maxX, minZ, maxZ} = roadBounds(road);
+  const corners = new Map<string,{x:number; z:number; floor:number}>();
+  let ceiling = Infinity;
+  const pitch = VOXELS_PER_TILE;
+  for (let gz = Math.floor(minZ); gz < maxZ; gz++) for (let gx = Math.floor(minX); gx < maxX; gx++) {
+    const duct = conduits[tileKey(gx, gz)];
+    if (!duct) continue;
+    const headroom = duct.height - CONDUIT_CLEARANCE;
+    // A minimum-rise channel is measured from its native ground. Preserve that legacy opening
+    // for the thin pavement skin, without using the tolerance to raise an uphill road further.
+    const native = pavement(getTerrainCell(state,gx,gz).elevation);
+    const maxPavement = limit(native,headroom,headroom + ROAD_PAVEMENT_CLEARANCE);
+    for (let lz = 0; lz < pitch; lz++) for (let lx = 0; lx < pitch; lx++) {
+      const vx = gx * pitch + lx, vz = gz * pitch + lz;
+      const x = (vx - road.gx * pitch) * VOXEL_SIZE - HALF_TILE, z = (vz - road.gz * pitch) * VOXEL_SIZE - HALF_TILE;
+      if (!roadPavementContains(road.defId, mask, x + VOXEL_SIZE / 2, z + VOXEL_SIZE / 2, corridor)) continue;
+      ceiling = Math.min(ceiling, maxPavement);
+      const floor = pavement(sampleVoxelColumn(state, vx, vz).elevation);
+      for (const dx of [0, VOXEL_SIZE]) for (const dz of [0, VOXEL_SIZE]) {
+        const key = tileKey(x + dx, z + dz);
+        if (floor > (corners.get(key)?.floor ?? -Infinity)) corners.set(key, {x:x + dx, z:z + dz, floor});
+      }
+    }
+  }
+  if (!corners.size) return;
+  const basis: RoadGrade[] = Array.from({length:5}, (_, index) => ({
+    center:Number(index === 0), edges:[1,2,3,4].map(i => Number(index === i)) as RoadGrade["edges"],
+  }));
+  return {road, ceiling, corners:[...corners.values()].map(({x,z,floor}) => ({
+    weights:basis.map(profile => sampleRoadMeshHeight(profile, x, z, corridor)), floor,
+  }))};
+}
+
+// An unused end normally follows its tile centre. Beside an aqueduct, reserve a landing
+// high enough for the next stroke to cross the unchanged bank without modifying this road.
+function reserveAqueductMouth(state: GameState, road: RoadSite, side: number, future: Occupancy): number | undefined {
+  const [dx,dz]=DIRECTIONS[side], gx=road.gx+dx, gz=road.gz+dz, key=tileKey(gx,gz);
+  const ducts=state.infrastructure?.conduits;
+  if (!ducts?.[key] || ducts[tileKey(road.gx,road.gz)] || future.has(key) || !roadPortOpen(state,road.gx,road.gz,dx,dz)) return;
+  const next={...road,gx,gz}, corridor=corridorArt(next,future);
+  const bed=protectedAqueductBed(state,next,{mask:dx ? 10 : 5,corridor});
+  if (!bed) return;
+  let low=-Infinity;
+  const opposite=(side+2)%4;
+  for (const {weights,floor} of bed.corners) {
+    if (floor>bed.ceiling+EPSILON) return; // This opening cannot carry a road at present.
+    const weight=weights[opposite+1];
+    if (weight>EPSILON) low=Math.max(low,(floor-(1-weight)*bed.ceiling)/weight);
+  }
+  if (!Number.isFinite(low)) return;
+  const here=roadNaturalPavementHeight(state,road.gx,road.gz), there=roadNaturalPavementHeight(state,gx,gz);
+  return limit((here+there)/2,Math.min(low+VOXEL_SIZE/2,bed.ceiling),bed.ceiling);
+}
+
+function clearAqueductGround(bed: ProtectedBed, heights: Map<GradeNode,number>, canRaise: boolean): boolean {
+  // The sampler is linear in the five control heights. Raise only contributing controls,
+  // respecting previously built mouths and the lowest ceiling of every connected bay.
+  for (const {weights,floor} of bed.corners) {
+    for (let step = 0; step <= weights.length; step++) {
+      const top = weights.reduce((sum,w,i) => sum + w * heights.get(bed.vertices[i])!, 0);
+      if (top >= floor - EPSILON) break;
+      if (!canRaise) return false;
+      const movable = new Map<GradeNode,number>();
+      for (const [i, vertex] of bed.vertices.entries())
+        if (weights[i] > 0 && heights.get(vertex)! < vertex.high)
+          movable.set(vertex,(movable.get(vertex) ?? 0) + weights[i]);
+      if (!movable.size || step === weights.length) return false;
+      const weight = [...movable.values()].reduce((a,b) => a+b, 0);
+      for (const vertex of movable.keys()) heights.set(vertex,Math.min(vertex.high, heights.get(vertex)! + (floor-top)/weight));
+    }
+  }
+  return true;
+}
+
+/** Fit road centres and shared mouths to the corridor, or reject the whole stroke without touching terrain. */
+export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy?: Occupancy): RoadGradePlan {
+  let plan = fitRoadGrades(state, roads, occupancy, "standard");
+  if (plan.reason === REFIT && roads.some(road => canBenchRoad(state, road)))
+    plan = fitRoadGrades(state, roads, occupancy, "bench");
+  return plan.reason === REFIT ? fitRoadGrades(state, roads, occupancy, "terrain") : plan;
+}
+
+function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: Occupancy | undefined, mode: "standard" | "bench" | "terrain"): RoadGradePlan {
   const profiles: Record<string, RoadGrade> = {};
   const fail = (reason: string, { gx, gz }: RoadSite): RoadGradePlan => ({ valid: false, reason, blocked:{ gx, gz }, profiles:{} });
   const eligible = roads.filter(road => isGradeRoad(state, road)).sort((a, b) => a.gx - b.gx || a.gz - b.gz);
@@ -384,32 +483,35 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
   if (!route.size) return { valid: true, profiles };
   const occupied = occupancy ?? roadOccupancy(state), read = surfaceReader(state);
   const sites = new Map(roads.map(road => [tileKey(road.gx, road.gz), road]));
+  const future = new Map(occupied);
+  for (const [key,site] of sites) future.set(key, {spanX:1,spanZ:1,...site} as PlacedElement);
   let deckContext: GameState | undefined;
   // Legacy deck ramps depend on which neighbouring road types meet them after this stroke.
   const plannedDeckContext = () => deckContext ??= {
     ...state,
-    elements: [
-      ...[...new Set(occupied.values())].filter(site => !sites.has(tileKey(site.gx, site.gz))),
-      ...[...sites.values()].map(site => ({ spanX: 1, spanZ: 1, ...site }) as PlacedElement),
-    ],
+    elements: [...new Set(future.values())],
   };
   const vertices: GradeNode[] = [];
-  const pieces = new Map<string, { center: GradeNode; edges: GradeNode[]; footprint: Footprint; bench?: true }>();
+  const pieces = new Map<string, { center: GradeNode; edges: GradeNode[]; footprint: Footprint; treatment: Treatment }>();
+  const protectedBeds: ProtectedBed[] = [];
   for (const [key, road] of route) {
-    if (!withinMap(road.gx, road.gz)) return fail(STEEP, road);
+    if (!withinMap(road.gx, road.gz)) return fail("Draw a continuous route inside the island.", road);
     const center = node(road), edges: GradeNode[] = [];
-    const footprint = roadFootprint(state, road, sites, occupied);
-    const bench = allowBench && canBenchRoad(state, road) ? true : undefined;
-    const limits = roadEarthworkLimits({bench});
+    const footprint = roadFootprint(state, road, future);
+    const treatment: Treatment = mode === "terrain" ? {terrain:true} :
+      mode === "bench" && canBenchRoad(state, road) ? {bench:true} : {};
+    const limits = roadEarthworkLimits(treatment);
     vertices.push(center);
     const centerSamples = [...readStation(read, road, 0, 0, footprint), ...readStation(read, road, 1, 0, footprint)];
     if (!centerSamples.length)
       centerSamples.push(...DIRECTIONS.flatMap((_, side) => readStation(read, road, side, .25, footprint)));
+    if (!centerSamples.length) centerSamples.push(read(road.gx + .5, road.gz + .5));
     if (!isDry(centerSamples)) return fail(WET, road);
     if (centerSamples.some(sample => sample.overhang)) return fail(ARCH, road);
     applySamples(center, centerSamples, road, limits);
     for (const [side, [dx, dz]] of DIRECTIONS.entries()) {
-      if (!(footprint.mask & (17 << side))) {
+      const reservation = reserveAqueductMouth(state,road,side,future);
+      if (!(footprint.mask & (17 << side)) && reservation === undefined) {
         edges.push(center);
         continue;
       }
@@ -424,26 +526,35 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
       if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
       applySamples(edge, samples, road, limits);
       const before = open && !route.has(neighborKey) ? sites.get(neighborKey) ?? occupied.get(neighborKey) : undefined;
-      const anchor = before && existingMouth(state, occupied, before, opposite, plannedDeckContext);
+      const anchor = before ? existingMouth(state, occupied, before, opposite, plannedDeckContext) : reservation;
       if (anchor !== undefined) setAnchor(edge, anchor);
       else if (before && !ELEMENT_BY_ID[before.defId]?.isNetwork && !ELEMENT_BY_ID[before.defId]?.passiveNature) {
         const site = getTerrainCell(state, road.gx + dx, road.gz + dz);
         const curb = pavement(site.elevation);
-        if (site.depth <= .1 && Math.abs(curb - center.sum / center.count) <= 1.25 &&
+        const gate = mode === "terrain" && site.depth <= .1 &&
+          roadSiteAccess(road, future).some(port => port.dx === dx && port.dz === dz);
+        if (gate) setAnchor(edge, curb);
+        else if (site.depth <= .1 && Math.abs(curb - center.sum / center.count) <= 1.25 &&
             edge.low <= curb + 1.25 && edge.high >= curb - 1.25) {
           edge.low = Math.max(edge.low, curb - 1.25);
           edge.high = Math.min(edge.high, curb + 1.25);
         }
       }
-      const rise = roadMaxHalfRise(road.defId, {bench});
+      const rise = roadMaxHalfRise(road.defId, treatment);
       center.links.push({ to: edge, rise });
       edge.links.push({ to: center, rise });
       edges.push(edge);
     }
-    pieces.set(key, { center, edges, footprint, bench });
+    pieces.set(key, { center, edges, footprint, treatment });
+    const crossing = protectedAqueductBed(state, road, footprint);
+    if (crossing) {
+      const bed = {...crossing, vertices:[center,...edges]};
+      protectedBeds.push(bed);
+      for (const vertex of bed.vertices) vertex.high = Math.min(vertex.high, bed.ceiling);
+    }
   }
   const localObstruction = vertices.find(vertex => vertex.low > vertex.high + EPSILON);
-  if (localObstruction) return fail(STEEP, localObstruction.highGround);
+  if (localObstruction) return fail(mode === "terrain" ? HEADROOM : REFIT, localObstruction.highGround);
   propagate(vertices, (from, to, rise) => {
     const low = Math.max(to.low, from.low - rise), high = Math.min(to.high, from.high + rise);
     const changed = low !== to.low || high !== to.high;
@@ -453,15 +564,21 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
     return changed;
   });
   const impossible = vertices.find(vertex => vertex.low > vertex.high + EPSILON);
-  if (impossible) return fail(STEEP, impossible.highGround);
+  if (impossible) return fail(REFIT, impossible.highGround);
   const heights = preferredHeights(vertices);
-  for (const [key, { center, edges, footprint, bench }] of pieces) {
+  for (const bed of protectedBeds) {
+    if (!clearAqueductGround(bed, heights, mode === "terrain")) {
+      const blocked = bed.corners.some(corner => corner.floor > bed.ceiling + EPSILON) ? HEADROOM : FIXED_BANK;
+      return fail(mode === "terrain" ? blocked : REFIT, bed.road);
+    }
+  }
+  for (const [key, { center, edges, footprint, treatment }] of pieces) {
     const road = center.road, top = heights.get(center)!;
     const profile: RoadGrade = {
       center: top, edges: [heights.get(edges[0])!, heights.get(edges[1])!, heights.get(edges[2])!, heights.get(edges[3])!],
-      ...(bench && {bench}),
+      ...treatment,
     };
-    if (!validRoadGrade(profile)) return fail(STEEP, road);
+    if (!validRoadGrade(profile)) return fail(mode === "terrain" ? "This road has an invalid terrain or landing height." : REFIT, road);
     const ground = checkPavedVoxels(state, road, profile, footprint);
     if (ground?.reason) return fail(ground.reason, road);
     const native = roadNaturalPavementHeight(state, road.gx, road.gz);
@@ -472,7 +589,7 @@ function fitRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy: 
       if (!isDry(samples)) return fail(WET, road);
       if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
       const mid = (profile.center + profile.edges[side]) / 2;
-      if (!fits(samples, mid, roadEarthworkLimits(profile))) return fail(STEEP, road);
+      if (!fits(samples, mid, roadEarthworkLimits(profile))) return fail(REFIT, road);
     }
     if (!naturalFlat || ground?.bedEdit) profiles[key] = profile;
   }

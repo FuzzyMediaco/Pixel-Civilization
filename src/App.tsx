@@ -2,8 +2,8 @@ import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
 import { strokeRoadAxis } from "./game/roadCorridors";
 import { applyRoadRegrade, applyRoadRoute, planRoadRegrade, planRoadRoute, roadRouteReviewKey, type RoadRoutePlan } from "./game/roadConstruction";
-import { canBenchRoad, isGradeRoad } from "./game/roadGrades";
-import { searchRoadDetour } from "./game/roadSwitchbacks";
+import { isGradeRoad } from "./game/roadGrades";
+import { searchRoadDetour } from "./game/roadDetour";
 import { downloadWorld, importWorldIntoSlot, readLinkedWorld, type TransferWorld } from "./game/worldTransfer";
 import { creditIslandGift, giftIslandId, newIslandId } from "./game/islandGifts.mjs";
 import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/accountSync";
@@ -1260,13 +1260,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     [armAqueduct, buildRoadRoute, commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
   );
 
-  const previewRoadDetour = useCallback((stroke: PendingNetworkStroke, plan: RoadRoutePlan, automatic: boolean) => {
+  const previewRoadDetour = useCallback((stroke: PendingNetworkStroke, plan: RoadRoutePlan) => {
     const {level, rotation, faceManually} = brushRef.current;
     const maxTiles = sharedRef.current ? MAX_SHARED_ROUTE_LENGTH : undefined;
     const original = {...stroke, roadPlan: plan, detourSearching: false};
     const waiting = {...original, detourSearching: true};
     setPendingRoadStroke(waiting);
-    const search = searchRoadDetour(stateRef.current, stroke.defId, plan.points, level, rotation, faceManually, maxTiles, automatic ? 96 : undefined);
+    const search = searchRoadDetour(stateRef.current, stroke.defId, plan.points, level, rotation, faceManually, maxTiles);
     const advance = () => {
       if (pendingRoadStrokeRef.current !== waiting) return;
       const result = search.next();
@@ -1278,17 +1278,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (points) {
         const roadPlan = planRoadRoute(stateRef.current, stroke.defId, points, level, rotation, faceManually, {requireComplete:true});
         if (roadPlan.valid) {
-          setPendingRoadStroke({...original, points, roadPlan, switchback: plan.detour === "slope"});
+          setPendingRoadStroke({...original, points, roadPlan});
           return;
         }
       }
       setPendingRoadStroke(original);
-      if (automatic) return;
-      const narrower = stroke.defId !== "dirt_roads" && stroke.defId !== "country_roads";
-      showToast({ id: "road-switchback", title: "No nearby road alignment",
-        subtitle: plan.detour === "slope"
-          ? narrower ? "Draw a longer route across the slope or try a narrower Dirt Road." : "Draw a longer route across the slope or use Public Works for a crossing."
-          : "Draw around the blocked tile or choose another approach.", tone: "alert" });
+      showToast({ id: "road-detour", title: "No nearby road alignment",
+        subtitle: "Draw around the blocked tile or choose another approach.", tone: "alert" });
     };
     requestAnimationFrame(() => requestAnimationFrame(advance));
   }, [showToast]);
@@ -1299,18 +1295,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setSelectionUndo(null);
     setSelectedIds([]);
     setQuickBuild(null);
-    if (stroke.points.length < 2) {
-      setPendingRoadStroke(null);
-      return;
-    }
-    const cur = stateRef.current;
-    const original = stroke.roadPlan;
-    if (original?.detour === "slope" && original.points.some(point => canBenchRoad(cur, {...point, defId: stroke.defId}))) {
-      previewRoadDetour(stroke, original, true);
-      return;
-    }
-    setPendingRoadStroke(stroke);
-  }, [previewRoadDetour]);
+    setPendingRoadStroke(stroke.points.length >= 2 ? stroke : null);
+  }, []);
 
   const handleCancelPendingStroke = useCallback(() => {
     setPendingRoadStroke(null);
@@ -1330,7 +1316,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       setPendingRoadStroke({ ...stroke, roadPlan: currentPlan });
       return;
     }
-    previewRoadDetour(stroke, currentPlan, false);
+    previewRoadDetour(stroke, currentPlan);
   };
 
   const handleConfirmRoadStroke = useCallback(() => {
@@ -2949,7 +2935,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         valid: roadStrokeStats.validCount > 0 && !shared?.pending,
         onConfirm: handleConfirmRoadStroke,
         onAlternative: roadStrokeStats.detour && !pendingRoadStroke?.detourSearching ? handleSuggestRoadDetour : undefined,
-        alternativeLabel: roadStrokeStats.detour === "slope" ? "Find switchback" : "Find detour",
       }
     : isBridgeConfirm && pendingWorks && worksPreview
       ? {
@@ -3429,9 +3414,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         hint={
           pendingRoadStroke
             ? pendingRoadStroke.detourSearching ? "Finding a route · Tap the map to cancel" : roadStrokeStats?.validCount
-              ? pendingRoadStroke.switchback ? "Switchback preview · Tap ✓ to build" : "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
+              ? "Tap ✓ above the road stretch to build · Tap anywhere else to cancel"
               : roadStrokeStats?.detour
-                ? (roadStrokeStats.detour === "slope" ? "Tap the route icon to look for a switchback" : "Tap the route icon to look for a detour")
+                ? "Tap the route icon to look for a detour"
                 : "Tap the map to dismiss the preview and draw again"
             : hoverBad ??
               (brushDef.isRoadNetwork

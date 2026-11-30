@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { aqueductEraPalette, buildAqueductBay, type AqueductBay, type AqueductBoxes } from "../src/game/aqueductArt";
 import { aqueductBayAt } from "../src/game/aqueductScene";
-import { createInitialGameState } from "../src/game/simulation";
+import { sampleRoadMeshHeight } from "../src/game/roadGrades";
+import { createInitialGameState, type PlacedElement } from "../src/game/simulation";
 import { applyInfrastructureStroke } from "../src/game/terrain";
 
 type Box = Parameters<AqueductBoxes["box"]>;
@@ -74,4 +75,41 @@ test("the committed bay observes only reciprocal ports and restores the saved le
   assert.equal(bay.style, 2);
   assert.deepEqual(bay.palette, aqueductEraPalette("rome-forum", 2));
   assert.equal(bay.x, 6);
+});
+
+test("a built aqueduct clears all lanes of a graded freeway, including its neighboring bays", () => {
+  const state=createInitialGameState("god");
+  state.elements=[];
+  applyInfrastructureStroke(state,{kind:"aqueduct",height:7},[{gx:-2,gz:0},{gx:2,gz:0}]);
+  for (const segment of Object.values(state.infrastructure!.conduits)) segment.upgradeLevel=4;
+  const road: PlacedElement = {id:"freeway",defId:"freeways",gx:0,gz:0,spanX:1,spanZ:1,level:1,variant:0,rotation:0,
+    roadAxis:"z" as const,roadGrade:{center:2.525,edges:[2.125,2.525,2.925,2.525] as [number,number,number,number]},
+    connected:true,hasPoliceCover:false,hasFireCover:false,nuisancePenalty:0,maintTimerSec:0,disrepair:false,
+    onFire:false,animKind:"place" as const,animProgress:0};
+  state.elements.push(road);
+  const aqueduct=JSON.stringify(state.infrastructure!.conduits);
+  const open: Box[] = [], original: Box[] = [];
+  for(let gx=-2;gx<=2;gx++) {
+    const bay=aqueductBayAt(state,gx,0,"original",true)!;
+    const actual=boxes(bay), before=boxes({...bay,roadOpening:undefined,roadPortal:undefined});
+    assert.deepEqual(actual.filter(b=>b[6]===0x54b6c8),before.filter(b=>b[6]===0x54b6c8));
+    open.push(...actual);original.push(...before);
+  }
+  let formerlyBlocked=0;
+  for(let x=-5.1875;x<5.25;x+=.125) for(let z=-.9375;z<1;z+=.125) {
+    // Raised highway markings sit above the fitted traffic plane.
+    const top=sampleRoadMeshHeight(road.roadGrade,x,z,{axis:"z",width:3,minus:3,plus:3,station:0})+.017;
+    const intersects = (b: Box) => x+2>=b[0] && x+2<b[0]+b[3] && z+2>=b[2] && z+2<b[2]+b[5]
+      && b[1]<top+1.10-1e-6 && b[1]+b[4]>top+.04;
+    if(original.some(intersects)) formerlyBlocked++;
+    assert.ok(!open.some(intersects),`the carriageway must stay open at ${x},${z}`);
+  }
+  assert.ok(formerlyBlocked>0);
+  assert.equal(JSON.stringify(state.infrastructure!.conduits),aqueduct);
+  road.roadAxis="x";
+  const along=aqueductBayAt(state,0,0)!;
+  assert.ok(along.roadPortal && along.roadPortal.low < 2-5.25 && along.roadPortal.high>2+5.25);
+  const parallel=boxes(along);
+  assert.ok(parallel.some(b=>contains(b,2,along.ground+.1,along.roadPortal!.low)));
+  assert.ok(parallel.some(b=>contains(b,2,along.ground+.1,along.roadPortal!.high)));
 });

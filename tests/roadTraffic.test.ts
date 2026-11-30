@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Group } from "three";
+import { BoxGeometry, Group, Scene } from "three";
 import "../src/game/designs/index";
 import { ELEMENT_BY_ID, getStandardFootprintForLevel } from "../src/game/catalog";
 import { getRoadTripNetwork, roadTripPoints, trafficFleetTarget } from "../src/game/roadTraffic";
 import { RenderLayout } from "../src/game/renderLayout";
+import { MobilityVisuals } from "../src/game/mobilityVisuals";
+import { createCanalDistrict } from "../src/game/canalDistrict";
+import type { RoadGrade } from "../src/game/roadGrades";
+import { TravelNetwork } from "../src/game/travelNetwork";
 import {
   createInitialGameState,
   recomputeConnectivityAndMetrics,
@@ -71,6 +75,8 @@ function trafficView(s: GameState) {
     refreshNetworkCache: () => void;
     stepAmbientCars: (dt: number) => void;
     ambientCarTrips: PixelWorldRenderer["ambientCarTrips"];
+    streets: Map<string, { grade?: RoadGrade }>;
+    gradedRide: (x: number, z: number, heading: number, reach?: number) => { height: number; pitch: number } | undefined;
   };
   const rebuildStreets = view.refreshNetworkCache.bind(view);
   view.refreshNetworkCache = () => {
@@ -81,6 +87,49 @@ function trafficView(s: GameState) {
   view.refreshNetworkCache();
   return view;
 }
+test("both axles cross a steep tile seam and transit vehicles sit on the pavement in their own lane", () => {
+  const view = trafficView(island(street(2)));
+  for (let x = 0; x < 2; x++) {
+    const center = 20 * x;
+    view.streets.get(x + ",0")!.grade = { center, edges: [center, center + 10, center, center - 10] };
+  }
+  const heading = Math.PI / 2, wx = TILE_SIZE, wz = TILE_SIZE / 2;
+  for (const sign of [1, -1]) {
+    const contact = view.gradedRide(wx, wz, sign * heading)!;
+    assert.ok(Math.abs(contact.height - 10) < 1e-6);
+    assert.ok(Math.abs(contact.pitch + Math.atan(sign * 20 / TILE_SIZE)) < 1e-6);
+  }
+  const city = createCanalDistrict(), line = city.mobility!.lines[0];
+  line.position = [.5, 0];
+  line.heading = heading;
+  line.enabled = true;
+  const geometry = new BoxGeometry();
+  const display = new MobilityVisuals(new Scene(), () => geometry, view.gradedRide.bind(view));
+  try {
+    for (const mode of ["taxi", "bus"] as const) {
+      line.mode = mode;
+      display.update(city, 1);
+      const vehicle = display.root.children.find(object => object.userData.serviceId === line.id)!;
+      const ride = view.gradedRide(vehicle.position.x, vehicle.position.z, heading, (mode === "bus" ? 6 : 4) * .13)!;
+      assert.ok(Math.abs(vehicle.position.z - wz) > .3, "vehicle uses the curbside lane");
+      assert.ok(Math.abs(vehicle.position.y - ride.height - .12) < 1e-6);
+      assert.equal(vehicle.rotation.x, ride.pitch);
+      assert.ok(Math.abs(ride.pitch) > 1, "steep travel pitches beyond 45 degrees");
+    }
+  } finally {
+    display.dispose();
+    geometry.dispose();
+  }
+});
+test("stop catchments use the same open road mouths as walking routes", () => {
+  const stop = lot("bus_stops", 0, -1), home = lot("house", 3, 1);
+  const state = island([stop, home, ...Array.from({ length: 4 }, (_, x) => lot("roads", x, 0))]);
+  assert.ok(new TravelNetwork(state).catchment(stop).has(home.id));
+  ensureInfrastructure(state).streets["1,0"] = { lanes: 2, signal: "yield", period: 12, ports: 5 };
+  const graph = new TravelNetwork(state);
+  assert.equal(graph.path([[0, 0]], [[3, 0]], "walk"), null);
+  assert.equal(graph.catchment(stop).has(home.id), false);
+});
 test("a one-tile local street provides real door-to-door service before residents arrive", () => {
   const s = island(street(0));
   s.population = 0;

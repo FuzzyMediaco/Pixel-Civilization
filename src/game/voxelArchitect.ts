@@ -1,4 +1,4 @@
-import { buildRoadBank, deformRoadDeck, roadRim, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
+import { buildRoadBank, deformRoadDeck, roadRim, supportMountainPath, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
 import { sampleGradedPavement } from "./gradedDriveway";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { canDecorateForChristmas } from "./christmasDecorations";
@@ -134,6 +134,9 @@ export function buildCorridorVoxels(id:string, level:number, variant:number, mas
   return deck;
 }
 
+const needsPathBed = (id: string, appearance: ParcelAppearance) =>
+  appearance.roadGrade?.terrain && (id === "paths" || id === "trails");
+
 function buildDesignTemplate(
   def: CivElementDef, lv: number, variant: number, spanX: number, spanZ: number, connMask: number,
   appearance: ParcelAppearance = {},
@@ -168,6 +171,7 @@ function buildDesignTemplate(
   const deck = corridor ? buildCorridorVoxels(def.id,lv,variant,connMask,appearance)! : c.v;
   const scale = corridor ? 0.5 : 1;
   if (appearance.roadGrade) trimGradedRoadVerge(deck);
+  if (needsPathBed(def.id, appearance)) supportMountainPath(deck, def.id, connMask, unit * scale);
   const rim = appearance.roadGrade ? roadRim(deck, unit * scale, connMask, corridor) : undefined;
   const baseGeo = mesh(deck, scale);
   if (groundShift) baseGeo.translate(0, groundShift, 0);
@@ -297,7 +301,8 @@ export function getOrBuildElementAsset(
   const themed = elementId !== COURTYARD_VILLA_ID &&
     (Boolean(currentProductionArt(era)) || (era === "rome-forum" && currentRomeArt() && romanPilot.has(elementId)));
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
-  const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${appearance.roadGrade ? "graded" : "flat"}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
+  const surface = needsPathBed(elementId, appearance) ? "mountainPath" : appearance.roadGrade ? "graded" : "flat";
+  const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${surface}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
   if (def && (appearance.shoreHeight || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
     const asset = buildDesignAsset(def, clampedLv, clampedVar, spanX, spanZ, connMask, appearance);
     asset.siteSpecific = true;

@@ -117,6 +117,7 @@ export class MobilityVisuals {
   constructor(
     scene: THREE.Scene,
     private road: RoadMesh,
+    private gradedRide?: (wx: number, wz: number, heading: number, reach?: number) => { height: number; pitch: number } | undefined,
   ) {
     scene.add(this.root);
   }
@@ -175,6 +176,14 @@ export class MobilityVisuals {
     mesh.castShadow = false;
     mesh.scale.setScalar(submerged ? 0.9 : 0.92 + 0.12 * Math.sin(clock * 2.5));
     return mesh;
+  }
+
+  private seatOnRoad(mesh: THREE.Mesh, clearance: number, reach?: number) {
+    // Sample the drawn position after interpolation, including the bus/taxi's curb offset.
+    const ride = this.gradedRide?.(mesh.position.x, mesh.position.z, mesh.rotation.y, reach);
+    mesh.rotation.order = "YXZ";
+    mesh.rotation.x = ride?.pitch ?? 0;
+    if (ride) mesh.position.y = ride.height + clearance;
   }
   update(s: GameState, dt: number, nav?: TravelNetwork, clock = s.activePlaySec) {
     this.used.clear();
@@ -246,7 +255,12 @@ export class MobilityVisuals {
           const red=l.blocked||l.rail?.waitingSince!==undefined;
           const signal=this.draw(l.id+"-signal","rolling:signal-"+(red?"red":"green"),l.depot,xx+1.16,y+.02,zz,0,dt);signal.userData.serviceId=l.id;
         }
-      }else this.draw(l.id, l.mode, l.depot, xx, y + 0.12, zz, l.heading, dt).userData.serviceId = l.id;
+      } else {
+        const mesh = this.draw(l.id, l.mode, l.depot, xx, y + 0.12, zz, l.heading, dt);
+        mesh.userData.serviceId = l.id;
+        // The bus and taxi models have axles six and four 0.13 m voxels from the centre.
+        if (!water) this.seatOnRoad(mesh, .12, (l.mode === "bus" ? 6 : 4) * .13);
+      }
       if (water && l.path.length > 1 && l.dwell <= 0 && !l.blocked && !/waiting|following/i.test(l.status)) {
         this.trail(l.id, l.depot, xx, zz, y, l.heading, l.mode === "gondola" ? 1 : 1.85, false, dt, clock).userData.serviceId = l.id;
       }
@@ -302,6 +316,7 @@ export class MobilityVisuals {
         a.heading,
         dt,
       );
+      if (a.kind === "engine") this.seatOnRoad(mesh, a.height + .07);
       if (a.kind === "teleport") mesh.scale.setScalar(0.7 + 0.35 * Math.sin(a.progress * Math.PI));
     }
     for (const [id, o] of this.objects)

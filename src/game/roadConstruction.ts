@@ -21,7 +21,7 @@ export interface RoadRoutePlan {
   grades: Record<string, RoadGrade>;
   gradeCritical: boolean;
   blocked?: GridPoint;
-  detour?: "slope" | "obstacle";
+  detour?: "obstacle";
 }
 
 export type RoadConstructionResult = RoadRoutePlan & { placed: PlacedElement[] };
@@ -121,7 +121,8 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
         obstruction ??= { reason: `${name} blocks ${canDetour ? "this route. Try a detour." : "this endpoint. Draw beside its driveway or footprint."}`, blocked: point, occupied: true, detour: canDetour ? "obstacle" : undefined };
       } else {
         if (getTileTerrainKind(gx, gz, state) !== "water") candidates.push(candidate);
-        obstruction ??= {reason: piece.reason || "A tile is unavailable.", blocked: point};
+        obstruction ??= {reason: piece.reason || "A tile is unavailable.", blocked: point,
+          detour: index > 0 && index < points.length - 1 ? "obstacle" : undefined};
       }
       continue;
     }
@@ -138,7 +139,7 @@ export function planRoadRoute(state: GameState, defId: string, samples: readonly
     return {...preview, reason: obstruction.reason, blocked: obstruction.blocked, detour: obstruction.detour};
   }
   if (!grade.valid) return {...preview, reason: grade.reason ?? "This road cannot follow the ground safely.", blocked: grade.blocked,
-    detour: points.length <= 1 ? undefined : grade.reason?.includes("too steep") ? "slope" : "obstacle"};
+    detour: points.length <= 1 ? undefined : "obstacle"};
   if (!pieces.length) return {...preview, ...obstruction, reason: obstruction?.reason ?? "Extend the route to an empty tile."};
   if (cost <= state.money || cost === 0) return {...preview, valid: true};
   if (requireComplete || gradeCritical) return {...preview, reason: `Need $${cost.toLocaleString()} to build this route.`};

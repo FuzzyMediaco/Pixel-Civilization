@@ -32,6 +32,16 @@ export interface RoadTripNetwork {
   tiles: Set<string>;
   siteIds: Set<string>;
 }
+
+/** Sample both axles across tile seams. At a crest the underside clears the crown, and
+ * in a dip the wheels can bridge it. All distances and heights are world metres. */
+export function roadVehicleContact(reach: number, pavementAtOffset: (distance: number) => number) {
+  const front = pavementAtOffset(reach), rear = pavementAtOffset(-reach);
+  return {
+    height: Math.max(pavementAtOffset(0), (front + rear) / 2),
+    pitch: -Math.atan2(front - rear, 2 * reach),
+  };
+}
 interface RoadNode {
   gx: number;
   gz: number;
