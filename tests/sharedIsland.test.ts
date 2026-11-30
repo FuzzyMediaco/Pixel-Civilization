@@ -102,3 +102,27 @@ test("room delta updates terrain tiles and site order, leaving the prior snapsho
   assert.deepEqual(demolition.elements?.remove, [received.elements[0]!.id]);
   assert.deepEqual(applySharedPatch(received, demolition), shortened);
 });
+
+test("live room Sculpt uses the guarded solo gesture and restores it as one terrain edit", () => {
+  const island = sharedWorld("god");
+  const result = applySharedCommand(island, {
+    kind: "live-sculpt", tool: { kind: "raise", voxelRadius: 8, strength: 1, live: true },
+    dabs: Array.from({ length: 30 }, () => ({ path: [{ vx: 72, vz: 72 }], dt: 0.1 })),
+  });
+  assert.ok(Object.keys(result.state.infrastructure?.voxels ?? {}).length > 0);
+  assert.equal(result.state.infrastructure?.undo.length, 1);
+  assert.equal(result.undoKind, "terrain");
+  assert.equal(island.infrastructure, undefined);
+  const undone = applySharedCommand(result.state, { kind: "undo", scope: "terrain" });
+  assert.equal(Object.keys(undone.state.infrastructure?.voxels ?? {}).length, 0);
+  assert.equal(applySharedCommand(undone.state, { kind: "redo", scope: "terrain" }).state.infrastructure?.undo.length, 1);
+
+  const poor = sharedWorld("real");
+  poor.money = 4;
+  assert.throws(() => applySharedCommand(poor, {
+    kind: "live-sculpt", tool: { kind: "raise", voxelRadius: 8 },
+    dabs: [{ path: [{ vx: 72, vz: 72 }], dt: 0.3 }],
+  }), /money/i);
+  assert.equal(poor.money, 4);
+  assert.equal(poor.infrastructure, undefined);
+});

@@ -13,11 +13,12 @@ import { strokeRoadAxis } from "./roadCorridors";
 import { restyleGroup, type StyleChoice } from "./bulkStyle";
 import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
-  applyInfrastructureStroke, applyLandformPlacement, aqueductRunAt, migrateLegacyAqueducts, redoInfrastructure,
+  applyInfrastructureStroke, applyLandformPlacement, aqueductRunAt, beginSculpt, commitSculpt, dabSculpt, migrateLegacyAqueducts, redoInfrastructure,
   removeAqueductRun, shiftAqueductRun, styleAqueductRun, TOOL_STAGES, undoInfrastructure,
   type GridPoint, type InfrastructureTool,
 } from "./terrain";
 import { VOXELS_PER_TILE } from "./voxelCore";
+import { isLandKind } from "./sculptTools";
 import { readWorldFile } from "./worldTransfer";
 import type { SharedProjectCommand } from "./sharedProtocol";
 
@@ -187,6 +188,48 @@ export function sharedWorksTool(tool: InfrastructureTool): InfrastructureTool {
   return effective;
 }
 
+/** Replay one locally previewed gesture through the same restrictions, terrain and charging as solo play. */
+function applyLiveSculpt(state: GameState, command: Extract<SharedCommand, { kind: "live-sculpt" }>): SharedResult {
+  const tool = sharedWorksTool(command.tool);
+  if (!isLandKind(tool.kind)) throw Error("Choose a Sculpt tool for this gesture.");
+  const dabs = command.dabs;
+  if (!Array.isArray(dabs) || !dabs.length || dabs.length > 900) throw Error("Choose a shorter Sculpt gesture.");
+  let points = 0, work = 0;
+  for (const dab of dabs) {
+    if (!dab || !scalar(dab.dt, 0, 0.6) || !Array.isArray(dab.path) || !dab.path.length || dab.path.length > 128) {
+      throw Error("Invalid Sculpt gesture.");
+    }
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const point of dab.path) {
+      if (!point || !Number.isInteger(point.vx) || !Number.isInteger(point.vz) ||
+        !withinMap(Math.floor(point.vx / VOXELS_PER_TILE), Math.floor(point.vz / VOXELS_PER_TILE))) {
+        throw Error("Choose voxel columns inside the island map.");
+      }
+      minX = Math.min(minX, point.vx);
+      minZ = Math.min(minZ, point.vz);
+      maxX = Math.max(maxX, point.vx);
+      maxZ = Math.max(maxZ, point.vz);
+    }
+    const margin = 2 * (tool.voxelRadius ?? 16) + 32;
+    work += (maxX - minX + margin) * (maxZ - minZ + margin);
+    points += dab.path.length;
+    if (points > 4096 || work > 8_000_000 || maxX - minX > 512 || maxZ - minZ > 512) {
+      throw Error("Choose a shorter Sculpt gesture.");
+    }
+  }
+  const anchor = dabs[0].path[0];
+  const session = beginSculpt(state, tool, anchor.vx, anchor.vz);
+  if ("reason" in session) throw Error(session.reason);
+  for (const { path, dt } of dabs) {
+    dabSculpt(state, session, path, dt);
+    if (session.stopped) break;
+  }
+  const cost = commitSculpt(state, session);
+  if (cost < 0) throw Error(session.commitError ?? session.stopped ?? "The gesture did not change the ground.");
+  recomputeConnectivityAndMetrics(state);
+  return { state, label: "Sculpted " + tool.kind, undoable: true, undoKind: "terrain" };
+}
+
 function selection(state: GameState, ids: string[]) {
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_EDIT_GROUP ||
     !ids.every(id => typeof id === "string") || new Set(ids).size !== ids.length) throw Error("Choose a valid group.");
@@ -289,6 +332,7 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
   }
   if (state.gameOver) throw Error("This island has reached the end of its Survival run.");
   if (cmd.kind === "place") label = place(state, cmd, id);
+  else if (cmd.kind === "live-sculpt") return applyLiveSculpt(state, cmd);
   else if (cmd.kind === "sculpt" || cmd.kind === "works") {
     let tool: InfrastructureTool;
     if (cmd.kind === "works") tool = sharedWorksTool(cmd.tool);
