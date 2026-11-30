@@ -1,7 +1,7 @@
 import { usePeriodNames } from "./PeriodPicker";
 import { eraStageTreatment } from "../game/eraStage";
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowUpRight, Coins, Eye, FlaskConical, Hammer, HeartPulse, MapPin, Shield, TrainFront, Trophy, Users, Wallet, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Coins, Eye, FlaskConical, Hammer, HeartPulse, Layers, MapPin, Shield, TrainFront, Trophy, Users, Wallet, Wrench } from "lucide-react";
 import { ELEMENT_BY_ID, STAGES } from "../game/catalog";
 import { WEALTH_PROJECTS } from "../game/wealthProjects";
 import {
@@ -28,7 +28,7 @@ import { TransitContent, type TransitContentProps } from "./TransitSheet";
 import { BottomSheet, ListRow, type SheetHeight, type TabItem, Tabs } from "./ui";
 import "./reportControls.css";
 
-export type CityTab = "issues" | "people" | "money" | "goals" | "transit";
+export type CityTab = "issues" | "people" | "money" | "goals" | "layers" | "transit";
 
 const ECONOMY_REPORTS: TabItem<EconomyTab>[] = [
   { id: "population", label: economyTabTitles.population, icon: <Users size={18} aria-hidden="true" /> },
@@ -102,6 +102,7 @@ export function CitySheet({
   onShowLayer,
   onShowPanel,
   onMaintainAll,
+  layers,
   transitProps,
   height,
   onClose,
@@ -117,6 +118,7 @@ export function CitySheet({
   onShowLayer: (layer: HeatmapKind) => void;
   onShowPanel: (p: "transit" | "money" | "people") => void;
   onMaintainAll: () => void;
+  layers?: React.ReactNode;
   transitProps?: Omit<TransitContentProps, "state" | "mutate" | "selected" | "onFocus">;
   height: SheetHeight;
   onClose: () => void;
@@ -146,7 +148,6 @@ export function CitySheet({
   const moneySeries = history.slice(-30).map((h) => h.money);
   const wealthSeries = history.slice(-30).map((h) => h.wealth ?? h.money);
   const upcomingTier = wealthTiers().find((t) => t > peakWealth);
-  const transitLineCount = state.mobility?.lines.length ?? 0;
   const [report, setReport] = useState<EconomyTab>("population");
   const currentReport = report === "controls" && state.mode !== "god" ? "population" : report;
   const reports = state.mode === "god" ? ECONOMY_REPORTS : ECONOMY_REPORTS.slice(0, -1);
@@ -214,6 +215,13 @@ export function CitySheet({
       </button>
     ) : undefined;
 
+  const panel = {
+    role: "tabpanel",
+    id: "city-section-panel-" + tab,
+    "aria-labelledby": "city-section-tab-" + tab,
+    tabIndex: 0,
+  } as const;
+
   return (
     <BottomSheet
       id="sheet-city"
@@ -227,17 +235,20 @@ export function CitySheet({
         <div className="ui-sheet-dock">
           <Tabs
             label="City sections"
+            className="ui-city-tabs"
+            idPrefix="city-section"
             value={tab}
             onChange={value => {
               if (tab === "people") rememberReport();
               onTab(value);
             }}
             items={[
-              { id: "issues", label: "Issues", icon: <AlertTriangle size={13} />, badge: problems.length },
-              { id: "people", label: "People", icon: <Users size={13} /> },
-              { id: "money", label: "Money", icon: <Coins size={13} /> },
-              { id: "goals", label: "Goals", icon: <Trophy size={13} /> },
-              { id: "transit", label: "Transit", icon: <TrainFront size={13} />, badge: transitLineCount > 0 ? undefined : 0 },
+              { id: "issues", label: "Issues", icon: <AlertTriangle size={16} aria-hidden="true" />, badge: problems.length },
+              { id: "people", label: "People", icon: <Users size={16} aria-hidden="true" /> },
+              { id: "money", label: "Money", icon: <Coins size={16} aria-hidden="true" /> },
+              { id: "goals", label: "Goals", icon: <Trophy size={16} aria-hidden="true" /> },
+              { id: "layers", label: "Layers", icon: <Layers size={16} aria-hidden="true" /> },
+              { id: "transit", label: "Transit", icon: <TrainFront size={16} aria-hidden="true" /> },
             ]}
           />
           {tab === "people" && <Tabs label="People reports" idPrefix="people-report" iconOnly
@@ -246,7 +257,7 @@ export function CitySheet({
       }
     >
       {tab === "issues" && (
-        <div className="ui-city-section">
+        <div className="ui-city-section" {...panel}>
           <div className="ui-list">
             {limit && (
               <ListRow
@@ -345,19 +356,21 @@ export function CitySheet({
       )}
 
       {tab === "people" && (
-        <div className="ui-city-section" ref={reportBody} role="tabpanel" tabIndex={0}
-          id={"people-report-panel-" + currentReport} aria-labelledby={"people-report-tab-" + currentReport}>
-          <div className="ui-panel-card ui-people-card">
-            <h3>{economyTabTitles[currentReport]}</h3>
-            <CityEconomyPanel state={state} mutate={mutate} selected={selected} onFocus={onFocus}
-              activePanel={currentReport} onPanelChange={selectReport}
-              onFix={onFix} onShowLayer={onShowLayer} />
+        <div {...panel} tabIndex={undefined}>
+          <div className="ui-city-section" ref={reportBody} role="tabpanel" tabIndex={0}
+            id={"people-report-panel-" + currentReport} aria-labelledby={"people-report-tab-" + currentReport}>
+            <div className="ui-panel-card ui-people-card">
+              <h3>{economyTabTitles[currentReport]}</h3>
+              <CityEconomyPanel state={state} mutate={mutate} selected={selected} onFocus={onFocus}
+                activePanel={currentReport} onPanelChange={selectReport}
+                onFix={onFix} onShowLayer={onShowLayer} />
+            </div>
           </div>
         </div>
       )}
 
       {tab === "money" && (
-        <div className="ui-city-section">
+        <div className="ui-city-section" {...panel}>
           {/* Primary Money Hero: clearly separates Spendable Cash, City Wealth (Unlocks), and Net Cash Flow */}
           <div className="ui-kpi-strip" role="group" aria-label="City finances summary">
             <div className="ui-kpi-card">
@@ -510,7 +523,7 @@ export function CitySheet({
       )}
 
       {tab === "goals" && (
-        <div className="ui-city-section">
+        <div className="ui-city-section" {...panel}>
           {state.mode === "god" ? (
             <div className="ui-panel-card">
               <div className="ui-card-head">
@@ -576,14 +589,18 @@ export function CitySheet({
         </div>
       )}
 
-      {tab === "transit" && transitProps && (
-        <TransitContent
-          state={state}
-          mutate={mutate}
-          selected={selected}
-          onFocus={onFocus}
-          {...transitProps}
-        />
+      {tab === "layers" && <div className="ui-city-section" {...panel}>{layers}</div>}
+
+      {tab === "transit" && (
+        <div {...panel}>
+          {transitProps && <TransitContent
+            state={state}
+            mutate={mutate}
+            selected={selected}
+            onFocus={onFocus}
+            {...transitProps}
+          />}
+        </div>
       )}
     </BottomSheet>
   );

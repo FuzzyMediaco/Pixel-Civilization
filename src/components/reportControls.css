@@ -195,3 +195,43 @@
   font-size: var(--ui-t-xs);
   line-height: 1.35;
 }
+
+#sheet-city .ui-city-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+
+#sheet-city .ui-tabs.ui-city-tabs button {
+  position: relative;
+  flex-direction: column;
+  min-height: var(--ui-tap) !important;
+  height: auto;
+  gap: 3px;
+  padding: 3px 0;
+  font-size: var(--ui-t-xs);
+}
+
+#sheet-city .ui-tabs.ui-city-tabs button svg {
+  display: block;
+  flex: none;
+}
+
+#sheet-city .ui-city-tabs button:has(.ui-tab-badge) svg { margin-inline-end: 14px; }
+
+#sheet-city .ui-city-tabs .ui-tab-badge {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 2px;
+}
+
+@media (min-width: 560px) {
+  #sheet-city .ui-tabs.ui-city-tabs button {
+    flex-direction: row;
+    gap: 4px;
+    font-size: var(--ui-t-sm);
+  }
+
+  #sheet-city .ui-city-tabs button:has(.ui-tab-badge) svg { margin-inline-end: 0; }
+  #sheet-city .ui-city-tabs .ui-tab-badge { position: static; }
+}
