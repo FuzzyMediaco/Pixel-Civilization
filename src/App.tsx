@@ -1635,7 +1635,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           return;
         }
         if(ui.pendingRoadStroke) {setPendingRoadStroke(null);return;}
-        if(ui.pendingWorks || ui.dispatchTarget) {setPendingWorks(null);setDispatchTarget(undefined);return;}
+        if(ui.pendingWorks || ui.dispatchTarget) {
+          if (ui.pendingWorks?.tool.kind==="aqueduct" && sharedRef.current?.pending) return;
+          setPendingWorks(null);setDispatchTarget(undefined);return;
+        }
         if(brushRef.current.movingGroupIds){setBrush(idleBrush);return;}
         if(ui.bulkSelectMode) {setBulkSelectMode(false);setSelectedIds([]);return;}
         if(ui.worksTool){setWorksTool(null);return;}
@@ -1648,6 +1651,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         }
         if(ui.inspectorDetailOpen){setInspectorDetailOpen(false);return;}
         rendererRef.current?.followService();
+        setAqueductSelection(null);
         setSelectedIds([]);
         setDeletedAnchor(null);
         setSelectionUndo(null);

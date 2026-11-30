@@ -164,7 +164,7 @@ export function AqueductLevelField({ value, onChange, costs, perTile, adjacentOn
         {LEVELS.map(level => {
           const locked = adjacentOnly && value !== null && Math.abs(value - level) > 1;
           const cost = costs?.[level - 1];
-          const price = locked || cost === undefined || !Number.isFinite(cost) ? ""
+          const price = locked || cost === undefined || cost <= 0 || !Number.isFinite(cost) ? ""
             : " · " + currency(cost) + (perTile ? "/tile" : "");
           return <option key={level} value={level} disabled={locked}>Lv {level}{price}</option>;
         })}
@@ -235,6 +235,7 @@ export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, op
   passage?: readonly string[];
   saving?: boolean;
 }) {
+  const [showFinish, setShowFinish] = useState(false);
   const dry = preview.total > 0 && preview.flowingTiles === 0;
   const blocked = !preview.valid;
   const message = blocked ? preview.reason : preview.note || (dry ? "Water will flow once a source can feed this route." : undefined);
@@ -253,11 +254,20 @@ export function AqueductConfirmation({ preview, onApply, onCancel, onOptions, op
         {message && <p className={"ui-aq-message" + (blocked ? " is-bad" : dry ? " is-warn" : "")} role={blocked ? "alert" : "status"}>{message}</p>}
         {passage?.map((notice, index) => <p className="ui-aq-message" key={index}>{notice}</p>)}
         {options && onOptions && (
-          <div className="ui-aq-fields">
-            <AqueductGradeField height={options.height} onChange={height => onOptions({ height })} disabled={saving} />
-            <AqueductLevelField value={options.upgradeLevel ?? 1} onChange={upgradeLevel => onOptions({ upgradeLevel })}
-              costs={preview.levelCosts} disabled={saving || !preview.levelCosts} />
-          </div>
+          <>
+            <div className="ui-aq-fields">
+              <AqueductGradeField height={options.height} onChange={height => onOptions({ height })} disabled={saving} />
+              <AqueductLevelField value={options.upgradeLevel ?? 1} onChange={upgradeLevel => onOptions({ upgradeLevel })}
+                costs={preview.levelCosts} disabled={saving || !preview.levelCosts} />
+            </div>
+            <Button label="Stone & outlet" icon={<Settings2 size={16} aria-hidden="true" />} disabled={saving}
+              aria-expanded={showFinish} aria-controls={showFinish ? "aq-review-finish" : undefined}
+              onClick={() => setShowFinish(value => !value)} />
+            {showFinish && <div className="ui-aq-stack" id="aq-review-finish">
+              <AqueductStones value={options.style ?? 0} onChange={style => onOptions({ style })} disabled={saving} />
+              <AqueductOutletField value={options.outlet} onChange={outlet => onOptions({ outlet })} disabled={saving} />
+            </div>}
+          </>
         )}
       </div>
       <footer className="ui-aq-actions">
