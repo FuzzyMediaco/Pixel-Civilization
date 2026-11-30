@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
-import { Box, LoaderCircle, RefreshCw, RotateCw } from "lucide-react";
+import { Box, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "./ui";
 import "./GraphicsRecovery.css";
 
@@ -11,11 +11,10 @@ const COPY: Record<GraphicsRecoveryPhase, { title: string; detail: string }> = {
   failed: { title: "3D graphics unavailable", detail: "Reload the game to try starting 3D again." },
 };
 
-export function GraphicsRecovery({ phase, detail, onReload, onRetry, reloading, reloadDisabled }: {
+export function GraphicsRecovery({ phase, detail, onReload, reloading, reloadDisabled }: {
   phase: GraphicsRecoveryPhase;
   detail?: string;
   onReload: () => void;
-  onRetry?: () => void;
   reloading?: boolean;
   reloadDisabled?: boolean;
 }) {
@@ -54,7 +53,6 @@ export function GraphicsRecovery({ phase, detail, onReload, onRetry, reloading, 
           <div className="ui-graphics-recovery-actions">
             <Button label={reloading ? "Saving before reload…" : "Reload game"} icon={<RefreshCw size={17} aria-hidden="true" />}
               variant="primary" data-reload-graphics disabled={reloading || reloadDisabled} onClick={onReload} />
-            {onRetry && <Button label="Retry 3D" icon={<RotateCw size={17} aria-hidden="true" />} disabled={reloading} onClick={onRetry} />}
           </div>
         )}
       </div>
