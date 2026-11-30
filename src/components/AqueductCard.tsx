@@ -7,8 +7,6 @@ import {
 } from "./AqueductPlacement";
 import { Button, ConfirmDialog, IconButton, Tabs, type TabItem } from "./ui";
 
-export { AQUEDUCT_STONES } from "./AqueductPlacement";
-
 export type AqueductScope = "segment" | "section" | "network";
 
 export interface AqueductEndpoint {

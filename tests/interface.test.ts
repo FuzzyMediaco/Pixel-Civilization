@@ -11,6 +11,7 @@ test("engineering forms expose the measurements and actions that apply to the ch
   function panel(tool: InfrastructureTool) {
     return renderToStaticMarkup(createElement(InfrastructurePanel, {
       state, tool, mutate() {}, onToolChange() {}, onPreview() {}, onClose() {}, onUseMap() {},
+      canEdit: true, canUndo: false, onUndo() {}, onFacilityEdit() {},
     }));
   }
   const bridge = panel({kind:"bridge",shape:"lift",height:2});

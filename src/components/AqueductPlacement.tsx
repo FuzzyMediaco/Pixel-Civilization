@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Check, CircleHelp, Droplets, Flag, Landmark, LocateFixed, Settings2, Waves, X } from "lucide-react";
 import type { InfrastructureTool } from "../game/terrain";
+import { AQUEDUCT_STONES } from "../game/aqueductArt";
 import { Button, IconButton, Tag } from "./ui";
 
 export type AqueductLevel = 1 | 2 | 3 | 4 | 5;
@@ -26,13 +27,6 @@ export interface AqueductDraftView {
   destination?: string;
   levelCosts?: readonly number[];
 }
-
-export const AQUEDUCT_STONES = [
-  { id: 0, label: "Limestone", hex: "#d9c292" },
-  { id: 1, label: "Granite", hex: "#8a8a8d" },
-  { id: 2, label: "Sandstone", hex: "#bb966e" },
-  { id: 3, label: "Mossy stone", hex: "#8e9278" },
-] as const;
 
 const GRADES = [
   { label: "Auto grade", rise: undefined },

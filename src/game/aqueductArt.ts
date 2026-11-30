@@ -8,6 +8,10 @@ const finishes = [
   [0x939781, 0x657660, 0x517447], // weathered stone and climbing moss
 ] as const;
 
+export const AQUEDUCT_STONES = ["Limestone", "Granite", "Sandstone", "Mossy stone"].map((label, id) => ({
+  id, label, hex: "#" + finishes[id][0].toString(16).padStart(6, "0"),
+}));
+
 function mixStone(a: number, b: number, weight: number) {
   let rgb = 0;
   for (const shift of [16, 8, 0]) {

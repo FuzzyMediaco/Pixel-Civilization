@@ -45,7 +45,7 @@ import {
 import { VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, worldToVoxel } from "../game/voxelTerrain";
 import { TILE_SIZE } from "../game/voxelCore";
 import { worksToolFor } from "../game/sculptTools";
-import { AQUEDUCT_STONES } from "./AqueductPlacement";
+import { AQUEDUCT_STONES } from "../game/aqueductArt";
 
 type Props = {
   state: GameState;
