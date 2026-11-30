@@ -12,7 +12,7 @@ import { maskOceanFragment } from "./oceanColumnMask";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
 import { getTravelNetwork, travelSignature, type TravelNetwork } from "./travelNetwork";
-import { advanceCarSegment, departureInterval, getRoadTripNetwork, roadTripPoints, trafficFleetTarget, type RoadTrip, type RoadTripNetwork, type TripPoint } from "./roadTraffic";
+import { advanceCarSegment, departureInterval, getRoadTripNetwork, roadTripPoints, roadVehicleContact, trafficFleetTarget, type RoadTrip, type RoadTripNetwork, type TripPoint } from "./roadTraffic";
 import { FarmActivityVisuals } from "./farmActivity";
 import { ChimneyPlumes, type ChimneyOutlet } from "./chimneyPlumes";
 import { visualFootprint } from "./mobility";
@@ -709,7 +709,7 @@ export class PixelWorldRenderer {
     this.scene.matrixAutoUpdate = false;
     this.placedGroup.matrixAutoUpdate = false;
     this.farmActivity = new FarmActivityVisuals(this.scene, () => this.camera);
-    this.mobilityVisuals = new MobilityVisuals(this.scene, getVehicleGeometry);
+    this.mobilityVisuals = new MobilityVisuals(this.scene, getVehicleGeometry, (x, z, heading, reach) => this.gradedRide(x, z, heading, reach));
     this.scene.background = new THREE.Color(0xc2e9ff);
     this.scene.fog = new THREE.FogExp2(0xd7f0ff, 0.0021);
 
@@ -2658,9 +2658,11 @@ export class PixelWorldRenderer {
       const kind = military && id % 3 === 0 ? "military_truck" : kinds[id % kinds.length];
       const mesh = new THREE.Mesh(getVehicleGeometry(kind, id % 8, this.appearanceEra), getPixelVoxelMaterial());
       mesh.castShadow = !this.isSoftwareGl;
-      mesh.position.set(x, this.streetHeight(x, z, !!gate.dx) + VOXEL_SIZE + 0.02, z);
       mesh.rotation.order = "YXZ";
       mesh.rotation.y = Math.atan2(points[1].x - points[0].x, points[1].z - points[0].z);
+      const ride = this.gradedRide(x, z, mesh.rotation.y);
+      mesh.position.set(x, (ride?.height ?? this.streetHeight(x, z, !!gate.dx) + VOXEL_SIZE) + 0.02, z);
+      mesh.rotation.x = ride?.pitch ?? 0;
       this.trafficGroup.add(mesh);
       this.trafficAgents.push({
         id,
@@ -2741,16 +2743,13 @@ export class PixelWorldRenderer {
       car.velocity = movement.velocity;
       const wx = (a.x + dx * car.progress) * TILE_SIZE,
         wz = (a.z + dz * car.progress) * TILE_SIZE;
-      const deck = this.streetHeight(wx, wz, Math.abs(dx) > Math.abs(dz));
-      car.mesh.position.set(wx, deck + VOXEL_SIZE + 0.02, wz);
       const angle = Math.atan2(dx, dz) - car.mesh.rotation.y;
       const turn = Math.min(1, dt * 12);
       car.mesh.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * turn;
-      const [gx, gz] = worldToGrid(wx, wz);
-      const street = this.streets.get(tileKey(gx, gz));
-      const pitch = street?.grade
-        ? this.streetPitch(street.grade, street.corridor, street.roadAprons, gx, gz, wx, wz, dx / length, dz / length) : 0;
-      car.mesh.rotation.x += (pitch - car.mesh.rotation.x) * turn;
+      const ride = this.gradedRide(wx, wz, car.mesh.rotation.y);
+      const deck = ride?.height ?? this.streetHeight(wx, wz, Math.abs(dx) > Math.abs(dz)) + VOXEL_SIZE;
+      car.mesh.position.set(wx, deck + 0.02, wz);
+      car.mesh.rotation.x = ride?.pitch ?? 0;
       if (car.progress >= 1 - 0.00001) {
         car.segment++;
         car.progress = 0;
@@ -2758,13 +2757,23 @@ export class PixelWorldRenderer {
     }
   }
 
-  private streetPitch(grade: RoadGrade, corridor: CorridorArt | undefined, aprons: readonly DrivewayApron[] | undefined,
-    gx: number, gz: number, wx: number, wz: number, dx: number, dz: number): number {
-    const x = wx - (gx + .5) * TILE_SIZE, z = wz - (gz + .5) * TILE_SIZE;
-    const reach = .32;
-    const front = sampleGradedPavement(grade, x + dx * reach, z + dz * reach, corridor, aprons);
-    const back = sampleGradedPavement(grade, x - dx * reach, z - dz * reach, corridor, aprons);
-    return -Math.atan2(front - back, reach * 2);
+  private gradedRide(wx: number, wz: number, heading: number, reach = .32) {
+    const [gx, gz] = worldToGrid(wx, wz);
+    const street = this.streets.get(tileKey(gx, gz));
+    const alongX = wx - (gx + .5) * TILE_SIZE, alongZ = wz - (gz + .5) * TILE_SIZE;
+    if (!street?.grade && Math.max(Math.abs(alongX), Math.abs(alongZ)) < TILE_SIZE / 2 - reach) return;
+    const dx = Math.sin(heading), dz = Math.cos(heading), eastWest = Math.abs(dx) > Math.abs(dz);
+    const axleTile = (offset: number) => tileKey(...worldToGrid(wx + dx * offset, wz + dz * offset));
+    if (!street?.grade && !this.streets.get(axleTile(reach))?.grade && !this.streets.get(axleTile(-reach))?.grade) return;
+    return roadVehicleContact(reach, offset => {
+      const key = axleTile(offset);
+      if (!this.streets.has(key)) {
+        const lot = this.renderLayout.occupancy.get(key);
+        const parcel = lot && this.renderLayout.parcels.get(lot.id);
+        if (parcel) return parcel.baseY + VOXEL_SIZE;
+      }
+      return this.streetHeight(wx + dx * offset, wz + dz * offset, eastWest) + VOXEL_SIZE;
+    });
   }
 
   public advanceStreetTraffic(seconds: number): void {
@@ -3784,7 +3793,6 @@ export class PixelWorldRenderer {
       if(!pose && vis.copOfficer)vis.copOfficer.root.visible=false;
       if (vis.copCar && pose) {
         const cx=pose.gx*TILE_SIZE,cz=pose.gz*TILE_SIZE, {dx,dz}=pose;
-        vis.copCar.position.set(cx,pose.height+.025,cz);
         if (Math.hypot(dx, dz) > 0.01) {
           const targetCopAngle = Math.atan2(dx, dz);
           const diff = Math.atan2(
@@ -3792,8 +3800,12 @@ export class PixelWorldRenderer {
             Math.cos(targetCopAngle - vis.copAngle),
           );
           vis.copAngle += diff * Math.min(1, dt * 12);
+          vis.copCar.rotation.order = "YXZ";
           vis.copCar.rotation.y = vis.copAngle;
         }
+        const ride = this.gradedRide(cx, cz, vis.copAngle);
+        vis.copCar.position.set(cx, (ride?.height ?? pose.height) + .025, cz);
+        vis.copCar.rotation.x = ride?.pitch ?? 0;
 
         // Flash red & blue police sirens and activate headlights!
         const flash = Math.floor(elapsed * 10) % 2 === 0;

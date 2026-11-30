@@ -3,7 +3,7 @@ import { railSpanAllows } from "./bridgeWorks";
 import { GRID_SIZE, cellIndex, cellFromIndex, withinMap } from "./mapBounds";
 import { roadSiteAccess, parcelAccessSteps, PARCEL_SIDES, type AccessStep } from "./parcelEdges";
 import { ELEMENT_BY_ID } from "./catalog";
-import { roadConnectionOpen, roadGradeSeamOpen, buildWaterNavigation } from "./terrain";
+import { roadConnectionOpen, buildWaterNavigation } from "./terrain";
 import {
   buildOccupancyMap,
   getNetworkConnMask,
@@ -395,7 +395,7 @@ export class TravelNetwork {
             el = this.occupancy.get(nx + "," + nz);
           if (!el) continue;
           if (ELEMENT_BY_ID[el.defId]?.isRoadNetwork) {
-            if (roadGradeSeamOpen(this.state, x, z, dx, dz, this.occupancy)) addStreet(nx, nz, steps + 1);
+            if (roadConnectionOpen(this.state, x, z, dx, dz, this.occupancy)) addStreet(nx, nz, steps + 1);
           } else if (!reached.has(el.id) && this.access(el).some((e) => e.gx === x && e.gz === z)) addSite(el, steps + 1);
         }
       }
