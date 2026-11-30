@@ -128,6 +128,7 @@ export function SculptBar({
                   const stage = sculptLockStage(state, kind, { ...brush, size: s.id });
                   if (stage) { onNotice("Larger brushes unlock at Stage " + stage, true); return; }
                   onBrush({ size: s.id });
+                  if (s.id === "xl") onNotice("Zoom out to see the full 32 m brush.");
                 }}>
                 {s.id === "fine" ? "XS" : s.label}
               </button>

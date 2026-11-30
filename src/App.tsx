@@ -490,6 +490,7 @@ export const App: React.FC = () => {
     setMapBuildingPulse(undefined);
     const world = rendererRef.current;
     if (!world) return;
+    world.cancelSculptGesture();
     const restored = world.restoreCameraView(state.cameraView);
     if (!restored) {
       const example = EXAMPLE_WORLDS.find(w => w.id === state.exampleWorldId);

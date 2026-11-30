@@ -68,3 +68,6 @@ for (const [id, sc] of Object.entries(S)) {
   await t.browser.close();
 }
 fs.writeFileSync(`${OUT}/report${only ? "-" + only : ""}.json`, JSON.stringify(report, null, 1));
+if (!Object.keys(report).length || Object.values(report).some(result => result.err || result.errs.length || !result.undo)) {
+  process.exitCode = 1;
+}

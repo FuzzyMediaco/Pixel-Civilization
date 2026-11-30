@@ -23,6 +23,9 @@ export async function startScene({ port = 4303, at = [-12, 0], dist = 110, query
       if (label === "Strength " + strength) break;
       await t.press(/^Strength /);
     }
+    if (strength && await t.page.getByRole("button", { name: "Strength " + strength, exact: true }).count() !== 1) {
+      throw new Error("Could not set Strength " + strength);
+    }
     if (material) await t.press(new RegExp(`^${material}$`));
     if (depth) await t.press(new RegExp(`^${depth}$`));
   };
@@ -38,7 +41,7 @@ export async function startScene({ port = 4303, at = [-12, 0], dist = 110, query
   t.finish = async (path, view) => {
     await t.page.waitForTimeout(600);
     await t.shot(path.replace(".png", "-ui.png"));
-    await t.press(/^Done sculpting$/).catch(() => {});
+    await t.press(/^Done sculpting$/);
     if (view) await t.ev((v) => { const w = window.__pixelWorld, cur = w.getCameraView(); const { look, ...rest } = v; w.restoreCameraView({ ...cur, ...rest, ...(look ? { target: [(look[0] + 0.5) * 0.25, look[2] ?? 0, (look[1] + 0.5) * 0.25] } : {}) }); }, view);
     await t.page.waitForTimeout(1800);
     await t.shot(path);

@@ -3,8 +3,17 @@ import { createRequire } from "module";
 const require = createRequire(process.cwd() + "/package.json");
 const { chromium } = require("playwright");
 export async function open({ W = 390, H = 844, port = 4303, query = "godtest", touch = true } = {}) {
-  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ["--enable-unsafe-swiftshader"] });
+  try {
+    return await openScene(browser, { W, H, port, query, touch });
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+}
+
+async function openScene(browser, { W, H, port, query, touch }) {
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: Number(process.env.SCULPT_CHECK_DPR ?? 2), hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
   const errs = [];
   page.on("pageerror", (e) => errs.push("pageerror: " + e.message));
