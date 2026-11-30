@@ -4,9 +4,9 @@ import { Group } from "three";
 import "../src/game/designs/index";
 import { ELEMENT_BY_ID, getStandardFootprintForLevel } from "../src/game/catalog";
 import { getRoadTripNetwork, roadTripPoints, trafficFleetTarget } from "../src/game/roadTraffic";
+import { RenderLayout } from "../src/game/renderLayout";
 import {
   createInitialGameState,
-  buildOccupancyMap,
   recomputeConnectivityAndMetrics,
   type GameState,
   type PlacedElement,
@@ -53,10 +53,11 @@ function street(end: number) {
 }
 // Exercise the actual scene actors and road geometry without opening a WebGL window in CI.
 function trafficView(s: GameState) {
+  const layout = new RenderLayout();
   const view = Object.assign(Object.create(PixelWorldRenderer.prototype), {
     gameState: s,
     trafficGroup: new Group(),
-    renderLayout: { occupancy: buildOccupancyMap(s.elements) },
+    renderLayout: layout,
     trafficAgents: [],
     streets: new Map(),
     carClock: 0,
@@ -70,6 +71,12 @@ function trafficView(s: GameState) {
     refreshNetworkCache: () => void;
     stepAmbientCars: (dt: number) => void;
     ambientCarTrips: PixelWorldRenderer["ambientCarTrips"];
+  };
+  const rebuildStreets = view.refreshNetworkCache.bind(view);
+  view.refreshNetworkCache = () => {
+    layout.update(view.gameState, (_def, x, z) =>
+      getTerrainCell(view.gameState, Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)).elevation);
+    rebuildStreets();
   };
   view.refreshNetworkCache();
   return view;
