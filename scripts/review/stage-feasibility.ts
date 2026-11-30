@@ -1,32 +1,61 @@
-// Analytic: for each stage threshold, cheapest-per-dollar L-n buildings that satisfy the pop-cap supply rules.
-import { ELEMENTS, STAGES, getStandardFootprintForLevel, getUpgradeCost, type CivElementDef } from "../../src/game/catalog";
-import { upkeepFor } from "../../src/game/cityDynamics";
-const L = Number(process.argv[2] ?? 5);
-const sortBy = process.argv[3] ?? "cost"; // or "tiles"
-const cost = (d: CivElementDef) => { let c = d.cost; for (let l = 1; l < L; l++) c += getUpgradeCost(d, l); return c; };
-const tiles = (d: CivElementDef) => { const [a, b] = getStandardFootprintForLevel(d, L); return a * b; };
-const mult = 2 ** (L - 1);
-const needs: Record<string, { per: number; val: (d: CivElementDef) => number }> = {
-  housing: { per: 1 / 21 / 1.2, val: d => d.category === "housing" ? (d.popBase ?? 0) * mult : 0 },
-  waste: { per: 0.28, val: d => Math.max(0, d.waste ?? 0) * mult },
-  food_retail: { per: 0.28, val: d => d.id === "grocery_store" || d.archetype === "restaurant_bar" ? (d.food ?? 24) * 1.45 * 2.25 ** (L - 1) : 0 },
-  jobs: { per: 0.54, val: d => Math.max(0, d.jobs ?? 0) * mult },
-  education: { per: 0.26, val: d => Math.max(0, d.education ?? 0) * mult },
-  recreation: { per: 0.24, val: d => Math.max(0, d.recreation ?? 0) * mult },
-  government: { per: 0.30, val: d => Math.max(0, d.government ?? 0) * mult },
-};
-for (const s of STAGES.filter(s => [2, 3, 5, 8, 10, 13, 16, 20].includes(s.stage))) {
-  const P = s.minPop;
-  const avail = ELEMENTS.filter(d => d.stage <= s.stage && !d.isNetwork && !d.wealthThreshold);
-  let totCost = 0, totTiles = 0, totUpk = 0; const parts: string[] = [];
-  for (const [k, n] of Object.entries(needs)) {
-    if (k === "government" && s.stage < 3) continue;
-    const metric = (d: CivElementDef, v: number) => sortBy === "tiles" ? v / tiles(d) : v / cost(d);
-    const best = avail.map(d => ({ d, v: n.val(d) })).filter(x => x.v > 0).sort((a, b) => metric(b.d, b.v) - metric(a.d, a.v))[0];
-    if (!best) { parts.push(k + ":NONE"); continue; }
-    const count = Math.ceil(P * n.per / best.v);
-    totCost += count * cost(best.d); totTiles += count * tiles(best.d); totUpk += count * upkeepFor(best.d, L) * 0.06;
-    parts.push(`${k}:${count}x${best.d.id}`);
+// Approximate fully upgraded lots needed before each population milestone.
+// Usage: node --import tsx scripts/review/stage-feasibility.ts [level] [cost|tiles] [mode]
+import {
+  ELEMENTS, STAGES, getMaxElementLevel, getStandardFootprintForLevel, getUpgradeCost,
+  isRealModeChristmas, type CivElementDef, type GameMode,
+} from "../../src/game/catalog";
+import { elementLevelStats } from "../../src/game/cityDynamics";
+import { CITY_MILESTONE, legacyTierForPopulation, populationThreshold } from "../../src/game/progression";
+import { perCapitaDemandScale } from "../../src/game/simulation";
+
+const requestedLevel = Number(process.argv[2] ?? 5);
+const sortBy = process.argv[3] ?? "tiles";
+const mode = (process.argv[4] ?? "real") as GameMode;
+if (!Number.isInteger(requestedLevel) || requestedLevel < 1 ||
+    !["cost", "tiles"].includes(sortBy) ||
+    !["god", "real", "survival", "idle", "manager"].includes(mode)) {
+  throw Error("Use an integer level, cost or tiles, and a valid game mode.");
+}
+
+function record(def: CivElementDef) {
+  const level = Math.min(requestedLevel, getMaxElementLevel(def.id));
+  const [width, height] = getStandardFootprintForLevel(def, level);
+  let cost = def.cost;
+  for (let current = 1; current < level; current++) cost += getUpgradeCost(def, current);
+  return { def, cost, tiles: width * height, stats: elementLevelStats(def, level) };
+}
+
+const entries = ELEMENTS.filter(def => !def.isNetwork && !def.wealthThreshold).map(record);
+for (const stage of STAGES.slice(1)) {
+  const pop = populationThreshold(stage.minPop, mode);
+  const tier = legacyTierForPopulation(pop, mode);
+  const perCapita = perCapitaDemandScale(tier);
+  const canBuild = entries.filter(({ def }) => def.stage < stage.stage || isRealModeChristmas(def, mode));
+  const demands = {
+    population: pop / (mode === "god" ? 31 : 21),
+    jobs: pop * 0.5,
+    food: (pop / 5) * perCapita * (mode === "survival" ? 1.6 : 1.4),
+    waste: (pop / 5) * perCapita * 0.8,
+    water: pop * perCapita / 30,
+    power: pop * perCapita / 35,
+    education: (pop / 5) * perCapita * 1.3,
+    recreation: (pop / 5) * perCapita * 1.2,
+    government: tier >= CITY_MILESTONE.civicServices ? (pop / 5) * perCapita * 1.5 : 0,
+  } as const;
+  let totalCost = 0;
+  let totalTiles = 0;
+  const selections: string[] = [];
+  for (const key of Object.keys(demands) as (keyof typeof demands)[]) {
+    const demand = demands[key];
+    if (!demand) continue;
+    const best = canBuild
+      .filter(entry => entry.stats[key] > 0)
+      .sort((a, b) => b.stats[key] / Math.max(1, b[sortBy]) - a.stats[key] / Math.max(1, a[sortBy]))[0];
+    if (!best) { selections.push(key + ": unavailable"); continue; }
+    const count = Math.ceil(demand / best.stats[key]);
+    totalCost += count * best.cost;
+    totalTiles += count * best.tiles;
+    selections.push(`${key}: ${count} × ${best.def.name}`);
   }
-  console.log(`S${s.stage} pop ${P}: L${L} cost ${Math.round(totCost)} tiles ${totTiles} upkeep/s ${totUpk.toFixed(0)}  ${parts.join(" ")}`);
+  console.log(`Stage ${stage.stage} · ${pop} residents · $${Math.round(totalCost)} · ${totalTiles} tiles · ${selections.join(", ")}`);
 }

@@ -1,5 +1,6 @@
+import { CITY_MILESTONE } from "./progression";
 import { ELEMENT_BY_ID, ELEMENTS, getMaxElementLevel, getStandardFootprintForLevel, STAGES, type CivElementDef } from "./catalog";
-import { AUTHORITY_BUILDINGS, buildingCharges, transfer } from "./cityEconomy";
+import { cityMilestoneTier, AUTHORITY_BUILDINGS, buildingCharges, transfer } from "./cityEconomy";
 import { cellFromIndex, cellIndex, GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 import {
   buildingLockReason, buildOccupancyMap, checkPlacementValid, makeElementId,
@@ -9,7 +10,7 @@ import {
 import { settleStreetFacing } from "./streetFacing";
 import { VEHICLE_ROADS } from "./roadStandards";
 import { addLine, eligibleDepots, eligibleStops } from "./mobility";
-import { applyInfrastructureStroke, applyLandformPlacement, freshWaterFactor, getTerrainCell, requiredToolStage } from "./terrain";
+import { applyInfrastructureStroke, applyLandformPlacement, freshWaterFactor, getTerrainCell, toolStageAccess } from "./terrain";
 
 export type LayoutStyle = "grid" | "ring" | "avenue" | "coastal_spine";
 
@@ -157,8 +158,8 @@ function buildRoad(state: GameState, site: Survey, points: Point[], profile: Aut
     const through = axis === "x"
       ? (z - profile.originZ) % (3 * profile.blockH) === 0
       : (x - profile.originX) % (3 * profile.blockW) === 0;
-    const wide = through && arterial && points.length >= 5 && previous && state.highestStageReached >= 9;
-    const preferred = wide && state.highestStageReached >= 15 && turn % 3 === 0 ? "freeways"
+    const wide = through && arterial && points.length >= 5 && previous && cityMilestoneTier(state) >= 9;
+    const preferred = wide && cityMilestoneTier(state) >= 15 && turn % 3 === 0 ? "freeways"
       : wide ? "highways" : arterial ? "two_lane_roads" : "pretty_roads";
     const options = (turn + profile.seed) % 4 === 0 ? ["roads"] : [preferred,"roads"];
     const plan = options.map(id => planConstruction(state,ELEMENT_BY_ID[id],x,z,1,0,false,axis,site.occupancy))
@@ -333,13 +334,13 @@ function openDistrict(state:GameState, site:Survey, profile:AutoCivProfile, turn
 function connectIsland(state: GameState, site: Survey, profile: AutoCivProfile, turn: number): AutoStepOutcome {
   const arch = {kind: "bridge", shape: "arch", height: 2} as const;
   const suspension = {kind: "bridge", shape: "suspension", height: 2} as const;
-  if (state.highestStageReached < requiredToolStage(arch)) return idle("Bridge engineering is still locked");
+  if (toolStageAccess(state, arch)) return idle("Bridge engineering is still locked");
 
   const {land, crossings} = crossingSurvey(state);
   const served = new Set(site.roads.map(r => land[cellIndex(r.gx, r.gz)]).filter(Boolean));
   const candidates = crossings.flatMap(({a,b,first,second,length}) => {
     if (served.has(first) === served.has(second)) return [];
-    if (length > 24 && state.highestStageReached < requiredToolStage(suspension)) return [];
+    if (length > 24 && toolStageAccess(state, suspension)) return [];
     let start = a, end = b;
     if (served.has(second)) [start,end] = [b,a];
     const dx = Math.sign(end[0]-start[0]), dz = Math.sign(end[1]-start[1]);
@@ -396,12 +397,12 @@ function needs(state: GameState, site: Survey, turn: number): Need[] {
     {label:"Local jobs", weight: 13*deficit(m.jobsAvailable,m.jobsNeeded*1.12), output:d=>d.jobs??0},
     {label:"Schools", weight: 4*deficit(m.educationSupply,m.educationDemand), output:d=>d.education??0},
     {label:"Parks and culture", weight: 4*deficit(m.recreationSupply,m.recreationDemand), output:d=>d.recreation??0},
-    {label:"Public services", weight: 5*deficit(m.govSupply,m.govDemand) + (state.highestStageReached >= 3 && missing(d=>AUTHORITY_BUILDINGS.has(d.id)) ? 8 : 0), output:d=>AUTHORITY_BUILDINGS.has(d.id) ? d.government??1 : 0},
-    {label:"Fire and rescue", weight: state.elements.some(e => (ELEMENT_BY_ID[e.defId]?.fireRadius??0)>0) ? Math.min(5,m.burningCount*2) : state.highestStageReached >= 4 ? 5 : 0, output:d=>d.fireRadius??0},
+    {label:"Public services", weight: 5*deficit(m.govSupply,m.govDemand) + (cityMilestoneTier(state) >= CITY_MILESTONE.civicServices && missing(d=>AUTHORITY_BUILDINGS.has(d.id)) ? 8 : 0), output:d=>AUTHORITY_BUILDINGS.has(d.id) ? d.government??1 : 0},
+    {label:"Fire and rescue", weight: state.elements.some(e => (ELEMENT_BY_ID[e.defId]?.fireRadius??0)>0) ? Math.min(5,m.burningCount*2) : cityMilestoneTier(state) >= CITY_MILESTONE.fireCalls ? 5 : 0, output:d=>d.fireRadius??0},
     {label:"Public safety", weight: Math.min(6, m.crimeDaily/4), output:d=>d.policeRadius??0},
-    {label:"Civil defense", weight: state.highestStageReached >= 10 ? Math.min(5, 5*deficit(m.defenseRating,90)) : 0, output:d=>d.military??0},
+    {label:"Civil defense", weight: cityMilestoneTier(state) >= CITY_MILESTONE.defense ? Math.min(5, 5*deficit(m.defenseRating,90)) : 0, output:d=>d.military??0},
   ];
-  if (state.highestStageReached >= 11 && turn%9===7) rows.push({
+  if (cityMilestoneTier(state) >= 11 && turn%9===7) rows.push({
     label:"Public transport", weight:9,
     output:d=>d.id==="bus_depots" && !site.counts.has(d.id) ? 15 :
       d.id==="bus_stops" && (site.counts.get(d.id)??0)<Math.max(4,site.districts.size/3) ? 12 : 0,
@@ -454,7 +455,7 @@ function findLot(
     const district = noise(profile.seed, Math.floor((x-profile.originX)/profile.blockW), Math.floor((z-profile.originZ)/profile.blockH));
     const target = def.popBase ? .28 : (def.nuisanceRadius??0)>0 ? .84 : def.category==="commerce" ? .52 : .62;
     const directional = zone && zone in directions ? directions[zone as Direction] : null;
-    const openingDistrict = state.highestStageReached>=5 && turn%4>=2 && dist>10;
+    const openingDistrict = cityMilestoneTier(state) >= 5 && turn%4>=2 && dist>10;
     const built = site.districts.get(site.districtKey(x,z)) ?? 0;
     const nearby = near ? Math.hypot(x-near[0],z-near[1]) : 0;
     return dist*(openingDistrict ? -.29 : .18) + (openingDistrict ? built*.7 : 0) + nearby*.55 +
@@ -549,7 +550,7 @@ function buildNeighborhood(
   for(const {label,def} of options) {
     const first=placeLot(state,site,def,profile,turn);
     if(!first) continue;
-    const progress=state.highestStageReached;
+    const progress=cityMilestoneTier(state);
     const capacity=progress>=15 ? 4 : progress>=8 ? 3 : progress>=5 ? 2 : 1;
     const built=[first];
     const usedLabels=new Set([label]);
@@ -610,7 +611,7 @@ function startTransit(state: GameState) {
 function capitalBudget(state: GameState) {
   // A predictable construction reserve keeps an unattended project moving. Operations,
   // unlocks, siting and upkeep still use the same simulation rules as the other modes.
-  const reserve = 1500 + state.highestStageReached*750;
+  const reserve = 1500 + cityMilestoneTier(state)*750;
   if (state.money < reserve) transfer(state,"outside","treasury",reserve-state.money,"City development grant");
 }
 

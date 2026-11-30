@@ -24,9 +24,8 @@ import {
   X,
 } from "lucide-react";
 import { ELEMENT_BY_ID } from "../game/catalog";
-import { effective } from "../game/cityEconomy";
 import type { GameState } from "../game/simulation";
-import { requiredToolStage } from "../game/terrain";
+import { toolStageAccess } from "../game/terrain";
 import { VOXEL_PITCH } from "../game/voxelTerrain";
 import type { SelectionRingProjection } from "../game/worldRenderer";
 import type {
@@ -313,10 +312,8 @@ export function QuickBuildRing({
           sculptTools.map((toolId, idx) => {
             const angDeg = Number((-90 + (idx / count) * 360).toFixed(2));
             const meta = SCULPT_META_BY_ID[toolId];
-            const reqStage = requiredToolStage({ kind: toolId });
-            const locked =
-              (state.mode !== "god" || effective(state, "stageRules", 0) > 0) &&
-              state.highestStageReached < reqStage;
+            const reqStage = toolStageAccess(state, { kind: toolId });
+            const locked = reqStage > 0;
             return (
               <span
                 key={toolId}

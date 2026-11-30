@@ -85,8 +85,8 @@ test("earning sites pay upkeep, the tax rate defaults to 12% and moves happiness
   assert.equal(unlockWealth(s), s.money + economyOf(s).businesses);
 });
 
-test("stage thresholds top out at 1.55M and per-capita demand eases with stage", () => {
-  assert.equal(STAGES[19].minPop, 1_550_000);
+test("stage thresholds top out at 10 million and per-capita demand eases with stage", () => {
+  assert.equal(STAGES[99].minPop, 10_000_000);
   for (let i = 1; i < STAGES.length; i++) assert.ok(STAGES[i].minPop > STAGES[i - 1].minPop);
   assert.equal(perCapitaDemandScale(1), 1);
   assert.equal(perCapitaDemandScale(20), 0.5);
@@ -133,8 +133,8 @@ test("Survival maintenance gives warning, reduces output, and can be cleared wit
 test("Survival preserves capital costs, admits free commerce, and offers one emergency grant", () => {
   const s = createInitialGameState("survival"), r = createInitialGameState("real");
   assert.equal(s.money, 3500);
-  assert.equal(stagePopulationThreshold(s, 1000), 500);
-  assert.equal(stagePopulationThreshold(r, 1000), 1000);
+  assert.equal(stagePopulationThreshold(s, STAGES[1].minPop), 171);
+  assert.equal(stagePopulationThreshold(r, STAGES[1].minPop), 310);
   s.money = 0;
   assert.equal(constructionCost(s, ELEMENT_BY_ID.businesses), 0);
   assert.equal(constructionCost(r, ELEMENT_BY_ID.businesses), 90);
@@ -161,7 +161,7 @@ test("real-mode fire damage repairs itself", () => {
 
 test("stage milestones pay development grants once", () => {
   const s = town("real");
-  s.highestStageReached = 3;
+  s.progression!.peakPopulation = 15_000;
   recalc(s);
   const paid = payEarnedGrants(s).map((g) => g.id);
   assert.ok(paid.includes("stage_2") && paid.includes("stage_3") && !paid.includes("stage_4"));

@@ -4,7 +4,7 @@ import {FARM_ANCHOR_IDS,FARM_MODULE_IDS} from "./expansionCatalog";
 import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, type RailBridgeKind} from "./bridgeWorks";
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
-import { buildingCharges, effective, transfer } from "./cityEconomy";
+import { buildingCharges, effective, stageForCityCapability, transfer } from "./cityEconomy";
 import { brushDab } from "./brushEngine";
 import { ELEMENT_BY_ID,getMaxElementLevel } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
@@ -362,6 +362,11 @@ export function requiredToolStage(tool: InfrastructureTool): number {
       : 0,
   );
 }
+/** Returns a player-facing stage while access is locked, otherwise zero. */
+export function toolStageAccess(state: GameState, tool: InfrastructureTool): number {
+  return stageForCityCapability(state, requiredToolStage(tool));
+}
+
 function interpolate(points: GridPoint[], line: boolean): GridPoint[] {
   if (!points.length) return [];
   const out = [points[0]];
@@ -485,11 +490,8 @@ export function planInfrastructureStroke(state: GameState, tool: InfrastructureT
   if (!points.length) return fail("Choose a tile.");
   if (tool.kind === "street" && tool.lanes && ![2, 4, 6, 8,10,12].includes(tool.lanes))
     return fail("Choose an even total of 2 to 12 lanes.");
-  if (
-    (state.mode !== "god" || effective(state, "stageRules", 0) > 0) &&
-    state.highestStageReached < requiredToolStage(tool)
-  )
-    return fail("Available at stage " + requiredToolStage(tool) + ".");
+  const lockedStage = toolStageAccess(state, tool);
+  if (lockedStage) return fail("Available at Stage " + lockedStage + ".");
   if (tool.kind === "interchange") points = [...interchangePorts(points[0], tool).values()];
   const selectedSpan =
     tool.kind === "bridge" && points.length === 1
@@ -1435,9 +1437,8 @@ const sculptTileCost = (tool: InfrastructureTool) => 3 + 2 * (tool.depth ?? 1);
 
 /** Start a brush gesture at a voxel, or explain why the tool can't be used here yet. */
 export function beginSculptGesture(state: GameState, tool: InfrastructureTool, vx: number, vz: number): SculptGesture | { reason: string } {
-  const stage = requiredToolStage(tool);
-  if ((state.mode !== "god" || effective(state, "stageRules", 0) > 0) && state.highestStageReached < stage)
-    return { reason: "Unlocks at Stage " + stage };
+  const stage = toolStageAccess(state, tool);
+  if (stage) return { reason: "Unlocks at Stage " + stage };
   const s = sampleVoxelColumn(state, vx, vz);
   const t = { ...tool };
   if (["pond", "lake", "river", "canal", "spring"].includes(t.kind) && t.waterLevel === undefined)

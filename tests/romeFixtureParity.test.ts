@@ -1,3 +1,4 @@
+import { stageForLegacyTier } from "../src/game/progression";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createExampleWorld, EXAMPLE_WORLDS } from "../src/game/exampleWorlds";
@@ -25,7 +26,7 @@ test("Rome tours have separate save slots, stage bookmarks and working transport
     assert.deepEqual(readExampleRoute("#world="+world.id+"&view=0"), {id:world.id,mode:"god",viewIndex:0});
     const state = createExampleWorld(world.id);
     keys.add(islandSaveKey(state));
-    assert.equal(state.currentStage, [1,8,20][i]);
+    assert.equal(state.currentStage, [1,stageForLegacyTier(8, "god"),stageForLegacyTier(20, "god")][i]);
     if (!i) continue;
     const waterworks = state.elements.find(e=>e.defId==="water_treatment_plant")!;
     assert.ok(readWaterService(state, waterworks).potable>0);

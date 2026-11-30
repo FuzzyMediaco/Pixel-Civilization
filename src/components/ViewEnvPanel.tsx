@@ -5,7 +5,7 @@ import {
   RotateCcw, RotateCw, Shield, ShieldAlert, Sliders, Sun, Sunrise, Sunset,
   Unlock, Wind, X, Zap, ZoomIn, ZoomOut,
 } from "lucide-react";
-import { CRIME_UNLOCK_MIN_POP, CRIME_UNLOCK_STAGE } from "../game/catalog";
+import { CRIME_UNLOCK_MIN_POP } from "../game/catalog";
 import { formatTimeOfDay, isNightTime, type GameState, type WeatherKind } from "../game/simulation";
 import type { CameraMode } from "../game/worldRenderer";
 import { Button, Tabs } from "./ui";
@@ -230,7 +230,7 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
             <h3>Crime &amp; police</h3>
             <p>{m.crimeUnlocked
               ? m.crimeRate + "% risk. Keep homes covered by police to reduce crime."
-              : "Police and crime unlock at Stage " + CRIME_UNLOCK_STAGE + " (" + CRIME_UNLOCK_MIN_POP.toLocaleString() + " residents)."}</p>
+              : "Crime can appear after " + CRIME_UNLOCK_MIN_POP.toLocaleString() + " residents. Staff police before then."}</p>
           </section>
           <section className="ui-panel-card">
             <h3>Military readiness</h3>

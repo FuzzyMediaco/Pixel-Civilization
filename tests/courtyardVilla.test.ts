@@ -81,7 +81,7 @@ test("a blocked estate upgrade leaves its neighbors, funds and placement intact"
 
 test("the working estate provides housing, harvest, reachable jobs, parks and capped civic relief", () => {
   const state = createInitialGameState("real");
-  state.highestStageReached = 8;
+  state.progression!.peakPopulation = 280_000;
   for (let x = -12; x < 16; x++) put(state, "roads", x, 0);
   const villa = put(state, COURTYARD_VILLA_ID, -4, -8, 10);
   put(state, "house", 3, 1).rotation = 2;
@@ -94,7 +94,7 @@ test("the working estate provides housing, harvest, reachable jobs, parks and ca
   assert.equal(state.metrics.govSupply, 0);
   assert.equal(hasAuthority(state), false);
   assert.equal(state.diagnostics.find(item => item.id === "villa_happiness")?.deltaHappiness, 10);
-  const usualDemand = Math.ceil(Math.ceil(state.population / 5 * perCapitaDemandScale(state.highestStageReached)) * 1.5);
+  const usualDemand = Math.ceil(Math.ceil(state.population / 5 * perCapitaDemandScale(state.metrics.civicTierReached)) * 1.5);
   assert.ok(state.metrics.govDemand < usualDemand);
   assert.ok(state.metrics.govDemand >= Math.floor(usualDemand * .65));
   villa.onFire = true;

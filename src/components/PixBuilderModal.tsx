@@ -687,7 +687,7 @@ export function PixBuilderModal({
                 <h2>Build Districts, Canals &amp; Landmarks with Pix</h2>
                 <p className="pix-muted">
                   {state.mode === "god"
-                    ? "God Mode active: Pix can carve canyons, canals, rivers, hills, roads, and place any Stage 1–20 building."
+                    ? "God Mode active: Pix can carve canyons, canals, rivers, hills, roads, and place any Stage 1–100 building."
                     : state.mode === "idle" || state.mode === "manager"
                       ? "Switch to God, Real, or Survival mode to apply manual Pix world edits, or use Advise with Pix to coach this city."
                       : "Pix will lay connected roads and place unlocked structures within your live treasury (terrain carving is God-mode only)."}

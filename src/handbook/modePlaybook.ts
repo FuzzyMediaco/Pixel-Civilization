@@ -15,15 +15,15 @@ export const PLAYBOOK_MODES: ModeMeta[] = [
     label: "God Mode",
     shortLabel: "God",
     tagline: "Unlimited sandbox for sculpting terrain, testing systems, and designing dream islands.",
-    winLoop: "Sculpt landscapes, place any Stage 1–20 landmark at Levels 1–5, control weather & clock, or experiment with PixBuilder freely.",
+    winLoop: "Sculpt landscapes, place any Stage 1–100 landmark at Levels 1–5, control weather & clock, or experiment with PixBuilder freely.",
     pace: "Zero cost · all 290+ elements unlocked",
   },
   {
     id: "real",
     label: "Real Mode",
     shortLabel: "Real",
-    tagline: "Classic city-builder progression from Stage 1 Village to Stage 20 Eternal Civilization on a live treasury.",
-    winLoop: "Grow population with auto-linking roads, food, power, and water; keep taxes fair; unlock new districts, transit, police (Stage 5), and defense (Stage 10).",
+    tagline: "Classic city-builder progression from Stage 1 Village to Stage 100 Eternal Civilization on a live treasury.",
+    winLoop: "Grow population with auto-linking roads, food, power, and water; keep taxes fair; unlock new districts, transit, police, and defense.",
     pace: "Live treasury · 20 progression stages",
   },
   {
@@ -38,7 +38,7 @@ export const PLAYBOOK_MODES: ModeMeta[] = [
     id: "idle",
     label: "Idle Mode",
     shortLabel: "Idle",
-    tagline: "Watch a randomized algorithmic planner construct and connect an entire Stage 1–20 civilization automatically.",
+    tagline: "Watch a randomized algorithmic planner construct and connect an entire Stage 1–100 civilization automatically.",
     winLoop: "Pan, orbit, zoom, use the Top-Right Quick Menu (Adaptive or Manual), switch map layers, and tap any structure to inspect live metrics while your island grows on its own.",
     pace: "Hands-off · pause/resume & speed controls",
   },
@@ -173,7 +173,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
         id: "safety-emergency-grid",
         title: "Build overlapping police, fire & rescue coverage",
         steps: [
-          "Crime stays inactive until Stage 5 when Police unlock (unless toggled on in God Mode View). Place a Police Precinct, Traffic Control Center, or Fire Rescue Substation near dense housing and commercial strips.",
+          "Crime stays inactive until 85,000 residents (unless toggled on in God Mode View). Place a Police Precinct, Traffic Control Center, or Fire Rescue Substation near dense housing and commercial strips.",
           "Open Layers → Fire or Police to see exact tile coverage rings. Gaps turn warm/red when neighborhoods sit outside response range.",
           "Add SWAT Command, Crime Forensics Lab, or Emergency Dispatch 911 in later stages to lock down city-wide safety and shorten response times.",
         ],
@@ -208,7 +208,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
         id: "military-branches",
         title: "Coordinate Army, Navy, Air Force & Marine Corps",
         steps: [
-          "From Stage 10 onward, National Defense protects your island from raids. Combine Army bases (Infantry Barracks, Artillery Battery, Command Bunker, Logistics Depot) with coastal Navy shipyards.",
+          "As the island grows, National Defense protects your island from raids. Combine Army bases (Infantry Barracks, Artillery Battery, Command Bunker, Logistics Depot) with coastal Navy shipyards.",
           "Build Naval Destroyer Piers, Cruiser Docks, Submarine Pens, Fleet Command, or Coast Guard Bases on the water to send autonomous naval vessels cruising around your island perimeter.",
           "Construct Air Force Bomber Wings (B-52 Stratofortress & B-2 Spirit Stealth), Fighter Squadrons, Airlift Wings, AWACS Radar bases, and Marine Tilt-Rotor Wings to watch authentic aircraft patrol the skies overhead.",
         ],
@@ -246,7 +246,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
     id: "idle_manager",
     title: "Autonomous growth in Idle & Manager modes",
     label: "Idle & Manager",
-    intro: "Switch on purely algorithmic city building to watch islands evolve from Stage 1 to Stage 20 — either hands-off or guided by your executive decisions.",
+    intro: "Switch on purely algorithmic city building to watch islands evolve from Stage 1 to Stage 100 — either hands-off or guided by your executive decisions.",
     cover: "",
     lessons: [
       {
@@ -296,7 +296,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
         steps: [
           "Switch to the Build World tab and ask Pix to carve a canyon or canal, lay a coastal boulevard, or populate a neighborhood district.",
           "Review Pix's structured action plan (terrain ops, auto-linking road lines, and building placements) before clicking Apply to Island.",
-          "In God Mode, Pix can reshape land, carve waterways, and place any Stage 1–20 landmark. In Real or Survival Mode, Pix respects your budget and unlocked stages. Every batch supports Ctrl+Z Undo.",
+          "In God Mode, Pix can reshape land, carve waterways, and place any Stage 1–100 landmark. In Real or Survival Mode, Pix respects your budget and unlocked stages. Every batch supports Ctrl+Z Undo.",
         ],
         examples: [],
       },
@@ -437,7 +437,7 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       checklist: [
         "Balance Housing, Jobs, Food, Power, Water, and Waste",
         "Keep Taxes moderate while climbing Stages 1–5",
-        "Prepare Police coverage as you approach Stage 5",
+        "Prepare Police coverage before crime begins",
       ],
     },
     survival: {
@@ -483,13 +483,13 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       ],
     },
     real: {
-      goal: "Phase in Police at Stage 5 and National Defense from Stage 10 without draining your budget.",
+      goal: "Phase in Police and National Defense as the population grows without draining your budget.",
       tip: "Start with compact Police Precincts and Fire Substations, then upgrade to Helipads and Naval/Air bases as tax revenue surges.",
       watchOut: "Military bases carry steady upkeep — pair them with strong commercial strips.",
       checklist: [
-        "Place Police Precincts right as Stage 5 unlocks",
+        "Place Police Precincts once they unlock",
         "Cover dense blocks with Fire Rescue Substations",
-        "Build Army, Navy, or Air Force bases from Stage 10 onward",
+        "Build Army, Navy, or Air Force bases before raids begin",
       ],
     },
     survival: {
@@ -499,15 +499,15 @@ const CHAPTER_MODE_OVERRIDES: Record<string, Partial<Record<GameMode, ChapterMod
       checklist: [
         "Achieve 100% Fire coverage across core housing",
         "Add a Fire Helipad or Emergency Dispatch 911",
-        "Stack Naval, Air Force, and Army bases past Stage 10",
+        "Stack Naval, Air Force, and Army bases as the islands grow",
       ],
     },
     idle: {
       goal: "Watch autonomous patrols come alive as your island reaches Stages 5 and 10+.",
-      tip: "Once the planner hits Stage 10+, zoom out slightly to watch aircraft flyovers and coastal patrol ships.",
+      tip: "Once the planner starts building bases, zoom out slightly to watch aircraft flyovers and coastal patrol ships.",
       watchOut: "Tap any military or police base to see its live defense or coverage contribution.",
       checklist: [
-        "Track Police coverage on Layers → Police after Stage 5",
+        "Track Police coverage on Layers → Police after crime begins",
         "Spot active helicopters patrolling overhead",
         "Spot naval cutters & destroyers patrolling the bay",
       ],
@@ -543,7 +543,7 @@ export function getModeChapterBrief(chapterId: string, mode: GameMode): ChapterM
       };
     case "real":
       return {
-        goal: "Apply these mechanics efficiently on a live budget to accelerate Stage 1 → Stage 20 growth.",
+        goal: "Apply these mechanics efficiently on a live budget to accelerate Stage 1 → Stage 100 growth.",
         tip: "Place compact Starter and early-stage versions first via Smart Build, then upgrade in place via Quick Edit once tax revenue is steady.",
         watchOut: "Place new structures beside any road tile so they auto-link immediately.",
         checklist: [

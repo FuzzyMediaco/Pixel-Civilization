@@ -93,7 +93,7 @@ test("the starter shelf and multi-tile frontage previews follow the live catalog
     findGuideElements("", "starter"),
     ELEMENTS.filter((d) => d.isStarter),
   );
-  assert.equal(findGuideElements("", "starter").length, 12);
+  assert.equal(findGuideElements("", "starter").length, 10);
   assert.deepEqual(
     findGuideElements("taxi_ranks", "roads_transit").map((d) => d.id),
     ["taxi_ranks"],

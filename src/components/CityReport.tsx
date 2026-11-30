@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info, Layers, Trophy, X } from "lucide-react";
-import { ELEMENTS, STAGES, isRealModeChristmas } from "../game/catalog";
+import { ELEMENTS, ELEMENT_BY_ID, STAGES } from "../game/catalog";
 import { ACHIEVEMENTS, SYNERGY_RULES } from "../game/cityDynamics";
 import { stagePopulationThreshold } from "../game/cityEconomy";
 import { CITY_GRANTS, grantProgress } from "../game/cityGrants";
 import { type GameState, type HistorySample } from "../game/simulation";
+import { STAGE_CATALOG } from "../game/stageCatalog";
 
 const Sparkline: React.FC<{ data: HistorySample[]; pick: (h: HistorySample) => number; color: string; label: string; fmt: (n: number) => string }> = ({
   data,
@@ -54,6 +55,7 @@ export type ReportSection = "meters" | "trends" | "stages" | "rules";
 /** Body sections of the former City report, hosted by the City sheet (Issues and Goals tabs). */
 export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({ state, tab }) => {
   const m = state.metrics;
+  const [ladderPage, setLadderPage] = useState(() => Math.floor((state.currentStage - 1) / 10));
 
   const meters = [
     { label: "Power Grid", supply: m.powerSupply, demand: m.powerDemand },
@@ -64,7 +66,7 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
     { label: "Schools & Education", supply: m.educationSupply, demand: m.educationDemand },
     { label: "Parks & Leisure", supply: m.recreationSupply, demand: m.recreationDemand },
     ...(m.govDemand > 0
-      ? [{ label: "Government Services (Stage 3+)", supply: m.govSupply, demand: m.govDemand }]
+      ? [{ label: "Government Services", supply: m.govSupply, demand: m.govDemand }]
       : []),
   ];
 
@@ -121,7 +123,7 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                     </h3>
                     <span className="font-mono-num text-xs font-bold text-stone-600">
                       Power {m.defensePower} / Target {m.requiredDefensePower}
-                      {state.mode !== "god" && state.currentStage >= 10
+                      {state.mode !== "god" && m.defenseUnlocked
                         ? ` · Stage Raid Sev ${m.stageAttackSeverity.toFixed(1)}`
                         : ""}
                     </span>
@@ -194,7 +196,7 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                           <span>{grant.name}</span>
                           <span className="text-emerald-700">{paid ? "Received " : ""}${grant.reward.toLocaleString()}</span>
                         </div>
-                        {!paid && grantProgress(grant, m).map(target => (
+                        {!paid && grantProgress(grant, m, state.mode).map(target => (
                           <div key={target.label} className="mt-1 flex justify-between gap-2 text-[11px] text-stone-600">
                             <span>{target.label}</span>
                             <span className="font-mono-num">{target.current}{target.unit} / {target.goal}{target.unit}</span>
@@ -267,12 +269,18 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
 
           {tab === "stages" && (
             <div className="space-y-2">
-              {STAGES.map((st) => {
+              <div className="ui-row">
+                <label htmlFor="city-report-stage-range">Browse stages</label>
+                <select id="city-report-stage-range" className="ui-btn" value={ladderPage} onChange={event => setLadderPage(Number(event.target.value))}>
+                  {Array.from({ length: Math.ceil(STAGES.length / 10) }, (_, page) => (
+                    <option key={page} value={page}>{page * 10 + 1}–{Math.min(STAGES.length, (page + 1) * 10)}</option>
+                  ))}
+                </select>
+              </div>
+              {state.mode === "real" && <p className="ui-card-meta">Christmas Village elements are available from the start in Real mode.</p>}
+              {STAGES.slice(ladderPage * 10, (ladderPage + 1) * 10).map((st) => {
                 const reached = state.highestStageReached >= st.stage || state.mode === "god";
-                const items = ELEMENTS.filter((e) =>
-                  isRealModeChristmas(e, state.mode) ? st.stage === 1 :
-                    st.stage === 1 ? e.isStarter : !e.wealthThreshold && e.stage === st.stage,
-                );
+                const items = STAGE_CATALOG[st.stage - 1][1].map(id => ELEMENT_BY_ID[id]);
                 return (
                   <div
                     key={st.stage}
@@ -306,7 +314,7 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                           key={it.id}
                           className="rounded-xs border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[11px] font-medium text-stone-700"
                         >
-                          {it.name}
+                          {it.name}{it.wealthThreshold ? " · $" + it.wealthThreshold.toLocaleString() + " wealth" : ""}
                         </span>
                       ))}
                     </div>
@@ -372,8 +380,8 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                   <div className="font-display font-bold text-stone-900">Real Mode</div>
                   <p className="mt-1">
                     Begin at Stage 1: Village with {ELEMENTS.filter(e => e.isStarter).length} starter choices{state.mode === "real" ? " plus the Christmas Village collection" : ""}. Link homes to jobs & utilities
-                    via roads, keep Happiness above 65%, manage Crime & Police (Stage 5+) and
-                    Defense (Stage 10+), and progress through all 20 Stages.
+                    via roads, keep Happiness above 65%, and prepare police and defense as your city grows.
+                    Stage {STAGES.length} opens at {STAGES.at(-1)!.minPop.toLocaleString()} residents.
                   </p>
                 </div>
                 <div className="rounded-lg border border-stone-200 bg-white p-3">
