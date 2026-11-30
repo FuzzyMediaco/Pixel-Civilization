@@ -348,6 +348,7 @@ export function CityEconomyPanel({
         onShowOlder={() => setVisibleRows(rows => rows + 10)}
         milestones={<details className="ui-fold"><summary><span>Project milestones</span></summary>
           <div className="ui-fold-body">
+            <p>Highest city wealth <strong>{money(e.peak)}</strong></p>
             {upcoming && <p>{money(Math.max(0, upcoming - e.peak))} to the next group.</p>}
             {wealthTiers().map(tier => (
               <details key={tier} open={tier === upcoming || undefined}>

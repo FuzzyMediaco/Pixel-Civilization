@@ -196,6 +196,7 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
           <dl className="ui-studio-grid ui-defense-roster">
             {roster.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}
           </dl>
+          <p>Military and naval bases supply most defense. Police and SWAT help during raids.</p>
           {wave && <div className="ui-studio-warning">
             <ShieldAlert size={18} aria-hidden="true" />
             <p><strong>Wave active</strong> · {wave.units.length} enemies · {wave.defenders.length} defenders<br />
