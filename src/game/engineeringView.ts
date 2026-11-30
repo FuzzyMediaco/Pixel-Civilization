@@ -888,10 +888,12 @@ export class EngineeringView {
         }
       }
       if (r.spill) {
-        const ground = getTerrainCell(state, gx, gz);
-        const [dx, dz] = r.spillSide === undefined ? [0, 0] : DIRECTIONS[r.spillSide],
-          x = cx + dx * 0.77,
-          z = cz + dz * 0.77,
+        const [dx, dz] = r.spillSide === undefined ? [0, 0] : DIRECTIONS[r.spillSide];
+        const exact = typeof duct.discharge === "object" && duct.discharge?.kind === "spill";
+        const ground = getTerrainCell(state, gx + (exact ? dx : 0), gz + (exact ? dz : 0));
+        const reach = exact ? 2.55 : 0.77;
+        const x = cx + dx * reach,
+          z = cz + dz * reach,
           bottom = ground.depth ? ground.waterLevel : ground.elevation;
         solid.box(
           Math.min(cx, x) - 0.12,

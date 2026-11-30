@@ -16,8 +16,8 @@ import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
   AQUEDUCT_LEVELS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, aqueductRoutePoints, aqueductRunAt, aqueductSelectionFingerprint,
   beginSculpt, commitSculpt, dabSculpt, migrateLegacyAqueducts, redoInfrastructure,
-  setFacilityControl, TOOL_STAGES, undoInfrastructure,
-  type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool,
+  setFacilityControl, TOOL_STAGES, undoInfrastructure, validAqueductConnection, validAqueductRouteConnection,
+  type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool,
 } from "./terrain";
 import { VOXELS_PER_TILE } from "./voxelCore";
 import { isLandKind } from "./sculptTools";
@@ -39,6 +39,8 @@ type SharedAqueductChange =
   | { action: "style"; style: number }
   | { action: "level"; delta: 1 | -1 }
   | { action: "outlet"; outlet: Conduit["outlet"] }
+  | { action: "connection"; role: AqueductConnectionRole; setting: AqueductConnectionSetting }
+  | { action: "fit" }
   | { action: "remove" };
 export type SharedAqueductTarget = { gx: number; gz: number; scope: AqueductScope } | { keys: string[] };
 export type SharedAqueductCommand = { kind: "aqueduct"; expected: string } & SharedAqueductTarget & SharedAqueductChange;
@@ -233,6 +235,8 @@ const worksOptions: Record<string, (value: unknown) => boolean> = {
   style: v => Number.isInteger(v) && scalar(v, 0, 3),
   outlet: v => tag(v, ["auto", "north", "east", "south", "west", "cap"]),
   aqueductAnchor: v => v !== null && typeof v === "object" && sitePoint(v as GridPoint),
+  aqueductIntake: v => validAqueductRouteConnection("intake", v),
+  aqueductDischarge: v => validAqueductRouteConnection("discharge", v),
   upgradeLevel: v => Number.isInteger(v) && scalar(v, 1, AQUEDUCT_LEVELS.length),
   mode: v => tag(v, ["foot", "road", "rail", "highway", "freeway"]),
   shape: v => tag(v, ["arch", "truss", "suspension", "lift", "beam"]),
@@ -257,7 +261,7 @@ export function sharedWorksTool(tool: InfrastructureTool): InfrastructureTool {
   for (const [key, value] of Object.entries(tool)) {
     if (key === "kind" || value === undefined) continue;
     if (!Object.hasOwn(worksOptions, key) || !worksOptions[key](value) ||
-        ((key === "aqueductAnchor" || key === "upgradeLevel") && tool.kind !== "aqueduct")) {
+        ((key.startsWith("aqueduct") || key === "upgradeLevel") && tool.kind !== "aqueduct")) {
       throw Error("Invalid Public Works settings.");
     }
     Object.assign(effective, { [key]: value });
@@ -286,6 +290,11 @@ function aqueductEdit(command: SharedAqueductCommand): AqueductEdit {
     case "outlet":
       if (worksOptions.outlet(command.outlet)) return { kind: "outlet", outlet: command.outlet };
       break;
+    case "connection":
+      if ((command.role === "intake" || command.role === "discharge") && validAqueductConnection(command.role, command.setting))
+        return { kind: "connection", role: command.role, setting: command.setting };
+      break;
+    case "fit": return { kind: "fit" };
     case "remove": return { kind: "remove" };
   }
   throw Error("Choose a valid aqueduct action.");

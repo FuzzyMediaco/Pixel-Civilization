@@ -1,9 +1,9 @@
 import React, { useId, useState } from "react";
 import { ArrowDown, ArrowUp, CopyCheck, GitBranch, Layers3, Minus, Palette, Plus, SquareDashed, Trash2, Waypoints, Waves } from "lucide-react";
-import { AQUEDUCT_RISE, type AqueductRunInfo } from "../game/terrain";
+import { AQUEDUCT_RISE, type AqueductConnectionRole, type AqueductRunInfo } from "../game/terrain";
 import {
-  AqueductEnds, AqueductFlowTag, AqueductHeader, AqueductLevelField, AqueductOutletField, AqueductStones, aqueductTiles,
-  type AqueductLevel, type AqueductOutlet,
+  AqueductConnectionActions, AqueductEnds, AqueductFlowTag, AqueductHeader, AqueductLevelField, AqueductStones, aqueductTiles,
+  type AqueductLevel,
 } from "./AqueductPlacement";
 import { Button, ConfirmDialog, IconButton, Tabs, type TabItem } from "./ui";
 
@@ -19,7 +19,6 @@ export interface AqueductDiagnostics {
   source?: string;
   destination?: string;
   detail?: string;
-  outlet?: AqueductOutlet | null;
   mixedStone?: boolean;
   upgradeLevel?: number | null;
   levelCosts?: readonly number[];
@@ -40,7 +39,7 @@ const TABS: TabItem<DetailTab>[] = [
 ];
 
 export function AqueductCard({
-  info, scope = "segment", onScope, endpoints, diagnostics, onShift, onStyle, onOutlet, onLevel,
+  info, scope = "segment", onScope, endpoints, diagnostics, onShift, onStyle, onSetConnection, onFit, onLevel,
   onExtend, onRemove, onBulkSelect, selectionToken, onClose, onLocateSource, onLocateDestination, disabled, shiftBlocked,
 }: {
   info: AqueductRunInfo;
@@ -50,7 +49,8 @@ export function AqueductCard({
   diagnostics?: AqueductDiagnostics;
   onShift: (delta: number) => void;
   onStyle: (style: number) => void;
-  onOutlet?: (outlet: AqueductOutlet) => void;
+  onSetConnection?: (role: AqueductConnectionRole) => void;
+  onFit?: () => void;
   onLevel?: (level: AqueductLevel) => void;
   onExtend: (key?: string) => void;
   onRemove: (selectionToken?: string) => void;
@@ -99,17 +99,19 @@ export function AqueductCard({
       <div className="ui-aq-surface ui-aq-body" role="tabpanel" id={id + "-panel-" + tab} aria-labelledby={id + "-tab-" + tab}>
         {tab === "flow" && (
           <>
-            <div className="ui-aq-metrics" aria-label="Flow summary" role="status">
-              <span><strong>{flowing}</strong> flowing</span>
-              <span><strong>{dry}</strong> dry</span>
-              <span><strong>+{info.water.toLocaleString()}</strong> city water</span>
-            </div>
             <AqueductEnds
               source={diagnostics?.source ?? (flowing ? "Unidentified" : "None detected")}
               destination={diagnostics?.destination ?? "Unidentified"}
               onLocateSource={onLocateSource}
               onLocateDestination={onLocateDestination}
             />
+            {onSetConnection && <AqueductConnectionActions onSetConnection={onSetConnection} disabled={disabled} />}
+            {onFit && <Button label="Fit to flow" icon={<Waypoints size={16} aria-hidden="true" />} disabled={disabled} onClick={onFit} />}
+            <div className="ui-aq-metrics" aria-label="Flow summary" role="status">
+              <span><strong>{flowing}</strong> flowing</span>
+              <span><strong>{dry}</strong> dry</span>
+              <span><strong>+{info.water.toLocaleString()}</strong> city water</span>
+            </div>
             {(diagnostics?.detail || flowing === 0) && (
               <p className={"ui-aq-message" + (flowing === 0 ? " is-warn" : "")}>{diagnostics?.detail ?? info.status}</p>
             )}
@@ -168,13 +170,10 @@ export function AqueductCard({
           <>
             {diagnostics?.mixedStone && <p className="ui-aq-message">Mixed stone finishes</p>}
             <AqueductStones value={diagnostics?.mixedStone ? undefined : info.style} onChange={onStyle} disabled={disabled} />
-            {(onOutlet || onLevel && diagnostics?.upgradeLevel !== null) && (
+            {onLevel && diagnostics?.upgradeLevel !== null && (
               <div className="ui-aq-fields">
-                {onOutlet && <AqueductOutletField value={diagnostics?.outlet} onChange={onOutlet} disabled={disabled} />}
-                {onLevel && diagnostics?.upgradeLevel !== null && (
-                  <AqueductLevelField value={diagnostics?.upgradeLevel ?? 1} onChange={onLevel}
-                    costs={diagnostics?.levelCosts} adjacentOnly disabled={disabled} />
-                )}
+                <AqueductLevelField value={diagnostics?.upgradeLevel ?? 1} onChange={onLevel}
+                  costs={diagnostics?.levelCosts} adjacentOnly disabled={disabled} />
               </div>
             )}
             {onLevel && diagnostics?.upgradeLevel === null && <p className="ui-aq-message">Select a segment to change its level.</p>}
