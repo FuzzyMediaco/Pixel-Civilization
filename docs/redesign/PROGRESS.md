@@ -91,3 +91,5 @@
 - 2026-11-30 · #88 and #86 merged and published the approved menu redesign and 100-stage progression at `a3b554a`. Sculpt and Shared Islands have a separate release candidate. See [rollout verification](../review/approved-game-rollout.md).
 
 - 2026-11-30 — Build uses three rows of direct category buttons on standard phones, opens tall enough for four full item rows, and opens focused Search from the header. [Phone before and after](../review/fixed-sheets/build-catalog-rows.webp).
+
+- 2026-11-30 — All tile-based Build routes, including train tracks, now confirm the open tiles and skip conflicts anywhere in a stroke. Shared rooms use the same placement and undo rules. [Phone before and after](../review/forgiving-network-strokes/before-after.webp).

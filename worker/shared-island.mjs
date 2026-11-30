@@ -476,6 +476,12 @@ export class SharedIsland extends DurableObject {
         const edit = command.kind === "undo" || command.kind === "redo" ? { ...command, scope: this.undoKind } : command;
         const project = command.kind === "project" ? this.changeProject(command, player.user, now) : null;
         const result = project ? { state: this.world, label: project.label, undoable: false } : applySharedCommand(this.world, edit);
+        if (!project && result.state === this.world) {
+          const receipt = { label: result.label, revision: this.revision };
+          this.commit(undefined, undefined, { player: player.user, request: data.request, ...receipt });
+          this.send(ws, { type: "ack", request: data.request, ...receipt });
+          return;
+        }
         const history = [...this.history.slice(-39), { label: result.label, actor: player.user, by: member.name, at: now, undoable: result.undoable }];
         const revision = this.revision + 1;
         const undoActor = result.undoable ? player.user : null;

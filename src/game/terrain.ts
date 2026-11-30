@@ -2895,8 +2895,8 @@ export function advanceReservoirs(state: GameState, dt: number) {
     infra.storage[e.id] = clip(current + dt * STORAGE_PER_FLOW_SECOND * (input - output), 0, 100 * e.level);
   }
 }
-export function applyLandformPlacement(state: GameState, e: PlacedElement) {
-  const plan = applyElementTerrainInteraction(state, e);
+export function applyLandformPlacement(state: GameState, e: PlacedElement, protectedGround?: (gx: number, gz: number) => boolean) {
+  const plan = applyElementTerrainInteraction(state, e, {protectedGround});
   if (!plan || plan.edits.size === 0) return;
   const i = ensureInfrastructure(state);
   const before = new Map<string, Change>();

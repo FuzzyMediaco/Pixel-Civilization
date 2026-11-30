@@ -9,7 +9,6 @@ import {
   MoreHorizontal,
   Move,
   RotateCw,
-  Route,
   Shuffle,
   TreePine,
   TrainFront,
@@ -39,7 +38,7 @@ export interface PendingConfirmAction {
   sublabel?: string;
   valid: boolean;
   onConfirm: () => void;
-  onAlternative?: () => void;
+  busy?: boolean;
 }
 
 export function SelectionRing({
@@ -163,7 +162,6 @@ export function SelectionRing({
 
   // 1. Floating Checkmark confirmation for 2+ road/bridge stretches (tap anywhere else to cancel)
   if (pendingConfirm) {
-    const actionLabel = pendingConfirm.onAlternative ? "Find detour" : pendingConfirm.label;
     return (
       <div
         ref={ringRef}
@@ -177,16 +175,16 @@ export function SelectionRing({
         <span className={"ui-ring-confirm-halo" + (pendingConfirm.valid ? "" : " is-bad")} aria-hidden="true" />
         <button
           type="button"
-          className={"ui-ring-btn ui-ring-btn-center is-confirm" + (pendingConfirm.valid || pendingConfirm.onAlternative ? "" : " is-danger")}
-          aria-label={actionLabel}
-          title={actionLabel}
-          disabled={!pendingConfirm.valid && !pendingConfirm.onAlternative}
+          className={"ui-ring-btn ui-ring-btn-center is-confirm" + (pendingConfirm.valid ? "" : " is-danger")}
+          aria-label={pendingConfirm.label}
+          title={pendingConfirm.label}
+          disabled={!pendingConfirm.valid || pendingConfirm.busy}
           onClick={(e) => {
             e.stopPropagation();
-            (pendingConfirm.onAlternative ?? pendingConfirm.onConfirm)();
+            pendingConfirm.onConfirm();
           }}
         >
-          {pendingConfirm.onAlternative ? <Route size={22} aria-hidden="true" /> : <Check size={22} strokeWidth={2.75} aria-hidden="true" />}
+          <Check size={22} strokeWidth={2.75} aria-hidden="true" />
         </button>
         {pendingConfirm.sublabel && (
           <span className={"ui-ring-badge" + (pendingConfirm.valid ? "" : " is-bad")}>

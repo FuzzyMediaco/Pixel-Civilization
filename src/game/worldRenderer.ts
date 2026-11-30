@@ -65,8 +65,8 @@ import { roadBounds, corridorArt, corridorTransform, type CorridorArt } from "./
 import type { RoadGrade } from "./roadGrades";
 import { gradedLaneOutline, type RoadRim } from "./gradedRoadMesh";
 import { sampleGradedPavement, type DrivewayApron } from "./gradedDriveway";
-import { planRoadRoute, type RoadConstructionPiece } from "./roadConstruction";
-import { roadStrokeRingBox, skippedRoadGeometry } from "./roadStrokePreview";
+import { MAX_NETWORK_STROKE_POINTS, networkStrokeSite, networkStrokeVariant, planNetworkStroke, type NetworkStrokePlan } from "./roadConstruction";
+import { networkStrokeRingBox, skippedRoadGeometry } from "./roadStrokePreview";
 import { roadPointerPath } from "./roadPointerPath";
 import { planRoadEarthworks } from "./roadEarthworks";
 import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefenseDisplay, type DefenseDisplay } from "./defenseDisplay";
@@ -135,29 +135,14 @@ const TOUCH_SCULPT_DELAY_MS = 90;
 export interface PendingNetworkStroke {
   defId: string;
   points: GridPoint[];
-  detourSearching?: boolean;
-  /** A held road preview is frozen until Apply. Commit revalidates against the current state. */
-  roadPlan?: ReturnType<typeof planRoadRoute>;
+  /** Hold the last visible plan while waiting for confirmation. */
+  plan: NetworkStrokePlan;
 }
 
 export interface AqueductMapDraft {
   tool: InfrastructureTool;
   points: GridPoint[];
   plan: WorksPreview;
-}
-
-function previewRoad(piece: RoadConstructionPiece, variant: number, roadGrade?: RoadGrade): PlacedElement {
-  return {
-    id: `__preview_${piece.gx}_${piece.gz}`,
-    defId: piece.def.id,
-    gx: piece.gx, gz: piece.gz,
-    spanX: piece.spanX, spanZ: piece.spanZ,
-    rotation: piece.rotation, level: piece.level, variant,
-    connected: true, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
-    maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 0, animKind: "place",
-    roadAxis: piece.roadAxis, overWater: piece.overWater, pedestrianDeck: piece.pedestrianDeck,
-    roadGrade,
-  };
 }
 
 const sameTile = (a: GridPoint | null | undefined, b: GridPoint) => a?.gx === b.gx && a.gz === b.gz;
@@ -178,8 +163,7 @@ export interface WorldCallbacks {
   onSelectAqueduct?: (gx: number, gz: number) => boolean;
   onTilePlace: (gx: number, gz: number) => void;
   onPendingNetworkStroke?: (stroke: PendingNetworkStroke) => void;
-  requireRoadBudget?: () => boolean;
-  maxRoadRouteLength?: () => number | undefined;
+  networkElementLimit?: () => number | undefined;
   onCancelPendingStroke?: () => void;
   onBulkSelectElements?: (ids: string[], mode: "add" | "toggle") => void;
   onGroupMoveTarget?: (gx: number, gz: number) => void;
@@ -624,8 +608,6 @@ export class PixelWorldRenderer {
   private pointerPanOverride = false;
   private spaceDown = false;
   private pendingTouchStart: { gx: number; gz: number; clientX: number; clientY: number } | null = null;
-  private paintedTilesInStroke = new Set<string>();
-  private lastPaintedGrid: [number, number] | null = null;
   private networkStroke: GridPoint[] = [];
   private liveNetworkDraft: PendingNetworkStroke | null = null;
   private readonly networkPreviewTiles = new Map<string, { key: string; mask: number; ghost: THREE.Group; outline: THREE.LineSegments }>();
@@ -1243,9 +1225,8 @@ export class PixelWorldRenderer {
     this.projectSelectionRing();
   }
 
-  public setRoadStrokeRingTarget(stroke: PendingNetworkStroke): void {
-    const plan = stroke.roadPlan ?? (ELEMENT_BY_ID[stroke.defId]?.isRoadNetwork ? this.planRoadPreview(stroke.defId, stroke.points) : undefined);
-    this.setCustomRingTarget(roadStrokeRingBox(stroke.points, plan, piece => {
+  public setNetworkStrokeRingTarget(stroke: PendingNetworkStroke): void {
+    this.setCustomRingTarget(networkStrokeRingBox(stroke.plan, piece => {
       const [x, z] = gridToWorldCenter(piece.gx, piece.gz, piece.spanX, piece.spanZ);
       const ground = this.getGroundElevationForElement(piece.def, x, z) + VOXEL_SIZE;
       const mask = this.networkPreviewTiles.get(tileKey(piece.gx, piece.gz))?.mask ?? 0;
@@ -2086,14 +2067,11 @@ export class PixelWorldRenderer {
     (tile.outline.material as THREE.Material).dispose();
   }
 
-  private planRoadPreview(defId: string, points: readonly GridPoint[], level = this.brush.level,
-    rotation = this.brush.rotation): ReturnType<typeof planRoadRoute> {
-    const max = this.callbacks.maxRoadRouteLength?.() ?? Infinity;
-    const overLimit = points.length > max;
-    const plan = planRoadRoute(this.gameState, defId, overLimit ? points.slice(0, max) : points,
-      level, rotation, this.brush.faceManually, { requireBudget: this.callbacks.requireRoadBudget?.() });
-    return overLimit ? { ...plan, valid: false, points: [...points], blocked: points[max],
-      reason: `Shared islands can build up to ${max} road tiles per stroke.` } : plan;
+  private planNetworkPreview(defId: string, points: readonly GridPoint[], level = this.brush.level,
+    rotation = this.brush.rotation): NetworkStrokePlan {
+    return planNetworkStroke(this.gameState, defId, points, level, rotation, this.brush.faceManually, {
+      elementLimit: this.callbacks.networkElementLimit?.(),
+    });
   }
 
   private rebuildNetworkStrokePreview(): void {
@@ -2105,19 +2083,20 @@ export class PixelWorldRenderer {
       this.clearNetworkStrokePreview();
       return;
     }
-    const roadPlan = (drawing ? undefined : this.pendingNetworkStroke?.roadPlan) ??
-      this.planRoadPreview(activeDefId, points);
-    this.liveNetworkDraft = drawing ? {defId:activeDefId, points:[...points], roadPlan} : null;
-    this.updateSkippedRoadMarks(roadPlan.skipped);
+    const plan = (drawing ? undefined : this.pendingNetworkStroke?.plan) ?? this.planNetworkPreview(activeDefId, points);
+    this.liveNetworkDraft = drawing ? {defId:activeDefId, points:[...points], plan} : null;
+    this.updateSkippedRoadMarks(plan.skipped);
     const occ = buildOccupancyMap(this.gameState.elements);
-    const hypothetical = roadPlan.pieces.map(piece => {
-      const road = previewRoad(piece, this.roadPreviewVariant(piece, occ), roadPlan.grades[tileKey(piece.gx, piece.gz)]);
-      occ.set(tileKey(road.gx, road.gz), road);
-      return road;
+    const hypothetical = plan.pieces.map(piece => {
+      const key = tileKey(piece.gx, piece.gz);
+      const variant = networkStrokeVariant(this.gameState.mode, piece, this.brush.variantMode, occ);
+      const tile = networkStrokeSite("__preview_" + key, piece, variant, plan.grades[key]);
+      occ.set(key, tile);
+      return tile;
     });
     const virtualElements = [...this.gameState.elements, ...hypothetical];
-    const earthEdits = roadPlan.valid && roadPlan.gradeCritical
-      ? planRoadEarthworks(this.gameState, hypothetical, roadPlan.grades) : [];
+    const earthEdits = plan.valid && plan.gradeCritical
+      ? planRoadEarthworks(this.gameState, hypothetical, plan.grades) : [];
     const earthworks = earthEdits.length ? roadPreviewGround(earthEdits) : undefined;
     const earthKeys = new Map<string, string>();
     for (const edit of earthEdits) earthKeys.set(edit.tileKey, (earthKeys.get(edit.tileKey) ?? "") + `${edit.idx}:${edit.col.y},`);
@@ -2130,7 +2109,7 @@ export class PixelWorldRenderer {
       const bounds = roadBounds(road);
       const mask = getNetworkConnMask(virtualElements, road, occ, this.gameState);
       const corridor = corridorArt(road, occ);
-      const roadAprons = roadPlan.valid ? roadDrivewayAprons(this.gameState, road, roadGrade, occ,
+      const roadAprons = plan.valid ? roadDrivewayAprons(this.gameState, road, roadGrade, occ,
         (def, x, z) => this.getGroundElevationForElement(def, x, z)) : undefined;
       const [wx, wz] = gridToWorldCenter(gx, gz, road.spanX, road.spanZ);
       const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE : this.getGroundElevationForElement(def, wx, wz);
@@ -2141,7 +2120,7 @@ export class PixelWorldRenderer {
       }
       const beneathChannel = Boolean(roadGrade && roadBeneathConduit(this.gameState, road));
       const key = [road.defId, road.level, road.variant, road.spanX, road.spanZ, this.appearanceEra, mask, baseY,
-        JSON.stringify(corridor), roadPlan.valid, beneathChannel, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade),
+        JSON.stringify(corridor), plan.valid, beneathChannel, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade),
         roadApronRenderKey(roadAprons), bed.join("/")].join("|");
       visible.add(tile);
       const previous = this.networkPreviewTiles.get(tile);
@@ -2152,8 +2131,8 @@ export class PixelWorldRenderer {
         corridor, era: this.appearanceEra,
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
       });
-      const ghost = buildPlacedGroupFromAsset(asset, true, roadPlan.valid);
-      if (roadGrade && roadPlan.valid && !beneathChannel) this.showRoadPreviewAboveGround(ghost);
+      const ghost = buildPlacedGroupFromAsset(asset, true, plan.valid);
+      if (roadGrade && plan.valid && !beneathChannel) this.showRoadPreviewAboveGround(ghost);
       ghost.position.set(wx, baseY + .04, wz);
       let edges: THREE.BufferGeometry;
       if (roadGrade) {
@@ -2164,7 +2143,7 @@ export class PixelWorldRenderer {
         box.dispose();
       }
       const outline = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
-        color: roadPlan.valid ? 0x64f5df : 0xff5a5f, transparent: true, opacity: .92, depthTest: !roadGrade || beneathChannel,
+        color: plan.valid ? 0x64f5df : 0xff5a5f, transparent: true, opacity: .92, depthTest: !roadGrade || beneathChannel,
       }));
       if (roadGrade) outline.renderOrder = 21;
       outline.position.set(wx, roadGrade ? 0 : baseY + VOXEL_SIZE + .08, wz);
@@ -2176,17 +2155,6 @@ export class PixelWorldRenderer {
       this.removeNetworkPreviewTile(preview);
       this.networkPreviewTiles.delete(tile);
     }
-  }
-
-  private roadPreviewVariant(piece: RoadConstructionPiece, occupancy: ReadonlyMap<string, PlacedElement>): number {
-    const { variantMode } = this.brush;
-    const count = styleCount(piece.def.id);
-    if (this.gameState.mode === "god" && variantMode >= 0 && variantMode < count) return variantMode;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const neighbor = occupancy.get(tileKey(piece.gx + dx, piece.gz + dz));
-      if (neighbor && ELEMENT_BY_ID[neighbor.defId]?.isRoadNetwork) return neighbor.variant % count;
-    }
-    return 0;
   }
 
   private showRoadPreviewAboveGround(ghost: THREE.Group): void {
@@ -2253,14 +2221,7 @@ export class PixelWorldRenderer {
       this.cursorOutline.visible = false;
       if (this.ghostGroup) this.ghostGroup.visible = false;
       this.updateRadiusRing();
-      const draft = this.pendingNetworkStroke ?? this.liveNetworkDraft;
-      const plan = draft?.roadPlan;
-      const tile = plan?.blocked ?? draft?.points.at(-1);
-      if (!this.bulkSelectMode && tile && plan && !plan.valid) {
-        this.callbacks.onHoverInfo?.({gx:tile.gx, gz:tile.gz, valid:false, reason:plan.reason});
-      } else {
-        this.callbacks.onHoverInfo?.(null);
-      }
+      this.callbacks.onHoverInfo?.(null);
       return;
     }
     if (this.pendingBridgeStroke && this.pendingBridgeStroke.points.length >= 2) {
@@ -2346,7 +2307,7 @@ export class PixelWorldRenderer {
     let rotation = this.brush.rotation;
     let relocation: ReturnType<typeof planRelocation> | undefined;
     let placement: ReturnType<typeof planConstruction> | undefined;
-    let singleRoadPlan: ReturnType<typeof planRoadRoute> | undefined;
+    let singleNetworkPlan: NetworkStrokePlan | undefined;
     const moving = this.brush.kind === "move" ? this.gameState.elements.find(e => e.id === this.brush.movingElementId) : undefined;
 
     if (this.brush.kind === "move" && this.brush.movingElementId) {
@@ -2363,12 +2324,18 @@ export class PixelWorldRenderer {
     } else if (this.brush.kind === "place" && this.brush.defId) {
       def = ELEMENT_BY_ID[this.brush.defId];
       if (def) {
-        singleRoadPlan = def.isRoadNetwork
-          ? this.planRoadPreview(def.id, [{gx, gz}], level, rotation)
-          : undefined;
-        placement = singleRoadPlan?.pieces[0] ??
+        singleNetworkPlan = def.isNetwork ? this.planNetworkPreview(def.id, [{gx, gz}], level, rotation) : undefined;
+        if (singleNetworkPlan && !singleNetworkPlan.valid) {
+          this.updateCurbPreviews();
+          this.cursorOutline.visible = false;
+          if (this.ghostGroup) this.ghostGroup.visible = false;
+          this.updateRadiusRing();
+          // Keep the shared cursor visible without showing placement errors.
+          this.callbacks.onHoverInfo?.({gx, gz, valid:false});
+          return;
+        }
+        placement = singleNetworkPlan?.pieces[0] ??
           planConstruction(this.gameState, def, gx, gz, level, rotation, this.brush.faceManually);
-        if (singleRoadPlan && !singleRoadPlan.valid) placement = { ...placement, valid: false, reason: singleRoadPlan.reason };
         ({ def, level, spanX, spanZ, rotation } = placement);
         const profile = getTerrainInteractionProfile(def.id);
         if (profile?.orientToWater && !this.brush.faceManually) {
@@ -2387,8 +2354,8 @@ export class PixelWorldRenderer {
     const chk = placement ?? relocation ?? { valid: false, reason: "Select an element" };
     const occupancy = buildOccupancyMap(this.gameState.elements, moving ? new Set([moving.id]) : undefined);
     const moveGrade = relocation?.roadGrade;
-    const roadGrade = singleRoadPlan?.grades[tileKey(gx, gz)] ?? moveGrade;
-    const roadPiece = singleRoadPlan?.pieces[0];
+    const roadGrade = singleNetworkPlan?.grades[tileKey(gx, gz)] ?? moveGrade;
+    const networkPiece = singleNetworkPlan?.pieces[0];
     const roadAxis = placement?.roadAxis ?? moving?.roadAxis;
     const pose = { ...moving, defId: def.id, gx, gz, spanX, spanZ, roadAxis, rotation: def.isNetwork ? 0 : rotation };
     // Use the same prospective orientation on the first local street as the committed edit.
@@ -2400,7 +2367,8 @@ export class PixelWorldRenderer {
         }
       }
     }
-    const previewSite = roadPiece ? previewRoad(roadPiece, this.roadPreviewVariant(roadPiece, occupancy), roadGrade) : undefined;
+    const previewSite = networkPiece ? networkStrokeSite("__preview", networkPiece,
+      networkStrokeVariant(this.gameState.mode, networkPiece, this.brush.variantMode, occupancy), roadGrade) : undefined;
     if (previewSite) {
       variant = previewSite.variant;
       occupancy.set(tileKey(gx, gz), previewSite);
@@ -2914,8 +2882,6 @@ export class PixelWorldRenderer {
     this.bulkHasDragged = false;
     this.bulkLastGrid = null;
     this.bulkStrokeIds.clear();
-    this.paintedTilesInStroke.clear();
-    this.lastPaintedGrid = null;
     this.worksStroke = [];
     this.worksAnchor = null;
     this.networkStroke = [];
@@ -4484,7 +4450,7 @@ export class PixelWorldRenderer {
       return hit ? [Math.floor(hit.vx / VOXELS_PER_TILE), Math.floor(hit.vz / VOXELS_PER_TILE)] : null;
     }
     if (!this.worksTool && this.brush.kind === "place" && this.brush.defId &&
-        ELEMENT_BY_ID[this.brush.defId]?.isRoadNetwork && this.gameState.infrastructure?.revision) {
+        ELEMENT_BY_ID[this.brush.defId]?.isNetwork && this.gameState.infrastructure?.revision) {
       this.camera.updateMatrixWorld();
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const ray = this.raycaster.ray;
@@ -4630,8 +4596,6 @@ export class PixelWorldRenderer {
       this.cancelPendingOnTap = false;
       this.bulkLastGrid = null;
       this.bulkHasDragged = false;
-      this.paintedTilesInStroke.clear();
-      this.lastPaintedGrid = null;
       this.isPointerDown = false;
       this.pointerPanOverride = false;
       this.isDraggingCamera = true;
@@ -4648,7 +4612,6 @@ export class PixelWorldRenderer {
     this.isDraggingCamera = false;
     this.pendingTouchStart = null;
     this.cancelPendingOnTap = false;
-    this.paintedTilesInStroke.clear();
 
     const panOverride = e.button === 1 || (e.button === 0 && this.spaceDown) || (e.button === 2 && e.shiftKey);
     this.pointerPanOverride = panOverride;
@@ -4698,34 +4661,38 @@ export class PixelWorldRenderer {
       return;
     }
 
-    // Continuous drag painting for 1x1 networks.
-    // Roads & bridges (isRoadNetwork) accumulate into a live ghost stretch:
-    //   1 tile -> places immediately on release; 2+ tiles -> freezes with floating Checkmark confirmation!
-    if (e.button === 0 && this.brush.kind === "place" && this.brush.defId && g) {
-      const def = ELEMENT_BY_ID[this.brush.defId];
-      if (def?.isRoadNetwork) {
-        if (e.pointerType === "touch") {
-          this.pendingTouchStart = { gx: g[0], gz: g[1], clientX: e.clientX, clientY: e.clientY };
-        } else {
-          const key = `${g[0]},${g[1]}`;
-          this.paintedTilesInStroke.add(key);
-          this.lastPaintedGrid = [g[0], g[1]];
-          this.networkStroke = [{ gx: g[0], gz: g[1] }];
-          this.rebuildNetworkStrokePreview();
-          this.updateHoverOverlay();
-        }
-      } else if (def?.isNetwork) {
-        if (e.pointerType === "touch") {
-          this.pendingTouchStart = { gx: g[0], gz: g[1], clientX: e.clientX, clientY: e.clientY };
-        } else {
-          const key = `${g[0]},${g[1]}`;
-          this.paintedTilesInStroke.add(key);
-          this.lastPaintedGrid = [g[0], g[1]];
-          this.callbacks.onTilePlace(g[0], g[1]);
-        }
+    // Catalog networks share the same draft gesture. Taps place one tile on release.
+    if (e.button === 0 && this.brush.kind === "place" && this.brush.defId && g && ELEMENT_BY_ID[this.brush.defId]?.isNetwork) {
+      if (e.pointerType === "touch") {
+        this.pendingTouchStart = {gx:g[0], gz:g[1], clientX:e.clientX, clientY:e.clientY};
+      } else {
+        this.networkStroke = [{gx:g[0], gz:g[1]}];
+        this.rebuildNetworkStrokePreview();
+        this.updateHoverOverlay();
       }
     }
   };
+
+  private extendNetworkStroke(gx: number, gz: number): boolean {
+    const last = this.networkStroke.at(-1);
+    if (!last) {
+      this.networkStroke.push({gx,gz});
+      return true;
+    }
+    if (last.gx === gx && last.gz === gz) return false;
+    const def = this.brush.defId ? ELEMENT_BY_ID[this.brush.defId] : undefined;
+    const step = roadPointerPath(last, {gx,gz}, point => {
+      const site = this.renderLayout.occupancy.get(tileKey(point.gx, point.gz));
+      const neighbor = site && ELEMENT_BY_ID[site.defId];
+      return Boolean(site && !site.sculptsTerrain && neighbor?.id !== def?.id &&
+        !(def?.isRoadNetwork && neighbor?.isRoadNetwork));
+    });
+    // Keep revisits for continuity. The planner charges each tile once.
+    const added = step.slice(0, MAX_NETWORK_STROKE_POINTS - this.networkStroke.length);
+    this.networkStroke.push(...added);
+    return added.length > 0;
+  }
+
 
   private hoverAt(x: number, y: number) {
     const prevVoxel = this.hoverVoxel;
@@ -4915,82 +4882,21 @@ export class PixelWorldRenderer {
       return;
     }
 
-    // Left-drag continuous Manhattan painting when placing roads/paths/bridges/tracks (zero gaps on fast sweeps!)
-    if (!this.cancelPendingOnTap && this.pointerButton === 0 && this.brush.kind === "place" && this.brush.defId) {
-      const def = ELEMENT_BY_ID[this.brush.defId];
-      if (def?.isRoadNetwork && g) {
-        let strokeChanged = false;
-        if (this.pendingTouchStart) {
-          const moved = Math.hypot(e.clientX - this.pendingTouchStart.clientX, e.clientY - this.pendingTouchStart.clientY);
-          if (moved <= 4) return;
-          const start = this.pendingTouchStart;
-          this.pendingTouchStart = null;
-          this.lastPaintedGrid = [start.gx, start.gz];
-          this.networkStroke = [{ gx: start.gx, gz: start.gz }];
-          strokeChanged = true;
-        }
-
-        const [tx, tz] = g;
-        if (!this.lastPaintedGrid) {
-          this.lastPaintedGrid = [tx, tz];
-          this.networkStroke.push({ gx: tx, gz: tz });
-          strokeChanged = true;
-        } else {
-          const [gx, gz] = this.lastPaintedGrid;
-          const step = roadPointerPath({ gx, gz }, { gx: tx, gz: tz }, point => {
-            const site = this.renderLayout.occupancy.get(tileKey(point.gx, point.gz));
-            return Boolean(site && !site.sculptsTerrain && !ELEMENT_BY_ID[site.defId]?.isRoadNetwork);
-          });
-          // Keep revisits so the trail stays continuous. Construction charges each tile once.
-          this.networkStroke.push(...step);
-          strokeChanged ||= step.length > 0;
-          this.lastPaintedGrid = [tx, tz];
-        }
-        if (strokeChanged) {
-          this.rebuildNetworkStrokePreview();
-          this.updateHoverOverlay();
-        }
-        return;
-      } else if (def?.isNetwork && g) {
-        if (this.pendingTouchStart) {
-          const moved = Math.hypot(e.clientX - this.pendingTouchStart.clientX, e.clientY - this.pendingTouchStart.clientY);
-          if (moved <= 4) return;
-          const start = this.pendingTouchStart;
-          this.pendingTouchStart = null;
-          const startKey = `${start.gx},${start.gz}`;
-          this.paintedTilesInStroke.add(startKey);
-          this.lastPaintedGrid = [start.gx, start.gz];
-          this.callbacks.onTilePlace(start.gx, start.gz);
-        }
-
-        const [tx, tz] = g;
-        if (!this.lastPaintedGrid) {
-          this.lastPaintedGrid = [tx, tz];
-          const key = `${tx},${tz}`;
-          if (!this.paintedTilesInStroke.has(key)) {
-            this.paintedTilesInStroke.add(key);
-            this.callbacks.onTilePlace(tx, tz);
-          }
-        } else {
-          let [cx, cz] = this.lastPaintedGrid;
-          let guard = 0;
-          while ((cx !== tx || cz !== tz) && guard < 40) {
-            guard += 1;
-            if (cx !== tx) {
-              cx += Math.sign(tx - cx);
-            } else if (cz !== tz) {
-              cz += Math.sign(tz - cz);
-            }
-            const key = `${cx},${cz}`;
-            if (!this.paintedTilesInStroke.has(key)) {
-              this.paintedTilesInStroke.add(key);
-              this.callbacks.onTilePlace(cx, cz);
-            }
-          }
-          this.lastPaintedGrid = [tx, tz];
-        }
-        return;
+    if (!this.cancelPendingOnTap && this.pointerButton === 0 && this.brush.kind === "place" && this.brush.defId &&
+        ELEMENT_BY_ID[this.brush.defId]?.isNetwork && g) {
+      let strokeChanged = false;
+      if (this.pendingTouchStart) {
+        const start = this.pendingTouchStart;
+        if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) <= 4) return;
+        this.pendingTouchStart = null;
+        strokeChanged = this.extendNetworkStroke(start.gx, start.gz);
       }
+      const extended = this.extendNetworkStroke(g[0], g[1]);
+      if (strokeChanged || extended) {
+        this.rebuildNetworkStrokePreview();
+        this.updateHoverOverlay();
+      }
+      return;
     }
 
     const totalDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
@@ -5051,13 +4957,11 @@ export class PixelWorldRenderer {
       this.isPointerDown = false;
       this.pointerPanOverride = false;
       this.isDraggingCamera = false;
-      this.lastPaintedGrid = null;
-      return;
+        return;
     }
 
     if (!this.isPointerDown) return;
     this.isPointerDown = false;
-    this.lastPaintedGrid = null;
 
     if (this.isDraggingCamera && e.pointerType !== "touch" && (this.brush.kind !== "none" || this.worksTool)) {
       this.camera.updateMatrixWorld();
@@ -5094,31 +4998,32 @@ export class PixelWorldRenderer {
       return;
     }
 
-    if (this.networkStroke.length > 0 && e.button === 0 && this.brush.kind === "place" && this.brush.defId) {
-      const pts = [...this.networkStroke];
+    if ((this.networkStroke.length || this.pendingTouchStart) && e.button === 0 && this.brush.kind === "place" && this.brush.defId) {
+      const start = this.pendingTouchStart;
+      this.pendingTouchStart = null;
+      if (start) this.extendNetworkStroke(start.gx, start.gz);
+      const movedAtRelease = start
+        ? Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 4
+        : e.clientX !== this.lastPointerPos.x || e.clientY !== this.lastPointerPos.y;
+      if (movedAtRelease) {
+        const g = this.computePointerGrid(e.clientX, e.clientY);
+        if (g && this.extendNetworkStroke(g[0], g[1])) this.liveNetworkDraft = null;
+      }
+      const points = this.networkStroke;
       const draft = this.liveNetworkDraft;
       this.networkStroke = [];
       this.liveNetworkDraft = null;
-      if (pts.length === 1) {
+      if (points.length === 1) {
         this.rebuildNetworkStrokePreview();
         this.updateHoverOverlay();
-        this.callbacks.onTilePlace(pts[0].gx, pts[0].gz);
-      } else {
-        const pending = draft ?? { defId: this.brush.defId, points: pts };
-        this.pendingNetworkStroke = pending;
-        if (!draft) this.rebuildNetworkStrokePreview();
-        this.updateHoverOverlay();
-        this.callbacks.onPendingNetworkStroke?.(pending);
+        this.callbacks.onTilePlace(points[0].gx, points[0].gz);
+        return;
       }
-      return;
-    }
-
-    if (this.pendingTouchStart) {
-      const start = this.pendingTouchStart;
-      this.pendingTouchStart = null;
-      if (e.button === 0 && !this.isDraggingCamera) {
-        this.callbacks.onTilePlace(start.gx, start.gz);
-      }
+      const pending = draft ?? {defId:this.brush.defId, points, plan:this.planNetworkPreview(this.brush.defId, points)};
+      this.pendingNetworkStroke = pending.plan.valid ? pending : null;
+      if (!draft || !this.pendingNetworkStroke) this.rebuildNetworkStrokePreview();
+      this.updateHoverOverlay();
+      if (this.pendingNetworkStroke) this.callbacks.onPendingNetworkStroke?.(this.pendingNetworkStroke);
       return;
     }
 
@@ -5214,8 +5119,7 @@ export class PixelWorldRenderer {
       this.isPointerDown = false;
       this.pointerPanOverride = false;
       this.isDraggingCamera = false;
-      this.lastPaintedGrid = null;
-    }
+      }
   };
 
   private onWheel = (e: WheelEvent) => {

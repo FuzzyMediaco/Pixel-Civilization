@@ -17,7 +17,7 @@ import {
   type GameState,
   type PlacedElement,
 } from "../src/game/simulation";
-import { applyRoadRoute, planRoadRoute } from "../src/game/roadConstruction";
+import { applyNetworkStroke, planNetworkStroke } from "../src/game/roadConstruction";
 import { roadReservation, roadBounds, corridorArt, corridorTransform, shoulderAt } from "../src/game/roadCorridors";
 import { VEHICLE_ROADS, standardRoadLanes } from "../src/game/roadStandards";
 import { RAIL_BRIDGES, railClearHeight, railSpanAllows, type RailBridgeKind } from "../src/game/bridgeWorks";
@@ -269,12 +269,12 @@ test("a freeway return leg can use the shoulders released by a rejected approach
   // reserved ground sits outside the return leg a row away.
   for (let gx = 0; gx < 4; gx++) infra.conduits[gx+",-1"] = {height:3.3,outlet:"cap",style:1,ports:10};
   const points = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[3,1],[2,1],[1,1],[0,1]].map(([gx,gz]) => ({gx,gz}));
-  const preview = planRoadRoute(city,"freeways",points,1,0);
+  const preview = planNetworkStroke(city,"freeways",points,1,0);
   assert.ok(preview.valid,preview.reason);
   assert.deepEqual(preview.skipped.map(({gx,gz}) => ({gx,gz})),points.slice(0,4));
   assert.ok(preview.skipped.every(tile => /aqueduct/.test(tile.reason)));
   assert.deepEqual(preview.pieces.map(({gx,gz}) => ({gx,gz})),points.slice(4));
-  const built = applyRoadRoute(city,"freeways",points,1,0);
+  const built = applyNetworkStroke(city,"freeways",points,1,0);
   assert.deepEqual(built.placed.map(({gx,gz}) => ({gx,gz})),points.slice(4));
   assert.deepEqual(built.grades,preview.grades);
   assert.equal(Object.keys(infra.conduits).length,4);

@@ -1,24 +1,16 @@
 import * as THREE from "three";
-import type { RoadRoutePlan } from "./roadConstruction";
+import type { NetworkStrokePlan } from "./roadConstruction";
 import type { GridPoint } from "./terrain";
 import { TILE_SIZE } from "./voxelCore";
 
-/** Keep the partial-build control on a real piece near the middle of the drag, including on hills. */
-export function roadStrokeRingBox(
-  points: readonly GridPoint[], plan: RoadRoutePlan | undefined, surface: (piece: RoadRoutePlan["pieces"][number]) => number,
+/** A winding or interrupted stroke still puts its checkmark on an accepted tile. */
+export function networkStrokeRingBox(
+  plan: NetworkStrokePlan, surface: (piece: NetworkStrokePlan["pieces"][number]) => number,
 ) {
-  if (!points.length) return null;
-  if (plan?.valid && plan.skipped.length && plan.pieces.length) {
-    const piece = plan.pieces[Math.floor((plan.pieces.length - 1) / 2)];
-    const baseY = plan.grades[piece.gx + "," + piece.gz]?.center ?? surface(piece);
-    return {gx:piece.gx, gz:piece.gz, spanX:1, spanZ:1, baseY, topY:1.5};
-  }
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const {gx, gz} of points) {
-    minX = Math.min(minX, gx); maxX = Math.max(maxX, gx);
-    minZ = Math.min(minZ, gz); maxZ = Math.max(maxZ, gz);
-  }
-  return {gx:minX, gz:minZ, spanX:maxX - minX + 1, spanZ:maxZ - minZ + 1, topY:1.5};
+  if (!plan.valid) return null;
+  const piece = plan.pieces[Math.floor((plan.pieces.length - 1) / 2)];
+  const baseY = plan.grades[piece.gx + "," + piece.gz]?.center ?? surface(piece);
+  return {gx:piece.gx, gz:piece.gz, spanX:piece.spanX, spanZ:piece.spanZ, baseY, topY:1.5};
 }
 
 const markEdge = new THREE.Color(0x722d31), markFace = new THREE.Color(0xff7772);

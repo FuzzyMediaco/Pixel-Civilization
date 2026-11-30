@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Raycaster, Vector3 } from "three";
 import { EngineeringView } from "../src/game/engineeringView";
-import { applyRoadRoute } from "../src/game/roadConstruction";
+import { applyNetworkStroke } from "../src/game/roadConstruction";
 import { rememberBuildingEdit, undoBuildingEdit } from "../src/game/constructionHistory";
 import { applyRoadEarthworks, planRoadEarthworks } from "../src/game/roadEarthworks";
 import { planRoadGrades, ROAD_GRADE_CUT, ROAD_GRADE_FILL, sampleRoadMeshHeight, type RoadGrade } from "../src/game/roadGrades";
@@ -237,7 +237,7 @@ test("a real Mountain stamp carries a benched road with continuous pavement and 
   assert.ok(commitSculpt(state,stroke)>=0);
   const before = structuredClone(state);
   const points = Array.from({length:9},(_,index)=>({gx:index-4,gz:-1}));
-  const built = applyRoadRoute(state,"roads",points,1,0);
+  const built = applyNetworkStroke(state,"roads",points,1,0);
   assert.ok(built.valid,built.reason);
   assert.equal(built.placed.length,points.length);
   const edits = planRoadEarthworks(before,built.placed,built.grades);

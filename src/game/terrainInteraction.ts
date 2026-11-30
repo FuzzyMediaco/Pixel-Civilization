@@ -297,7 +297,7 @@ export function planElementTerrainInteraction(
   level: number,
   variant: number,
   rotation: number,
-  options?: { preserveRotation?: boolean; baselineElevation?: number; restoreBeach?: boolean; paintedBeds?: ReadonlyMap<string, number> },
+  options?: { preserveRotation?: boolean; baselineElevation?: number; restoreBeach?: boolean; paintedBeds?: ReadonlyMap<string, number>; protectedGround?: (gx: number, gz: number) => boolean },
 ): TerrainInteractionPlan | null {
   const profile = TERRAIN_INTERACTION_PROFILES[def.id];
   if (isBeachParcel(def.id)) {
@@ -415,7 +415,7 @@ export function planElementTerrainInteraction(
   for (let vz = minVz - blendV; vz <= maxVz + blendV; vz++) {
     for (let vx = minVx - blendV; vx <= maxVx + blendV; vx++) {
       const loc = voxelToTileLocal(vx, vz);
-      if (!withinMap(loc.gx, loc.gz)) continue;
+      if (!withinMap(loc.gx, loc.gz) || options?.protectedGround?.(loc.gx,loc.gz)) continue;
 
       const outX = vx < minVx ? minVx - vx : vx > maxVx ? vx - maxVx : 0;
       const outZ = vz < minVz ? minVz - vz : vz > maxVz ? vz - maxVz : 0;
@@ -641,7 +641,7 @@ export function planElementTerrainInteraction(
 export function applyElementTerrainInteraction(
   state: GameState,
   el: PlacedElement,
-  options?: { preserveRotation?: boolean; restoreBeach?: boolean; paintedBeds?: ReadonlyMap<string, number> },
+  options?: { preserveRotation?: boolean; restoreBeach?: boolean; paintedBeds?: ReadonlyMap<string, number>; protectedGround?: (gx: number, gz: number) => boolean },
 ): TerrainInteractionPlan | null {
   const def = ELEMENT_BY_ID[el.defId];
   if (!def) return null;
