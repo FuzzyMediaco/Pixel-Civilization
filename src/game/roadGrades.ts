@@ -1,0 +1,307 @@
+import { ELEMENT_BY_ID } from "./catalog";
+import { withinMap } from "./mapBounds";
+import { corridorTransform, type CorridorArt } from "./roadCorridors";
+import { roadWidth, type RoadAxis } from "./roadStandards";
+import { buildOccupancyMap, type GameState, type PlacedElement } from "./simulation";
+import { getTerrainCell, islandMargin, roadPortOpen, tileKey, type GridPoint } from "./terrain";
+import { TILE_SIZE } from "./voxelCore";
+import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
+
+/** Absolute pavement heights in metres. Shared mouths are ordered north, east, south, west. */
+export interface RoadGrade {
+  center: number;
+  edges: [number, number, number, number];
+}
+
+type RoadSite = Pick<PlacedElement, "gx" | "gz" | "defId" | "roadAxis" | "overWater">;
+type Occupancy = ReadonlyMap<string, PlacedElement>;
+
+export interface RoadGradePlan {
+  valid: boolean;
+  reason?: string;
+  blocked?: GridPoint;
+  profiles: Record<string, RoadGrade>;
+}
+
+export const ROAD_GRADE_CUT = .85;
+export const ROAD_GRADE_FILL = 1.05;
+export const ROAD_PAVEMENT_CLEARANCE = .025;
+const EPSILON = .00001;
+const DIRECTIONS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+const DECK_ARCHETYPES = new Set(["bridge_span", "bridge_suspension", "road_overpass", "road_underpass"]);
+const TRACK_IDS = new Set(["country_roads", "dirt_roads", "paths", "walking_paths", "trails"]);
+const limit = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+const pavement = (elevation: number) => elevation + ROAD_PAVEMENT_CLEARANCE;
+
+export function isGradeRoad(state: GameState, site: RoadSite): boolean {
+  const def = ELEMENT_BY_ID[site.defId];
+  return Boolean(def?.isRoadNetwork && !site.overWater && site.defId !== "boardwalks" &&
+    !DECK_ARCHETYPES.has(def.archetype) && !state.infrastructure?.spans[tileKey(site.gx, site.gz)]);
+}
+
+/** Each half tile is two horizontal game metres. Divided roads require the gentlest approaches. */
+export function roadMaxHalfRise(defId: string): number {
+  return roadWidth(defId) > 1 ? .44 : TRACK_IDS.has(defId) ? .78 : .65;
+}
+
+export function roadNaturalPavementHeight(state: GameState, gx: number, gz: number): number {
+  if (state.infrastructure?.voxels?.[tileKey(gx, gz)]) {
+    const half = VOXELS_PER_TILE / 2;
+    return pavement(sampleVoxelColumn(state, gx * VOXELS_PER_TILE + half, gz * VOXELS_PER_TILE + half).elevation);
+  }
+  return pavement(getTerrainCell(state, gx, gz).elevation);
+}
+
+/** Whole mouths stay level across their width. At a corner both bordering edges contribute. */
+export function sampleRoadGrade(grade: RoadGrade, x: number, z: number): number {
+  const dx = limit(x, 0, 1) * 2 - 1, dz = limit(z, 0, 1) * 2 - 1;
+  const u = Math.abs(dx), v = Math.abs(dz);
+  const horizontal = grade.edges[dx < 0 ? 3 : 1], vertical = grade.edges[dz < 0 ? 0 : 2];
+  if (u === 1) return v === 1 ? (horizontal + vertical) / 2 : horizontal;
+  if (v === 1) return vertical;
+  const a = u * (1 - v), b = v * (1 - u), distance = Math.max(u, v);
+  if (!distance) return grade.center;
+  const edge = a + b > EPSILON ? (horizontal * a + vertical * b) / (a + b) : (horizontal + vertical) / 2;
+  return grade.center + distance * (edge - grade.center);
+}
+
+/** x and z are metres from the routing tile's centre after the road's width taper. */
+export function sampleRoadMeshHeight(grade: RoadGrade, x: number, z: number, corridor?: CorridorArt): number {
+  if (corridor?.axis === "x") z /= corridorTransform(corridor, x, 1);
+  else if (corridor) x /= corridorTransform(corridor, z, 1);
+  return sampleRoadGrade(grade, .5 + x / TILE_SIZE, .5 + z / TILE_SIZE);
+}
+
+function savedGrade(road: PlacedElement): RoadGrade | undefined {
+  const grade = (road as PlacedElement & { roadGrade?: RoadGrade }).roadGrade;
+  if (grade && Number.isFinite(grade.center) && Array.isArray(grade.edges) &&
+      grade.edges.length === 4 && grade.edges.every(Number.isFinite)) return grade;
+}
+
+const occupancyCache = new WeakMap<PlacedElement[], { length: number; stamp: number | string; revision: number; map: Occupancy }>();
+function roadOccupancy(state: GameState): Occupancy {
+  const elements = state.elements, stamp = state.infrastructure?.stamp ?? 0;
+  const revision = state.infrastructure?.revision ?? 0;
+  let cache = occupancyCache.get(elements);
+  if (!cache || cache.length !== elements.length || cache.stamp !== stamp || cache.revision !== revision) {
+    cache = { length: elements.length, stamp, revision, map: buildOccupancyMap(elements) };
+    occupancyCache.set(elements, cache);
+  }
+  return cache.map;
+}
+
+type Ground = { elevation: number; depth: number; overhang?: readonly [number, number] };
+function surfaceReader(state: GameState) {
+  const flatTiles = new Map<string, Ground | null>();
+  return (x: number, z: number): Ground => {
+    const gx = Math.floor(x), gz = Math.floor(z), key = tileKey(gx, gz);
+    if (!withinMap(gx, gz)) return { elevation: 0, depth: Infinity };
+    let flat = flatTiles.get(key);
+    if (flat === undefined) {
+      const noVoxels = !state.infrastructure?.voxels?.[key];
+      const coarse = state.infrastructure?.cells[key];
+      const inland = noVoxels && !coarse && islandMargin((gx + .5) * TILE_SIZE, (gz + .5) * TILE_SIZE, state.terrainVersion) >= 8;
+      flat = noVoxels && coarse ? coarse : inland ? getTerrainCell(state, gx, gz) : null;
+      flatTiles.set(key, flat);
+    }
+    return flat ?? sampleVoxelColumn(state, Math.floor(x * VOXELS_PER_TILE), Math.floor(z * VOXELS_PER_TILE));
+  };
+}
+
+function readStation(
+  read: ReturnType<typeof surfaceReader>,
+  road: RoadSite,
+  side: number,
+  distance: number,
+): Ground[] {
+  const [dx, dz] = DIRECTIONS[side];
+  const wide = road.roadAxis === (dx ? "x" : "z") ? roadWidth(road.defId) : 1;
+  const across = .40625 * wide;
+  return [-across, 0, across].map(offset =>
+    read(road.gx + .5 + dx * distance + dz * offset, road.gz + .5 + dz * distance + dx * offset));
+}
+
+function isDry(samples: readonly Ground[]): boolean {
+  return samples.every(sample => sample.depth <= .1 && Number.isFinite(sample.elevation));
+}
+
+function fits(samples: readonly Ground[], top: number): boolean {
+  return samples.every(sample => !sample.overhang &&
+    top >= pavement(sample.elevation) - ROAD_GRADE_CUT - EPSILON &&
+    top <= pavement(sample.elevation) + ROAD_GRADE_FILL + EPSILON);
+}
+
+/** In older saves only local seams that can carry both existing roads are graded. Never change the save on read. */
+export function getRoadGrade(state: GameState, gx: number, gz: number, occupancy?: Occupancy): RoadGrade | undefined {
+  const occupied = occupancy ?? roadOccupancy(state);
+  const road = occupied.get(tileKey(gx, gz));
+  if (!road || !isGradeRoad(state, road)) return;
+  const saved = savedGrade(road);
+  if (saved) return saved;
+  const center = roadNaturalPavementHeight(state, gx, gz);
+  const edges: RoadGrade["edges"] = [center, center, center, center];
+  let read: ReturnType<typeof surfaceReader> | undefined;
+  for (const [side, [dx, dz]] of DIRECTIONS.entries()) {
+    const other = occupied.get(tileKey(gx + dx, gz + dz));
+    if (!other || !isGradeRoad(state, other) || !roadPortOpen(state, gx, gz, dx, dz)) continue;
+    const opposite = (side + 2) % 4, preset = savedGrade(other);
+    const otherCenter = preset?.center ?? roadNaturalPavementHeight(state, gx + dx, gz + dz);
+    const seam = preset?.edges[opposite] ?? (center + otherCenter) / 2;
+    if (Math.abs(seam - center) <= EPSILON || Math.abs(seam - center) > roadMaxHalfRise(road.defId) ||
+        Math.abs(seam - otherCenter) > roadMaxHalfRise(other.defId)) continue;
+    read ??= surfaceReader(state);
+    const here = readStation(read, road, side, .46875), there = readStation(read, other, opposite, .46875);
+    if (isDry(here) && fits(here, seam) && isDry(there) && fits(there, seam)) edges[side] = seam;
+  }
+  if (edges.some(edge => edge !== center)) return { center, edges };
+}
+
+interface GradeNode {
+  low: number;
+  high: number;
+  sum: number;
+  count: number;
+  road: RoadSite;
+  links: { to: GradeNode; rise: number }[];
+}
+
+function node(road: RoadSite): GradeNode {
+  return { low: -Infinity, high: Infinity, sum: 0, count: 0, road, links: [] };
+}
+
+function applySamples(vertex: GradeNode, samples: readonly Ground[]): void {
+  for (const sample of samples) {
+    const height = pavement(sample.elevation);
+    vertex.low = Math.max(vertex.low, height - ROAD_GRADE_CUT);
+    vertex.high = Math.min(vertex.high, height + ROAD_GRADE_FILL);
+    vertex.sum += height;
+    vertex.count++;
+  }
+}
+
+function setAnchor(vertex: GradeNode, height: number): void {
+  vertex.low = Math.max(vertex.low, height);
+  vertex.high = Math.min(vertex.high, height);
+}
+
+function propagate(vertices: GradeNode[], update: (from: GradeNode, to: GradeNode, rise: number) => boolean): void {
+  const queue = [...vertices], queued = new Set(queue);
+  for (let index = 0; index < queue.length; index++) {
+    const from = queue[index];
+    queued.delete(from);
+    for (const { to, rise } of from.links) {
+      if (update(from, to, rise) && !queued.has(to)) {
+        queue.push(to);
+        queued.add(to);
+      }
+    }
+  }
+}
+
+function preferredHeights(vertices: GradeNode[]): Map<GradeNode, number> {
+  const below = new Map<GradeNode, number>(), above = new Map<GradeNode, number>();
+  for (const vertex of vertices) {
+    const preferred = limit(vertex.sum / vertex.count, vertex.low, vertex.high);
+    below.set(vertex, preferred);
+    above.set(vertex, preferred);
+  }
+  // The two envelopes satisfy every half-tile slope limit, and their average keeps cuts and fills balanced.
+  propagate(vertices, (from, to, rise) => {
+    const low = Math.max(above.get(to)!, above.get(from)! - rise);
+    const high = Math.min(below.get(to)!, below.get(from)! + rise);
+    const changed = low !== above.get(to) || high !== below.get(to);
+    above.set(to, low);
+    below.set(to, high);
+    return changed;
+  });
+  for (const vertex of vertices) below.set(vertex, (below.get(vertex)! + above.get(vertex)!) / 2);
+  return below;
+}
+
+function existingMouth(state: GameState, occupied: Occupancy, road: PlacedElement, side: number): number | undefined {
+  const span = state.infrastructure?.spans[tileKey(road.gx, road.gz)];
+  if (span && !span.run.startsWith("junction-") && span.mode !== "rail") {
+    const [dx, dz] = DIRECTIONS[side], direction = span.axis === "x" ? dx : dz;
+    if (direction) return direction === span.direction ? span.endHeight : span.startHeight;
+  }
+  if (isGradeRoad(state, road))
+    return getRoadGrade(state, road.gx, road.gz, occupied)?.edges[side] ?? roadNaturalPavementHeight(state, road.gx, road.gz);
+}
+
+const STEEP = "The terrain is too steep for this road. Draw a longer route across the slope or use a crossing.";
+const WET = "The road and its shoulders need dry ground. Use a crossing at the water.";
+const ARCH = "A rock overhang obstructs this road. Choose a route around it.";
+
+/** Fit road centres and shared mouths to the corridor, or reject the whole stroke without touching terrain. */
+export function planRoadGrades(state: GameState, roads: readonly RoadSite[], occupancy?: Occupancy): RoadGradePlan {
+  const profiles: Record<string, RoadGrade> = {};
+  const fail = (reason: string, { gx, gz }: RoadSite): RoadGradePlan => ({ valid: false, reason, blocked:{ gx, gz }, profiles:{} });
+  const eligible = roads.filter(road => isGradeRoad(state, road)).sort((a, b) => a.gx - b.gx || a.gz - b.gz);
+  const route = new Map(eligible.map(road => [tileKey(road.gx, road.gz), road]));
+  if (!route.size) return { valid: true, profiles };
+  const occupied = occupancy ?? roadOccupancy(state), read = surfaceReader(state);
+  const vertices: GradeNode[] = [];
+  const pieces = new Map<string, { center: GradeNode; edges: GradeNode[] }>();
+  for (const [key, road] of route) {
+    if (!withinMap(road.gx, road.gz)) return fail(STEEP, road);
+    const center = node(road), edges: GradeNode[] = [];
+    vertices.push(center);
+    const centerSamples = [...readStation(read, road, 0, 0), ...readStation(read, road, 1, 0)];
+    if (!isDry(centerSamples)) return fail(WET, road);
+    if (centerSamples.some(sample => sample.overhang)) return fail(ARCH, road);
+    applySamples(center, centerSamples);
+    for (const [side, [dx, dz]] of DIRECTIONS.entries()) {
+      const neighborKey = tileKey(road.gx + dx, road.gz + dz), opposite = (side + 2) % 4;
+      const open = roadPortOpen(state, road.gx, road.gz, dx, dz);
+      const shared = open && route.has(neighborKey) ? pieces.get(neighborKey)?.edges[opposite] : undefined;
+      const edge = shared ?? node(road);
+      if (!shared) vertices.push(edge);
+      const samples = readStation(read, road, side, .46875);
+      if (!isDry(samples)) return fail(WET, road);
+      if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
+      applySamples(edge, samples);
+      const before = open && !route.has(neighborKey) ? occupied.get(neighborKey) : undefined;
+      const anchor = before && existingMouth(state, occupied, before, opposite);
+      if (anchor !== undefined) setAnchor(edge, anchor);
+      else if (before && !ELEMENT_BY_ID[before.defId]?.isNetwork && !ELEMENT_BY_ID[before.defId]?.passiveNature) {
+        const site = getTerrainCell(state, road.gx + dx, road.gz + dz);
+        const curb = pavement(site.elevation);
+        if (site.depth <= .1 && Math.abs(curb - center.sum / center.count) <= 1.25 &&
+            edge.low <= curb + 1.25 && edge.high >= curb - 1.25) {
+          edge.low = Math.max(edge.low, curb - 1.25);
+          edge.high = Math.min(edge.high, curb + 1.25);
+        }
+      }
+      const rise = roadMaxHalfRise(road.defId);
+      center.links.push({ to: edge, rise });
+      edge.links.push({ to: center, rise });
+      edges.push(edge);
+    }
+    pieces.set(key, { center, edges });
+  }
+  propagate(vertices, (from, to, rise) => {
+    const low = Math.max(to.low, from.low - rise), high = Math.min(to.high, from.high + rise);
+    const changed = low !== to.low || high !== to.high;
+    to.low = low;
+    to.high = high;
+    return changed;
+  });
+  const impossible = vertices.find(vertex => vertex.low > vertex.high + EPSILON);
+  if (impossible) return fail(STEEP, impossible.road);
+  const heights = preferredHeights(vertices);
+  for (const [key, { center, edges }] of pieces) {
+    const road = center.road, top = heights.get(center)!;
+    const profile: RoadGrade = { center: top, edges:[heights.get(edges[0])!, heights.get(edges[1])!, heights.get(edges[2])!, heights.get(edges[3])!] };
+    const native = roadNaturalPavementHeight(state, road.gx, road.gz);
+    if (Math.abs(top - native) <= EPSILON && profile.edges.every(edge => Math.abs(edge - native) <= EPSILON)) continue;
+    for (const [side] of DIRECTIONS.entries()) {
+      const samples = readStation(read, road, side, .25);
+      if (!isDry(samples)) return fail(WET, road);
+      if (samples.some(sample => sample.overhang)) return fail(ARCH, road);
+      const mid = (profile.center + profile.edges[side]) / 2;
+      if (!fits(samples, mid)) return fail(STEEP, road);
+    }
+    profiles[key] = profile;
+  }
+  return { valid: true, profiles };
+}

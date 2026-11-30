@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  getRoadGrade, isGradeRoad, planRoadGrades, ROAD_PAVEMENT_CLEARANCE, roadMaxHalfRise, sampleRoadGrade,
+} from "../src/game/roadGrades";
+import { buildOccupancyMap, createInitialGameState, type GameState, type PlacedElement } from "../src/game/simulation";
+import { ensureInfrastructure, getTerrainCell, markInfrastructureChanged } from "../src/game/terrain";
+import { VOXELS_PER_TILE } from "../src/game/voxelTerrain";
+
+const road = (gx: number, gz = 0, defId = "roads") => ({ gx, gz, defId });
+const placed = (gx: number, gz = 0, defId = "roads"): PlacedElement => ({
+  ...road(gx,gz,defId), id: gx + "," + gz, rotation: 0, spanX: 1, spanZ: 1, level: 1, variant: 0,
+  connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0, maintTimerSec: 0,
+  disrepair: false, onFire: false, animProgress: 0, animKind: "place",
+});
+const city = () => createInitialGameState("god");
+const cell = (state: GameState, gx: number, gz: number, elevation: number) => {
+  const terrain = ensureInfrastructure(state);
+  terrain.cells[gx + "," + gz] = { ...getTerrainCell(state,gx,gz), elevation, water: "dry", depth: 0, kind: "land" };
+};
+const strip = (state: GameState, gx: number, elevation: number) => {
+  for (let gz = -2; gz <= 2; gz++) cell(state,gx,gz,elevation);
+};
+
+test("native flat grades need no stored profile or terrain writes", () => {
+  const state = city();
+  const before = JSON.stringify(state);
+  assert.deepEqual(planRoadGrades(state, [road(0), road(1), road(2,0,"dirt_roads")]), { valid: true, profiles: {} });
+  assert.equal(JSON.stringify(state), before);
+});
+
+test("one seam aligns the pavement across the whole mouth on a hill", () => {
+  const state = city();
+  const route = [road(0), road(1), road(2,0,"dirt_roads"), road(3)];
+  for (const [index, site] of route.entries()) strip(state,site.gx,index * .45);
+  const plan = planRoadGrades(state,route);
+  assert.ok(plan.valid,plan.reason);
+  for (const [index, site] of route.entries()) {
+    const grade = plan.profiles[site.gx + ",0"];
+    assert.ok(grade && grade.edges.every(edge=>Math.abs(edge-grade.center) <= roadMaxHalfRise(site.defId) + 1e-6));
+    if (index === 0) continue;
+    const previous = plan.profiles[(site.gx - 1) + ",0"];
+    assert.ok(grade.center > previous.center,"the grade climbs the hill");
+    for (const across of [.15,.35,.5,.65,.85])
+      assert.equal(sampleRoadGrade(previous,1,across),sampleRoadGrade(grade,0,across));
+  }
+  assert.deepEqual(planRoadGrades(state,[...route].reverse()).profiles,plan.profiles);
+});
+
+test("an impossible cliff rejects a stroke as a whole", () => {
+  const state = city();
+  strip(state,1,4);
+  const before = JSON.stringify(state);
+  const plan = planRoadGrades(state,[road(0),road(1)]);
+  assert.equal(plan.valid,false);
+  assert.match(plan.reason!,/steep/);
+  assert.ok(plan.blocked);
+  assert.deepEqual(plan.profiles,{});
+  assert.equal(JSON.stringify(state),before);
+});
+
+test("an extension ties into the retained pavement and preserves a reachable driveway", () => {
+  const state = city();
+  const existing = placed(0);
+  Object.assign(existing,{ roadGrade: { center: .15, edges: [.15,.25,.15,.15] } });
+  state.elements.push(existing,placed(1,1,"house"));
+  strip(state,1,.55);
+  cell(state,1,1,.2);
+  const plan = planRoadGrades(state,[road(1),road(2)]);
+  assert.ok(plan.valid,plan.reason);
+  assert.equal(plan.profiles["1,0"].edges[3],.25);
+  assert.ok(Math.abs(plan.profiles["1,0"].edges[2]-.225) < 1.25);
+  assert.deepEqual(getRoadGrade(state,0,0),{ center:.15,edges:[.15,.25,.15,.15] });
+});
+
+test("an older neighboring road pair derives only feasible local seams without changing its save", () => {
+  const state = city();
+  state.elements.push(placed(0),placed(1));
+  cell(state,1,0,.8);
+  const before=JSON.stringify(state), occupancy=buildOccupancyMap(state.elements);
+  const first=getRoadGrade(state,0,0,occupancy), second=getRoadGrade(state,1,0,occupancy);
+  assert.ok(first && second);
+  assert.equal(first.edges[1],second.edges[3]);
+  assert.equal(JSON.stringify(state),before);
+  cell(state,1,0,4);
+  markInfrastructureChanged(ensureInfrastructure(state));
+  assert.equal(getRoadGrade(state,0,0),undefined);
+  assert.equal(getRoadGrade(state,1,0),undefined);
+});
+
+test("wide roads check their reserved shoulders and intentional bridge or boardwalk tiles stay untouched", () => {
+  const state = city();
+  for (const gx of [0,1]) cell(state,gx,1,4);
+  const highway={...road(0,0,"highways"),roadAxis:"x" as const};
+  assert.equal(planRoadGrades(state,[highway]).valid,false);
+  assert.equal(planRoadGrades(state,[road(0)]).valid,true);
+  const bridge={...road(0,0,"bridges"),overWater:true};
+  assert.equal(isGradeRoad(state,bridge),false);
+  assert.equal(isGradeRoad(state,road(0,0,"boardwalks")),false);
+  assert.deepEqual(planRoadGrades(state,[bridge,road(0,0,"boardwalks")]),{valid:true,profiles:{}});
+});
+
+test("sparse voxel shoulders find wet obstruction even when the coarse field is dry", () => {
+  const state=city(), infra=ensureInfrastructure(state);
+  const pitch=VOXELS_PER_TILE;
+  infra.voxels={
+    "0,0":{cols:{[pitch*8+1]:{y:-.9,w:"fresh",wl:.25}}},
+  };
+  assert.equal(getTerrainCell(state,0,0).depth,0);
+  const plan=planRoadGrades(state,[road(0)]);
+  assert.equal(plan.valid,false);
+  assert.match(plan.reason!,/dry ground/);
+  assert.equal(ROAD_PAVEMENT_CLEARANCE,.025);
+});
