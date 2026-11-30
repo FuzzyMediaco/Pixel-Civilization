@@ -3,11 +3,11 @@ import { usePeriodNames } from "./PeriodPicker";
 import React, { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  Box, Building2, Church, Construction, Droplets, Eraser, FilterX, Gem, Gift, GitFork, Grid2X2, House, Landmark,
-  Lock, Route, Search, Shield, Ship, SlidersHorizontal, Sparkles, Sprout, Store, Trees, Waypoints, Wheat, X, Zap,
+  Box, Building2, Church, Droplets, FilterX, Gem, Gift, Grid2X2, House, Landmark, PlugZap,
+  Route, Search, Shield, Ship, Sparkles, Sprout, Store, Trees, Wheat, X, Zap,
   type LucideIcon,
 } from "lucide-react";
-import { WORKS_TOOLS, worksToolFor, type LandKind } from "../game/sculptTools";
+import { worksToolFor } from "../game/sculptTools";
 import { AQUEDUCT_TILE_COST, toolStageAccess } from "../game/terrain";
 
 import {
@@ -21,37 +21,71 @@ import { type IssueFix, suppliesNeed } from "../game/cityIssues";
 import { isCustomElementId } from "../game/customElements";
 import { buildingLockReason, type GameState } from "../game/simulation";
 import { ElementFavicon } from "./ElementFavicon";
-import { BottomSheet, Button } from "./ui";
+import { BottomSheet, Button, IconButton } from "./ui";
 
-const WORKS_ICONS: Record<string, LucideIcon> = { Waypoints, Landmark, SlidersHorizontal, GitFork, Lock, Shield, Eraser };
-
-export type BuildCategory = "suggested" | "all" | "custom" | "works" | ElementCategory;
+export type BuildCategory = "suggested" | "all" | "custom" | "utilities" | "projects" | ElementCategory;
 
 export interface BuildSheetBrush {
   kind: string;
   defId?: string;
 }
 
-const BUILD_CATEGORY_TILES: readonly { id: Exclude<BuildCategory, "custom">; caption: string; Icon: LucideIcon }[] = [
-  { id: "suggested", caption: "Picks", Icon: Sparkles },
-  { id: "housing", caption: "Housing", Icon: House },
-  { id: "roads_transit", caption: "Roads", Icon: Route },
-  { id: "agriculture", caption: "Farms", Icon: Wheat },
-  { id: "power_waste", caption: "Power", Icon: Zap },
-  { id: "all", caption: "All items", Icon: Grid2X2 },
-  { id: "starter", caption: "Starter", Icon: Sprout },
-  { id: "commerce", caption: "Trade", Icon: Store },
-  { id: "water_util", caption: "Water", Icon: Droplets },
-  { id: "civic_parks", caption: "Civic", Icon: Building2 },
-  { id: "police_military", caption: "Safety", Icon: Shield },
-  { id: "works", caption: "Works", Icon: Construction },
-  { id: "maritime", caption: "Maritime", Icon: Ship },
-  { id: "nature_terrain", caption: "Nature", Icon: Trees },
-  { id: "faith", caption: "Faith", Icon: Church },
-  { id: "landmarks", caption: "Sights", Icon: Landmark },
-  { id: "wealth_projects", caption: "Projects", Icon: Gem },
-  { id: "christmas", caption: "Holiday", Icon: Gift },
+type BuildGridCategory = Exclude<BuildCategory, "custom">;
+const BUILD_CATEGORY_TILES: Record<BuildGridCategory, { caption: string; Icon: LucideIcon }> = {
+  suggested: { caption: "Picks", Icon: Sparkles },
+  housing: { caption: "Housing", Icon: House },
+  roads_transit: { caption: "Roads", Icon: Route },
+  agriculture: { caption: "Farms", Icon: Wheat },
+  power_waste: { caption: "Power", Icon: Zap },
+  all: { caption: "All items", Icon: Grid2X2 },
+  starter: { caption: "Starter", Icon: Sprout },
+  commerce: { caption: "Trade", Icon: Store },
+  water_util: { caption: "Water", Icon: Droplets },
+  utilities: { caption: "Utilities", Icon: PlugZap },
+  civic_parks: { caption: "Civic", Icon: Building2 },
+  police_military: { caption: "Safety", Icon: Shield },
+  maritime: { caption: "Maritime", Icon: Ship },
+  nature_terrain: { caption: "Nature", Icon: Trees },
+  faith: { caption: "Faith", Icon: Church },
+  landmarks: { caption: "Sights", Icon: Landmark },
+  wealth_projects: { caption: "Projects", Icon: Gem },
+  projects: { caption: "Projects", Icon: Gem },
+  christmas: { caption: "Holiday", Icon: Gift },
+};
+
+const STANDARD_CATEGORIES: readonly BuildGridCategory[] = [
+  "suggested", "housing", "roads_transit", "agriculture", "power_waste", "all",
+  "starter", "commerce", "water_util", "civic_parks", "police_military", "maritime",
+  "nature_terrain", "faith", "landmarks", "wealth_projects", "christmas",
 ];
+const GOD_CATEGORIES: readonly BuildGridCategory[] = [
+  "housing", "roads_transit", "agriculture", "utilities", "commerce", "civic_parks",
+  "police_military", "maritime", "nature_terrain", "faith", "projects", "christmas",
+];
+const GOD_CATEGORY_MAP: Partial<Record<BuildCategory, BuildCategory>> = {
+  suggested: "all",
+  starter: "all",
+  power_waste: "utilities",
+  water_util: "utilities",
+  landmarks: "projects",
+  wealth_projects: "projects",
+};
+
+export function buildCategoryForMode(category: BuildCategory, mode: GameState["mode"]): BuildCategory {
+  if (mode === "god") return GOD_CATEGORY_MAP[category] ?? category;
+  if (category === "utilities") return "water_util";
+  if (category === "projects") return "wealth_projects";
+  return category;
+}
+
+function inBuildCategory(def: CivElementDef, category: BuildCategory): boolean {
+  if (category === "all") return true;
+  if (category === "starter") return !!def.isStarter;
+  if (category === "custom") return isCustomElementId(def.id);
+  if (category === "utilities") return def.category === "power_waste" || def.category === "water_util";
+  if (category === "projects") return def.category === "landmarks" || def.category === "wealth_projects";
+  return def.category === category;
+}
 
 const SUGGESTED_IDS = [
   "roads",
@@ -74,7 +108,8 @@ const CAT_LABELS: Record<string, string> = {
   suggested: "Suggested",
   all: "All Elements",
   custom: "Custom",
-  works: "Works",
+  utilities: "Utilities",
+  projects: "Projects",
   ...Object.fromEntries(CATEGORY_META.map((c) => [c.id, c.label])),
 };
 
@@ -92,7 +127,6 @@ export function BuildSheet({
   fix,
   onClearFix,
   onPick,
-  onPickWorks,
   onClose,
 }: {
   state: GameState;
@@ -102,8 +136,6 @@ export function BuildSheet({
   fix?: IssueFix;
   onClearFix: () => void;
   onPick: (defId: string) => void;
-  /** Arm a construction tool from the Works category (bridges, aqueducts, lanes, locks, dams, remove). */
-  onPickWorks?: (kind: LandKind) => void;
   onClose: () => void;
 }) {
   const { era, name: periodName } = usePeriodNames();
@@ -116,7 +148,8 @@ export function BuildSheet({
   const charges = buildingCharges(state);
   const wealth = unlockWealth(state);
   const searching = query.trim().length > 0;
-  const activeCat: BuildCategory = fix?.category ?? cat;
+  const activeCat = buildCategoryForMode(fix?.category ?? cat, state.mode);
+  const filterCat = fix?.category ?? activeCat;
 
   const aqueductStage = toolStageAccess(state, worksToolFor("aqueduct"));
   const aqueductCost = charges ? AQUEDUCT_TILE_COST : 0;
@@ -124,7 +157,7 @@ export function BuildSheet({
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let list = ELEMENTS.filter((d) => isUnlocked(d));
+    const list = ELEMENTS.filter((d) => isUnlocked(d));
     if (fix?.need) {
       const picked = list.filter((d) => suppliesNeed(d, fix.need!));
       if (picked.length) return picked;
@@ -140,25 +173,18 @@ export function BuildSheet({
           d.category.includes(q),
       );
     }
-    if (activeCat === "custom") return list.filter((d) => isCustomElementId(d.id));
-    if (activeCat === "suggested") {
+    if (filterCat === "suggested") {
       const byId = new Map(list.map((d) => [d.id, d]));
       const top = SUGGESTED_IDS.map((id) => byId.get(id)).filter((d): d is CivElementDef => !!d);
       return top.length ? top : list.slice(0, 12);
     }
-    if (activeCat === "starter") list = list.filter((d) => d.isStarter);
-    else if (activeCat !== "all") list = list.filter((d) => d.category === activeCat);
-    return list;
-  }, [state, god, wealth, query, activeCat, fix, era, aqueductStage]);
+    return list.filter(d => inBuildCategory(d, filterCat));
+  }, [state, god, wealth, query, filterCat, fix, era, aqueductStage]);
 
   const lockedCount = useMemo(() => {
-    if (god || activeCat === "suggested" || activeCat === "custom" || searching) return 0;
-    return ELEMENTS.filter(
-      (d) =>
-        (activeCat === "all" || (activeCat === "starter" ? d.isStarter : d.category === activeCat)) &&
-        !isUnlocked(d),
-    ).length;
-  }, [god, activeCat, searching, state, wealth, aqueductStage]);
+    if (god || filterCat === "suggested" || filterCat === "custom" || searching) return 0;
+    return ELEMENTS.filter(d => inBuildCategory(d, filterCat) && !isUnlocked(d)).length;
+  }, [god, filterCat, searching, state, wealth, aqueductStage]);
 
   const activeTitle = fix ? fix.label : searching ? `Search · ${items.length}` : CAT_LABELS[activeCat] ?? "Build";
   const budgetLabel = charges ? `$${COMPACT_MONEY(state.money)}` : undefined;
@@ -204,7 +230,23 @@ export function BuildSheet({
           >
             <Search size={18} aria-hidden="true" />
           </button>
-          {hasCustom && (
+          {god && <IconButton
+            aria-label="All Elements"
+            title="All items"
+            icon={<Grid2X2 size={18} aria-hidden="true" />}
+            aria-pressed={!searching && activeCat === "all"}
+            variant={!searching && activeCat === "all" ? "primary" : undefined}
+            onClick={() => pickCategory("all")}
+          />}
+          {hasCustom && (god ? (
+            <IconButton
+              aria-label="Custom"
+              icon={<Box size={18} aria-hidden="true" />}
+              aria-pressed={!searching && activeCat === "custom"}
+              variant={!searching && activeCat === "custom" ? "primary" : undefined}
+              onClick={() => pickCategory("custom")}
+            />
+          ) : (
             <Button
               small
               className="ui-build-custom"
@@ -214,7 +256,7 @@ export function BuildSheet({
               variant={!searching && activeCat === "custom" ? "primary" : undefined}
               onClick={() => pickCategory("custom")}
             />
-          )}
+          ))}
         </div>
       }
       onBack={searchOpen ? closeSearch : undefined}
@@ -271,8 +313,9 @@ export function BuildSheet({
               )}
             </div>
           )}
-          <div className="ui-build-category-grid" role="group" aria-label="Build categories">
-            {BUILD_CATEGORY_TILES.filter(({ id }) => id !== "works" || onPickWorks).map(({ id, caption, Icon }) => {
+          <div className={"ui-build-category-grid" + (god ? " is-god" : "")} role="group" aria-label="Build categories">
+            {(god ? GOD_CATEGORIES : STANDARD_CATEGORIES).map(id => {
+              const { caption, Icon } = BUILD_CATEGORY_TILES[id];
               const selected = !searching && activeCat === id;
               return (
                 <Button
@@ -293,25 +336,7 @@ export function BuildSheet({
         </div>
       }
     >
-      {activeCat === "works" && !searching && onPickWorks ? (
-        <div className="ui-cards is-compact" role="group" aria-label="Works">
-          {WORKS_TOOLS.map((t) => {
-            const Icon = WORKS_ICONS[t.icon] ?? Construction;
-            const stage = toolStageAccess(state, worksToolFor(t.kind));
-            const locked = stage > 0;
-            const caption = locked ? "Stage " + stage : t.kind === "aqueduct" && aqueductCost > 0
-              ? "$" + aqueductCost.toLocaleString() + " / tile" : t.desc;
-            return (
-              <button key={t.kind} type="button" className="ui-card is-compact" disabled={locked}
-                aria-label={t.label + ", " + (locked ? "unlocks at " + caption : caption)} onClick={() => onPickWorks(t.kind)}>
-                <span className="ui-works-ico" aria-hidden="true"><Icon size={20} /></span>
-                <b>{t.label}</b>
-                <small>{caption}</small>
-              </button>
-            );
-          })}
-        </div>
-      ) : items.length === 0 ? (
+      {items.length === 0 ? (
         <div className="ui-empty">
           Nothing unlocked matches {query ? `“${query}”` : "this category"} yet.
         </div>
