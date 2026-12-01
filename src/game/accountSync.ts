@@ -1,3 +1,5 @@
+import { MAX_SAVE_SLOTS } from "./saveSlotLimits";
+import { newIslandId, isIslandSaveKey } from "./islandGifts.mjs";
 import { pendingReferral } from "./operationsClient";
 import { desktopPreferences, desktopSyncAllowed, isWindowsDesktop } from "./desktopPreferences";
 import {
@@ -11,6 +13,8 @@ import {
   freezeWrites,
   isPlayerKey,
   readRecords,
+  slotKey,
+  splitCloudConflict,
   rememberPlayer,
   activateEntryProfile,
   reopenSavedIsland,
@@ -420,8 +424,9 @@ export async function signIn(
   try {
     await flushDevice();
     // Load existing account records before importing. A guest save never overwrites an account save.
-    await sync(user.id, true);
-    if (includeGuest && !currentPlayer() && await copyGuestIslands(user.id)) {
+    const automaticSync = !isWindowsDesktop() || desktopPreferences().sync === "hourly";
+    if (automaticSync) await sync(user.id, true);
+    if (automaticSync && includeGuest && !currentPlayer() && await copyGuestIslands(user.id)) {
       await sync(user.id, true);
     }
     await setPendingSignout(null);
@@ -488,7 +493,7 @@ export async function openCloudChanges() {
     throw Error(errorText(e));
   }
 }
-export async function resolveSave(key: string, choice: "device" | "account") {
+export async function resolveSave(key: string, choice: "device" | "account" | "both") {
   if (isWindowsDesktop() && desktopPreferences().sync === "off") throw Error("Enable cloud sync in Desktop settings.");
   const who = currentPlayer()?.id;
   if (!who) return;
@@ -497,7 +502,8 @@ export async function resolveSave(key: string, choice: "device" | "account") {
   try {
     if (inFlight) await inFlight.catch(() => {});
     await flushDevice();
-    const row = (await readRecords(who)).find((r) => r.key === key);
+    const records = await readRecords(who);
+    const row = records.find((r) => r.key === key);
     const { saves } = await api<{ saves: CloudSave[] }>(
       "/saves",
       "GET",
@@ -508,7 +514,26 @@ export async function resolveSave(key: string, choice: "device" | "account") {
     if (!row || !latest)
       throw Error("The save changed. Sync again to see its current version.");
     const cloud = await remote(who, latest);
-    if (choice === "account") {
+    if (choice === "both") {
+      if (!isIslandSaveKey(key) || row.data === "null" || cloud.data === "null")
+        throw Error("Both versions must contain a playable island.");
+      const { loadSaveSlots, makeSlot } = await import("./saveSlots");
+      const occupiedSlots = loadSaveSlots();
+      const slot = Array.from({ length: MAX_SAVE_SLOTS }, (_, index) => index).find(index =>
+        !occupiedSlots[index] && !saves.some(save => save.key === slotKey(index) && !save.deleted));
+      if (slot === undefined) throw Error("Free a named island slot before keeping both versions.");
+      const copyKey = slotKey(slot);
+      const copyVersion = saves.find(save => save.key === copyKey)?.version ?? 0;
+      const payload = JSON.parse(row.data);
+      const island = payload.state ?? payload;
+      if (!Array.isArray(island.elements)) throw Error("The device copy could not be opened.");
+      island.islandId = newIslandId();
+      delete island.exampleWorldId;
+      const name = typeof payload.name === "string" ? payload.name : saveLabel(key);
+      const copy = makeSlot(slot, name.slice(0, 22) + " · desktop copy", island);
+      if (!await splitCloudConflict(who, key, cloud.version, cloud.data, row.rev, copyKey, copyVersion, JSON.stringify(copy)))
+        throw Error("A save changed on this device. Sync again before keeping both.");
+    } else if (choice === "account") {
       if (
         !(await acceptCloud(who, key, cloud.version, cloud.data, row.rev, true))
       )

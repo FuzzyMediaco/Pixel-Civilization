@@ -23,6 +23,8 @@ export function startWindowsLifecycle() {
         if (mode === "off") { channel.postMessage("pixel-close-local"); return; }
         if (navigator.onLine && (mode === "hourly" || event.data === "pixel-sync-close")) {
           await desktopSyncNow(mode === "hourly" ? "quit" : "manual");
+          if (!window.dispatchEvent(new Event("pixel-save-before-switch", { cancelable: true }))) throw Error();
+          await flushDevice();
           if (!(await readRecords(account.id)).some(record => record.dirty)) {
             channel.postMessage("pixel-close-saved");
             return;

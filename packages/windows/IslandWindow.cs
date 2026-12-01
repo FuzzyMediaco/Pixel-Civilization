@@ -60,11 +60,13 @@ namespace PixelCivilization {
             closeDeadline.Tick+=(s,e)=>{
                 closeDeadline.Stop();
                 preparingClose=false;
+                game.Enabled=true;
                 MessageBox.Show(this,"Saving is taking longer than expected. The game is still open. Try closing again.","Pixel Civilization");
             };
         }
         private void PrepareClose(string command) {
             preparingClose=true;
+            game.Enabled=false;
             closeDeadline.Start();
             game.CoreWebView2.PostWebMessageAsString(command);
         }
@@ -80,6 +82,7 @@ namespace PixelCivilization {
             if(!reply.StartsWith("pixel-close-",StringComparison.Ordinal))return;
             closeDeadline.Stop();
             preparingClose=false;
+            game.Enabled=true;
             if(reply=="pixel-close-save-error") {
                 MessageBox.Show(this,"Could not finish saving. Keep the game open and check your disk space.","Pixel Civilization");
                 return;

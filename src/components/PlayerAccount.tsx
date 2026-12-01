@@ -1,3 +1,4 @@
+import { isIslandSaveKey } from "../game/islandGifts.mjs";
 import { desktopPreferences, isWindowsDesktop } from "../game/desktopPreferences";
 import React, {
   useEffect,
@@ -257,6 +258,8 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
                 Recovery copies.
               </p>
               <div className="player-buttons">
+                {isIslandSaveKey(k) && <button className="ui-btn is-primary" disabled={busy}
+                  onClick={()=>void act(()=>resolveSave(k,"both"))}>Keep both</button>}
                 <button
                   className="ui-btn"
                   disabled={busy}

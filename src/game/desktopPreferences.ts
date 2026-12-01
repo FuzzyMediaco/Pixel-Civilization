@@ -6,7 +6,7 @@ export const isWindowsDesktop = () => typeof navigator !== "undefined" &&
   navigator.userAgent.includes("PixelCivilizationWindows/");
 
 const defaults = { sync: "hourly" as DesktopSyncMode, graphics: "balanced" as DesktopGraphics,
-  clouds: "simplified" as DesktopClouds, frameCap: 60 as 30 | 60 };
+  clouds: "simplified" as DesktopClouds, frameCap: 60 as 30 | 60, shadows: true };
 export type DesktopPreferences = typeof defaults;
 const key = "pixel-civilization-desktop-preferences";
 let preferences = defaults;
@@ -17,6 +17,7 @@ try {
     graphics: saved.graphics === "low" ? "low" : "balanced",
     clouds: saved.clouds === "full" || saved.clouds === "off" ? saved.clouds : "simplified",
     frameCap: saved.frameCap === 30 ? 30 : 60,
+    shadows: saved.shadows !== false,
   };
 } catch { /* No preferences are available in this storage context. */ }
 
