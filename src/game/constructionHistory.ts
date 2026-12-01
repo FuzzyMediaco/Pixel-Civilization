@@ -22,7 +22,7 @@ export interface BuildingEdit extends IslandEditOrder {
 }
 const layers:GroundKey[]=["cells","voxels","spans","conduits","streets"];
 const authored = ["defId","gx","gz","spanX","spanZ","rotation","level","variant","edgeOverrides","exteriorLighting","christmasDecorated",
-  "overWater","waterUnderlay","sculptsTerrain","landformGround","roadAxis","roadGrade","crossingAxis","pedestrianDeck","awaitingStreet","autoDrive"] as const;
+  "overWater","waterUnderlay","sculptsTerrain","landformGround","wallSegment","wallLegacyShare","roadAxis","roadGrade","crossingAxis","pedestrianDeck","awaitingStreet","autoDrive"] as const;
 
 function sameLayout(a: PlacedElement | undefined, b: PlacedElement | undefined): boolean {
   if (a === b) return true;

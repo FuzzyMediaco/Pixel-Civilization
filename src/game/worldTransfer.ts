@@ -83,6 +83,11 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
 
   const world = state as unknown as GameState;
   delete world.cityHistory;
+  if (world.elements.some(el => el.wallSegment !== undefined && (el.wallSegment !== true || el.defId !== "great_wall" ||
+      el.spanX !== 1 || el.spanZ !== 1 || el.wallLegacyShare !== undefined &&
+        (!Number.isFinite(el.wallLegacyShare) || el.wallLegacyShare <= 0 || el.wallLegacyShare > 1)))) {
+    throw new Error("The save contains invalid wall sections.");
+  }
   if (world.elements.some(el => el.landformGround !== undefined && !validLandformGround(el.landformGround))) {
     throw Error("This world contains invalid landform ground.");
   }

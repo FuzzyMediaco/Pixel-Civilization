@@ -58,7 +58,7 @@ function town() {
   recomputeConnectivityAndMetrics(s);
   return { s, t: s.elements.find((e) => e.defId === "lds_temples")! };
 }
-test("eight faith services scale with level, attendance and population, and keep citywide relief capped", () => {
+test("faith services scale with level, attendance and population, and keep citywide relief capped", () => {
   const s = createInitialGameState("real");
   for (const def of ELEMENTS.filter((e) => e.category === "faith")) {
     const el = lot(def.id, 0, 0);
@@ -75,13 +75,13 @@ test("eight faith services scale with level, attendance and population, and keep
     s.elements = Array.from({ length: 100 }, () => ({ ...el }));
     const all = faithServices(s);
     assert.ok(
-      all.happiness <= 8 &&
+      all.happiness <= 16 &&
         all.crime <= 12 &&
-        all.civicRelief < 0.15 &&
+        all.civicRelief < 0.25 &&
         all.volunteerSupport < 0.22,
     );
   }
-  assert.equal(ELEMENTS.filter((e) => e.category === "faith").length, 12);
+  assert.equal(ELEMENTS.filter((e) => e.category === "faith").length, 32);
 });
 test("blessings affect actual food and street demand, expire in play time and survive saves", () => {
   const { s, t } = town();

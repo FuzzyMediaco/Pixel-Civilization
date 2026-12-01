@@ -455,6 +455,7 @@ export function evaluateEconomy(
   districts: ReadonlyMap<string, string> = new Map(),
   congested: ReadonlySet<string> = new Set(),
   freightRail: ReadonlySet<string> = new Set(),
+  waterfront: ReadonlyMap<string, string> = new Map(),
   waterForPower: (powered: boolean) => ReadonlyMap<string, WaterService> = powered => hydraulics(s, powered).services,
 ) {
   const e = economyOf(s),
@@ -484,7 +485,7 @@ export function evaluateEconomy(
       if (root !== joined) parent.set(root, joined);
     }
   }
-  const ownGroup = (el: PlacedElement) => find(districtNode(el) ?? roadNodes(el).sort()[0] ?? "site:" + el.id);
+  const ownGroup = (el: PlacedElement) => find(districtNode(el) ?? waterfront.get(el.id) ?? roadNodes(el).sort()[0] ?? "site:" + el.id);
   const farmDistrict = districtReport(s);
   const group = (el:PlacedElement)=>ownGroup(farmDistrict.farms.get(el.id)?.owner.get(el.id)??el);
   const homes = live.filter((el) => ELEMENT_BY_ID[el.defId]?.popBase),
@@ -829,7 +830,8 @@ export function advanceEconomy(s: GameState, dt: number) {
   const importPrice = (0.8 * effective(s, "imports", 100)) / 100;
   let imported = 0,
     consumed = 0;
-  let remainingCapacity = s.metrics.foodSupply * t;
+  const foodDistribution = activeBlessing(s) === "meal" ? 1.14 : 1;
+  let remainingCapacity = s.metrics.foodSupply * t * foodDistribution;
   // Spending and grocer imports come before this period's payroll, so stores restock from their
   // takings before wages are paid out of what is left; both read last period's wage bill.
   const lastWages = (r.wages ?? 0) * t;
@@ -881,7 +883,7 @@ export function advanceEconomy(s: GameState, dt: number) {
     // Connected food producers supply neighborhoods directly; markets and restaurants add imports and variety.
     const retail = sum(g.shops.map((el) => e.sites[el.id].retail)) * t * 0.15;
     const gates = sum(g.suppliers.map((el) => e.sites[el.id].yieldRate)) * t;
-    let portion = Math.min(stock, need, retail + gates, remainingCapacity);
+    let portion = Math.min(stock, need, (retail + gates) * foodDistribution, remainingCapacity);
     const voucher = Math.max(0, portion * MEAL_PRICE - e.households);
     transfer(s, "treasury", "households", voucher, "Household food assistance");
     portion = Math.min(portion, e.households / MEAL_PRICE);

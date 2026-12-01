@@ -1,4 +1,5 @@
 import type { NatureLeisure } from "./natureLeisure";
+import { newCropSites } from "./islandExpansionCatalog";
 import { COURTYARD_VILLA_ID, villaCivicRelief, villaLevel, villaOutput } from "./courtyardVilla";
 import {standardRoadLanes} from "./roadStandards";
 /**
@@ -504,6 +505,7 @@ export interface ElementLevelStats {
 
 /** Sites whose food output is a harvest (yield follows the "crop" curve). */
 export const CROP_SITE_IDS: ReadonlySet<string> = new Set([
+  ...newCropSites,
   ...FARM_ANCHOR_IDS,
   ...FARM_MODULE_IDS,
   "farms",

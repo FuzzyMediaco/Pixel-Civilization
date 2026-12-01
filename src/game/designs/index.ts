@@ -34,3 +34,5 @@ import "./commerceHotel";
 import "./commerceMore";
 import "./packs/spaceportCatch";
 import "./courtyardVilla";
+
+import "./islandExpansion";

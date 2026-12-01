@@ -1,3 +1,4 @@
+import { buildGreatWallSegment } from "./greatWall";
 import { buildRoadBank, deformRoadDeck, roadRim, supportMountainPath, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
 import { sampleGradedPavement } from "./gradedDriveway";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
@@ -73,7 +74,13 @@ export function buildDesignVoxels(
   if (!design) throw new Error(`Missing civilization design: ${def.id}`);
   const [designX, designZ] = design.footprints[Math.max(0,Math.min(lv - 1,design.footprints.length-1))];
   const count = styleCount(def.id);
-  const c = makeCtx(def.id, lv, ((variant | 0) % count + count) % count, designX, designZ, connMask);
+  const c = makeCtx(def.id, lv, ((variant | 0) % count + count) % count,
+    appearance.wallGround ? 1 : designX, appearance.wallGround ? 1 : designZ, connMask);
+  if(appearance.wallGround) {
+    buildGreatWallSegment(c,appearance.wallGround);
+    clampVoxToFootprint(c.v,c.hx,c.hz);
+    return c;
+  }
   c.parcelEdges = appearance.edges;
   c.worldSculpted = appearance.worldSculpted;
   const { shoreHeight, shoreSeaLevel } = appearance;
@@ -313,7 +320,7 @@ export function getOrBuildElementAsset(
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
   const surface = needsPathBed(elementId, appearance) ? "mountainPath" : appearance.roadGrade ? "graded" : "flat";
   const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${surface}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
-  if (def && (appearance.shoreHeight || appearance.footbridge || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
+  if (def && (appearance.wallGround || appearance.shoreHeight || appearance.footbridge || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
     const asset = buildDesignAsset(def, clampedLv, clampedVar, spanX, spanZ, connMask, appearance);
     asset.siteSpecific = true;
     return asset;

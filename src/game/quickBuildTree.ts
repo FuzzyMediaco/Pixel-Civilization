@@ -1,3 +1,4 @@
+import { expansionShelves } from "./islandExpansionCatalog";
 import { CIVIC_ADMINISTRATION_IDS, SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
 import { CHRISTMAS_GROUPS } from "./christmasCatalog";
 import { OUTDOOR_SHELVES } from "./outdoorCatalog";
@@ -150,6 +151,7 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
           "seafood_pier",
         ],
       },
+      ...expansionShelves.homes_retail,
     ],
   },
   {
@@ -206,6 +208,7 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
         iconDefId: "aircraft_carriers",
         elementIds: ["naval_vessels", "coastal_corvette", "submarines", "aircraft_carriers", "naval_frigate_ship", "naval_minesweeper"],
       },
+      ...expansionShelves.roads_harbor,
     ],
   },
   {
@@ -261,6 +264,7 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
         iconDefId: elements[0].id,
         elementIds: elements.map(def => def.id),
       })),
+      ...expansionShelves.farms_nature,
     ],
   },
   {
@@ -402,6 +406,7 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
         iconDefId: "lds_temples",
         elementIds: ["mosques", "synagogues", "temples", "zen_shrine", "meditation_pavilion", "lds_temples"],
       },
+      ...expansionShelves.civic_culture_faith,
     ],
   },
   {
@@ -570,6 +575,7 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
           "solar_spire_arcology",
         ],
       },
+      ...expansionShelves.landmarks_projects,
     ],
   },
   { id: "christmas_village", label: "Christmas Village", shortDesc: "North Pole homes, winter fairs and holiday scenes", subcategories: CHRISTMAS_GROUPS },

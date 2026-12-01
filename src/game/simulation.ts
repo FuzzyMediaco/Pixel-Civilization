@@ -1,4 +1,6 @@
 import { natureLeisure, offersPassiveLeisure } from "./natureLeisure";
+import { greatWallMask } from "./greatWall";
+import { getTravelNetwork } from "./travelNetwork";
 import { CITY_MILESTONE, legacyPopulationThreshold, type SavedProgression } from "./progression";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { newIslandId } from "./islandGifts.mjs";
@@ -10,7 +12,7 @@ import {roadWidth,type RoadAxis} from "./roadStandards";
 import { isGradeRoad, planRoadGrades, type RoadGrade } from "./roadGrades";
 import { applyRoadEarthworks } from "./roadEarthworks";
 import {railSpanAllows, crossingPieces, crossingUpgradePrice, bridgeTier} from "./bridgeWorks";
-import { activeBlessing, advanceFaith, BLESSINGS, evacuate, faithServices, isSanctuary, repelInvasion, rehouseResidents, sanctuaryPopulation, type FaithRecord } from "./faith";
+import { activeBlessing, advanceFaith, automaticWeather, BLESSINGS, evacuate, faithServices, isSanctuary, repelInvasion, rehouseResidents, sanctuaryPopulation, type FaithRecord } from "./faith";
 import { advancePatrol, findPatrolDispatch } from "./policeDispatch";
 import { collectFarms,hasFarmRoad,setDistrictReport } from "./farmNetworks";
 import { FARM_MODULE_IDS } from "./expansionCatalog";
@@ -177,6 +179,9 @@ export interface PlacedElement {
   estate?: import("./villaTerrain").EstateGround;
   /** Saved coastline grade for beach plots and their sandy facilities. */
   beachGrade?: 1 | 2;
+  waterfrontAccess?: "water" | "both";
+  wallSegment?: boolean;
+  wallLegacyShare?: number;
   roadAxis?: RoadAxis;
   /** World-space heights of a graded surface road. */
   roadGrade?: RoadGrade;
@@ -950,7 +955,7 @@ export function migrateCenteredHighways(state: GameState): void {
 
 export function planConstruction(state: GameState, selected: CivElementDef, gx: number, gz: number, brushLevel: number, preferred: number, faceManually=false, strokeAxis?: RoadAxis, occupancy = buildOccupancyMap(state.elements), checkBudget = true) {
   const network = selected.isNetwork ? planNetworkPlacement(state, selected, gx, gz, occupancy) : undefined;
-  const def = ELEMENT_BY_ID[network?.defId ?? selected.id];
+  const def = selected.id === "great_wall" ? selected : ELEMENT_BY_ID[network?.defId ?? selected.id];
   const level = Math.min(getMaxPlacementLevel(def, state.mode), Math.max(1, Math.trunc(brushLevel) || 1));
   const [sx, sz] = getStandardFootprintForLevel(def, level);
   const rotation = faceManually && !def.isNetwork ? preferred : FOOTBRIDGE_IDS.has(def.id) ?
@@ -1120,12 +1125,13 @@ export function removePlacedElements(state: GameState, ids: Set<string>): void {
 
 export function getNetworkConnMask(
   elements: PlacedElement[],
-  el: Pick<PlacedElement, "defId" | "gx" | "gz" | "overWater" | "crossingAxis" | "edgeOverrides">,
+  el: Pick<PlacedElement, "defId" | "gx" | "gz" | "overWater" | "crossingAxis" | "edgeOverrides"> & Partial<Pick<PlacedElement,"wallSegment"|"rotation">>,
   occIn?: Map<string, PlacedElement>,
   state?: GameState,
   gradeAware = true,
 ): number {
   const def = ELEMENT_BY_ID[el.defId];
+  if(el.wallSegment) return greatWallMask(el, occIn ?? buildOccupancyMap(elements));
   if (!def?.isNetwork) return 0;
   const occ = occIn ?? buildOccupancyMap(elements);
   let mask = 0;
@@ -1184,7 +1190,7 @@ export function resizeElementForLevel(
   if (nextLevel === el.level) return false;
   const growTerrain = isLandformElement(def.id);
 
-  if (!def.isNetwork) {
+  if (!def.isNetwork && !el.wallSegment) {
     const [stdX, stdZ] = getStandardFootprintForLevel(def, nextLevel);
     const rotSwap = el.rotation % 2 === 1;
     const wantX = rotSwap ? stdZ : stdX;
@@ -1595,7 +1601,24 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   let unportedVessels = 0;
   const freeAccess=state.mode==="god"&&effective(state,"access",0)>0;
   const service = transitReadout(state);
+  const shore=state.infrastructure?.cells ? getTravelNetwork(state).waterfront : undefined;
+  const waterfront=shore?.sites??new Map<string,string>();
   const { buildingsInRoadComp, elementRoadComps } = roads;
+  const streetsByWater=new Map<string,Set<number>>();
+  for(const bank of shore?.banks.values()??[]){
+    const group="water:"+bank.region;
+    const components=streetsByWater.get(group)??new Set<number>();
+    for(const coord of bank.streets){
+      const road=roads.roadCompsByCoord.get(coord);
+      if(road?.length===1)components.add(road[0]);
+    }
+    streetsByWater.set(group,components);
+  }
+  const cityRoads=new Map(elementRoadComps);
+  for(const [id,waterway] of waterfront){
+    const roads=streetsByWater.get(waterway);
+    if(roads?.size)cityRoads.set(id,new Set([...(elementRoadComps.get(id)??[]),...roads]));
+  }
 
   // An element is connected if:
   // - In God Mode: always active, or
@@ -1607,7 +1630,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       el.connected = false;
       continue;
     }
-    if (def.isNetwork || def.passiveNature) {
+    if (def.isNetwork || def.passiveNature || el.wallSegment) {
       el.connected = true;
       continue;
     }
@@ -1626,10 +1649,11 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
         }
       }
     }
-    el.connected = freeAccess || linked || service.reachable.has(el.id);
+    el.waterfrontAccess=waterfront.has(el.id) ? linked?"both":"water" : undefined;
+    el.connected = freeAccess || linked || waterfront.has(el.id) || service.reachable.has(el.id);
   }
 
-  const farms = collectFarms(state,parcelOccupancy,el=>hasFarmRoad(el,parcelOccupancy,parcelEdges.get(el.id)!),parcelEdges);
+  const farms = collectFarms(state,parcelOccupancy,el=>waterfront.has(el.id) || hasFarmRoad(el,parcelOccupancy,parcelEdges.get(el.id)!),parcelEdges);
   for(const el of elements){
     const complex = farms.get(el.id);
     if(complex?.live) el.connected=true;
@@ -1730,7 +1754,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     const edgeEffect = { ...edgeRaw, recreation: edgeRaw.recreation * amenity, waste: edgeRaw.waste * amenity,
       education: edgeRaw.education * amenity, heat: edgeRaw.heat * amenity };
     // A missed service begins with reduced output before deeper disrepair.
-    const serviceHealth = maintenanceOutput(state,el) * synMult;
+    const serviceHealth = maintenanceOutput(state,el) * synMult * (el.wallSegment ? el.wallLegacyShare ?? .2 : 1);
     upkeepSum += lv.upkeep;
 
     // Shared edible beds feed their household. Ceremonial walks and connected habitat are small
@@ -1851,7 +1875,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       if (parcelEdges.get(el.id)!.some(edge => edge.kind === "freight" && tracks.has(cellBeyondEdge(el,edge.side,edge.slot).join(",")))) freightRail.add(el.id);
     }
   }
-  evaluateEconomy(state, m, baseHousingPop, elementRoadComps, service.reachable, borderEffects, service.districts, congestedEls, freightRail, powered => {
+  evaluateEconomy(state, m, baseHousingPop, cityRoads, service.reachable, borderEffects, service.districts, congestedEls, freightRail, waterfront, powered => {
     const water = hydraulics(state, powered);
     m.waterSupply = Math.round(water.potableDelivery);
     for (const { el, nominal } of waterProviders) {
@@ -2175,7 +2199,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     happiness += Math.min(3, Math.round(3 * Math.min(1, ledger.report.harvest / Math.max(1, ledger.report.required))));
   }
   const preschoolSeats=elements.reduce((n,el)=>n+(el.defId==="preschool"&&el.connected&&!el.onFire&&!el.disrepair?30*levelMultiplier("output",el.level):0),0);
-  happiness += community.happiness + (activeBlessing(state) === "joy" ? 6 : 0);
+  const communityEvent = activeBlessing(state);
+  happiness += community.happiness + (communityEvent === "joy" ? 6 : communityEvent === "festival" ? 3 : 0);
   happiness = Math.min(100, happiness+4*Math.min(1,preschoolSeats/Math.max(1,state.population*.16)));
   if (authorized && state.population > 0) {
     const administration = Math.min(3, Math.max(1, Math.ceil(m.govSupply / state.population)));
@@ -3134,12 +3159,7 @@ export function stepSimulation(state: GameState, dtSec: number, isTabVisible: bo
     state.weatherTimerSec = (state.weatherTimerSec ?? 50) - dtSec;
     if (state.weatherTimerSec <= 0) {
       state.weatherTimerSec = 42 + Math.random() * 28;
-      const roll = Math.random();
-      let nextWeather: WeatherKind = "clear";
-      if (roll < 0.45) nextWeather = "clear";
-      else if (roll < 0.72) nextWeather = "cloudy";
-      else if (roll < 0.9) nextWeather = "rain";
-      else nextWeather = "storm";
+      const nextWeather = automaticWeather(state, Math.random());
       if (nextWeather !== state.weather) {
         state.weather = nextWeather;
         dirty = true;

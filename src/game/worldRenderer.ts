@@ -1,3 +1,4 @@
+import { greatWallGround, linearBuild } from "./greatWall";
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
 import { RenderLayout, roadBeneathConduit, roadApronRenderKey, roadDrivewayAprons, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
@@ -1048,6 +1049,38 @@ export class PixelWorldRenderer {
     this.outdoors.endPreview();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
+  private waterRoutePreview?: THREE.LineSegments<THREE.BufferGeometry,THREE.LineBasicMaterial>;
+  public setWaterRoutePreview(route: readonly [number,number][] | null, blocker?: [number,number]): void {
+    if(this.waterRoutePreview){
+      this.waterRoutePreview.removeFromParent();
+      this.waterRoutePreview.geometry.dispose();
+      this.waterRoutePreview.material.dispose();
+      this.waterRoutePreview=undefined;
+    }
+    if(!route?.length && !blocker)return;
+    const positions:number[]=[];
+    const point=([gx,gz]:readonly [number,number])=>[(gx+.5)*TILE_SIZE,
+      getTerrainCell(this.gameState,gx,gz).waterLevel+.30,(gz+.5)*TILE_SIZE];
+    for(let n=1;n<(route?.length??0);n++){
+      const a=point(route![n-1]),b=point(route![n]);
+      if(Math.hypot(a[0]-b[0],a[2]-b[2])>7)continue;
+      positions.push(...a,...b);
+      if(n%4===0){
+        const dx=(b[0]-a[0])*.22,dz=(b[2]-a[2])*.22;
+        positions.push(b[0]-dx+dz,b[1],b[2]-dz-dx,...b,b[0]-dx-dz,b[1],b[2]-dz+dx,...b);
+      }
+    }
+    if(blocker){
+      const [x,y,z]=point(blocker);
+      positions.push(x-1,y,z-1,x+1,y,z+1,x-1,y,z+1,x+1,y,z-1);
+    }
+    const lines=new THREE.BufferGeometry();
+    lines.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    this.waterRoutePreview=new THREE.LineSegments(lines,new THREE.LineBasicMaterial({color:blocker?0xee7956:0x8bfff0,depthTest:false}));
+    this.waterRoutePreview.renderOrder=25;
+    this.scene.add(this.waterRoutePreview);
+  }
+
   public setHighlightTiles(keys: string[]): void {
     this.highlightKeys = keys;
     this.updateHoverOverlay();
@@ -1394,7 +1427,7 @@ export class PixelWorldRenderer {
       const eraActivity = spec && activeSites ? presentationActivity(state, el, spec.family, activeSites) : "idle";
       const marker = spec && (spec.family === "market" || spec.family === "station") ? stageStyle : undefined;
       const shoreProps = worldSculpted && isBeachParcel(el.defId);
-      const renderKey = [shoreProps ? coastalStamp : "",this.appearanceEra,eraActivity,marker?.level??"",parcel.key,el.level,el.variant,el.christmasDecorated,lighting].join("|");
+      const renderKey = [shoreProps || el.wallSegment ? coastalStamp : "",this.appearanceEra,eraActivity,marker?.level??"",parcel.key,el.level,el.variant,el.christmasDecorated,lighting].join("|");
       let entry = this.placedEntries.get(el.id);
       if (!entry || entry.key !== renderKey) {
         emittersChanged=true;
@@ -1422,11 +1455,12 @@ export class PixelWorldRenderer {
           { edges, soils, lighting, corridor, worldSculpted, footbridge, christmasDecorated: el.christmasDecorated, era: this.appearanceEra, eraActivity,
             shoreSeaLevel: SEA - baseY,
             shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY) : undefined,
+            wallGround: el.wallSegment ? greatWallGround(state,wx,wz,baseY) : undefined,
             ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, undefined, roadAprons) },
         );
         const group = buildPlacedGroupFromAsset(asset, false);
         group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
-        group.rotation.y = def.isNetwork ? 0 : (el.rotation * Math.PI) / 2;
+        group.rotation.y = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
         const voyage = state.mobility?.voyages[el.id];
         if (voyage) {
           const position = voyagePlacement(state, voyage.position, voyage.status === "Submerged", this.activeTravel);
@@ -2049,7 +2083,7 @@ export class PixelWorldRenderer {
       const beneathChannel = Boolean(roadGrade && roadBeneathConduit(this.gameState, road));
       const key = [road.defId, road.level, road.variant, road.spanX, road.spanZ, this.appearanceEra, mask, baseY,
         JSON.stringify(corridor), plan.valid, beneathChannel, roadGrade && roadGradeRenderKey(this.gameState, road, roadGrade),
-        roadApronRenderKey(roadAprons), bed.join("/")].join("|");
+        road.wallSegment ? this.coastalStamp : "", roadApronRenderKey(roadAprons), bed.join("/")].join("|");
       visible.add(tile);
       const previous = this.networkPreviewTiles.get(tile);
       if (previous?.key === key) continue;
@@ -2057,6 +2091,7 @@ export class PixelWorldRenderer {
 
       const asset = getOrBuildElementAsset(def.id, road.level, road.variant, road.spanX, road.spanZ, mask, {
         corridor, era: this.appearanceEra,
+        wallGround: road.wallSegment ? greatWallGround(this.gameState,wx,wz,baseY) : undefined,
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
       });
       const ghost = buildPlacedGroupFromAsset(asset, true, plan.valid);
@@ -2256,7 +2291,7 @@ export class PixelWorldRenderer {
     } else if (this.brush.kind === "place" && this.brush.defId) {
       def = ELEMENT_BY_ID[this.brush.defId];
       if (def) {
-        singleNetworkPlan = def.isNetwork ? this.planNetworkPreview(def.id, [{gx, gz}], level, rotation) : undefined;
+        singleNetworkPlan = linearBuild(def) ? this.planNetworkPreview(def.id, [{gx, gz}], level, rotation) : undefined;
         if (singleNetworkPlan && !singleNetworkPlan.valid) {
           this.updateCurbPreviews();
           this.cursorOutline.visible = false;
@@ -4385,7 +4420,7 @@ export class PixelWorldRenderer {
       return hit ? [Math.floor(hit.vx / VOXELS_PER_TILE), Math.floor(hit.vz / VOXELS_PER_TILE)] : null;
     }
     if (!this.worksTool && this.brush.kind === "place" && this.brush.defId &&
-        ELEMENT_BY_ID[this.brush.defId]?.isNetwork && this.gameState.infrastructure?.revision) {
+        linearBuild(ELEMENT_BY_ID[this.brush.defId]) && this.gameState.infrastructure?.revision) {
       this.camera.updateMatrixWorld();
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const ray = this.raycaster.ray;
@@ -4625,7 +4660,7 @@ export class PixelWorldRenderer {
     }
 
     // Catalog networks share the same draft gesture. Taps place one tile on release.
-    if (e.button === 0 && this.brush.kind === "place" && this.brush.defId && g && ELEMENT_BY_ID[this.brush.defId]?.isNetwork) {
+    if (e.button === 0 && this.brush.kind === "place" && this.brush.defId && g && linearBuild(ELEMENT_BY_ID[this.brush.defId])) {
       if (e.pointerType === "touch") {
         this.pendingTouchStart = {gx:g[0], gz:g[1], clientX:e.clientX, clientY:e.clientY};
       } else {
@@ -4803,7 +4838,7 @@ export class PixelWorldRenderer {
     }
 
     const isStroke = this.bulkSelectMode || this.worksStroke.length > 0 ||
-      (this.brush.kind === "place" && this.brush.defId && ELEMENT_BY_ID[this.brush.defId]?.isNetwork);
+      (this.brush.kind === "place" && this.brush.defId && linearBuild(ELEMENT_BY_ID[this.brush.defId]));
     const g = isStroke ? this.hoverAt(e.clientX, e.clientY) : null;
 
     // Bulk draw-to-select brush sweep (Manhattan interpolated so fast drags never miss a road tile)
@@ -4856,7 +4891,7 @@ export class PixelWorldRenderer {
     }
 
     if (!this.cancelPendingOnTap && this.pointerButton === 0 && this.brush.kind === "place" && this.brush.defId &&
-        ELEMENT_BY_ID[this.brush.defId]?.isNetwork && g) {
+        linearBuild(ELEMENT_BY_ID[this.brush.defId]) && g) {
       let strokeChanged = false;
       if (this.pendingTouchStart) {
         const start = this.pendingTouchStart;
@@ -5075,7 +5110,7 @@ export class PixelWorldRenderer {
         this.callbacks.onTileMoveCommit(this.brush.movingElementId, g[0], g[1]);
       } else if (this.brush.kind === "place" && this.brush.defId && g) {
         const def = ELEMENT_BY_ID[this.brush.defId];
-        if (!def?.isNetwork) {
+        if (!linearBuild(def)) {
           this.callbacks.onTilePlace(g[0], g[1]);
         }
       } else {

@@ -57,6 +57,7 @@ export function InspectorSheet({
   onRailOps,
   onRegradeRoad,
   onFitTerrain,
+  onConvertWall,
   onFieldGuide,
   onFix,
   onShowLayer,
@@ -80,6 +81,7 @@ export function InspectorSheet({
   onRailOps: () => void;
   onRegradeRoad?: () => void;
   onFitTerrain?: () => void;
+  onConvertWall?: () => void;
   onFieldGuide: () => void;
   onFix: (fix: IssueFix) => void;
   onShowLayer: (layer: HeatmapKind) => void;
@@ -211,6 +213,8 @@ export function InspectorSheet({
       {tab === "needs" && (
         <div className="ui-list">
           {onRegradeRoad && <ListRow icon={<Route size={17} />} title="Regrade route" subtitle="Fit this road and its neighbors to the slope" onClick={onRegradeRoad} />}
+          {onConvertWall && <ListRow icon={<Route size={17} />} title="Fit wall to ridge" subtitle="Preview a connecting wall along this site" onClick={onConvertWall} />}
+          {el.waterfrontAccess && <ListRow icon={<Anchor size={17} />} title={el.waterfrontAccess === "both" ? "Road and waterfront access" : "Waterfront access"} />}
           {onFitTerrain && <ListRow icon={<Mountain size={17} />} title="Fit terrain to level" subtitle="Preview the updated bed and banks" onClick={onFitTerrain} />}
           {voyage && <ListRow icon={<Ship size={17} />} title="Voyage" subtitle={voyage.status} />}
           {!atMax && building && ready.goal > 0 && (

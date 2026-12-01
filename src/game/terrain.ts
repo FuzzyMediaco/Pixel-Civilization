@@ -1,3 +1,4 @@
+import { newCropSites } from "./islandExpansionCatalog";
 import { AQUEDUCT_LEVELS, AQUEDUCT_TILE_COST, AQUEDUCT_UNLOCK_STAGE, type AqueductLevel } from "./aqueductLevels";
 export { AQUEDUCT_LEVELS, AQUEDUCT_TILE_COST, AQUEDUCT_UNLOCK_STAGE, type AqueductLevel } from "./aqueductLevels";
 import {corridorArt,corridorConflict,shoulderAt} from "./roadCorridors";
@@ -2176,7 +2177,7 @@ const sourceIds = new Set([
   "wide_rivers",
 ]);
 const receiverIds = new Set([
-  ...FARM_ANCHOR_IDS,...FARM_MODULE_IDS,
+  ...FARM_ANCHOR_IDS,...FARM_MODULE_IDS,...newCropSites,
   "data_centers",
   "factories",
   "water_treatment_plant",

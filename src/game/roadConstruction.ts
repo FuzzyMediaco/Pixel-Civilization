@@ -1,3 +1,4 @@
+import { linearBuild } from "./greatWall";
 import { ELEMENT_BY_ID, styleCount, type CivElementDef } from "./catalog";
 import { transfer } from "./cityEconomy";
 import { withinMap } from "./mapBounds";
@@ -56,7 +57,7 @@ export function networkStrokeSite(id: string, piece: NetworkStrokePiece, variant
     connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
     maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 1, animKind: "place",
     ...(overWater && {overWater}), ...(roadAxis && {roadAxis}), ...(pedestrianDeck && {pedestrianDeck}),
-    ...(roadGrade && {roadGrade}),
+    ...(roadGrade && {roadGrade}), ...(def.id==="great_wall" && {wallSegment:true}),
   };
 }
 
@@ -135,10 +136,11 @@ function fitRoadStroke(state: GameState, pieces: NetworkStrokePiece[], occupancy
 /** Plan a catalog network stroke in draw order. Local placement failures leave gaps in the route. */
 export function planNetworkStroke(state: GameState, defId: string, samples: readonly GridPoint[], level: number, rotation: number,
   faceManually = false, {maxSpend = Infinity, elementLimit = Infinity, occupancy = buildOccupancyMap(state.elements)}: NetworkStrokeOptions = {}): NetworkStrokePlan {
-  const def = ELEMENT_BY_ID[defId];
+  const item = ELEMENT_BY_ID[defId];
+  const def = item?.id==="great_wall" ? {...item, isNetwork:true, cost:Math.ceil(item.cost/5)} : item;
   const drawn = routePoints(samples);
   const empty: NetworkStrokePlan = {valid:false, points:drawn ?? [], pieces:[], reused:[], skipped:[], cost:0, grades:{}, gradeCritical:false};
-  if (!def?.isNetwork) return {...empty, reason: "Choose a network element."};
+  if (!def || !linearBuild(def)) return {...empty, reason: "Choose a network element."};
   if (!drawn?.length) return {...empty, reason: "Draw a continuous route inside the island."};
   if (state.gameOver) return {...empty, reason: "This island has reached the end of its Survival run."};
 
@@ -337,4 +339,35 @@ export function applyRoadRegrade(state: GameState, id: string, scope: RoadRegrad
   });
   applyRoadEarthworks(state, changed, plan.grades);
   return plan;
+}
+
+/** A saved display parcel converts only when its entire proposed ridge line fits. */
+export function previewWallConversion(state: GameState, id: string) {
+  const site=state.elements.find(e=>e.id===id&&e.defId==="great_wall"&&!e.wallSegment);
+  if(!site) return;
+  const alongX=site.spanX>=site.spanZ;
+  const points=Array.from({length:alongX?site.spanX:site.spanZ},(_,i)=>({
+    gx:site.gx+(alongX?i:Math.floor(site.spanX/2)),
+    gz:site.gz+(alongX?Math.floor(site.spanZ/2):i),
+  }));
+  const draft={...state,mode:"god" as const,elements:state.elements.filter(e=>e.id!==id)};
+  const plan=planNetworkStroke(draft,site.defId,points,site.level,site.rotation);
+  if(!plan.valid || plan.pieces.length!==points.length)return;
+  const expected=JSON.stringify([id,site.level,site.variant,site.gx,site.gz,site.spanX,site.spanZ,site.rotation]);
+  return {plan,expected,draft,site};
+}
+export function convertLegacyWall(state: GameState, id: string, expected: string, makeId:()=>string=()=>crypto.randomUUID()) {
+  const review=previewWallConversion(state,id);
+  if(!review||review.expected!==expected)return false;
+  const {plan,draft,site}=review;
+  let first=true;
+  const built=placeNetworkStroke(draft,{...plan,cost:0},site.variant,()=> {
+    if(!first)return makeId();
+    first=false;
+    return id;
+  });
+  if(!built.length)return false;
+  for(const section of built) section.wallLegacyShare=1/built.length;
+  state.elements=draft.elements;
+  return true;
 }
