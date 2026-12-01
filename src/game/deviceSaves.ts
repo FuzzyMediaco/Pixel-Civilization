@@ -445,6 +445,36 @@ export async function acceptCloud(
   await done;
   return accepted;
 }
+/** Move the local branch to an empty named slot and accept the remote head atomically. */
+export async function splitCloudConflict(
+  who: string, key: string, version: number, remote: string, expected: string,
+  copyKey: string, copyVersion: number, copy: string,
+): Promise<boolean> {
+  if (!db || who !== scope() || key === copyKey || !copyKey.startsWith("pixel_civ_slot_") || !isPlayerKey(copyKey))
+    return false;
+  const tx = db.transaction("saves", "readwrite", isWindowsDesktop() ? { durability: "strict" } : undefined);
+  const done = complete(tx);
+  const store = tx.objectStore("saves");
+  const readHead = store.get([who, key]);
+  const readCopy = store.get([who, copyKey]);
+  let updated: SaveRecord[] = [];
+  readCopy.onsuccess = () => {
+    const local = readHead.result as SaveRecord | undefined;
+    const occupied = readCopy.result as SaveRecord | undefined;
+    if (local?.rev !== expected || (occupied && occupied.data !== "null")) return;
+    const duplicate = { ...newRow(who, copyKey, copy), version: copyVersion };
+    const account = { ...newRow(who, key, remote), version, dirty: false };
+    updated = [duplicate, account];
+    for (const row of updated) store.put(row);
+  };
+  await done;
+  if (updated.length && who === scope()) {
+    for (const row of updated) cache.set(row.key, row);
+    notify();
+  }
+  return updated.length > 0;
+}
+
 export async function acknowledgeUpload(row: SaveRecord, version: number) {
   const tx = db!.transaction("saves", "readwrite"),
     done = complete(tx),

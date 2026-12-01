@@ -3035,6 +3035,14 @@ export class PixelWorldRenderer {
     const elapsed = this.elapsed += dt;
     this.serviceClock += dt * (this.gameState.playSpeed ?? 1);
     this.tuneDesktopResolution(dt);
+    if (isWindowsDesktop() && !this.isSoftwareGl && !this.recovery) {
+      const enabled=desktopPreferences().shadows;
+      if(this.renderer.shadowMap.enabled!==enabled) {
+        this.renderer.shadowMap.enabled=enabled;
+        this.renderer.shadowMap.needsUpdate=enabled;
+        this.nextShadowAt=0;
+      }
+    }
     this.updateBuildingPulse(performance.now());
     this.stepLiveGesture();
 

@@ -55,6 +55,11 @@ export function DesktopControls({ close }: {close: () => void}) {
           <option value="full">Full</option><option value="simplified">Simplified</option><option value="off">Off</option>
         </select>
       </label>
+      <label className="ui-field">Shadows
+        <select value={String(prefs.shadows)} onChange={e=>preference("shadows", e.target.value==="true")}>
+          <option value="true">On</option><option value="false">Off</option>
+        </select>
+      </label>
       <label className="ui-field">Foreground frame limit
         <select value={prefs.frameCap} onChange={e=>preference("frameCap", e.target.value === "30" ? 30 : 60)}>
           <option value="30">30 FPS</option><option value="60">60 FPS</option>
