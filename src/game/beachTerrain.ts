@@ -66,7 +66,8 @@ function beachAspect(state: BeachWorld, x: number, z: number, half: number, rota
  * Deposits combine by maximum elevation, so overlapping beaches share the same ground
  * across rotations, levels and art variants. No parcel owns a strip of ocean. */
 export function planBeachGround(state: BeachWorld, site: Site, rotation: number, preserveEdits = false,
-  paintedBeds?: ReadonlyMap<string, number>) {
+  paintedBeds?: ReadonlyMap<string, number>, level = 1, protectedGround?: (gx: number, gz: number) => boolean,
+  protectedColumn?: (vx: number, vz: number) => boolean) {
   const { gx, gz, spanX, spanZ } = site;
   const hx = spanX * TILE_SIZE / 2, hz = spanZ * TILE_SIZE / 2;
   const cx = gx * TILE_SIZE + hx, cz = gz * TILE_SIZE + hz;
@@ -78,7 +79,8 @@ export function planBeachGround(state: BeachWorld, site: Site, rotation: number,
   const marginAtCenter = islandMargin(cx, cz, state.terrainVersion);
   const waterlineMargin = -1.88; // Midpoint of the last dry and first submerged natural terraces.
   const centerDistance = marginAtCenter - waterlineMargin;
-  const front = site.defId === "beaches" ? halfDepth * 0.69 + 0.35 : halfDepth + 1.2;
+  const growth = site.defId === "beaches" ? (level - 1) * 0.36 : 0;
+  const front = site.defId === "beaches" ? halfDepth * 0.69 + 0.35 + growth : halfDepth + 1.2;
   const extension = Math.max(0, front - centerDistance);
   const width = natural ? halfWidth + Math.max(5.5, extension * 1.25) : halfWidth + 2.5;
   let back = Math.max(halfDepth + 3.5, bank + 3.6);
@@ -130,7 +132,8 @@ export function planBeachGround(state: BeachWorld, site: Site, rotation: number,
       const loc = voxelToTileLocal(vx, vz);
       if (!withinMap(loc.gx, loc.gz)) continue;
       const key = tileKey(loc.gx, loc.gz);
-      if (occupied.has(key) || state.infrastructure?.spans?.[key] || state.infrastructure?.conduits?.[key]) continue;
+      if (occupied.has(key) || protectedGround?.(loc.gx, loc.gz) || protectedColumn?.(vx, vz) ||
+          state.infrastructure?.spans?.[key] || state.infrastructure?.conduits?.[key]) continue;
       const cur = sampleVoxelColumn(state, vx, vz, "deposit");
       if (cur.water === "fresh" || (cur.form && cur.form !== "bank" && cur.form !== "bay")) continue;
       if (preserveEdits && cur.source !== "natural" && !cur.beach) {

@@ -256,7 +256,7 @@ export class MobilityVisuals {
           const signal=this.draw(l.id+"-signal","rolling:signal-"+(red?"red":"green"),l.depot,xx+1.16,y+.02,zz,0,dt);signal.userData.serviceId=l.id;
         }
       } else {
-        const mesh = this.draw(l.id, l.mode, l.depot, xx, y + 0.12, zz, l.heading, dt);
+        const mesh = this.draw(l.id, l.compactFerry ? "gondola" : l.mode, l.depot, xx, y + 0.12, zz, l.heading, dt);
         mesh.userData.serviceId = l.id;
         // The bus and taxi models have axles six and four 0.13 m voxels from the centre.
         if (!water) this.seatOnRoad(mesh, .12, (l.mode === "bus" ? 6 : 4) * .13);

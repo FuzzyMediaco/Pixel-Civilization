@@ -1,3 +1,4 @@
+import type { NatureLeisure } from "./natureLeisure";
 import { COURTYARD_VILLA_ID, villaCivicRelief, villaLevel, villaOutput } from "./courtyardVilla";
 import {standardRoadLanes} from "./roadStandards";
 /**
@@ -235,8 +236,9 @@ export function analyzeLayout(
   elements: PlacedElement[],
   isCoastal: (gx: number, gz: number) => boolean,
   terrainRevision: string | number = 0,
+  nature?: NatureLeisure,
 ): LayoutAnalysis {
-  const key = terrainRevision + "|" + layoutKey(elements);
+  const key = terrainRevision + "|" + (nature?.key ?? "") + "|" + layoutKey(elements);
   if (cached && cached.key === key) return cached;
 
   const pollution = new Float32Array(FIELD_N * FIELD_N);
@@ -266,8 +268,14 @@ export function analyzeLayout(
       const radius = p > 0 ? 2.5 + Math.sqrt(strength) * 1.6 : 2 + Math.sqrt(-strength) * 1.2;
       splat(pollution, cx, cz, strength * (e.onFire ? 1.5 : 1), radius);
     }
-    const des = DESIRABILITY[def.id];
+    const des = DESIRABILITY[def.id] ?? (def.passiveNature && def.category === "nature_terrain" && def.recreation ? [0.045, 3] : undefined);
     if (des) splat(landValue, cx, cz, des[0] * levelMultiplier("desirability", e.level), des[1] + (levelMultiplier("desirability", e.level) - 1) * 3);
+  }
+
+  for (const area of nature?.areas ?? []) {
+    const cx = area.gx + .5, cz = area.gz + .5;
+    if (area.rating) splat(landValue, cx, cz, Math.min(.14, area.rating * .019), Math.min(8, 2 + Math.sqrt(area.rating)));
+    if (area.greenery) splat(pollution, cx, cz, -area.greenery, 3 + area.greenery);
   }
 
   // Ordinary construction changes the pollution field, while the much larger coastline rarely changes.

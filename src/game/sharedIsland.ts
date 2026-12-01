@@ -15,7 +15,7 @@ import { applyRoadRegrade, applyNetworkStroke, MAX_NETWORK_STROKE_POINTS, type R
 import { restyleGroup, type StyleChoice } from "./bulkStyle";
 import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
-  AQUEDUCT_LEVELS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, aqueductRoutePoints, aqueductRunAt, aqueductSelectionFingerprint,
+  AQUEDUCT_LEVELS, applyAqueductEdit, applyInfrastructureStroke, applyLandformFit, applyLandformPlacement, aqueductRoutePoints, aqueductRunAt, aqueductSelectionFingerprint,
   beginSculpt, commitSculpt, dabSculpt, migrateLegacyAqueducts, redoInfrastructure,
   setFacilityControl, TOOL_STAGES, validAqueductConnection, validAqueductRouteConnection,
   type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool,
@@ -54,6 +54,7 @@ export type SharedFacilityCommand =
 export type SharedCommand =
   | { kind: "place"; defId: string; points: GridPoint[]; rotation: number; level: number; variant?: number; faceManually?: boolean; reviewedRoute?: boolean; steps?: string; maxSpend?: number }
   | { kind: "regrade-road"; id: string; scope: RoadRegradeScope; expected: string }
+  | { kind: "fit-landform"; id: string; expected: string }
   | { kind: "upgrade" | "demolish" | "rotate" | "maintain"; id: string }
   | { kind: "move"; id: string; gx: number; gz: number }
   | { kind: "level"; id: string; level: number }
@@ -433,6 +434,10 @@ function editSingle(state: GameState, cmd: Extract<SharedCommand, { id: string }
   const el = state.elements.find(item => item.id === cmd.id);
   if (!el) throw Error("That element has moved or been removed.");
   const def = ELEMENT_BY_ID[el.defId];
+  if (cmd.kind === "fit-landform") {
+    if (!applyLandformFit(state, el, cmd.expected)) throw Error("The ground has changed. Review the terrain fit again.");
+    return "Fit " + def.name + " terrain";
+  }
   if (cmd.kind === "move") {
     if (!sitePoint(cmd) || !relocatePlacedElement(state, el, cmd.gx, cmd.gz)) throw Error("That element does not fit there.");
     settleStreetFacing(state, el, false);
@@ -629,7 +634,7 @@ function applyCommand(before: GameState, cmd: SharedCommand, id: () => string): 
         (choice.kind === "set" && (!Number.isSafeInteger(choice.variant) || choice.variant < 0 || choice.variant > 64))) throw Error("Choose a valid style.");
     if (!restyleGroup(state, cmd.ids, choice)) throw Error("Those styles were already applied.");
     label = "Changed styles";
-  } else if ("id" in cmd && ["move", "rotate", "demolish", "maintain", "upgrade", "level"].includes(cmd.kind)) {
+  } else if ("id" in cmd && ["move", "rotate", "demolish", "maintain", "upgrade", "level", "fit-landform"].includes(cmd.kind)) {
     label = editSingle(state, cmd);
   } else {
     throw Error("This edit is unavailable on this shared island.");

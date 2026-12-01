@@ -688,6 +688,7 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-qbar-btn:hover { border-color: var(--ui-green); color: var(--ui-green); }
 /* ---------- Confirm ---------- */
 .ui-confirm { margin: auto; width: min(380px, calc(100vw - 24px)); padding: 18px; border-radius: 18px; background: var(--ui-paper); box-shadow: var(--ui-shadow); }
+.terrain-fit .ui-confirm { margin: auto auto max(20px, env(safe-area-inset-bottom)); }
 .ui-confirm h3 { font: 750 var(--ui-t-lg)/1.2 var(--ui-font); }
 .ui-confirm p { margin: 6px 0 14px; color: var(--ui-muted); font-size: var(--ui-t-sm); }
 .ui-confirm .ui-actions { justify-content: flex-end; margin: 0; }

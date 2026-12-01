@@ -1,3 +1,4 @@
+import { natureLeisure, offersPassiveLeisure } from "./natureLeisure";
 import { CITY_MILESTONE, legacyPopulationThreshold, type SavedProgression } from "./progression";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { newIslandId } from "./islandGifts.mjs";
@@ -34,10 +35,10 @@ import {
   styleCount,
 } from "./catalog";
 import { isBeachParcel } from "./beachTerrain";
-import { applyElementTerrainInteraction } from "./terrainInteraction";
+import { applyElementTerrainInteraction, isLandformElement } from "./terrainInteraction";
 import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
 import { estateSite, levelRects, rotateVec } from "./villaEstate";
-import { markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
+import { fitLandformTerrain, markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -122,7 +123,7 @@ function cityLayout(state: GameState, elements = state.elements) {
     const i = inlandIndex(x, z);
     return !(land[i] && land[i - 1] && land[i + 1] && land[i - 2] && land[i + 2] &&
       land[i - inlandGridSize] && land[i + inlandGridSize] && land[i - 2 * inlandGridSize] && land[i + 2 * inlandGridSize]);
-  }, terrainStamp);
+  }, terrainStamp, natureLeisure(state));
 }
 
 export const MAINTENANCE_INTERVAL_SEC = 480;
@@ -170,6 +171,8 @@ export interface PlacedElement {
   /** Waterway temporarily covered by a bridge. Restored when the deck is moved or removed. */
   waterUnderlay?: PlacedElement;
   sculptsTerrain?: boolean;
+  /** Ground columns this landform can still regrade or restore on a level change. */
+  landformGround?: import("./landformGround").LandformGround;
   /** Courtyard Villa: the island ground this estate sculpted, with the originals it replaced. */
   estate?: import("./villaTerrain").EstateGround;
   /** Saved coastline grade for beach plots and their sandy facilities. */
@@ -322,6 +325,9 @@ export interface CityMetrics {
   educationDemand: number;
   recreationSupply: number;
   recreationDemand: number;
+  sculptedLeisure?: number;
+  brushLeisure?: number;
+  offRoadLeisure?: number;
   govSupply: number;
   govDemand: number;
   crimeRate: number; // 0..100 (active Stage 5+ when Police unlock, or when toggled ON in God Mode)
@@ -734,6 +740,7 @@ export function checkPlacementValid(
   spanZ: number,
   ignoreIds?: Set<string>,
   occupancy?: ReadonlyMap<string, PlacedElement>,
+  retainedLandform?: PlacedElement,
 ): { valid: boolean; reason?: string } {
   if (gx < GRID_MIN || gz < GRID_MIN || gx + spanX - 1 > GRID_MAX || gz + spanZ - 1 > GRID_MAX) {
     return { valid: false, reason: "Outside island bounds" };
@@ -753,6 +760,9 @@ export function checkPlacementValid(
       if (estate && !estateClaimsTile(spanX, spanZ, dx, dz)) continue;
       const tx = gx + dx;
       const tz = gz + dz;
+      if (retainedLandform &&
+          tx >= retainedLandform.gx && tx < retainedLandform.gx + retainedLandform.spanX &&
+          tz >= retainedLandform.gz && tz < retainedLandform.gz + retainedLandform.spanZ) continue;
       const key = `${tx},${tz}`;
       if (!sharesAqueduct && state.infrastructure?.conduits[key]) {
         return { valid: false, reason: "The aqueduct crosses this lot. Choose another site." };
@@ -1172,6 +1182,7 @@ export function resizeElementForLevel(
   if (!def) return false;
   const nextLevel = Math.max(1, Math.min(getMaxElementLevel(el.defId), Math.round(targetLevel)));
   if (nextLevel === el.level) return false;
+  const growTerrain = isLandformElement(def.id);
 
   if (!def.isNetwork) {
     const [stdX, stdZ] = getStandardFootprintForLevel(def, nextLevel);
@@ -1202,6 +1213,7 @@ export function resizeElementForLevel(
         }
       }
     }
+    const reference = growTerrain ? el.landformGround?.origin ?? el : el;
     for (const [tx, tz] of fitted ? [] : tryDims) {
       // Candidate anchors that keep the old footprint inside/overlapping, nearest-to-centre first
       const cands: [number, number, number][] = [];
@@ -1209,28 +1221,33 @@ export function resizeElementForLevel(
         for (let oz = -(tz - 1); oz <= el.spanZ - 1; oz++) {
           if (el.defId === COURTYARD_VILLA_ID && nextLevel > el.level &&
               (ox > 0 || oz > 0 || ox + tx < el.spanX || oz + tz < el.spanZ)) continue;
-          const cx = el.gx + ox + tx / 2 - (el.gx + el.spanX / 2);
-          const cz = el.gz + oz + tz / 2 - (el.gz + el.spanZ / 2);
+          const cx = el.gx + ox + tx / 2 - (reference.gx + reference.spanX / 2);
+          const cz = el.gz + oz + tz / 2 - (reference.gz + reference.spanZ / 2);
           cands.push([ox, oz, cx * cx + cz * cz]);
         }
       }
       cands.sort((p, q) => p[2] - q[2]);
       for (const [ox, oz] of cands) {
-        if (checkPlacementValid(state, def, el.gx + ox, el.gz + oz, tx, tz, ignore, occupancy).valid) {
-          const regrade = isBeachParcel(el.defId) && (ox !== 0 || oz !== 0 || tx !== el.spanX || tz !== el.spanZ);
-          el.gx += ox;
-          el.gz += oz;
-          el.spanX = tx;
-          el.spanZ = tz;
-          if (tx !== wantX || tz !== wantZ) el.rotation = (el.rotation + 1) % 4;
-          if (regrade) applyElementTerrainInteraction(state, el, { preserveRotation: true });
-          fitted = true;
-          break;
-        }
+        const candidate = {
+          ...el, level: nextLevel, gx: el.gx + ox, gz: el.gz + oz, spanX: tx, spanZ: tz,
+          rotation: tx !== wantX || tz !== wantZ ? (el.rotation + 1) % 4 : el.rotation,
+        };
+        if (!checkPlacementValid(state, def, candidate.gx, candidate.gz, tx, tz, ignore,
+          occupancy, growTerrain ? el : undefined).valid) continue;
+        if (growTerrain && !fitLandformTerrain(state, el, candidate)) continue;
+        const regrade = !growTerrain && isBeachParcel(el.defId) && (ox !== 0 || oz !== 0 || tx !== el.spanX || tz !== el.spanZ);
+        Object.assign(el, candidate);
+        if (regrade) applyElementTerrainInteraction(state, el, { preserveRotation: true });
+        fitted = true;
+        break;
       }
       if (fitted) break;
     }
     if (!fitted) return false;
+  } else if (growTerrain) {
+    const candidate = { ...el, level: nextLevel };
+    if (!fitLandformTerrain(state, el, candidate)) return false;
+    Object.assign(el, candidate);
   }
 
   el.level = nextLevel;
@@ -1641,6 +1658,11 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
 
   // 4. Aggregate Supplies, Demands, Population & Happiness
   const m = createEmptyMetrics();
+  const nature = natureLeisure(state);
+  m.sculptedLeisure = nature.landforms;
+  m.brushLeisure = nature.brushPlants;
+  m.offRoadLeisure = 0;
+  m.recreationSupply = nature.landforms + nature.brushPlants;
   const waterProviders: { el: PlacedElement; nominal: number }[] = [];
   for (const water of waterUnderlays) {
     const feature = ELEMENT_BY_ID[water.defId];
@@ -1687,7 +1709,15 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       m.disconnectedBuildings += 1;
     }
 
-    if (!el.connected || el.onFire) continue;
+    if (el.onFire) continue;
+    if (!el.connected) {
+      if (offersPassiveLeisure(def)) {
+        const contribution = Math.round(elementLevelStats(def, el.level).recreation * maintenanceOutput(state, el));
+        m.recreationSupply += contribution;
+        m.offRoadLeisure += contribution;
+      }
+      continue;
+    }
 
     // Level scaling (see levelScaling.ts): every output below starts from the nominal per-level
     // figure in elementLevelStats (doubling per level: 1, 2, 4, 8, 16), then neighbour synergies.
@@ -3453,6 +3483,11 @@ export function computeHeatmapCells(state: GameState, kind: HeatmapKind): Heatma
   }
 
   // Evaluate consumers against nearby providers & city-wide deficit
+  const outdoor = kind === "parks" ? natureLeisure(state).areas : [];
+  for (const area of outdoor) {
+    if (area.rating) paintRadius(area.gx + .5, area.gz + .5, Math.min(8, 2 + Math.sqrt(area.rating)), .65);
+  }
+
   const m = state.metrics;
   const globalDeficit =
     (kind === "water" && m.waterDemand > m.waterSupply) ||
@@ -3469,7 +3504,9 @@ export function computeHeatmapCells(state: GameState, kind: HeatmapKind): Heatma
     const cx = c.gx + c.spanX * 0.5;
     const cz = c.gz + c.spanZ * 0.5;
     const directlyPiped = (water?.services.get(c.id)?.potable ?? 0) > 0;
-    const coveredLocally = directlyPiped || providers.some(
+    const coveredByNature = outdoor.some(area => area.rating &&
+      Math.hypot(cx - area.gx - .5, cz - area.gz - .5) <= Math.min(8, 2 + Math.sqrt(area.rating)));
+    const coveredLocally = directlyPiped || coveredByNature || providers.some(
       (p) => Math.hypot(cx - (p.el.gx + p.el.spanX * 0.5), cz - (p.el.gz + p.el.spanZ * 0.5)) <= p.rad,
     );
 

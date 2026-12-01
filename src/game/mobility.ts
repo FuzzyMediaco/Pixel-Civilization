@@ -53,6 +53,7 @@ interface Delivery {
 }
 export interface Run {
   rail?: RailRun;
+  compactFerry?: boolean;
   id: string;
   /** Line this vehicle belongs to (several trains can share one line). Defaults to its own id. */
   group?: string;
@@ -172,18 +173,18 @@ export const railRoute = (line: Run) => {
   const stops = line.stops.filter((id) => id !== line.depot);
   return line.rail?.pattern === "shuttle" && stops.length > 2 ? [...stops, ...stops.slice(1, -1).reverse()] : stops;
 };
-const legOptions = (net: TravelNetwork, stop: PlacedElement, mode: TravelMode) =>
-  net.connectors(stop, mode, hullFor(mode));
+const legOptions = (net: TravelNetwork, stop: PlacedElement, mode: TravelMode, hull = hullFor(mode)) =>
+  net.connectors(stop, mode, hull);
 // A depot can face two disconnected streets or basins. Keep the same arrival berth
 // for the next departure so a route cannot cross a building between legs.
-function circuitStart(net: TravelNetwork, mode: TravelMode, route: string[]) {
-  const stops = route.map((id) => net.byId.get(id)).map((e) => (e ? legOptions(net, e, mode) : []));
+function circuitStart(net: TravelNetwork, mode: TravelMode, route: string[], hull = hullFor(mode)) {
+  const stops = route.map((id) => net.byId.get(id)).map((e) => (e ? legOptions(net, e, mode, hull) : []));
   let failedLeg = 1;
   for (const departure of stops[0]) {
     let start = departure,
       complete = true;
     for (let i = 1; i < stops.length; i++) {
-      const path = net.path([start], i === stops.length - 1 ? [departure] : stops[i], mode, hullFor(mode));
+      const path = net.path([start], i === stops.length - 1 ? [departure] : stops[i], mode, hull);
       if (!path) {
         failedLeg = Math.max(failedLeg, i);
         complete = false;
@@ -216,7 +217,9 @@ export function addLine(s: GameState, mode: TravelMode, depot: string, stops: st
     for(const id of [depot,...ordered]) if(!net.connectors(net.byId.get(id)!,"rail").length)
       throw Error(ELEMENT_BY_ID[net.byId.get(id)!.defId].name+" at "+net.byId.get(id)!.gx+", "+net.byId.get(id)!.gz+" needs track along its rear platform.");
   }
-  const { departure, failedLeg } = circuitStart(net, mode, route);
+  let { departure, failedLeg } = circuitStart(net, mode, route);
+  const compactFerry = !departure && mode === "ferry" && (s.mode === "idle" || s.mode === "manager");
+  if (compactFerry) ({ departure, failedLeg } = circuitStart(net, mode, route, waterHull.gondola));
   if (!departure) {
     const previous = net.byId.get(route[failedLeg - 1])!,
       next = net.byId.get(route[failedLeg])!;
@@ -230,6 +233,7 @@ export function addLine(s: GameState, mode: TravelMode, depot: string, stops: st
   m.lines.push({
     id,
     mode,
+    ...(compactFerry ? { compactFerry: true } : {}),
     depot,
     stops: ordered,
     enabled: true,
@@ -374,15 +378,16 @@ export function autoStops(s: GameState, mode: TravelMode, depot: string): string
   const net = getTravelNetwork(s),
     origin = net.byId.get(depot);
   if (!origin) return [];
-  const a = legOptions(net, origin, mode);
+  const hull = mode === "ferry" && (s.mode === "idle" || s.mode === "manager") ? waterHull.gondola : hullFor(mode);
+  const a = legOptions(net, origin, mode, hull);
   const candidates = eligibleStops(s, mode)
-    .map((e) => ({ id: e.id, path: net.path(a, legOptions(net, e, mode), mode, hullFor(mode)) }))
+    .map((e) => ({ id: e.id, path: net.path(a, legOptions(net, e, mode, hull), mode, hull) }))
     .filter((item) => item.path)
     .sort((x, y) => x.path!.length - y.path!.length);
   const result: string[] = [];
   for (const { id } of candidates) {
     const route = [depot, ...result.filter((s) => s !== depot), ...(id === depot ? [] : [id]), depot];
-    if (circuitStart(net, mode, route).departure) result.push(id);
+    if (circuitStart(net, mode, route, hull).departure) result.push(id);
     if (result.length === 6) break;
   }
   return result;
@@ -457,7 +462,7 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
   if (!l.stops.includes(stop.id)) return;
   if (l.mode === "taxi" && (l.callsSinceDepot ?? 0) >= l.stops.length && !l.riders.length) return;
   const waiting = l.mode === "freight" ? [] : (m.transfers[stop.id] ?? []);
-  const capacity=l.mode==="rail"?railCapacity(trainFor(l)):capacities[l.mode];
+  const capacity=l.mode==="rail"?railCapacity(trainFor(l)):capacities[l.compactFerry?"gondola":l.mode];
   let room = capacity - l.riders.reduce((n, r) => n + r.count, 0);
   for (const r of waiting) {
     if (!room || !l.stops.includes(r.destination) || (r.readyAt ?? 0) > s.activePlaySec) continue;
@@ -863,21 +868,31 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
     l.status = "Waiting for service hours";
     return;
   }
+  let runningHull = l.compactFerry ? waterHull.gondola : hullFor(l.mode);
   if (
     (l.version !== version || !l.path.length) &&
     (!l.blocked || l.version !== version || s.activePlaySec - (l.plannedAt ?? 0) > 8)
   ) {
     l.plannedAt = s.activePlaySec;
     l.version = version;
-    const hull = hullFor(l.mode),
-      start: Point = l.position
+    const start: Point = l.position
         ? [Math.round(l.position[0]), Math.round(l.position[1])]
         : legOptions(net, net.byId.get(l.depot)!, l.mode)[0];
-    const ends = legOptions(net, dest, l.mode);
+    const ends = legOptions(net, dest, l.mode, runningHull);
     const starts = start ? [start] : [];
-    const path = net.path(starts, ends, l.mode, hull);
+    let path = net.path(starts, ends, l.mode, runningHull);
+    if (!path && l.mode === "ferry" && !l.compactFerry && (s.mode === "idle" || s.mode === "manager")) {
+      const routeIds = [l.depot, ...l.stops.filter(id=>id!==l.depot), l.depot];
+      if (circuitStart(net,"ferry",routeIds,waterHull.gondola).departure) {
+        path = net.path(starts,legOptions(net,dest,l.mode,waterHull.gondola),l.mode,waterHull.gondola);
+        if (path) {
+          l.compactFerry = true;
+          runningHull = waterHull.gondola;
+        }
+      }
+    }
     if (!path) {
-      const issue = net.diagnose(starts, perimeter(dest), l.mode, hull);
+      const issue = net.diagnose(starts, perimeter(dest), l.mode, runningHull);
       l.status = issue.reason;
       l.blocker = issue.blocker;
       l.blocked = true;
@@ -897,7 +912,7 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
     l,
     seconds * speeds[l.mode] * (s.weather === "storm" ? 0.78 : 1),
     l.mode,
-    hullFor(l.mode),
+    runningHull,
   );
   if (reached === "following") {
     l.status = "Following a vessel through the channel";
