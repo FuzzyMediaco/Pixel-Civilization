@@ -783,7 +783,7 @@ defineDesigns({
 
   // 20. colossus_lighthouse — Monumental tapered harbor lighthouse with rotating golden beam
   colossus_lighthouse: entry("colossus_lighthouse", (c) => {
-    const { v, lv, hx, hz } = c;
+    const { v, lv, hx } = c;
     const s = c.variant % 4;
     const baseCol = ["white", "sand", "stone", "marble"][s];
     const bandCol = ["crimson", "gold", "copper", "teal"][s];
@@ -816,17 +816,6 @@ defineDesigns({
     const beam = spin(c, 0, towerH + 3, 0, "y", 1.3);
     beam.box(2, 0, 0, 6 + lv, 2, 1, "warmGlow", 1.5);
     beam.box(-6 - lv, 0, 0, -2, 2, 1, "warmGlow", 1.5);
-
-    // Keeper's stone cottage tucked beside base at Lv3+
-    if (lv >= 3 && hx >= 8) {
-      const kx0 = Math.floor(rBase * 0.5);
-      const kx1 = hx - 2;
-      if (kx1 >= kx0 + 3) {
-        v.box(kx0, 1, -3, kx1, 5, 3, baseCol);
-        gable(v, kx0, 5, -3, kx1, 3, "z", bandCol, "white");
-        door(v, kx0 + 1, 1, 3, "woodDark", 2, 3, true);
-      }
-    }
   }),
 
   // 21. civic_observatory — Hilltop copper-domed observatory with brass telescope barrel

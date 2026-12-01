@@ -340,6 +340,12 @@ function aqueduct(c:Ctx,p:Ink,wet:boolean) {
   aqueductModel(c,p.era,wet);
 }
 export function buildProduction(c:Ctx,p:Ink,def:CivElementDef,active:boolean,original:()=>void) {
+  if (def.id === "colossus_lighthouse") {
+    original();
+    periodFinish(c.v, p);
+    for (const rotor of c.rotors) periodFinish(rotor.vox, p);
+    return;
+  }
   const family=productionArtFamily(def.id);
   if(!family){original();return;}
   if(def.archetype==="solar_array"){periodSolar(c,p,active);return;}
