@@ -41,21 +41,3 @@ button, select, summary { touch-action: manipulation; }
 .ui-build-category-grid.pc-studio-build-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ui-build-category-grid.pc-studio-build-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ui-build-category-grid.pc-studio-tap-48 .ui-btn { min-height: var(--ui-tap-lg); }
-
-.game-dialog.pc-owner-dashboard { width: min(920px, calc(100vw - 24px)); }
-.pc-owner-dashboard .pc-owner-tabs-grid { flex-wrap: wrap; }
-.pc-owner-dashboard .pc-owner-tabs-grid button { min-width: 76px; flex: 1 1 94px; }
-.pc-owner-dashboard button { position: relative; }
-.pc-owner-dashboard button:active::after {
-  content: ""; position: absolute; inset: 50% auto auto 50%; pointer-events: none;
-  width: 6px; height: 6px; opacity: .7; background: var(--ui-leaf);
-  box-shadow: 7px 0 var(--ui-leaf), -7px 0 var(--ui-leaf), 0 7px var(--ui-leaf), 0 -7px var(--ui-leaf);
-  animation: pc-owner-ripple 170ms ease-out forwards;
-}
-@keyframes pc-owner-ripple { to { transform: scale(3); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .pc-owner-dashboard button:active::after { animation: none; opacity: .2; }
-}
-@media (max-width:560px) {
-  .game-dialog.pc-owner-dashboard { width: 100vw; }
-}

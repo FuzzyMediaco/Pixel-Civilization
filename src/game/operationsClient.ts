@@ -6,8 +6,8 @@ export async function operations<T>(action: string, account: string, body?: obje
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
   });
-  const reply = await response.json();
-  if (!response.ok) throw Error(reply.error || "The dashboard could not complete this request.");
+  const reply = await response.json().catch(() => null);
+  if (!response.ok || !reply) throw Error(reply?.error || "The dashboard could not complete this request. Try again.");
   return reply;
 }
 const referralKey = "pixelciv-referral";

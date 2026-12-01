@@ -133,6 +133,15 @@ and **Restore purchases** must stay exactly as they are and reachable.
   `dump-house.mjs`) into `public/opening/`. Re-bake after changing the elements they use.
 - `?noopening` skips it; automation skips it unless `?opening` is set. Reduced motion shows it without movement.
 
+## Owner and staff workspace
+
+Use the popup and controls above. Inside the workspace, `--ui-font` becomes the locally
+bundled Pixelify Sans with the standard stack as a fallback for additional characters.
+Controls use a four-pixel corner and keep the normal 44px minimum tap target. A narrow
+grass, dirt, or water strip marks the header. Loading uses the Modernist opening house.
+Activated buttons show one 200ms pixel ripple at the press point or centered for keyboard
+activation. Reduced motion uses the pressed inset and a still loader.
+
 ## Moving parts (art)
 Design parts can spin (`addRotor` with `speed`) and/or follow a keyframed path (`path`, see `src/game/partMotion.ts`):
 `keys: [t, dx, dy, dz, show]` over a loop of `period` seconds. Use the helpers in `src/game/designs/packs/packKit.ts`

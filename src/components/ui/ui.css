@@ -4368,6 +4368,22 @@ fieldset.ui-transit-fields {
 .ui-sculptbar .ui-sb-dots { width: 38px; }
 .ui-sculptbar .ui-sb-icon { width: 34px; flex-basis: 34px; }
 .ui-sculptbar .ui-sb-icon.is-primary { width: 44px; flex-basis: 44px; }
+.ui-sculptbar[aria-label="Sculpt"] .ui-sb-seg button,
+.ui-sculptbar[aria-label="Sculpt"] .ui-sb-swatch,
+.ui-sculptbar[aria-label="Sculpt"] .ui-sb-dots,
+.ui-sculptbar[aria-label="Sculpt"] .ui-sb-icon {
+  min-width: var(--ui-tap);
+  height: var(--ui-tap);
+}
+.ui-sculpt-controls { justify-content: space-between; flex-wrap: wrap; }
+.ui-sculpt-brush, .ui-sculpt-actions { display: flex; align-items: center; gap: var(--ui-gap); min-width: 0; }
+.ui-sculpt-actions { margin-inline-start: auto; }
+.ui-sculpt-actions .ui-sb-cost { display: inline; }
+.ui-sculptbar[aria-label="Sculpt"] .ui-sb-swatches { flex-wrap: wrap; }
+@media (max-width: 355px) {
+  .ui-sculpt-controls .ui-sculpt-brush { flex-wrap: wrap; }
+}
+
 
 /* ---------- Bulk select: header, icon actions and a Style drawer, in the same glass bar as Sculpt ---------- */
 .ui-bulkbar2 .ui-sb-tool { flex: 1 1 0; }
