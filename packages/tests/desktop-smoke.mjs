@@ -38,7 +38,7 @@ try {
   await p.goto("https://pixelcivilization.app/downloads",{waitUntil:"domcontentloaded"});
   await p.getByRole("heading",{name:"Take your island offline."}).waitFor();
   assert.equal(await p.getByRole("link",{name:"Download Android APK"}).getAttribute("href"),"/native/Pixel-Civilization-Android.apk");
-  await p.getByRole("link",{name:"Download Windows ZIP"}).waitFor({state:"hidden"});
+  await p.getByRole("link",{name:"Download Windows installer"}).waitFor({state:"hidden"});
   await p.getByRole("link",{name:/back to the island/i}).click();
   await p.waitForFunction(n=>window.__pixelWorld?.gameState.elements.length>n,sites,{timeout:60000});
   console.log("Windows WebView2 loaded an offline island, persisted a house, opened the field guide, artwork and handbook, and returned to the same island from Downloads.");
