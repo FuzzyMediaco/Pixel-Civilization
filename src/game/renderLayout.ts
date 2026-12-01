@@ -1,4 +1,5 @@
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
+import { greatWallGateAt } from "./greatWall";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import { BuildingCollisionIndex } from "./buildingCollision";
@@ -133,11 +134,13 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const footbridge = footbridgeGrade(state,el,baseY);
   const contact = outdoorContact(def, worldSculpted);
   const groundKey = contact ? outdoorGroundKey(state, el, baseY) : "";
+  const gate = def.isRoadNetwork ? greatWallGateAt(occupancy,el,state) : undefined;
+  const gateKey = gate ? [gate.axis,...gate.banks.flatMap(wall=>[wall.id,wall.level,wall.variant])].join("/") : "";
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
   const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),roadApronRenderKey(roadAprons),
-    el.wallSegment?"wall-section":"",el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(","),groundKey].join("|");
-  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,contact,wx,wz,baseY,key};
+    el.wallSegment?"wall-section":"",el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(","),groundKey,gateKey].join("|");
+  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,contact,gate,wx,wz,baseY,key};
 }
 /** Render-only cache: simulation object identity may change on ticks or be edited in place. */
 export class RenderLayout {

@@ -1,4 +1,4 @@
-import { greatWallGround, linearBuild } from "./greatWall";
+import { greatWallGateAt, greatWallGround, linearBuild, type WallGate } from "./greatWall";
 import { outdoorContact, outdoorGroundKey, sampleOutdoorGround } from "./outdoorGround";
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
@@ -1422,13 +1422,13 @@ export class PixelWorldRenderer {
       const def = ELEMENT_BY_ID[el.defId];
       const parcel = this.renderLayout.parcels.get(el.id);
       if (!def || !parcel) continue;
-      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,footbridge,contact,wx,wz,baseY}=parcel;
+      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,footbridge,contact,gate,wx,wz,baseY}=parcel;
       const lighting = el.exteriorLighting ?? "auto";
       const spec = eraElementSpec(el.defId, this.appearanceEra);
       const eraActivity = spec && activeSites ? presentationActivity(state, el, spec.family, activeSites) : "idle";
       const marker = spec && (spec.family === "market" || spec.family === "station") ? stageStyle : undefined;
       const shoreProps = worldSculpted && isBeachParcel(el.defId);
-      const renderKey = [shoreProps || el.wallSegment ? coastalStamp : "",this.appearanceEra,eraActivity,marker?.level??"",parcel.key,el.level,el.variant,el.christmasDecorated,lighting].join("|");
+      const renderKey = [shoreProps || el.wallSegment || gate ? coastalStamp : "",this.appearanceEra,eraActivity,marker?.level??"",parcel.key,el.level,el.variant,el.christmasDecorated,lighting].join("|");
       let entry = this.placedEntries.get(el.id);
       if (!entry || entry.key !== renderKey) {
         emittersChanged=true;
@@ -1461,6 +1461,7 @@ export class PixelWorldRenderer {
             ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, undefined, roadAprons) },
         );
         const group = buildPlacedGroupFromAsset(asset, false);
+        if (gate) group.add(this.wallGateModel(gate, wx, wz, baseY, roadGrade, false));
         group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
         group.rotation.y = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
         const voyage = state.mobility?.voyages[el.id];
@@ -2049,7 +2050,6 @@ export class PixelWorldRenderer {
     }
     const plan = (drawing ? undefined : this.pendingNetworkStroke?.plan) ?? this.planNetworkPreview(activeDefId, points);
     this.liveNetworkDraft = drawing ? {defId:activeDefId, points:[...points], plan} : null;
-    this.updateSkippedRoadMarks(plan.skipped);
     const occ = buildOccupancyMap(this.gameState.elements);
     const hypothetical = plan.pieces.map(piece => {
       const key = tileKey(piece.gx, piece.gz);
@@ -2059,6 +2059,17 @@ export class PixelWorldRenderer {
       return tile;
     });
     const virtualElements = [...this.gameState.elements, ...hypothetical];
+    const gates = new Map<string,WallGate>();
+    for (const site of hypothetical) {
+      const points=site.wallSegment
+        ? [[site.gx,site.gz-1],[site.gx+1,site.gz],[site.gx,site.gz+1],[site.gx-1,site.gz]]
+        : [[site.gx,site.gz]];
+      for (const [gx,gz] of points) {
+        const gate = greatWallGateAt(occ,{gx,gz},this.gameState);
+        if (gate) gates.set(tileKey(gx,gz),gate);
+      }
+    }
+    this.updateSkippedRoadMarks(plan.skipped.filter(site=>!gates.has(tileKey(site.gx,site.gz))));
     const earthEdits = plan.valid && plan.gradeCritical
       ? planRoadEarthworks(this.gameState, hypothetical, plan.grades) : [];
     const earthworks = earthEdits.length ? roadPreviewGround(earthEdits) : undefined;
@@ -2115,11 +2126,37 @@ export class PixelWorldRenderer {
       this.networkPreviewGroup.add(ghost, outline);
       this.networkPreviewTiles.set(tile, {key, mask, ghost, outline});
     }
+    for (const [tile,gate] of gates) {
+      const id="gate/"+tile;
+      visible.add(id);
+      const key=[gate.axis, this.coastalStamp, ...gate.banks.flatMap(w=>[w.level,w.variant])].join("/");
+      const previous=this.networkPreviewTiles.get(id);
+      if (previous?.key===key) continue;
+      if (previous) this.removeNetworkPreviewTile(previous);
+      const {road}=gate;
+      const [x,z]=gridToWorldCenter(road.gx,road.gz,1,1);
+      const grade=road.roadGrade ?? this.renderLayout.parcels.get(road.id)?.roadGrade;
+      const base=grade ? grade.center-VOXEL_SIZE : this.getGroundElevationForElement(ELEMENT_BY_ID[road.defId],x,z);
+      const ghost=this.wallGateModel(gate,x,z,base,grade,true);
+      ghost.position.set(x,base+.025,z);
+      const outline = new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial());
+      this.networkPreviewGroup.add(ghost,outline);
+      this.networkPreviewTiles.set(id,{key,mask:0,ghost,outline});
+    }
     for (const [tile, preview] of this.networkPreviewTiles) {
       if (visible.has(tile)) continue;
       this.removeNetworkPreviewTile(preview);
       this.networkPreviewTiles.delete(tile);
     }
+  }
+
+  private wallGateModel(gate: WallGate, x: number, z: number, base: number, grade: RoadGrade | undefined, preview: boolean) {
+    const level=Math.min(...gate.banks.map(wall=>wall.level));
+    const art=getOrBuildElementAsset("great_wall",level,gate.banks[0].variant,1,1,gate.axis==="x"?10:5,{
+      wallGround:greatWallGround(this.gameState,x,z,base),
+      wallGate:{axis:gate.axis,roadHeight:grade ? Math.max(grade.center,...grade.edges)-base : VOXEL_SIZE},
+    });
+    return buildPlacedGroupFromAsset(art,preview,true);
   }
 
   private showRoadPreviewAboveGround(ghost: THREE.Group): void {

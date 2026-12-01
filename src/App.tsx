@@ -1,7 +1,7 @@
 import { passengerPorts } from "./game/ferryFleet";
 import type { FerryDraft } from "./components/MobilityPanel";
 import { isLandformElement } from "./game/terrainInteraction";
-import { linearBuild } from "./game/greatWall";
+import { greatWallRun, linearBuild } from "./game/greatWall";
 import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
 import { applyRoadRegrade, convertLegacyWall, previewWallConversion, placeNetworkStroke, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
@@ -157,6 +157,7 @@ import {
   type PlacedElement,
   type SelectionFilter,
   type WeatherKind,
+  buildOccupancyMap,
   checkPlacementValid,
   planConstruction,
   removePlacedElements,
@@ -1786,6 +1787,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if(e.key==="Escape") {
         const ui=navigation.current;
         if(aqueductPickRef.current) {setAqueductPicker(undefined);return;}
+        if(ferryPickRef.current.role) {setPickLanding(undefined);setSheetState("works");return;}
         if(ui.quickDrawerOpen) {setQuickDrawerOpen(false);return;}
         if(ui.quickBuild) {
           if (ui.quickBuild.treeSubId) setQuickBuild({ ...ui.quickBuild, treeSubId: null });
@@ -4023,6 +4025,16 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
                 rendererRef.current?.focusGrid(selected.gx+(selected.spanX-1)/2,selected.gz+(selected.spanZ-1)/2,33);
                 setWallReview(preview);
               }else showToast({id:"wall-fit",title:"A wall route cannot fit here",subtitle:"Leave room on the ridge for the wall sections."});
+            } : undefined}
+            onSelectWallRun={canManualEdit && selected.wallSegment ? () => {
+              const state=stateRef.current;
+              const run=greatWallRun(selected,buildOccupancyMap(state.elements),state);
+              if (run.length<2) {
+                showToast({id:"wall-run",title:"One wall section here"});
+                return;
+              }
+              startBulkSelect("all",true);
+              setSelectedIds(run.map(wall=>wall.id));
             } : undefined}
             onFitTerrain={canManualEdit && !selected.landformGround && isLandformElement(selected.defId)
               ? () => reviewLandform(selected) : undefined}
