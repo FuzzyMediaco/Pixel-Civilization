@@ -1,3 +1,5 @@
+import { captureReferral } from "./game/operationsClient";
+import { isWindowsDesktop } from "./game/desktopPreferences";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "../index.css";
@@ -15,6 +17,7 @@ interface StartupFeedback {
 }
 
 export async function boot(opening: OpeningController, feedback: StartupFeedback) {
+  captureReferral();
   const root = createRoot(document.getElementById("root")!, { onUncaughtError: feedback.failed });
   void prepareOfflineShell();
 
@@ -35,6 +38,7 @@ export async function boot(opening: OpeningController, feedback: StartupFeedback
   }
 
   await openDeviceSaves();
+  needsAccount ||= isWindowsDesktop();
   if (!(await bootAccountSync(needsAccount))) {
     opening.showAccount();
     root.render(

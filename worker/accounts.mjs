@@ -1,3 +1,5 @@
+import { attributeSignup, ownerOperations } from "./owner-operations.mjs";
+import { desktopPilot } from "./desktop-pilot.mjs";
 import { AccountError, json, readJson } from "./account-http.mjs";
 // All persisted times are Unix milliseconds. Web, Android and desktop use same-origin cookies.
 import { cancelWebSubscriptions } from "./stripe-store.mjs";
@@ -104,6 +106,10 @@ async function authenticate(db, request, action) {
   if (action === "register" && !result[0].results.length) {
     throw new AccountError(409, "An account already uses this email. Try signing in.", "email_taken");
   }
+  if (action === "register") {
+    const referral = new URL(request.url).searchParams.get("ref");
+    try { await attributeSignup(db,user.id,referral); } catch { /* An attribution outage cannot consume sign-up. */ }
+  }
   return json({ user }, action === "register" ? 201 : 200, { "Set-Cookie": cookie(token, SESSION_LIFETIME / 1000) });
 }
 
@@ -160,6 +166,8 @@ export async function accountRequest(request, env) {
       if (session) await db.prepare("DELETE FROM game_sessions WHERE token_hash=?").bind(session.tokenHash).run();
       return json({ user: null }, 200, { "Set-Cookie": cookie("", 0) });
     }
+    if (path.startsWith("operations/")) return await ownerOperations(request, db, session?.user.id, path.slice(11));
+    if (path.startsWith("desktop/")) return await desktopPilot(request, env, session?.user, path.slice(8));
     if (path.startsWith("controls/")) {
       if (!session) throw new AccountError(401, "Sign in to use account controls.", "unauthorized");
       return await accountControls(request, db, session.user.id, path.slice("controls/".length));

@@ -135,6 +135,7 @@ export function Hud({
   speed,
   onStat,
   onOpenPix,
+  onDesktopSettings,
   quickDrawerOpen,
   quickDrawerManual,
   bulkSelectActive,
@@ -149,6 +150,7 @@ export function Hud({
   speed: number;
   onStat: (s: HudStat) => void;
   onOpenPix?: () => void;
+  onDesktopSettings?: () => void;
   quickDrawerOpen: boolean;
   quickDrawerManual?: boolean;
   bulkSelectActive?: boolean;
@@ -234,6 +236,8 @@ export function Hud({
         </button>
       )}
 
+      {onDesktopSettings && !tutorialLimited && <button className="ui-quick-trigger" type="button"
+        aria-label="Desktop sync and graphics" title="Desktop sync and graphics" onClick={onDesktopSettings}><RefreshCw size={17}/></button>}
       <div className="ui-hud-quick-anchor">
         <button
           type="button"

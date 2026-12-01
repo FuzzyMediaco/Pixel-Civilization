@@ -13,6 +13,10 @@ namespace PixelCivilization {
     internal sealed class IslandWindow : Form {
         private readonly WebView2 game=new WebView2{Dock=DockStyle.Fill};
         private OfflineEdition edition;
+        private bool admittedClose;
+        private bool preparingClose;
+        private bool gameReady;
+        private readonly System.Windows.Forms.Timer closeDeadline = new System.Windows.Forms.Timer { Interval=9000 };
         private readonly string profile=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Pixel Civilization");
         private static readonly Dictionary<string,string> types=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
             {"html","text/html"},{"js","text/javascript"},{"mjs","text/javascript"},{"css","text/css"},{"json","application/json"},
@@ -31,6 +35,7 @@ namespace PixelCivilization {
             if(e.Request.Method=="GET") {
                 try{data=edition.Open(name);}catch(IOException){}
             }
+            if(data==null && (name.StartsWith("handbook/") || name.StartsWith("native/"))) return;
             if(data==null) {
                 e.Response=game.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(),404,"Not Found","Content-Type: text/plain");
                 return;
@@ -51,6 +56,45 @@ namespace PixelCivilization {
             StartPosition=FormStartPosition.CenterScreen;
             Controls.Add(game);
             Shown+=Start;
+            FormClosing+=SaveBeforeClose;
+            closeDeadline.Tick+=(s,e)=>{
+                closeDeadline.Stop();
+                preparingClose=false;
+                MessageBox.Show(this,"Saving is taking longer than expected. The game is still open. Try closing again.","Pixel Civilization");
+            };
+        }
+        private void PrepareClose(string command) {
+            preparingClose=true;
+            closeDeadline.Start();
+            game.CoreWebView2.PostWebMessageAsString(command);
+        }
+        private void SaveBeforeClose(object sender, FormClosingEventArgs e) {
+            if(admittedClose || !gameReady || e.CloseReason==CloseReason.WindowsShutDown) return;
+            e.Cancel=true;
+            if(!preparingClose) PrepareClose("pixel-prepare-close");
+        }
+        private void CloseReply(object sender, CoreWebView2WebMessageReceivedEventArgs e) {
+            if(!preparingClose || !SameOrigin(new Uri(e.Source)))return;
+            string reply;
+            try{reply=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+            if(!reply.StartsWith("pixel-close-",StringComparison.Ordinal))return;
+            closeDeadline.Stop();
+            preparingClose=false;
+            if(reply=="pixel-close-save-error") {
+                MessageBox.Show(this,"Could not finish saving. Keep the game open and check your disk space.","Pixel Civilization");
+                return;
+            }
+            if(reply=="pixel-close-manual") {
+                var option=MessageBox.Show(this,"The island is saved on this computer. Sync before quitting? Choose No to quit locally.",
+                    "Pixel Civilization",MessageBoxButtons.YesNoCancel);
+                if(option==DialogResult.Cancel)return;
+                if(option==DialogResult.Yes){PrepareClose("pixel-sync-close");return;}
+            } else if(reply=="pixel-close-pending") {
+                if(MessageBox.Show(this,"The island is saved on this computer. Cloud changes are pending. Quit locally?",
+                    "Pixel Civilization",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            } else if(reply!="pixel-close-saved" && reply!="pixel-close-local")return;
+            admittedClose=true;
+            BeginInvoke(new Action(Close));
         }
         private async void Start(object sender,EventArgs e) {
             try{
@@ -59,7 +103,9 @@ namespace PixelCivilization {
                 var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(profile,"Browser"));
                 await game.EnsureCoreWebView2Async(env);
                 var core=game.CoreWebView2;
-                core.Settings.UserAgent+=" PixelCivilizationOffline/1";
+                core.Settings.UserAgent+=" PixelCivilizationOffline/1 PixelCivilizationWindows/1";
+                core.WebMessageReceived+=CloseReply;
+                core.NavigationCompleted+=(s,args)=>{if(args.IsSuccess)gameReady=true;};
                 core.AddWebResourceRequestedFilter(OfflineEdition.Origin+"/*",CoreWebView2WebResourceContext.All);
                 core.WebResourceRequested+=Respond;
                 core.NavigationStarting+=(s,args)=>{

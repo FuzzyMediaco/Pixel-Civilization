@@ -1,3 +1,4 @@
+import { desktopPreferences, isWindowsDesktop } from "../game/desktopPreferences";
 import React, {
   useEffect,
   useRef,
@@ -7,6 +8,7 @@ import React, {
 import {
   autosync,
   cloudAvailable,
+  desktopSyncNow,
   openCloudChanges,
   resolveSave,
   saveLabel,
@@ -208,15 +210,15 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
           <div className="player-buttons">
             <button
               className="ui-btn"
-              disabled={busy || sync.busy}
-              onClick={() => void act(autosync)}
+              disabled={busy || sync.busy || isWindowsDesktop() && desktopPreferences().sync === "off"}
+              onClick={() => void act(async () => { if (isWindowsDesktop()) await desktopSyncNow("manual"); else await autosync(); })}
             >
               Sync now
             </button>
             {sync.updates && (
               <button
                 className="ui-btn"
-                disabled={busy || sync.busy}
+                disabled={busy || sync.busy || isWindowsDesktop() && desktopPreferences().sync === "off"}
                 onClick={() => void act(openCloudChanges)}
               >
                 Load account updates

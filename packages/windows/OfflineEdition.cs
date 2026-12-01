@@ -104,7 +104,7 @@ namespace PixelCivilization {
         }
         public Task<bool> CheckForUpdate() { return CheckForUpdate(ReadRemote); }
         internal async Task<bool> CheckForUpdate(Func<string,string,int,Task<byte[]>> fetch) {
-            byte[] bytes=await fetch("offline-index.json","",IndexLimit).ConfigureAwait(false);
+            byte[] bytes=await fetch("offline-windows-index.json","",IndexLimit).ConfigureAwait(false);
             Index next=ReadIndex(bytes);
             if(next.release==active.release || next.generation<=active.generation){Clean(active);return false;}
             foreach(Entry e in next.files) {

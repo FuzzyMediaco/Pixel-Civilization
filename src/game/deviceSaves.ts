@@ -1,3 +1,4 @@
+import { isWindowsDesktop } from "./desktopPreferences";
 import { isGiftDesignKey } from "./giftDesignKeys.mjs";
 import { isSaveSlotIndex, INITIAL_SAVE_SLOTS, MAX_SAVE_SLOTS } from "./saveSlotLimits";
 
@@ -225,7 +226,7 @@ export function writePlayerItems(items: [string, string][]) {
     return cache.get(key)?.data !== data || errors.has(key);
   });
   if (!changes.length) return;
-  const tx = db.transaction(["saves", "backups"], "readwrite");
+  const tx = db.transaction(["saves", "backups"], "readwrite", isWindowsDesktop() ? { durability: "strict" } : undefined);
   const store = tx.objectStore("saves");
   const hadError = changes.some(([key]) => errors.has(key));
   for (const [key, data] of changes) {

@@ -1,3 +1,4 @@
+import { OwnerIslandSnapshot } from "./OwnerIslandSnapshot";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Coins, Gift, Search, Shapes } from "lucide-react";
 import {
@@ -11,7 +12,7 @@ import { IslandFundsForm } from "./IslandFundsForm";
 
 const groups = [["mode","Game modes"],["era","Time periods"],["subscription","30-day Pix passes"]] as const;
 const message = (err:unknown) => err instanceof Error ? err.message : "Could not load account controls.";
-type Action = "funds" | RewardKind;
+type Action = "funds" | "islands" | RewardKind;
 
 function Funds({issuer, player}: {issuer:string; player:string}) {
   const [recipient, setRecipient] = useState<GiftRecipient>(), [error, setError] = useState("");
@@ -118,11 +119,12 @@ function Directory({issuer, canGiveFunds}: {issuer:string; canGiveFunds:boolean}
     <button className="ui-btn pc-owner-back" onClick={() => setPlayer(undefined)}><ArrowLeft size={15}/>All players</button>
     <h4 className="pc-owner-email">{player.email}</h4>
     <div className="pc-owner-tabs" role="group" aria-label="Gift type">
+      <button className="ui-btn" aria-pressed={action === "islands"} onClick={() => setAction("islands")}><Search size={17}/>Islands</button>
       {canGiveFunds && <button className="ui-btn" aria-pressed={action === "funds"} onClick={() => setAction("funds")}><Coins size={17}/>Funds</button>}
       <button className="ui-btn" aria-pressed={action === "product"} onClick={() => setAction("product")}><Gift size={17}/>Store item</button>
       <button className="ui-btn" aria-pressed={action === "design"} onClick={() => setAction("design")}><Shapes size={17}/>Custom element</button>
     </div>
-    {action === "funds" ? <Funds key={player.id} issuer={issuer} player={player.id}/> :
+    {action === "islands" ? <OwnerIslandSnapshot key={player.id} issuer={issuer} player={player.id}/> : action === "funds" ? <Funds key={player.id} issuer={issuer} player={player.id}/> :
       <Rewards key={player.id+action} issuer={issuer} player={player.id} kind={action}/>}
   </div>;
   return <div className="pc-owner-body player-auth">
@@ -138,8 +140,9 @@ function Directory({issuer, canGiveFunds}: {issuer:string; canGiveFunds:boolean}
   </div>;
 }
 
-export function AccountControls(props:{ issuer:string; canGiveFunds:boolean }) {
+export function AccountControls(props:{ issuer:string; canGiveFunds:boolean; embedded?:boolean }) {
   const [open, setOpen] = useState(false);
+  if (props.embedded) return <Directory {...props}/>;
   return <details className="island-gifts pc-owner" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>Player directory &amp; gifts</summary>
     {open && <Directory {...props}/>}

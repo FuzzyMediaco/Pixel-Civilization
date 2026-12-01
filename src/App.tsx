@@ -1,3 +1,5 @@
+import { DesktopControls } from "./components/DesktopControls";
+import { isWindowsDesktop } from "./game/desktopPreferences";
 import { passengerPorts } from "./game/ferryFleet";
 import type { FerryDraft } from "./components/MobilityPanel";
 import { isLandformElement } from "./game/terrainInteraction";
@@ -303,6 +305,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     history.replaceState(null, "", "#" + route.toString());
   }, [gameState.exampleWorldId, gameState.mode, activeSlotIndex]);
 
+  const [desktopControls, setDesktopControls] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectedIdsRef = useRef<string[]>(selectedIds);
   selectedIdsRef.current = selectedIds;
@@ -316,7 +319,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   simSpeedRef.current = simSpeed;
 
   // One sheet at a time (plus the contextual inspector for a selection).
-  const [sheet,setSheetState]=useState<NavSheet|null>(null);
+  const [sheet,setSheetState]=useState<NavSheet|null>(() => /(?:[?&])(?:game-operations|staff-invite)=/.test(location.search) ? "more" : null);
   const sheetRef=useRef<NavSheet|null>(null);sheetRef.current=sheet;
   const [inspectorHeight,setInspectorHeight]=useState<SheetHeight>("peek");
   const [cityTab,setCityTab]=useState<CityTab>("issues");
@@ -326,7 +329,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const worksPageRef = useRef(worksPage);
   worksPageRef.current = worksPage;
   const [transitTab, setTransitTab] = useState<TransitTab>("lines");
-  const [morePage,setMorePage]=useState<MorePage>(null);
+  const [morePage,setMorePage]=useState<MorePage>(() => /(?:[?&])(?:game-operations|staff-invite)=/.test(location.search) ? "account" : null);
   const [previewEra, setPreviewEra] = useState<EraKey | null>(null);
   const [readyEra, setReadyEra] = useState<EraKey>("original");
   const [eraError, setEraError] = useState("");
@@ -3529,6 +3532,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     <main inert={graphicsPhase !== "ready"} className={"island-app relative h-screen w-screen overflow-hidden select-none bg-[#c2e9ff]"+(showAlert?" has-alert":"")+(inFocusMenu?" has-focus-menu":"")+(ringOpen?" is-ring-open":"")}>
       {graphicsAttempt && <canvas key={graphicsAttempt.id} ref={canvasRef}
         className="absolute inset-0 block h-full w-full cursor-crosshair touch-none" aria-label="Pixel Civilization 3D Voxel Island" />}
+      {desktopControls && <DesktopControls close={() => setDesktopControls(false)} />}
       {sharedMarkers.length > 0 && <SharedIslandMarkers markers={sharedMarkers} renderer={rendererRef} />}
       {showHud && (
         <Hud
@@ -3541,6 +3545,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             onHudStat(s);
           }}
           onOpenPix={() => openPixStudio()}
+          onDesktopSettings={isWindowsDesktop() ? () => setDesktopControls(true) : undefined}
           quickDrawerOpen={quickDrawerOpen && !ringOpen}
           quickDrawerManual={quickDrawerPrefs.mode === "manual"}
           bulkSelectActive={bulkSelectMode}
