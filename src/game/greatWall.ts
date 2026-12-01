@@ -17,8 +17,8 @@ export type WallGate = {axis: "x" | "z"; banks: [PlacedElement,PlacedElement]; r
 /** Use a narrow dry crossing. The road keeps ownership of its tile and its travel graph. */
 export function greatWallGateAt(occupied: Occupancy, {gx,gz}: WallPose, state?: GameState): WallGate | undefined {
   const road=at(occupied,gx,gz);
-  if (!road || !gateRoads.has(road.defId) || road.overWater || state?.infrastructure?.spans[gx+","+gz] ||
-    state?.infrastructure?.conduits[gx+","+gz]) return;
+  if (!road || !gateRoads.has(road.defId) || road.overWater || state?.infrastructure?.spans?.[gx+","+gz] ||
+    state?.infrastructure?.conduits?.[gx+","+gz]) return;
   const orientations = [[1,0],[0,1]] as const;
   for (const [x,z] of orientations) {
     const a=at(occupied,gx-x,gz-z), b=at(occupied,gx+x,gz+z);
@@ -88,16 +88,32 @@ export function buildGreatWallSegment(c: Ctx, height: WallGround, gate?: {axis: 
   const arms = directions.filter((_,i)=>conn&(1<<i));
   const connections=arms.length || 2;
   const turn=arms.length===2 && arms[0][0]!==-arms[1][0] && arms[0][1]!==-arms[1][1];
-  const surface=(x:number,z:number) => Math.round(height(x*VOXEL_SIZE,z*VOXEL_SIZE)/VOXEL_SIZE);
+  const groundSamples = new Map<string,number>();
+  const surface=(x:number,z:number) => {
+    const key=x+","+z;
+    const known=groundSamples.get(key);
+    if (known!==undefined) return known;
+    const elevation=Math.round(height(x*VOXEL_SIZE,z*VOXEL_SIZE)/VOXEL_SIZE);
+    groundSamples.set(key,elevation);
+    return elevation;
+  };
   const width = 2+Number(lv>=4);
-  const deckAt=(x:number,z:number) => surface(x,z)+3+Math.ceil(lv/2);
+  const deckAt=(x:number,z:number,dx:number,dz:number) => {
+    // Approach a cliff over several nearby steps. Either tile samples the same
+    // slopes on both sides of its joint, so the ends meet even on custom terrain.
+    let tread=surface(x,z);
+    for (let step=-12; step<=12; step++) {
+      tread=Math.max(tread,surface(x+step*dx,z+step*dz)-Math.abs(step)*2);
+    }
+    return tread+3+Math.ceil(lv/2);
+  };
   const half = VOXELS_PER_TILE/2;
   if (gate) {
     const roadTop=Math.round(gate.roadHeight/VOXEL_SIZE);
     for (let step=-half;step<half;step++) {
       const side=step<0?-1:1, distance=Math.abs(step+.5);
       const axisX=gate.axis==="x";
-      const edge=axisX?deckAt(side*half,0):deckAt(0,side*half);
+      const edge=axisX?deckAt(side*half,0,1,0):deckAt(0,side*half,0,1);
       const opening=Math.abs(step+.5)<half-2;
       const arch=roadTop+9+Math.floor(2*Math.sqrt(Math.max(0,1-(distance/(half-2))**2)));
       const top=distance>=half-1?edge:Math.max(edge,arch+2-Math.floor(distance/3));
@@ -112,15 +128,15 @@ export function buildGreatWallSegment(c: Ctx, height: WallGround, gate?: {axis: 
     if(variant===3) c.blink(0,roadTop+13,width,"#ffcc82");
     return;
   }
+  const junction=Math.max(...arms.map(([dx,dz])=>deckAt(0,0,dx,dz)),surface(0,0)+3+Math.ceil(lv/2));
   for(const [dx,dz] of arms) for(let step=0;step<half;step++) {
     const x=dx*step - Number(dx<0), z=dz*step - Number(dz<0);
     const boundary=step===half-1 ? half : step;
-    const natural=deckAt(dx*boundary,dz*boundary);
-    const before=deckAt(dx*(boundary-1),dz*(boundary-1));
-    const shared=step===half-1 ? natural : Math.max(natural,before-1);
+    const natural=deckAt(dx*boundary,dz*boundary,dx,dz);
+    const shared=step===half-1 ? natural : Math.max(natural,junction-2*step);
     for (let across=-width;across<=width;across++) {
       const a=x+dz*across, b=z+dx*across;
-      const foot=Math.max(shared-26,Math.min(shared-4,surface(a,b)-1));
+      const foot=Math.max(shared-48,Math.min(shared-4,surface(a,b)-1));
       v.box(a,foot,b,a+1,shared,b+1,(step+across+16)%5===0?dark:wall);
       v.put(a,shared,b,coping);
       if(Math.abs(across)===width && step>width-1){
@@ -132,7 +148,7 @@ export function buildGreatWallSegment(c: Ctx, height: WallGround, gate?: {axis: 
   }
   if (lv>=2 && (turn || connections!==2)) {
     const span=lv>=4?4:3;
-    const base=deckAt(0,0)-2;
+    const base=junction-2;
     const top=base+5+lv;
     for(let x=-span;x<=span;x++)for(let z=-span;z<=span;z++){
       v.box(x,Math.min(surface(x,z)-1,base),z,x+1,base,z+1,wall);

@@ -59,6 +59,19 @@ test("a wall joins across a narrow road and keeps its travel lane open under the
   for(let y=1;y<10;y++) assert.ok(!c.v.v.has(packVoxKey(0,y,0)));
 });
 
+test("a steep sculpted edge has stepped wall supports and matching treads across a tile boundary",()=>{
+  const first=makeCtx("great_wall",3,0,1,1,10);
+  const next=makeCtx("great_wall",3,0,1,1,10);
+  const profile=(x:number)=> x>=2 ? 5.25 : 0;
+  buildGreatWallSegment(first,x=>profile(x));
+  buildGreatWallSegment(next,x=>profile(x+4));
+  const top=(c:ReturnType<typeof makeCtx>,x:number) =>
+    Array.from({length:64},(_,i)=>63-i).find(y=>c.v.v.has(packVoxKey(x,y,0)))!;
+  assert.equal(top(first,7),top(next,-8));
+  assert.ok(top(first,1)>top(first,-4));
+  assert.ok(first.v.v.has(packVoxKey(6,1,0)));
+});
+
 test("conversion preserves saved style and level and Undo restores the legacy footprint",()=>{
   const state=createInitialGameState("god");
   state.elements.push({id:"legacy",defId:"great_wall",spanX:3,spanZ:1,gx:0,gz:0,rotation:0,variant:2,
