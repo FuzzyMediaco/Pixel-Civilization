@@ -1,3 +1,4 @@
+import { studioLabel } from "../game/studioClient";
 import React from "react";
 import {
   AlertTriangle,
@@ -237,7 +238,7 @@ export function Hud({
       )}
 
       {onDesktopSettings && !tutorialLimited && <button className="ui-quick-trigger" type="button"
-        aria-label="Desktop sync and graphics" title="Desktop sync and graphics" onClick={onDesktopSettings}><RefreshCw size={17}/></button>}
+        aria-label={studioLabel("hud-sync","Desktop sync and graphics")} title={studioLabel("hud-sync","Desktop sync and graphics")} onClick={onDesktopSettings}><RefreshCw size={17}/></button>}
       <div className="ui-hud-quick-anchor">
         <button
           type="button"

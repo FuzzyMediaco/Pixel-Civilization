@@ -1,3 +1,4 @@
+import { cacheStudioForNextLaunch } from "./game/studioClient";
 import React from "react";
 import type { Root } from "react-dom/client";
 import "./game/designs/index";
@@ -13,6 +14,7 @@ import { fetchStoreAccess } from "./game/storeAccess";
 export async function openGame(root: Root, firstFrame: () => Promise<void>) {
   preserveExistingDeviceModes();
   startWindowsLifecycle();
+  if (navigator.onLine) void cacheStudioForNextLaunch();
   if (currentPlayer()) await fetchStoreAccess();
   else void fetchStoreAccess();
   hydrateCustomElements();

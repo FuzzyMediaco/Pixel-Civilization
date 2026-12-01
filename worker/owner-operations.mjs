@@ -1,3 +1,4 @@
+import { editStudio } from "./owner-studio.mjs";
 import { AccountError, json, readJson } from "./account-http.mjs";
 import { readSaveSnapshot } from "./saves.mjs";
 import { isIslandSaveKey } from "../src/game/islandGifts.mjs";
@@ -39,7 +40,7 @@ export async function ownerOperations(request, db, user, action) {
   if (action === "access" && request.method === "GET") return json({role});
   if (!user) throw new AccountError(401,"Sign in to continue.","unauthorized");
   if (request.method !== "POST") throw new AccountError(405,"Unsupported method.","method");
-  const input = await readJson(request, 12_000);
+  const input = await readJson(request, role === "owner" && action === "studio-draft" ? 950_000 : 12_000);
   const now = Date.now();
 
   if (action === "report") {
@@ -84,6 +85,7 @@ export async function ownerOperations(request, db, user, action) {
       AS signups FROM game_referrals r WHERE r.user_id=?`).bind(user).first()});
   }
   if (role !== "owner") throw new AccountError(403,"This action requires owner access.","forbidden");
+  if (action.startsWith("studio-")) return editStudio(db,user,action,input);
   if (action === "activity") {
     const rows = await db.prepare("SELECT kind,detail,created_at,player_id FROM game_operations_log ORDER BY created_at DESC LIMIT 100").all();
     return json({rows:rows.results});

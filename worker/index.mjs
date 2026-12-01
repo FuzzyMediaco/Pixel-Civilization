@@ -1,3 +1,4 @@
+import { studioEdition } from "./owner-studio.mjs";
 import { serveGameAsset } from "./installer-assets.mjs";
 import { commerceRequest, maintainCommerce } from "./commerce.mjs";
 import pix from "./pix-runtime.mjs";
@@ -14,6 +15,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return serveGameAsset(request, env.ASSETS);
+    if (url.pathname === "/api/studio/catalog" && request.method === "GET") {
+      try { return Response.json(await studioEdition(env.GAME_ACCOUNTS,"live"),{headers:{"Cache-Control":"public, max-age=60"}}); }
+      catch { return new Response(null,{status:503,headers:{"Cache-Control":"no-store"}}); }
+    }
     if (url.pathname === "/api/pix/report") return pixReport(request, env);
     if (url.pathname.startsWith("/api/commerce/")) return commerceRequest(request, env);
     if (url.pathname.startsWith("/api/shared/")) return sharedRequest(request, env);
