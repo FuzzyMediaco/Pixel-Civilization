@@ -24,11 +24,10 @@ import { isEssentialUtility, MAINTENANCE_INTERVAL_SEC, maintenanceStatus, type G
 import { CityEconomyPanel, economyTabTitles, type EconomyTab } from "./CityEconomyPanel";
 import { CityReport } from "./CityReport";
 import { growthLimit } from "./Hud";
-import { TransitContent, type TransitContentProps } from "./TransitSheet";
 import { BottomSheet, ListRow, type SheetHeight, type TabItem, Tabs } from "./ui";
 import "./reportControls.css";
 
-export type CityTab = "issues" | "people" | "money" | "goals" | "layers" | "transit";
+export type CityTab = "issues" | "people" | "money" | "goals" | "layers";
 
 const ECONOMY_REPORTS: TabItem<EconomyTab>[] = [
   { id: "population", label: economyTabTitles.population, icon: <Users size={18} aria-hidden="true" /> },
@@ -103,7 +102,7 @@ export function CitySheet({
   onShowPanel,
   onMaintainAll,
   layers,
-  transitProps,
+  idleActivity,
   height,
   onClose,
 }: {
@@ -119,7 +118,7 @@ export function CitySheet({
   onShowPanel: (p: "transit" | "money" | "people") => void;
   onMaintainAll: () => void;
   layers?: React.ReactNode;
-  transitProps?: Omit<TransitContentProps, "state" | "mutate" | "selected" | "onFocus">;
+  idleActivity?: string;
   height: SheetHeight;
   onClose: () => void;
 }) {
@@ -207,7 +206,6 @@ export function CitySheet({
         title="Open panel"
         onClick={() => {
           const panel = (i.show as { panel: "transit" | "money" | "people" }).panel;
-          onTab(panel);
           onShowPanel(panel);
         }}
       >
@@ -248,7 +246,6 @@ export function CitySheet({
               { id: "money", label: "Money", icon: <Coins size={16} aria-hidden="true" /> },
               { id: "goals", label: "Goals", icon: <Trophy size={16} aria-hidden="true" /> },
               { id: "layers", label: "Layers", icon: <Layers size={16} aria-hidden="true" /> },
-              { id: "transit", label: "Transit", icon: <TrainFront size={16} aria-hidden="true" /> },
             ]}
           />
           {tab === "people" && <Tabs label="People reports" idPrefix="people-report" iconOnly
@@ -524,6 +521,9 @@ export function CitySheet({
 
       {tab === "goals" && (
         <div className="ui-city-section" {...panel}>
+          {idleActivity && <p className="ui-panel-card ui-card-copy" role="status">{idleActivity}</p>}
+          {(state.mode === "idle" || state.mode === "manager") && <ListRow title="Transit"
+            icon={<TrainFront size={18} />} trailing={<ArrowUpRight size={16} />} onClick={() => onShowPanel("transit")} />}
           {state.mode === "god" ? (
             <div className="ui-panel-card">
               <div className="ui-card-head">
@@ -590,18 +590,6 @@ export function CitySheet({
       )}
 
       {tab === "layers" && <div className="ui-city-section" {...panel}>{layers}</div>}
-
-      {tab === "transit" && (
-        <div {...panel}>
-          {transitProps && <TransitContent
-            state={state}
-            mutate={mutate}
-            selected={selected}
-            onFocus={onFocus}
-            {...transitProps}
-          />}
-        </div>
-      )}
     </BottomSheet>
   );
 }

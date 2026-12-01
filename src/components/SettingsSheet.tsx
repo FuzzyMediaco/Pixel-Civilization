@@ -100,7 +100,7 @@ const FILTERS: { id: SelectionFilter; label: string }[] = [
 const KEYS: [string, string][] = [
   ["B / K / C / S / M", "Build, Works, City, Sculpt, More"],
   ["L / H", "City → Layers"],
-  ["T", "City → Transit"],
+  ["T", "Works → Transit"],
   ["R", "Rotate"],
   ["Del", "Demolish selection"],
   ["Space + Drag", "Pan camera anytime"],
@@ -134,6 +134,7 @@ export function SettingsSheet({
   savedEra,
   periodPicker,
   onClosePeriod,
+  canUndo,
   onUndo,
   tutorialMode,
   onStartTutorial,
@@ -163,6 +164,7 @@ export function SettingsSheet({
   savedEra: EraKey;
   periodPicker: React.ReactNode;
   onClosePeriod: () => void;
+  canUndo: boolean;
   onUndo: () => void;
   tutorialMode?: GameMode | null;
   onStartTutorial?: (m: GameMode) => void;
@@ -228,9 +230,9 @@ export function SettingsSheet({
             <button
               type="button"
               className="ui-qbar-btn"
-              disabled={!state.constructionHistory?.length}
-              title="Undo last building edit"
-              aria-label="Undo last building edit"
+              disabled={!canUndo}
+              title="Undo the latest island edit"
+              aria-label="Undo the latest island edit"
               onClick={onUndo}
             >
               <Undo2 size={14} aria-hidden="true" />

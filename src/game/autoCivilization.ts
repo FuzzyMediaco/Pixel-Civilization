@@ -1,22 +1,36 @@
 import { CITY_MILESTONE } from "./progression";
 import { ELEMENT_BY_ID, ELEMENTS, getMaxElementLevel, getStandardFootprintForLevel, STAGES, type CivElementDef } from "./catalog";
-import { cityMilestoneTier, AUTHORITY_BUILDINGS, buildingCharges, transfer } from "./cityEconomy";
+import { cityMilestoneTier, AUTHORITY_BUILDINGS, buildingCharges, economyOf, stagePopulationThreshold, transfer, upgradeReadiness } from "./cityEconomy";
+import { basePollution } from "./cityDynamics";
 import { cellFromIndex, cellIndex, GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 import {
-  buildingLockReason, buildOccupancyMap, checkPlacementValid, makeElementId,
-  planConstruction, recomputeConnectivityAndMetrics, upgradeElementDirect,
+  buildingLockReason, buildOccupancyMap, makeElementId,
+  getConnectedRoadCoordSet, maintainAllElements, placedUpgradeCost, planConstruction, recomputeConnectivityAndMetrics, upgradeElementDirect,
   type GameState, type PlacedElement,
 } from "./simulation";
-import { settleStreetFacing } from "./streetFacing";
-import { VEHICLE_ROADS } from "./roadStandards";
-import { addLine, eligibleDepots, eligibleStops } from "./mobility";
-import { applyInfrastructureStroke, applyLandformPlacement, freshWaterFactor, getTerrainCell, toolStageAccess } from "./terrain";
+import { cellBeyondEdge, getParcelEdges, parcelAccessSteps, PARCEL_SIDES } from "./parcelEdges";
+import { FARM_ANCHOR_IDS, FARM_MODULE_IDS } from "./expansionCatalog";
+import { isFarmPiece } from "./farmNetworks";
+import { firstCompatibleDrive, settleStreetFacing } from "./streetFacing";
+import { standardRoadLanes, VEHICLE_ROADS } from "./roadStandards";
+import { streetDemand } from "./streetDemand";
+import { addLine, autoStops, eligibleDepots, eligibleStops, hasNavigableHarbor, type TravelMode } from "./mobility";
+import { defaultFormation, formationPrice } from "./railOperations";
+import { getTravelNetwork, perimeter, vesselIds, waterHull } from "./travelNetwork";
+import {
+  applyInfrastructureStroke, applyLandformPlacement, aqueductAllowsSite, aqueductIntakeReader, aqueductRunInfo,
+  freshWaterFactor, getTerrainCell, planInfrastructureStroke, readWaterService, toolStageAccess,
+  type AqueductSide, type GridPoint, type InfrastructureTool,
+} from "./terrain";
 
 export type LayoutStyle = "grid" | "ring" | "avenue" | "coastal_spine";
+type DistrictStyle = "zoned" | "mixed" | "organic";
+type LandUse = "homes" | "market" | "works" | "mixed";
 
 export interface AutoCivProfile {
   seed: number;
   layoutStyle: LayoutStyle;
+  districtStyle: DistrictStyle;
   blockW: number;
   blockH: number;
   originX: number;
@@ -30,6 +44,8 @@ type Zone = Direction | "coast" | "center";
 type Point = [number, number];
 const neighbors = Object.values(directions);
 const key = (x: number, z: number) => `${x},${z}`;
+const waterSides = [[0,-1],[1,0],[0,1],[-1,0]] as const;
+const gridPoints = (points: Point[]): GridPoint[] => points.map(([gx,gz]) => ({gx,gz}));
 
 export interface ManagerChoice {
   id: string;
@@ -72,14 +88,39 @@ function noise(seed: number, x: number, z: number) {
 export function createAutoCivProfile(seed = Date.now() ^ Math.floor(Math.random() * 0xfffffff)): AutoCivProfile {
   const layoutStyles: LayoutStyle[] = ["grid", "ring", "avenue", "coastal_spine"];
   const layoutStyle = layoutStyles[Math.floor(noise(seed, 2, 5) * layoutStyles.length)];
+  const districts = noise(seed, 13, 29);
   return {
-    seed, layoutStyle,
+    seed, layoutStyle, districtStyle: districts < .45 ? "zoned" : districts < .82 ? "mixed" : "organic",
     blockW: layoutStyle === "avenue" ? 7 : 4 + Math.floor(noise(seed, 4, 5) * 3),
     blockH: layoutStyle === "avenue" ? 4 : 4 + Math.floor(noise(seed, 5, 5) * 3),
     originX: -5 + Math.floor(noise(seed, 6, 5) * 11),
     originZ: -5 + Math.floor(noise(seed, 7, 5) * 11),
     preferredVariant: Math.floor(noise(seed, 8, 5) * 4),
   };
+}
+
+function landUse(def: CivElementDef): LandUse {
+  if (def.popBase) return "homes";
+  if (def.category === "commerce") return "market";
+  if ((def.power ?? 0) > 0 || (def.water ?? 0) > 0 || (def.waste ?? 0) > 0 ||
+    basePollution(def) >= 2 || def.category === "police_military") return "works";
+  return "mixed";
+}
+
+function districtPreference(profile: AutoCivProfile, def: CivElementDef, x: number, z: number) {
+  const use = landUse(def);
+  if (use === "mixed" || profile.districtStyle === "organic") return 0;
+  const east = Math.floor((x-profile.originX+5)/12);
+  const south = Math.floor((z-profile.originZ+5)/12);
+  const block = noise(profile.seed,east,south);
+  const nearCenter = Math.max(Math.abs(east),Math.abs(south)) <= 1;
+  const edge = (profile.seed&1 ? east : south) * (profile.seed&2 ? 1 : -1);
+  const district: LandUse = edge >= 2 || (!nearCenter && block < .22) ? "works"
+    : profile.districtStyle === "mixed" && block < .76 ? "mixed"
+    : nearCenter || block > .78 ? "market" : "homes";
+  if (district === use) return -8;
+  if (district === "mixed") return use === "works" && basePollution(def) >= 2 ? 6 : -3;
+  return district === "works" || use === "works" ? 9 : 4;
 }
 
 type Survey = ReturnType<typeof survey>;
@@ -94,6 +135,8 @@ function survey(state: GameState, profile: AutoCivProfile) {
   const roads = state.elements.filter(vehicleRoad);
   const counts = new Map<string, number>();
   const categories = new Map<string, number>();
+  const homes = state.elements.filter(el => !!ELEMENT_BY_ID[el.defId]?.popBase);
+  const emitters = state.elements.filter(el => ELEMENT_BY_ID[el.defId] && basePollution(ELEMENT_BY_ID[el.defId]) > 0);
   const districts = new Map<string, number>();
   const districtKey = (x: number, z: number) => key(Math.floor(x / 12), Math.floor(z / 12));
   for (const {defId,gx,gz} of state.elements) {
@@ -114,18 +157,14 @@ function survey(state: GameState, profile: AutoCivProfile) {
   };
   const roadLine = (x: number, z: number) =>
     (x - profile.originX) % profile.blockW === 0 || (z - profile.originZ) % profile.blockH === 0;
-  return { occupancy, roads, counts, categories, districts, districtKey, distance, roadLine };
+  return { occupancy, roads, homes, emitters, counts, categories, districts, districtKey, distance, roadLine };
 }
 
 type Construction = ReturnType<typeof planConstruction>;
 
-function place(
-  state: GameState, site: Survey, plan: Construction, x: number, z: number, variant: number,
-): PlacedElement | undefined {
-  if (!plan.valid || (buildingCharges(state) && state.money < plan.def.cost)) return;
-  if (buildingCharges(state)) transfer(state, "treasury", "outside", plan.def.cost, "Auto-Construction");
-  const el: PlacedElement = {
-    id: makeElementId(), defId: plan.def.id, gx: x, gz: z, spanX: plan.spanX, spanZ: plan.spanZ,
+function plannedElement(plan: Construction, x: number, z: number, variant: number, id: string): PlacedElement {
+  return {
+    id, defId: plan.def.id, gx: x, gz: z, spanX: plan.spanX, spanZ: plan.spanZ,
     level: plan.level, rotation: plan.rotation, variant,
     connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
     maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 1, animKind: "place",
@@ -133,16 +172,48 @@ function place(
     ...(plan.roadAxis ? { roadAxis: plan.roadAxis } : {}),
     ...(plan.pedestrianDeck ? { pedestrianDeck: true } : {}),
   };
+}
+
+function lotHasAccess(state: GameState, occupancy: Survey["occupancy"], el: PlacedElement) {
+  const def = ELEMENT_BY_ID[el.defId];
+  if (def.passiveNature || def.isNetwork || def.domain === "water" && el.defId !== "ocean_habitat_ring")
+    return !vesselIds.has(el.defId) || hasNavigableHarbor(state, el);
+  // Only the lot's perimeter is read by the curb and parcel rules.
+  const adjacent = new Map<string, PlacedElement>();
+  for (let x = el.gx - 1; x <= el.gx + el.spanX; x++) for (let z = el.gz - 1; z <= el.gz + el.spanZ; z++) {
+    const coord = key(x,z);
+    const known = x >= el.gx && x < el.gx + el.spanX && z >= el.gz && z < el.gz + el.spanZ ? el : occupancy.get(coord);
+    if (known) adjacent.set(coord, known);
+  }
+  el.autoDrive = firstCompatibleDrive(el, adjacent, state);
+  const edges = getParcelEdges(el,adjacent,state);
+  if (FARM_MODULE_IDS.has(el.defId) && el.defId !== "fields") return edges.some(edge => {
+    if (edge.kind !== "farm" && edge.kind !== "orchard") return false;
+    const farm = adjacent.get(key(...cellBeyondEdge(el,edge.side,edge.slot)));
+    return farm?.connected && isFarmPiece(farm.defId);
+  });
+  return parcelAccessSteps(el, adjacent, state, edges).some(({neighbor}) =>
+    vehicleRoad(neighbor) || neighbor.connected && !ELEMENT_BY_ID[neighbor.defId]?.passiveNature);
+}
+
+function place(
+  state: GameState, site: Survey, plan: Construction, x: number, z: number, variant: number,
+): PlacedElement | undefined {
+  if (!plan.valid || plan.cost > state.money) return;
+  if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Auto-Construction");
+  const el = plannedElement(plan, x, z, variant, makeElementId());
   if (plan.replaceId) {
     el.waterUnderlay = state.elements.find(e => e.id === plan.replaceId);
     state.elements = state.elements.filter(e => e.id !== plan.replaceId);
   }
   state.elements.push(el);
+  if (plan.def.popBase) site.homes.push(el);
+  if (basePollution(plan.def) > 0) site.emitters.push(el);
   applyLandformPlacement(state, el);
   for (let dx = 0; dx < el.spanX; dx++) {
     for (let dz = 0; dz < el.spanZ; dz++) site.occupancy.set(key(x + dx, z + dz), el);
   }
-  if (!plan.def.isNetwork) settleStreetFacing(state, el, false);
+  settleStreetFacing(state, el, false, site.occupancy);
   return el;
 }
 
@@ -158,7 +229,7 @@ function buildRoad(state: GameState, site: Survey, points: Point[], profile: Aut
     const through = axis === "x"
       ? (z - profile.originZ) % (3 * profile.blockH) === 0
       : (x - profile.originX) % (3 * profile.blockW) === 0;
-    const wide = through && arterial && points.length >= 5 && previous && cityMilestoneTier(state) >= 9;
+    const wide = through && arterial && points.length >= 5 && previous && state.metrics.congestion > 115 && cityMilestoneTier(state) >= 9;
     const preferred = wide && cityMilestoneTier(state) >= 15 && turn % 3 === 0 ? "freeways"
       : wide ? "highways" : arterial ? "two_lane_roads" : "pretty_roads";
     const options = (turn + profile.seed) % 4 === 0 ? ["roads"] : [preferred,"roads"];
@@ -379,7 +450,7 @@ const deficit = (supply: number, demand: number) => demand > 0 ? Math.max(0, 1 -
 function dependableWater(d:CivElementDef) {
   if(d.category==="nature_terrain" || d.isWaterFeature) return 0;
   if(["municipal_reservoir","water_towers","water_pumping_station","aqueduct","water_places"].includes(d.id)) return 0;
-  return (d.water??0)*(d.id==="water_treatment_plant" ? .5 : 1);
+  return d.water??0;
 }
 
 function needs(state: GameState, site: Survey, turn: number): Need[] {
@@ -388,35 +459,45 @@ function needs(state: GameState, site: Survey, turn: number): Need[] {
     !state.elements.some(e => { const d = ELEMENT_BY_ID[e.defId]; return !!d && test(d); });
   const urgency = Math.max(deficit(m.powerSupplySteady,m.powerDemand), deficit(m.waterSupply,m.waterDemand),
     deficit(m.wasteCapacity,m.wasteDemand), deficit(m.jobsAvailable,m.jobsNeeded));
+  const limiter = m.populationLimiter.limitingNeed;
+  const growingAtCap = state.population >= m.populationLimiter.cap * .91;
+  const residents = Math.max(state.population, m.housingBase*.8);
+  const nextStage = STAGES[state.highestStageReached];
+  const nextPopulation = nextStage ? stagePopulationThreshold(state,nextStage.minPop) : state.population;
+  const lookingAhead = Math.min(nextPopulation, Math.ceil(residents*1.18));
+  const shortage = economyOf(state).report.shortage;
+  const canGrowHousing = m.housingBase < Math.max(50, state.population*1.25) && urgency < .18 && shortage < .18;
+  const preparedness = cityMilestoneTier(state) >= CITY_MILESTONE.defense;
   const rows: Need[] = [
-    {...housing, weight: !m.housingBase ? 35 : turn%7===2 ? 11 : urgency < .32 ? 4.2 : 1.4},
-    {label:"Power grid", weight: 13*deficit(m.powerSupplySteady, m.powerDemand*1.15) + (missing(d=>(d.power??0)>0) ? 6 : 0), output:d=>d.power??0},
-    {label:"Drinking water", weight: 14*deficit(m.waterSupply, m.waterDemand*1.15) + (missing(d=>(d.water??0)>0) ? 6 : 0), output:dependableWater},
-    {label:"Waste collection", weight: 13*deficit(m.wasteCapacity, m.wasteDemand*1.12) + (m.housingBase > 0 && missing(d=>(d.waste??0)>0) ? 4 : 0), output:d=>d.waste??0},
-    {label:"Local food supply", weight: 8*deficit(m.foodSupply, m.foodDemand*1.16) + (m.housingBase > 0 && missing(d=>(d.food??0)>0) ? 5 : 0), output:d=>d.food??0},
-    {label:"Local jobs", weight: 13*deficit(m.jobsAvailable,m.jobsNeeded*1.12), output:d=>d.jobs??0},
-    {label:"Schools", weight: 4*deficit(m.educationSupply,m.educationDemand), output:d=>d.education??0},
-    {label:"Parks and culture", weight: 4*deficit(m.recreationSupply,m.recreationDemand), output:d=>d.recreation??0},
-    {label:"Public services", weight: 5*deficit(m.govSupply,m.govDemand) + (cityMilestoneTier(state) >= CITY_MILESTONE.civicServices && missing(d=>AUTHORITY_BUILDINGS.has(d.id)) ? 8 : 0), output:d=>AUTHORITY_BUILDINGS.has(d.id) ? d.government??1 : 0},
+    {...housing, weight: !m.housingBase ? 35 : limiter === "housing" && growingAtCap && urgency < .25 ? 14
+      : canGrowHousing ? 7 : 0},
+    {label:"Power grid", weight: 20*deficit(m.powerSupplySteady, m.powerDemand*1.18) + (missing(d=>(d.power??0)>0) ? 6 : 0), output:d=>d.power??0},
+    {label:"Drinking water", weight: 21*deficit(m.waterSupply, m.waterDemand*1.18) + (missing(d=>dependableWater(d)>0) ? 6 : 0), output:dependableWater},
+    {label:"Waste collection", weight: 18*deficit(m.wasteCapacity, m.wasteDemand*1.15) + (m.housingBase > 0 && missing(d=>(d.waste??0)>0) ? 4 : 0), output:d=>d.waste??0},
+    {label:"Local food supply", weight: 15*deficit(m.foodSupply,m.foodDemand*1.18) + shortage*18 +
+      (limiter === "food" && growingAtCap ? 6 : 0) + (m.housingBase > 0 && missing(d=>(d.food??0)>0) ? 5 : 0),
+      output:d=>(d.food??0)*(shortage>.1 && d.category==="agriculture" ? 1.45 : 1)},
+    {label:"Local jobs", weight: 23*deficit(m.jobsAvailable, Math.max(m.jobsNeeded*1.18, lookingAhead*.55)) + (limiter === "jobs" && growingAtCap ? 9 : 0), output:d=>d.jobs??0},
+    {label:"Schools", weight: 12*deficit(m.educationSupply,m.educationDemand*1.08), output:d=>d.education??0},
+    {label:"Parks and culture", weight: 9*deficit(m.recreationSupply,m.recreationDemand*1.05), output:d=>d.recreation??0},
+    {label:"Public services", weight: 14*deficit(m.govSupply,m.govDemand*1.07) + (cityMilestoneTier(state) >= CITY_MILESTONE.civicServices && missing(d=>AUTHORITY_BUILDINGS.has(d.id)) ? 8 : 0), output:d=>AUTHORITY_BUILDINGS.has(d.id) ? d.government??1 : 0},
     {label:"Fire and rescue", weight: state.elements.some(e => (ELEMENT_BY_ID[e.defId]?.fireRadius??0)>0) ? Math.min(5,m.burningCount*2) : cityMilestoneTier(state) >= CITY_MILESTONE.fireCalls ? 5 : 0, output:d=>d.fireRadius??0},
     {label:"Public safety", weight: Math.min(6, m.crimeDaily/4), output:d=>d.policeRadius??0},
-    {label:"Civil defense", weight: cityMilestoneTier(state) >= CITY_MILESTONE.defense ? Math.min(5, 5*deficit(m.defenseRating,90)) : 0, output:d=>d.military??0},
+    {label:"Civil defense", weight: preparedness ? 12*deficit(m.defenseRating,100) : 0, output:d=>d.military??0},
   ];
-  if (cityMilestoneTier(state) >= 11 && turn%9===7) rows.push({
-    label:"Public transport", weight:9,
-    output:d=>d.id==="bus_depots" && !site.counts.has(d.id) ? 15 :
-      d.id==="bus_stops" && (site.counts.get(d.id)??0)<Math.max(4,site.districts.size/3) ? 12 : 0,
-  });
   if (site.roads.length >= 12) rows.push({
-    label:"District feature", weight: turn % 7 === 5 ? 12 : 1.4,
-    output: d => (site.counts.get(d.id) ?? 0) === 0 && !VEHICLE_ROADS.has(d.id) ? (displayCategories.has(d.category) ? 14 : 7) : 0,
+    label:"District feature", weight: turn % 7 === 5 && urgency < .25 ? 9 : 1.4,
+    output: d => !d.isNetwork && (canGrowHousing || !d.popBase) && !site.counts.has(d.id) &&
+      !["train_stops","train_depots","bus_stops","bus_depots","ferry_landings"].includes(d.id) ? (displayCategories.has(d.category) ? 14 : 7) : 0,
   });
   return rows.filter(r=>r.weight>0).sort((a,b)=>b.weight-a.weight);
 }
 
 
 function proposals(state: GameState, site: Survey, rows: Need[], profile: AutoCivProfile, turn: number) {
-  const defs = ELEMENTS.filter(d => !buildingLockReason(d,state) && (!buildingCharges(state) || d.cost <= state.money));
+  const addingHousing = rows.some(need => need.label === housing.label);
+  const defs = ELEMENTS.filter(d => (addingHousing || !d.popBase) &&
+    !buildingLockReason(d,state) && (!buildingCharges(state) || d.cost <= state.money));
   const seen = new Set<string>();
   const result: {label:string; def:CivElementDef}[] = [];
   // Keep alternates for each need. A big reservoir with no waterfront must not suppress wells,
@@ -429,7 +510,7 @@ function proposals(state: GameState, site: Survey, rows: Need[], profile: AutoCi
       const [w,h] = getStandardFootprintForLevel(def,1);
       const repeated = need.label==="District feature" ? 2.3 : need.label===housing.label ? 1.8 : .95;
       const outputValue = need.label==="Power grid" && ["solar_panels","solar_farms"].includes(def.id) ? output*.58 : output;
-      const score = 2.9*Math.log2(1+outputValue) - .7*Math.log2(w*h) -
+      const score = 2.9*Math.log2(1+outputValue) - .7*Math.log2(w*h) - Math.max(0, basePollution(def))*.48 -
         repeated*Math.log2(1+count) - .35*Math.log2(1+(site.categories.get(def.category)??0)) +
         (count === 0 ? 2 : 0) + noise(profile.seed+turn,i,9)*2.6;
       return [{def,score}];
@@ -445,6 +526,7 @@ function proposals(state: GameState, site: Survey, rows: Need[], profile: AutoCi
 type Lot = {x:number; z:number; rotation:number; score:number};
 function findLot(
   state: GameState, site: Survey, def: CivElementDef, profile: AutoCivProfile, turn: number, zone?: Zone, near?: Point,
+  accept?: (lot: PlacedElement) => boolean,
 ) {
   const [w,h] = getStandardFootprintForLevel(def,1);
   const candidates: Lot[] = [];
@@ -452,14 +534,12 @@ function findLot(
   const waterfront = def.domain === "coast_or_water" || def.domain === "water";
   const score = (x:number,z:number) => {
     const dist = site.distance(x,z);
-    const district = noise(profile.seed, Math.floor((x-profile.originX)/profile.blockW), Math.floor((z-profile.originZ)/profile.blockH));
-    const target = def.popBase ? .28 : (def.nuisanceRadius??0)>0 ? .84 : def.category==="commerce" ? .52 : .62;
     const directional = zone && zone in directions ? directions[zone as Direction] : null;
     const openingDistrict = cityMilestoneTier(state) >= 5 && turn%4>=2 && dist>10;
     const built = site.districts.get(site.districtKey(x,z)) ?? 0;
     const nearby = near ? Math.hypot(x-near[0],z-near[1]) : 0;
     return dist*(openingDistrict ? -.29 : .18) + (openingDistrict ? built*.7 : 0) + nearby*.55 +
-      Math.abs(district-target)*10 + noise(profile.seed+turn,x,z)*7 -
+      districtPreference(profile,def,x,z) + noise(profile.seed+turn,x,z)*(profile.districtStyle==="organic" ? 15 : 5) -
       (directional ? (directional[0]*x+directional[1]*z)*1.5 : 0) + (zone==="center" ? dist*.7 : 0);
   };
   const consider = (x:number,z:number,width:number,height:number,rotation:number) => {
@@ -476,26 +556,28 @@ function findLot(
       if (isDry && site.roadLine(nx,nz)) avoidsRoads=false;
     }
     if (!avoidsRoads && w*h < 16) return;
-    if (def.id==="desalination_plant") {
-      let oceanIntake = false;
+    if (["desalination_plant","water_treatment_plant","water_pumping_station"].includes(def.id)) {
+      let wetIntake = false;
       for(let dx=-1;dx<=width;dx++) for(let dz=-1;dz<=height;dz++) {
         const water = getTerrainCell(state,x+dx,z+dz);
-        if(water.depth>.1 && water.water==="salt") oceanIntake = true;
+        if(water.depth>.15 && water.gate!=="closed" && (def.id==="desalination_plant" ? water.water==="salt" :
+          water.water==="fresh" && water.source>0)) wetIntake = true;
       }
-      if(!oceanIntake) return;
+      if(!wetIntake) return;
     }
     if ((waterfront || zone==="coast") && !wet && !neighbors.some(([dx,dz])=>!dry(state,x+dx*width,z+dz*height))) return;
     candidates.push({x,z,rotation,score:score(x,z) + (avoidsRoads ? 0 : 14)});
   };
-  for (const {gx,gz} of site.roads) {
+  const frontage = FARM_MODULE_IDS.has(def.id) && def.id !== "fields" ? state.elements.filter(e => isFarmPiece(e.defId) && e.connected) : site.roads;
+  for (const {gx,gz,spanX,spanZ} of frontage) {
     for (let rot = 0; rot < (w===h ? 1 : 2); rot++) {
       const [width,height]=rot ? [h,w] : [w,h];
       for (let i=0;i<width;i++) {
-        consider(gx-i,gz+1,width,height,rot);
+        consider(gx-i,gz+spanZ,width,height,rot);
         consider(gx-i,gz-height,width,height,rot);
       }
       for (let i=0;i<height;i++) {
-        consider(gx+1,gz-i,width,height,rot);
+        consider(gx+spanX,gz-i,width,height,rot);
         consider(gx-width,gz-i,width,height,rot);
       }
     }
@@ -512,31 +594,32 @@ function findLot(
     }
   }
   candidates.sort((a,b)=>a.score-b.score);
-  const candidatesByHealth = candidates.slice(0, 24).map(lot => {
-    const nuisance = def.nuisanceRadius ?? 0;
-    let conflicts = 0;
-    if (def.popBase || nuisance) {
-      const radius = Math.min(7,nuisance || 5);
-      for (let dx=-radius;dx<=radius;dx++) for(let dz=-radius;dz<=radius;dz++){
-        const el=site.occupancy.get(key(lot.x+dx,lot.z+dz));
-        if (!el || el.gx!==lot.x+dx || el.gz!==lot.z+dz) continue;
-        const other=ELEMENT_BY_ID[el.defId];
-        if (nuisance && (other?.popBase??0)>0 || def.popBase && (other?.nuisanceRadius??0)>0) conflicts++;
-      }
+  const pollution = basePollution(def);
+  const candidatesByHealth = candidates.slice(0, 48).map(lot => {
+    let conflict = 0;
+    const local = def.popBase ? site.emitters : pollution > 0 ? site.homes : [];
+    for (const el of local) {
+      const distance = Math.hypot(lot.x+(w-1)/2-el.gx-(el.spanX-1)/2, lot.z+(h-1)/2-el.gz-(el.spanZ-1)/2);
+      const strength = def.popBase ? basePollution(ELEMENT_BY_ID[el.defId])*Math.min(2, el.level) : pollution;
+      if (distance < 10) conflict += strength*Math.max(0, 1-distance/10);
     }
-    return {...lot, score:lot.score + conflicts*2.8};
+    return {...lot, score:lot.score + conflict*9};
   }).sort((a,b)=>a.score-b.score);
   for (const {x,z,rotation} of candidatesByHealth) {
     const plan = planConstruction(state,def,x,z,1,rotation,w!==h && !waterfront,undefined,site.occupancy);
-    if (plan.valid && checkPlacementValid(state,plan.def,x,z,plan.spanX,plan.spanZ,undefined,site.occupancy).valid)
-      return {plan,x,z};
+    if (!plan.valid) continue;
+    const el = plannedElement(plan,x,z,0,`auto-site:${def.id}:${x},${z}:${plan.rotation}`);
+    if (accept && !accept(el) || !lotHasAccess(state,site.occupancy,el)) continue;
+    if (def.id === "ferry_landings" && !getTravelNetwork(state).connectors(el,"ferry",waterHull.ferry).length) continue;
+    return {plan,x,z};
   }
 }
 
 function placeLot(
   state:GameState, site:Survey, def:CivElementDef, profile:AutoCivProfile, turn:number, zone?:Zone, near?:Point,
+  accept?: (lot: PlacedElement) => boolean,
 ) {
-  const lot = findLot(state,site,def,profile,turn,zone,near);
+  const lot = findLot(state,site,def,profile,turn,zone,near,accept);
   if (!lot) return;
   const {plan,x,z} = lot;
   const variant = noise(profile.seed,x,z) < .38 ? profile.preferredVariant : Math.floor(noise(profile.seed+turn,z,x)*4);
@@ -572,39 +655,358 @@ function upgrade(state: GameState, profile: AutoCivProfile, turn: number, priori
   const options = state.elements.flatMap((el,i)=>{
     const d=ELEMENT_BY_ID[el.defId];
     if (!d || d.isNetwork || d.passiveNature || !el.connected || el.level >= getMaxElementLevel(el.defId)) return [];
+    const cost = placedUpgradeCost(state,el);
+    if (cost > state.money || !upgradeReadiness(state,el).ready) return [];
     let score = 0;
     for (const need of priorities) {
       const output=need.output(d);
       if(output<=0 || need.label==="Drinking water" && !freshWaterFactor(state,el)) continue;
       score=Math.max(score, need.weight + Math.log2(1+output));
     }
-    return [{el,score:score*2 - el.level*1.7 + noise(profile.seed+turn,i,8)*9}];
+    return [{el,score:score*2 - el.level*2 - Math.log2(1+cost)*.5 - Math.max(0,basePollution(d))*1.5 +
+      noise(profile.seed+turn,i,8)*4}];
   }).sort((a,b)=>b.score-a.score);
   for (const {el} of options.slice(0,32)) {
-    if (upgradeElementDirect(state,el.id).ok) return action(`Upgraded ${ELEMENT_BY_ID[el.defId].name} to level ${el.level}`,el);
+    const def = ELEMENT_BY_ID[el.defId];
+    const footprint = getStandardFootprintForLevel(def,el.level+1);
+    const expanding = footprint[0]*footprint[1] > el.spanX*el.spanZ;
+    const next = expanding ? structuredClone(state) : state;
+    if (!upgradeElementDirect(next,el.id).ok) continue;
+    const updated = next.elements.find(e => e.id === el.id)!;
+    if (expanding) {
+      if (!updated.connected) continue;
+      Object.assign(state,next);
+    }
+    return action(`Upgraded ${def.name} to level ${updated.level}`,updated);
   }
   return idle("Existing buildings are still developing");
 }
 
-function startTransit(state: GameState) {
-  for (const mode of ["bus", "ferry"] as const) {
-    const stops = eligibleStops(state,mode);
-    for (const depot of eligibleDepots(state,mode)) {
-      if (state.mobility?.lines.some(run=>run.mode===mode && run.depot===depot.id)) continue;
-      const closest = stops.filter(stop=>stop.id!==depot.id).map(stop=>({
-        stop, distance: Math.hypot(stop.gx-depot.gx,stop.gz-depot.gz),
-      })).sort((a,b)=>a.distance-b.distance).slice(0,8);
-      const first = stops.find(stop=>stop.id===depot.id) ?? closest.shift()?.stop;
-      if (!first) continue;
-      for (const {stop} of closest) {
-        try {
-          addLine(state,mode,depot.id,[first.id,stop.id]);
-          return action(mode==="bus" ? "Started neighborhood bus service" : "Started a passenger ferry",depot);
-        } catch {
-          // Try another pair when the transport network cannot yet reach this stop.
-        }
+const transitNames: Partial<Record<TravelMode, string>> = {
+  rail: "Opened a passenger railway", bus: "Started neighborhood bus service",
+  ferry: "Started a passenger ferry", taxi: "Started a taxi service", freight: "Opened a shipping service",
+};
+const unlocked = (state: GameState, id: string) => !buildingLockReason(ELEMENT_BY_ID[id], state);
+const working = (el: PlacedElement) => !el.disrepair && !el.onFire;
+function startTransit(state: GameState, mode: TravelMode, selected?: PlacedElement) {
+  if (eligibleStops(state,mode).length < 2) return;
+  const depots = selected ? [selected] : eligibleDepots(state,mode).filter(working).slice(0,6);
+  for (const depot of depots) {
+    if (state.mobility?.lines.some(run => run.mode === mode && run.depot === depot.id)) continue;
+    const stops = autoStops(state,mode,depot.id);
+    if (stops.length < 2) continue;
+    try {
+      addLine(state,mode,depot.id,stops);
+      recomputeConnectivityAndMetrics(state);
+      return action(transitNames[mode] ?? "Started a transit service",depot);
+    } catch {
+      // The travel network may be usable while this depot still lacks a working consist or funds.
+    }
+  }
+}
+
+function buildRailway(state: GameState, site: Survey, profile: AutoCivProfile, turn: number) {
+  const count = 9;
+  const elements = ["train_depots", "train_stops", "train_tracks"];
+  if (elements.some(id => !unlocked(state,id))) return;
+  const cost = ELEMENT_BY_ID.train_depots.cost + ELEMENT_BY_ID.train_stops.cost*2 +
+    ELEMENT_BY_ID.train_tracks.cost*count + formationPrice(defaultFormation());
+  if (state.money < cost) return;
+
+  // Fit a platform row between the street and the tracks, so every station gets both kinds of access.
+  const roads = site.roads.filter(e => !["highways","freeways"].includes(e.defId));
+  const origins = roads.map(e => ({e, score: site.distance(e.gx,e.gz) + noise(profile.seed+turn,e.gx,e.gz)*14}))
+    .sort((a,b) => a.score-b.score).slice(0,160);
+  for (const {e} of origins) for (const [dx,dz] of [[1,0],[0,1]] as const) for (const side of [-1,1]) {
+    const rotation = dx ? (side === 1 ? 2 : 0) : side === 1 ? 3 : 1;
+    const tile = (i: number, offset: number): Point => [e.gx + dx*i + dz*offset*side, e.gz + dz*i + dx*offset*side];
+    if (![0,2,5,8].every(i => vehicleRoad(site.occupancy.get(key(...tile(i,0)))))) continue;
+    const track = Array.from({length:count},(_,i)=>tile(i,2));
+    if (track.some(p => !dry(state,...p) || site.occupancy.has(key(...p)))) continue;
+    const stops = [0,5,8].map((i,index) => {
+      const [x,z] = tile(i,1);
+      const def = ELEMENT_BY_ID[index ? "train_stops" : "train_depots"];
+      const plan = planConstruction(state,def,x,z,1,rotation,true,undefined,site.occupancy);
+      return {x,z,plan};
+    });
+    if (!stops.every(({x,z,plan}) => plan.valid && lotHasAccess(state,site.occupancy,plannedElement(plan,x,z,0,"auto-preview")))) continue;
+    const next = structuredClone(state);
+    const draft = survey(next,profile);
+    const depot = stops.map(({x,z,plan}) => place(next,draft,plan,x,z,profile.preferredVariant))[0]!;
+    for (const [x,z] of track) {
+      const plan = planConstruction(next,ELEMENT_BY_ID.train_tracks,x,z,1,0,false,undefined,draft.occupancy);
+      if (!place(next,draft,plan,x,z,profile.preferredVariant)) break;
+    }
+    const opened = startTransit(next,"rail",depot);
+    if (opened) {
+      Object.assign(state,next);
+      return opened;
+    }
+  }
+}
+
+function waterfrontLot(state: GameState, site: Survey, profile: AutoCivProfile, turn: number, id: string,
+  mode: "ferry" | "freight", origin?: PlacedElement) {
+  const def = ELEMENT_BY_ID[id];
+  const net = getTravelNetwork(state);
+  const hull = waterHull[mode];
+  const departure = origin ? net.connectors(origin,mode,hull) : undefined;
+  const {land} = crossingSurvey(state);
+  const {parent,steps} = approachNetwork(site,land);
+  const choices: {berth: Point; curb: Point; score: number}[] = [];
+  for (let i=0; i<land.length; i++) {
+    if (parent[i] === -2 || steps[i] > 10) continue;
+    const curb = cellFromIndex(i);
+    for (const [dx,dz] of neighbors) {
+      const berth: Point = [curb[0]+dx,curb[1]+dz];
+      if (!withinMap(...berth) || site.occupancy.has(key(...berth)) || dry(state,...berth)) continue;
+      const distance = origin ? Math.hypot(berth[0]-origin.gx,berth[1]-origin.gz) : 0;
+      if (origin && distance < 7) continue;
+      const score = steps[i]*3 + site.distance(...berth)*.12 + (origin ? Math.abs(18-distance)*.25 : 0) +
+        noise(profile.seed+turn,...berth)*3;
+      choices.push({berth,curb,score});
+    }
+  }
+  choices.sort((a,b) => a.score-b.score);
+  for (const {berth,curb} of choices.slice(0,64)) {
+    const [x,z] = berth;
+    const plan = planConstruction(state,def,x,z,1,0,false,undefined,site.occupancy);
+    if (!plan.valid) continue;
+    const sitePreview = plannedElement(plan,x,z,0,"auto-preview");
+    const arrivals = net.connectors(sitePreview,mode,hull);
+    if (!arrivals.length || departure && !net.path(departure,arrivals,mode,hull)) continue;
+    const route = approachPath(curb,parent);
+    const candidate = structuredClone(state);
+    const draft = survey(candidate,profile);
+    if (route.length) buildRoad(candidate,draft,route,profile,turn);
+    if (!lotHasAccess(candidate,draft.occupancy,sitePreview)) continue;
+    const built = place(candidate,draft,plan,x,z,profile.preferredVariant);
+    if (!built) continue;
+    recomputeConnectivityAndMetrics(candidate);
+    if (!built.connected) continue;
+    Object.assign(state,candidate);
+    return built;
+  }
+}
+
+function buildTransit(state: GameState, site: Survey, profile: AutoCivProfile, turn: number) {
+  const lines = state.mobility?.lines ?? [];
+  const options = ["rail", "bus", "ferry", "taxi", "freight"] as const;
+  const mature = state.metrics.congestionDaily > 95;
+  const existingCount = (mode: TravelMode) => lines.filter(line => line.mode === mode && line.enabled).length;
+  const planned = [...options].sort((a,b) => existingCount(a)-existingCount(b));
+  for (const mode of planned) {
+    const passenger = mode === "rail" || mode === "bus";
+    const target = mature && passenger ? Math.min(4, 1+Math.floor(state.population/(mode==="rail" ? 30_000 : 16_000))) : 1;
+    if (existingCount(mode) >= target) continue;
+    const existing = startTransit(state,mode);
+    if (existing) return existing;
+    if (mode === "rail") {
+      if (site.roads.length >= 22) {
+        const opened = buildRailway(state,site,profile,turn);
+        if (opened) return opened;
+      }
+      continue;
+    }
+    const ids = mode === "bus" ? ["bus_depots","bus_stops","bus_stops"] :
+      mode === "taxi" ? ["taxi_depots"] : mode === "ferry" ? ["ferry_landings","ferry_landings"] : ["docks","docks"];
+    if (!ids.every(id => unlocked(state,id))) continue;
+    const next = structuredClone(state);
+    let draft = survey(next,profile);
+    const marine = mode === "ferry" || mode === "freight";
+    const depot = eligibleDepots(next,mode).find(el => working(el) && !lines.some(line => line.mode === mode && line.depot === el.id) &&
+      (!marine || getTravelNetwork(next).connectors(el,mode,waterHull[mode]).length)) ??
+      (marine ? waterfrontLot(next,draft,profile,turn,ids[0],mode) : placeLot(next,draft,ELEMENT_BY_ID[ids[0]],profile,turn));
+    if (!depot) continue;
+    if (marine) draft = survey(next,profile);
+    const needed = Math.max(0, 2 - autoStops(next,mode,depot.id).length);
+    for (let i=0; i<Math.min(needed,ids.length-1); i++) {
+      if (marine) waterfrontLot(next,draft,profile,turn+i+1,ids[i+1],mode,depot);
+      else placeLot(next,draft,ELEMENT_BY_ID[ids[i+1]],profile,turn+i+1,undefined,[depot.gx,depot.gz]);
+    }
+    const opened = startTransit(next,mode,depot);
+    if (opened) {
+      Object.assign(state,next);
+      return opened;
+    }
+  }
+}
+
+function searchRoutes(starts: Point[], limit: number, allowed: (from: Point, to: Point) => boolean) {
+  const queue = starts.map(point => ({point, length: 1, parent: -1}));
+  const seen = new Set(starts.map(point => key(...point)));
+  return function* () {
+    for (let i=0; i<queue.length; i++) {
+      const from = queue[i];
+      yield {point: from.point, length: from.length, route: () => {
+        const route: Point[] = [];
+        for (let cursor=i; cursor>=0; cursor=queue[cursor].parent) route.push(queue[cursor].point);
+        return route;
+      }};
+      if (from.length >= limit) continue;
+      for (const [dx,dz] of neighbors) {
+        const to: Point = [from.point[0]+dx,from.point[1]+dz];
+        if (!withinMap(...to) || seen.has(key(...to)) || !allowed(from.point,to)) continue;
+        seen.add(key(...to));
+        queue.push({point: to, length: from.length+1, parent: i});
       }
     }
+  }();
+}
+
+function repairAccess(state: GameState, site: Survey, profile: AutoCivProfile, turn: number) {
+  const disconnected = state.elements.filter(el => {
+    const def = ELEMENT_BY_ID[el.defId];
+    return def && !el.connected && !def.isNetwork && !def.passiveNature && def.domain !== "water";
+  });
+  if (!disconnected.length) return;
+  const first = Math.floor(turn/5) % disconnected.length;
+  const connected = getConnectedRoadCoordSet(state.elements,state);
+  const free = (point: Point) => !site.occupancy.has(key(...point)) && dry(state,...point);
+  for (const el of [...disconnected.slice(first), ...disconnected.slice(0,first)].slice(0,8)) {
+    if (FARM_MODULE_IDS.has(el.defId) && el.defId !== "fields") {
+      for (const id of ["farm_houses","farms","orchards"].filter(id => FARM_ANCHOR_IDS.has(id) && unlocked(state,id))) {
+        const anchor = placeLot(state,site,ELEMENT_BY_ID[id],profile,turn,undefined,[el.gx,el.gz],lot =>
+          getParcelEdges(lot,site.occupancy,state).some(edge =>
+            (edge.kind === "farm" || edge.kind === "orchard") && site.occupancy.get(key(...cellBeyondEdge(lot,edge.side,edge.slot)))?.id === el.id));
+        if (!anchor) continue;
+        recomputeConnectivityAndMetrics(state);
+        return action("Connected " + ELEMENT_BY_ID[el.defId].name + " to a working farm",anchor);
+      }
+      continue;
+    }
+    const front = PARCEL_SIDES.flatMap(side => {
+      if (el.edgeOverrides?.[side] === "closed") return [];
+      const across = side === "front" || side === "back";
+      const length = across === (el.rotation%2 === 0) ? el.spanX : el.spanZ;
+      return Array.from({length},(_,slot) => cellBeyondEdge(el,side,slot));
+    });
+    for (const candidate of searchRoutes(front.filter(p => withinMap(...p) && free(p)),8,(_from,to) => free(to))) {
+      const [x,z] = candidate.point;
+      if (!neighbors.some(([dx,dz]) => vehicleRoad(site.occupancy.get(key(x+dx,z+dz))) &&
+          (!connected.size || connected.has(key(x+dx,z+dz))))) continue;
+      const draft = structuredClone(state);
+      const plan = survey(draft,profile);
+      const target = draft.elements.find(e => e.id === el.id)!;
+      target.awaitingStreet = true;
+      buildRoad(draft,plan,candidate.route(),profile,turn);
+      if (!target.connected) continue;
+      Object.assign(state,draft);
+      return action("Connected " + ELEMENT_BY_ID[el.defId].name + " to the street network",target);
+    }
+  }
+}
+
+function buildAqueduct(state: GameState, site: Survey, profile: AutoCivProfile) {
+  const tool: InfrastructureTool = {kind: "aqueduct", style: profile.preferredVariant};
+  if (toolStageAccess(state,tool)) return;
+  const conduits = state.infrastructure?.conduits ?? {};
+  const plants = state.elements.filter(el => el.defId === "water_treatment_plant" && el.connected && !readWaterService(state,el).freshwater);
+  if (Object.keys(conduits).length && !plants.length && state.metrics.waterSupply > state.metrics.waterDemand*.9) return;
+  const allowed = (point: Point) => !conduits[key(...point)] && aqueductAllowsSite(ELEMENT_BY_ID[site.occupancy.get(key(...point))?.defId ?? ""]);
+  const intakeAt = aqueductIntakeReader(state,site.occupancy);
+  const targets = [...plants, ...site.homes.filter(el => el.connected)].slice(0,24);
+  for (const el of targets) {
+    for (const target of perimeter(el).filter(p => withinMap(...p) && allowed(p)).slice(0,5)) {
+      const outletSide = waterSides.findIndex(([dx,dz]) => site.occupancy.get(key(target[0]+dx,target[1]+dz))?.id === el.id);
+      if (outletSide < 0) continue;
+      let tried = 0;
+      for (const candidate of searchRoutes([target],10,(_from,to) => allowed(to))) {
+        if (candidate.length < 2) continue;
+        const intake = intakeAt(...candidate.point).find(source => source.rate > 0 && source.source !== el.id);
+        if (!intake) continue;
+        if (++tried > 4) break;
+        const source = state.elements.find(e => e.id === intake.source);
+        const side = intake.side as AqueductSide;
+        const works: InfrastructureTool = {...tool,
+          aqueductIntake: {end: "start", setting: source ? {kind: "facility", side, id:source.id} : {kind: "tile",side}},
+          aqueductDischarge: {end: "finish", setting: {kind: "facility", side:outletSide as AqueductSide, id:el.id}},
+        };
+        const points = gridPoints(candidate.route());
+        if (!planInfrastructureStroke(state,works,points).valid) continue;
+        const next = structuredClone(state);
+        const built = applyInfrastructureStroke(next,works,points);
+        if (!built.aqueduct || !aqueductRunInfo(next,[...built.aqueduct.changes.keys()]).flowing ||
+          !readWaterService(next,el).freshwater) continue;
+        recomputeConnectivityAndMetrics(next);
+        Object.assign(state,next);
+        return action("Brought fresh water to " + ELEMENT_BY_ID[el.defId].name, el);
+      }
+    }
+  }
+}
+
+function improveWorks(state: GameState, site: Survey) {
+  const m = state.metrics;
+  if (m.congestion > 105) {
+    const {load} = streetDemand(state);
+    const candidates = site.roads.flatMap(road => {
+      const utilization = load.get(key(road.gx,road.gz)) ?? 0;
+      if (utilization < 1.12) return [];
+      const base = standardRoadLanes(road.defId,1);
+      const current = state.infrastructure?.streets?.[key(road.gx,road.gz)]?.lanes ?? standardRoadLanes(road.defId,road.level);
+      if (current >= Math.min(12,Math.max(base+2,standardRoadLanes(road.defId,road.level)))) return [];
+      return [{road, utilization, lanes:current+2}];
+    }).sort((a,b) => b.utilization-a.utilization);
+    for (const {road, lanes} of candidates.slice(0,8)) {
+      const lane: InfrastructureTool = {kind:"street",lanes};
+      if (!applyInfrastructureStroke(state,lane,[{gx:road.gx,gz:road.gz}]).valid) continue;
+      recomputeConnectivityAndMetrics(state);
+      return action("Added lanes on a busy street",road);
+    }
+  }
+  for (const [coord, cell] of Object.entries(state.infrastructure?.cells ?? {})) {
+    if (cell.gateKind || cell.water !== "fresh" || !cell.depth) continue;
+    const [gx,gz] = coord.split(",").map(Number);
+    const banks = neighbors.filter(([dx,dz]) => dry(state,gx+dx,gz+dz));
+    if (banks.length !== 2 || banks[0][0]+banks[1][0] || banks[0][1]+banks[1][1]) continue;
+    const downhill = neighbors.filter(([dx,dz]) => {
+      const next = getTerrainCell(state,gx+dx,gz+dz);
+      return next.depth > .15 && cell.waterLevel > next.waterLevel + .2;
+    });
+    const tool: InfrastructureTool | undefined = cell.form === "canal" && downhill.length && state.mobility?.lines.some(l => l.mode === "ferry")
+      ? {kind:"lock",gate:"open"} : cell.form === "river" && m.powerSupplySteady < m.powerDemand && downhill.length
+      ? {kind:"dam",gate:"closed",height:1} : undefined;
+    if (!tool || !applyInfrastructureStroke(state,tool,[{gx,gz}]).valid) continue;
+    recomputeConnectivityAndMetrics(state);
+    return {didAct:true, summary: tool.kind === "lock" ? "Improved canal navigation with a lock" : "Built a dam on a flowing river", focusGrid:[gx,gz] as Point};
+  }
+}
+
+function cleanAir(state: GameState, site: Survey, profile: AutoCivProfile, turn: number) {
+  if (!state.metrics.nuisanceAffectedHomes) return;
+  const targets = site.homes.filter(el => el.connected && el.nuisancePenalty > 0).sort((a,b) => b.nuisancePenalty-a.nuisancePenalty);
+  const distance = (a: PlacedElement, b: PlacedElement) =>
+    Math.hypot(a.gx+a.spanX*.5-b.gx-b.spanX*.5, a.gz+a.spanZ*.5-b.gz-b.spanZ*.5);
+  for (const target of targets.slice(0,4)) for (const id of ["large_parks","park"]) {
+    if (!unlocked(state,id)) continue;
+    const buffer = placeLot(state,site,ELEMENT_BY_ID[id],profile,turn,undefined,[target.gx,target.gz], lot =>
+      distance(lot,target) < 4.5);
+    if (!buffer) continue;
+    recomputeConnectivityAndMetrics(state);
+    return action("Planted a buffer near polluted homes",buffer);
+  }
+  if (!unlocked(state,"trees")) return;
+  const positions = new Map<string, Point>();
+  for (const {gx,gz,spanX,spanZ} of targets.slice(0,8)) {
+    for (let x=gx-3; x<gx+spanX+3; x++) for (let z=gz-3; z<gz+spanZ+3; z++) {
+      if (!withinMap(x,z) || !dry(state,x,z) || site.occupancy.has(key(x,z)) || site.roadLine(x,z)) continue;
+      positions.set(key(x,z), [x,z]);
+    }
+  }
+  const def = ELEMENT_BY_ID.trees;
+  const trees = [...positions.values()].map(([x,z]) => {
+    const plot = {gx:x,gz:z,spanX:1,spanZ:1} as PlacedElement;
+    const score = targets.reduce((total,site) => total+Math.max(0, 3.4-distance(plot,site)),0);
+    return {x,z,score};
+  }).sort((a,b) => b.score-a.score);
+  for (const {x,z,score} of trees.slice(0,12)) {
+    if (score <= .4) break;
+    const plan = planConstruction(state,def,x,z,1,0,false,undefined,site.occupancy);
+    const placed = place(state,site,plan,x,z,profile.preferredVariant);
+    if (!placed) continue;
+    recomputeConnectivityAndMetrics(state);
+    return action("Planted trees near polluted homes",placed);
   }
 }
 
@@ -626,9 +1028,27 @@ function grow(state:GameState, profile:AutoCivProfile, turn:number):AutoStepOutc
   if (!site.roads.length) return extendRoad(state,site,profile,turn);
   const priorities = needs(state,site,turn);
 
-  if (turn%19===0) {
-    const line = startTransit(state);
-    if (line) return line;
+  if (turn%5===3) {
+    const repaired = repairAccess(state,site,profile,turn);
+    if (repaired) return repaired;
+    if (state.elements.some(e => e.disrepair && !e.onFire) && maintainAllElements(state))
+      return {didAct:true, summary:"Returned buildings to service"};
+  }
+  if (turn%9===4 && state.metrics.housingBase > 0) {
+    const transport = buildTransit(state,site,profile,turn);
+    if (transport) return transport;
+  }
+  if (turn%11===6) {
+    const project = buildAqueduct(state,site,profile) ?? improveWorks(state,site);
+    if (project) return project;
+  }
+  if (turn%6===1 && state.metrics.nuisanceAffectedHomes > 0) {
+    const garden = cleanAir(state,site,profile,turn);
+    if (garden) return garden;
+  }
+  if (turn%4===2 && state.metrics.housingBase>0) {
+    const updated=upgrade(state,profile,turn,priorities);
+    if(updated.didAct) return updated;
   }
   if (turn%7===0) {
     const crossing=connectIsland(state,site,profile,turn);
@@ -641,10 +1061,6 @@ function grow(state:GameState, profile:AutoCivProfile, turn:number):AutoStepOutc
     }
     const streets=extendRoad(state,site,profile,turn);
     if(streets.didAct) return streets;
-  }
-  if (turn%6===0 && state.metrics.housingBase>0) {
-    const updated=upgrade(state,profile,turn,priorities);
-    if(updated.didAct) return updated;
   }
   const projects=buildNeighborhood(state,site,profile,turn,priorities);
   if(projects) return projects;

@@ -415,6 +415,8 @@ export interface GameState {
   autoCiv?: { seed: number; turn: number };
   playSpeed?: number;
   constructionHistory?: import("./constructionHistory").BuildingEdit[];
+  cityHistory?: import("./islandHistory").CityEdit[];
+  undoOrder?: number;
   economy?: Economy;
   projectOps?: ProjectOps;
   infrastructure?: Infrastructure;

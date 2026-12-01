@@ -1,5 +1,6 @@
 import { ELEMENT_BY_ID, STAGES, getElementFootprintLimit, getMaxElementLevel, styleCount } from "./catalog";
-import { rememberBuildingEdit, undoBuildingEdit } from "./constructionHistory";
+import { rememberBuildingEdit } from "./constructionHistory";
+import { rememberCityEdit, undoIslandEdit, type IslandUndoScope } from "./islandHistory";
 import { transfer } from "./cityEconomy";
 import { addLine, autoStops, dispatchVessel, lineTrains, modeNames, replanRailStops, type TravelMode } from "./mobility";
 import { withinMap } from "./mapBounds";
@@ -16,7 +17,7 @@ import { ERA_LABELS, normalizeEra } from "./eraStyles";
 import {
   AQUEDUCT_LEVELS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, aqueductRoutePoints, aqueductRunAt, aqueductSelectionFingerprint,
   beginSculpt, commitSculpt, dabSculpt, migrateLegacyAqueducts, redoInfrastructure,
-  setFacilityControl, TOOL_STAGES, undoInfrastructure, validAqueductConnection, validAqueductRouteConnection,
+  setFacilityControl, TOOL_STAGES, validAqueductConnection, validAqueductRouteConnection,
   type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool,
 } from "./terrain";
 import { VOXELS_PER_TILE } from "./voxelCore";
@@ -68,7 +69,7 @@ export type SharedCommand =
   | { kind: "speed"; value: number }
   | { kind: "era"; era: string }
   | { kind: "weather"; patch: SharedWeather }
-  | { kind: "undo" | "redo"; scope?: SharedUndoKind }
+  | { kind: "undo" | "redo"; scope?: IslandUndoScope }
   | SharedProjectCommand;
 
 type SharedResult = { state: GameState; label: string; undoable: boolean; undoKind?: SharedUndoKind };
@@ -108,6 +109,8 @@ export function sharedWorld(mode: SharedMode, raw?: GameState, starter?: "blank"
 
   // A room always has its own island identity, independent of gifts or history on the solo save.
   const copy = { ...state, ...checked.state, islandId: state.islandId, toasts: [], constructionHistory: [] };
+  delete copy.cityHistory;
+  delete copy.undoOrder;
   delete copy.islandGiftTotals;
   delete copy.exampleWorldId;
   delete copy.exampleViewpoint;
@@ -474,6 +477,13 @@ function removeSharedGroup(state: GameState, elements: PlacedElement[]) {
 }
 
 export function applySharedCommand(before: GameState, cmd: SharedCommand, id = () => crypto.randomUUID()): SharedResult {
+  const result = applyCommand(before, cmd, id);
+  if (result.state !== before && !result.undoable && cmd.kind !== "undo" && cmd.kind !== "redo" &&
+    rememberCityEdit(before, result.state, result.label)) return { ...result, undoable: true, undoKind: "city" };
+  return result;
+}
+
+function applyCommand(before: GameState, cmd: SharedCommand, id: () => string): SharedResult {
   const state = structuredClone(before);
   let label: string;
   if (cmd.kind === "speed") {
@@ -491,15 +501,14 @@ export function applySharedCommand(before: GameState, cmd: SharedCommand, id = (
     changeWeather(state, cmd.patch);
     return { state, label: "Changed weather or time", undoable: false };
   }
-  if (cmd.kind === "undo" || cmd.kind === "redo") {
-    if (cmd.scope === "terrain") {
-      const restored = cmd.kind === "redo" ? redoInfrastructure(state) : undoInfrastructure(state);
-      if (!restored) throw Error("That terrain edit can no longer be restored.");
-      recomputeConnectivityAndMetrics(state);
-      return { state, label: cmd.kind === "redo" ? "Redid terrain edit" : "Undid terrain edit", undoable: cmd.kind === "redo", undoKind: "terrain" };
-    }
-    if (cmd.kind === "redo") throw Error("That edit cannot be redone.");
-    const result = undoBuildingEdit(state);
+  if (cmd.kind === "redo") {
+    if (cmd.scope !== undefined && cmd.scope !== "terrain") throw Error("That edit cannot be redone.");
+    if (!redoInfrastructure(state)) throw Error("That terrain edit can no longer be restored.");
+    recomputeConnectivityAndMetrics(state);
+    return { state, label: "Redid terrain edit", undoable: true, undoKind: "terrain" };
+  }
+  if (cmd.kind === "undo") {
+    const result = undoIslandEdit(state, cmd.scope);
     if (!result.ok) throw Error(result.reason || "There is no edit to undo.");
     return { state, label: "Undid " + (result.label ?? "an edit"), undoable: false };
   }

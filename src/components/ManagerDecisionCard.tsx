@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, Compass, Sparkles } from "lucide-react";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import type { ManagerChoice, ManagerDecision } from "../game/autoCivilization";
 
 export function ManagerDecisionCard({
@@ -39,40 +39,5 @@ export function ManagerDecisionCard({
         ))}
       </div>
     </aside>
-  );
-}
-
-export function IdleModeBanner({
-  stage,
-  stageName,
-  lastAction,
-  paused,
-  followGrowth,
-  onToggleFollow,
-  onTogglePause,
-}: {
-  stage: number;
-  stageName: string;
-  lastAction: string;
-  paused: boolean;
-  followGrowth: boolean;
-  onToggleFollow: () => void;
-  onTogglePause: () => void;
-}) {
-  return (
-    <div className="pc-idle-banner" role="status" aria-live="polite">
-      <Compass size={15} aria-hidden="true" />
-      <div className="pc-idle-copy">
-        <strong>Idle Civilization · Stage {stage} ({stageName})</strong>
-        <span>{lastAction || "Growing island autonomously… tap any building to inspect stats."}</span>
-      </div>
-      <button type="button" className="pc-idle-btn" aria-pressed={followGrowth}
-        aria-label="Follow construction" onClick={onToggleFollow}>
-        Follow
-      </button>
-      <button type="button" className="pc-idle-btn" onClick={onTogglePause}>
-        {paused ? "Resume" : "Pause"}
-      </button>
-    </div>
   );
 }

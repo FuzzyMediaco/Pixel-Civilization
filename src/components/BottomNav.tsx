@@ -1,5 +1,5 @@
 import React from "react";
-import { Building2, Construction, Hammer, MoreHorizontal, Mountain } from "lucide-react";
+import { Building2, Compass, Construction, Hammer, MoreHorizontal, Mountain, Pause, Play } from "lucide-react";
 
 export type NavSheet = "build" | "works" | "city" | "sculpt" | "more";
 
@@ -18,6 +18,7 @@ export function BottomNav({
   visibleIds,
   highlightId,
   hidden,
+  idle,
 }: {
   active: NavSheet | null;
   onToggle: (id: NavSheet) => void;
@@ -28,6 +29,7 @@ export function BottomNav({
   highlightId?: NavSheet;
   /** Hide during a map context interaction such as the selection ring. */
   hidden?: boolean;
+  idle?: { following: boolean; paused: boolean; onFollow: () => void; onPause: () => void };
 }) {
   const shown = visibleIds ? ITEMS.filter((item) => visibleIds.includes(item.id)) : ITEMS;
   return (
@@ -41,6 +43,17 @@ export function BottomNav({
       aria-hidden={hidden || undefined}
       inert={hidden}
     >
+      {idle && <>
+        <button type="button" aria-label="Follow construction" aria-pressed={idle.following} onClick={idle.onFollow}>
+          <Compass size={18} aria-hidden="true" />
+          <span>Follow</span>
+        </button>
+        <button type="button" aria-label={idle.paused ? "Resume Idle growth" : "Pause Idle growth"}
+          aria-pressed={idle.paused} onClick={idle.onPause}>
+          {idle.paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
+          <span>{idle.paused ? "Resume" : "Pause"}</span>
+        </button>
+      </>}
       {shown.map(({ id, label, Icon, key, compact }) => {
         const badge = badges?.[id] ?? 0;
         const on = active === id;

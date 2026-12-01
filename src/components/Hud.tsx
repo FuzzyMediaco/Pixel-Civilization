@@ -197,7 +197,6 @@ export function Hud({
           <b>{Math.round(state.happiness)}%</b>
           <small>happy</small>
         </button>
-        {state.mode !== "survival" && <>
         <button
           type="button"
           className={"ui-stat" + (charges && state.money < 0 ? " is-bad" : "")}
@@ -211,7 +210,7 @@ export function Hud({
           <b>${compact(Math.floor(charges ? state.money : cityWealth(state)))}</b>
           <small>{charges ? "treasury" : "wealth"}</small>
         </button>
-        <button
+        {state.mode !== "survival" && <button
           type="button"
           className={"ui-stat" + (m.powerDemand > 0 && powerNet < 0 ? " is-bad" : "")}
           onClick={() => onStat("power")}
@@ -219,8 +218,7 @@ export function Hud({
         >
           <b>{m.powerDemand > 0 ? (powerNet >= 0 ? "+" : "−") + compact(Math.abs(powerNet)) : "—"}</b>
           <small>power</small>
-        </button>
-        </>}
+        </button>}
       </div>
 
       {onOpenPix && !tutorialLimited && (

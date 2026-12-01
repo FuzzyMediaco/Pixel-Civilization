@@ -23,6 +23,7 @@ import { vesselHull, vesselIds } from "../game/travelNetwork";
 export type ChangeCity = (fn: (s: GameState) => void) => void;
 export type SharedTransportEdit = (command: Extract<SharedCommand, {kind: "transit" | "rail-edit" | "vessel"}>) => boolean;
 export interface TransportProps {
+  section: "lines" | "rail" | "harbor";
   state: GameState;
   mutate: ChangeCity;
   sharedEdit?: SharedTransportEdit;
@@ -38,6 +39,7 @@ export interface TransportProps {
 const placeName = (e: PlacedElement) => ELEMENT_BY_ID[e.defId].name + " · " + e.gx + ", " + e.gz;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 export function MobilityPanel({
+  section,
   state,
   mutate,
   sharedEdit,
@@ -50,7 +52,7 @@ export function MobilityPanel({
   onRailOps,
   focusLine,
 }: TransportProps) {
-  const [mode, setMode] = useState<TravelMode>("bus"),
+  const [mode, setMode] = useState<TravelMode>(section === "rail" ? "rail" : "bus"),
     [depot, setDepot] = useState(""),
     [stops, setStops] = useState<string[]>([]),
     [message, setMessage] = useState("");
@@ -132,11 +134,13 @@ export function MobilityPanel({
   const dispatch = (id: string, action: "sail" | "recall" | "moor", destination?: Point) => {
     if (!sharedEdit?.({ kind: "vessel", id, action, destination })) mutate(state => dispatchVessel(state, id, action, destination));
   };
+  const lines = (state.mobility?.lines ?? []).filter(line => section === "lines" || line.mode === "rail");
   return (
     <div className="ui-transit-content ui-city-section">
+      {section !== "harbor" && <>
       <section className="ui-panel-card">
         <div className="ui-card-head ui-transit-heading">
-          <strong>Public transit</strong>
+          <strong>{section === "rail" ? "Rail services" : "Public transit"}</strong>
           <button
             type="button"
             className="ui-transit-primary"
@@ -149,7 +153,7 @@ export function MobilityPanel({
               setMessage("");
             }}
           >
-            {showBuilder ? "Close line editor" : "Plan a line"}
+            {showBuilder ? "Close line editor" : section === "rail" ? "Plan train" : "Plan a line"}
           </button>
         </div>
         <dl className="ui-transit-stats">
@@ -164,7 +168,7 @@ export function MobilityPanel({
       {showBuilder && (
         <fieldset id="transit-line-editor" className="ui-transit-fields" ref={editorRef}>
           <legend>{editing ? "Edit service" : "New service"}</legend>
-          <label>
+          {section !== "rail" && <label>
             Service
             <select
               aria-label="Service"
@@ -181,9 +185,9 @@ export function MobilityPanel({
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
           <label>
-            Departure depot or landing
+            {section === "rail" ? "Train depot" : "Departure depot or landing"}
             <select
               value={chosen}
               onChange={(e) => {
@@ -229,9 +233,10 @@ export function MobilityPanel({
         </fieldset>
       )}
       {message && <p className="ui-panel-card ui-card-copy" role="status">{message}</p>}
-      {(state.mobility?.lines.length ?? 0) === 0 && !showBuilder &&
-        <p className="ui-panel-card ui-card-copy">No services yet. Plan a line to connect a depot or landing to two stops.</p>}
-      {(state.mobility?.lines ?? []).map((l) => (
+      {!lines.length && !showBuilder && <p className="ui-panel-card ui-card-copy">{section === "rail"
+        ? "Connect the back of a depot and two stops with track, then plan a train."
+        : "Plan a line to connect a depot or landing to two stops."}</p>}
+      {lines.map((l) => (
         <details className="ui-fold" key={l.id} id={"service-" + l.id} open={focusLine === l.id || undefined}>
           <summary>
             <span>{l.mode === "rail" ? (l.rail?.name ?? "Rail line") + " · Train" : modeNames[l.mode]} {l.id.replace("line-", "#")}</span>
@@ -380,7 +385,9 @@ export function MobilityPanel({
           </div>
         </details>
       ))}
-      {!!fleet.length && (
+      </>}
+      {section === "harbor" && !fleet.length && <p className="ui-panel-card ui-card-copy">Place a vessel to manage it here.</p>}
+      {section === "harbor" && !!fleet.length && (
         <fieldset className="ui-transit-fields">
           <legend>Harbor master</legend>
           <label>
@@ -411,6 +418,10 @@ export function MobilityPanel({
                   {following === ship.id ? "Stop following" : "Follow ship"}
                 </button>
               </div>
+              <button onClick={() => onPickDestination(ship.id)}>Choose destination on map</button>
+              <details className="ui-fold">
+                <summary>Enter coordinates</summary>
+              <div className="ui-fold-body ui-transit-fields">
               <div className="ui-transit-actions">
                 {["East", "South"].map((name, i) => (
                   <label key={name}>
@@ -430,12 +441,9 @@ export function MobilityPanel({
                   </label>
                 ))}
               </div>
-              <div className="ui-transit-actions">
-                <button onClick={() => onPickDestination(ship.id)}>Choose destination on map</button>
-                <button onClick={() => dispatch(ship.id, "sail", waypoint)}>
-                  Sail to coordinates
-                </button>
+              <button onClick={() => dispatch(ship.id, "sail", waypoint)}>Sail to coordinates</button>
               </div>
+              </details>
             </>
           )}
         </fieldset>

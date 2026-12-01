@@ -21,7 +21,7 @@ export const ROME_WORLDS: readonly ExampleWorld[] = [
     viewpoints: [
       stop("The market block", -3, 0, 40, "Read the home, market, and bathhouse entrances. Compare both directions at the same distance."),
       stop("The bridge and spring", 7, -2, 38, "Inspect the aqueduct bend and follow the water from the hillside spring towards the baths."),
-      stop("The passenger railway", -1, 6, 50, "Open City → Transit, select the passenger service and follow a train between stations."),
+      stop("The passenger railway", -1, 6, 50, "Open Works → Transit, select the passenger service and follow a train between stations."),
     ],
   },
   {

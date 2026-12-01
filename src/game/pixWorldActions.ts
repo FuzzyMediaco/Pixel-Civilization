@@ -1,7 +1,7 @@
 import { COURTYARD_VILLA_ID, VILLA_LEVELS } from "./courtyardVilla";
 import { ELEMENT_BY_ID } from "./catalog";
 import { taxRateOf, transfer } from "./cityEconomy";
-import { rememberBuildingEdit } from "./constructionHistory";
+import { cloneEditableGameState, rememberBuildingEdit } from "./constructionHistory";
 import { GRID_MAX, GRID_MIN } from "./mapBounds";
 import {
   type GameState,
@@ -188,11 +188,6 @@ function findNearbyValidSpot(
  * Records construction history so Ctrl+Z cleanly undoes placements.
  */
 export function applyPixWorldPlan(state: GameState, plan: PixWorldPlan): PixWorldApplyResult {
-  const beforeSnapshot: GameState = {
-    ...state,
-    elements: state.elements.map((e) => ({ ...e })),
-  };
-
   let terrainOpsApplied = 0;
   let roadsPlaced = 0;
   let buildingsPlaced = 0;
@@ -235,6 +230,7 @@ export function applyPixWorldPlan(state: GameState, plan: PixWorldPlan): PixWorl
     }
   }
 
+  const beforeConstruction = cloneEditableGameState(state);
   const normalizeRoadId = (raw: string): string => {
     const map: Record<string, string> = {
       road: "roads",
@@ -301,7 +297,7 @@ export function applyPixWorldPlan(state: GameState, plan: PixWorldPlan): PixWorl
 
   if (roadsPlaced > 0 || buildingsPlaced > 0 || terrainOpsApplied > 0) {
     recomputeConnectivityAndMetrics(state);
-    rememberBuildingEdit(beforeSnapshot, state, "PixBuilder batch build");
+    rememberBuildingEdit(beforeConstruction, state, "PixBuilder batch build");
   }
 
   return {

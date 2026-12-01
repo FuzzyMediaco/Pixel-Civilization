@@ -84,11 +84,11 @@ export const TUTORIAL_FLOWS: Record<GameMode, TutorialStep[]> = {
     {
       id: "god-transit",
       title: "Transit, Ferries & Railways",
-      body: "Transit lives right inside City! Open City and tap the Transit tab to inspect bus lines, dispatch boats across water, or manage rail corridors.",
-      demoHint: "Demo: Open City → Transit",
+      body: "Open Works → Transit to build stops, inspect bus lines, dispatch boats or manage rail corridors.",
+      demoHint: "Demo: Open Works → Transit",
       visibleNav: ["build", "works", "city", "sculpt"],
       showHud: true,
-      highlightNav: "city",
+      highlightNav: "works",
       completeOn: ["open_transit"],
     },
     {
@@ -255,11 +255,11 @@ export const TUTORIAL_FLOWS: Record<GameMode, TutorialStep[]> = {
     {
       id: "surv-transit",
       title: "Keep Emergency Corridors Open",
-      body: "Fire crews, police, and food deliveries all travel connected routes. Open City → Transit to inspect active lines.",
-      demoHint: "Demo: Open City → Transit",
+      body: "Fire crews, police, and food deliveries all travel connected routes. Open Works → Transit to inspect active lines.",
+      demoHint: "Demo: Open Works → Transit",
       visibleNav: ["build", "works", "city", "sculpt"],
       showHud: true,
-      highlightNav: "city",
+      highlightNav: "works",
       completeOn: ["open_transit"],
     },
     {

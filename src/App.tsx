@@ -8,6 +8,7 @@ import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/
 import { currentPlayer, slotKey, readPlayerItem, writePlayerItem, deviceIssue, onDeviceChange, flushDevice } from "./game/deviceSaves";
 import { RailOperations } from "./components/RailOperations";
 import { cloneEditableGameState, rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
+import { latestIslandEdit, rememberCityEdit, rememberIslandEdit, undoIslandEdit, type IslandUndoScope } from "./game/islandHistory";
 import { catalogBridgeStyle, restyleCatalogBridge } from "./game/catalogBridge";
 import { bridgeTier } from "./game/bridgeWorks";
 import { dispatchFire } from "./game/projectOperations";
@@ -48,6 +49,7 @@ import { BottomNav, type NavSheet } from "./components/BottomNav";
 import { AlertPill, Hud, type HudStat } from "./components/Hud";
 import { BuildSheet, type BuildCategory } from "./components/BuildSheet";
 import { WorksCatalog } from "./components/WorksCatalog";
+import { TransitContent, type TransitTab } from "./components/TransitSheet";
 import { PlacementBar } from "./components/PlacementBar";
 import { QuickBuildRing } from "./components/QuickBuildRing";
 import { SelectionRing, type PendingConfirmAction } from "./components/SelectionRing";
@@ -56,7 +58,6 @@ import { islandProductAvailable, resumeAccessibleIsland } from "./game/islandLic
 import { IslandShop, useStoreAccess } from "./components/IslandShop";
 import { productForMode, productForEra } from "./game/storeCatalog.mjs";
 import { EraPresentation, PeriodPicker } from "./components/PeriodPicker";
-import { eraStageTreatment } from "./game/eraStage";
 import { eraElementName, normalizeEra, type EraKey } from "./game/eraStyles";
 import { isEraArtReady, loadEraArt } from "./game/eraArtLoader";
 import { GuideModal, type GuideModalState } from "./components/GuideModal";
@@ -65,7 +66,7 @@ import { LayersContent, LAYERS } from "./components/LayersSheet";
 import { CitySheet, type CityTab } from "./components/CitySheet";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { MoreSheet, type CursorBehavior, type MorePage } from "./components/MoreSheet";
-import { IdleModeBanner, ManagerDecisionCard } from "./components/ManagerDecisionCard";
+import { ManagerDecisionCard } from "./components/ManagerDecisionCard";
 import { GraphicsRecovery, type GraphicsRecoveryPhase } from "./components/GraphicsRecovery";
 import { PixBuilderModal, type PixTab } from "./components/PixBuilderModal";
 import { TutorialOverlay } from "./components/TutorialOverlay";
@@ -130,7 +131,6 @@ import {
   type CivElementDef,
   ELEMENT_BY_ID,
   type GameMode,
-  STAGES,
   getMaxElementLevel,
   getMaxPlacementLevel,
   getStandardFootprintForLevel,
@@ -315,7 +315,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [cityTab,setCityTab]=useState<CityTab>("issues");
   const cityTabRef = useRef(cityTab);
   cityTabRef.current = cityTab;
-  const [advancedWorks, setAdvancedWorks] = useState(false);
+  const [worksPage, setWorksPage] = useState<"tools" | "engineering" | "transit">("tools");
+  const worksPageRef = useRef(worksPage);
+  worksPageRef.current = worksPage;
+  const [transitTab, setTransitTab] = useState<TransitTab>("lines");
   const [morePage,setMorePage]=useState<MorePage>(null);
   const [previewEra, setPreviewEra] = useState<EraKey | null>(null);
   const [readyEra, setReadyEra] = useState<EraKey>("original");
@@ -708,7 +711,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const next = toggle && current === id ? null : id;
     if (next && !preserveSelection) setSelectedIds([]);
     setSheetState(next);
-    if (next === "works") setAdvancedWorks(false);
+    if (next === "works") setWorksPage("tools");
     if (next !== "more" || current !== "more") setMorePage(null);
     if (next === "build") {
       setBuildOpening(opening => opening + 1);
@@ -720,23 +723,27 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   },[notifyTutorial, stopBulkSelect]);
   const openWorks = useCallback((preserveSelection = false) => {
     openSheet("works", false, preserveSelection);
-    setAdvancedWorks(true);
+    setWorksPage("engineering");
   }, [openSheet]);
-  const closeAdvancedWorks = () => {
+  const closeWorksPage = () => {
     setWorksTool(null);
-    setAdvancedWorks(false);
+    setWorksPage("tools");
   };
   const openSettings=useCallback(()=>{openSheet("more");setMorePage("settings");},[openSheet]);
   const selectCityTab = useCallback((tab: CityTab) => {
     setCityTab(tab);
-    if (tab === "transit") notifyTutorial("open_transit");
     if (tab === "layers") notifyTutorial("open_layers");
   }, [notifyTutorial]);
   const openCity = useCallback((tab: CityTab) => {
-    openSheet("city", false, tab === "transit");
+    openSheet("city");
     selectCityTab(tab);
   }, [openSheet, selectCityTab]);
-  const openTransit = useCallback(() => openCity("transit"), [openCity]);
+  const openTransit = useCallback((tab: TransitTab = "lines") => {
+    openSheet("works", false, true);
+    setWorksPage("transit");
+    setTransitTab(tab);
+    notifyTutorial("open_transit");
+  }, [openSheet, notifyTutorial]);
   const toggleCityHome = useCallback(() => {
     const tutorial = tutorialStateRef.current;
     const step = tutorial && TUTORIAL_FLOWS[tutorial.mode][tutorial.stepIndex];
@@ -804,13 +811,15 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setWorksTool(tool);
   }, [openSheet, showToast]);
 
-  const commitState = useCallback((mutator: (draft: GameState) => void) => {
+  const commitState = useCallback((mutator: (draft: GameState) => void, undoLabel?: string) => {
     if (sharedRef.current) {
       showToast({ id: "shared-edit", title: "This action is unavailable in Shared Islands" });
       return;
     }
-    const next = cloneEditableGameState(stateRef.current);
+    const before = stateRef.current;
+    const next = cloneEditableGameState(before);
     mutator(next);
+    if (undoLabel) rememberIslandEdit(before, next, undoLabel);
     stateRef.current = next;
     setGameState(next);
     islandAutosave.queue();
@@ -824,7 +833,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   },[commitState]);
 
   const setSimSpeed = (v: number) => {
-    if (!submitShared({ kind: "speed", value: v })) commitState(d => { d.playSpeed = v; simSpeedRef.current = v; });
+    if (!submitShared({ kind: "speed", value: v })) commitState(d => { d.playSpeed = v; simSpeedRef.current = v; }, "Change simulation speed");
   };
 
   const commitBuildingEdit = useCallback((label:string, mutate:(draft:GameState)=>void) => {
@@ -832,17 +841,23 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     commitState(draft=>{
       mutate(draft);
       rememberBuildingEdit(before,draft,label);
+      rememberCityEdit(before,draft,label);
     });
   },[commitState]);
 
-  const handleUndoBuilding = () => {
-    if (submitShared({ kind: "undo" })) return;
+  const handleUndo = (scope?: IslandUndoScope) => {
+    if (submitShared({ kind: "undo", scope })) return;
     setUiToasts(list=>list.filter(toast=>!toast.action));
     commitState(draft=>{
-      const result=undoBuildingEdit(draft);
+      const result=undoIslandEdit(draft, scope);
       if(result.ok) {
+        simSpeedRef.current = draft.playSpeed ?? 1;
+        setSelectionUndo(null);
+        setDeletedAnchor(null);
         setSelectedIds(ids=>ids.filter(id=>draft.elements.some(e=>e.id===id)));
-      } else showToast({id:"undo",title:"Nothing to undo",subtitle:result.reason??"",tone:"alert"});
+        setAqueductSelection(current=>current && draft.infrastructure?.conduits[`${current.gx},${current.gz}`] ? current : null);
+        showToast({id:scope === "aqueduct" ? "aqueduct-undo" : "undo", title:"Edit undone", subtitle:result.label});
+      } else showToast({id:scope === "aqueduct" ? "aqueduct-undo" : "undo",title:"Nothing to undo",subtitle:result.reason??"",tone:"alert"});
     });
   };
 
@@ -1066,7 +1081,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const site = elementId ? city.elements.find(el => el.id === elementId) : undefined;
     const status = site ? maintenanceStatus(city, site) : "none";
     if (!sharedRef.current && site && status !== "none" && status !== "healthy") {
-      commitState(draft => { maintainElement(draft, site.id); });
+      commitState(draft => { maintainElement(draft, site.id); }, "Maintain building");
       showToast({id:"maintenance",title:"Maintained " + (displayName(site.defId)),subtitle:"Full service restored for free."});
     }
     setSelectedIds(elementId ? [elementId] : []);
@@ -1476,9 +1491,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           setInspectPoint({gx,gz});
           const target=targetRef.current;
           if (target) {
-            if (!submitShared({ kind: "vessel", id: target, action: "sail", destination: [gx, gz] })) commitState(s => dispatchVessel(s, target, "sail", [gx, gz]));
+            if (!submitShared({ kind: "vessel", id: target, action: "sail", destination: [gx, gz] })) commitState(s => dispatchVessel(s, target, "sail", [gx, gz]), "Dispatch vessel");
             setDispatchTarget(undefined);
-            openTransit();
+            openTransit("harbor");
             return true;
           }
         },
@@ -1622,7 +1637,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       lastMs = now;
 
       const spd = simSpeedRef.current;
-      if (spd <= 0 || document.hidden || graphicsPhaseRef.current !== "ready") return;
+      if (spd <= 0 || document.hidden || graphicsPhaseRef.current !== "ready" ||
+        (stateRef.current.mode === "idle" && idlePausedRef.current)) return;
 
       const visible = !document.hidden;
       const next: GameState = {
@@ -1792,7 +1808,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       else if (e.code === "KeyS") openSculptRef.current();
       else if (e.code === "KeyM") openSheet("more", true);
       else if (e.code === "KeyT") {
-        if (sheetRef.current === "city" && cityTabRef.current === "transit") openSheet(null);
+        if (sheetRef.current === "works" && worksPageRef.current === "transit") openSheet(null);
         else openTransit();
       } else if (e.code==="KeyV") {
         openSheet("more");setMorePage("view");
@@ -1998,7 +2014,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       else if (maintainElement(draft,id)) {
         showToast({id:"maintenance",title:"Maintained " + (displayName(site.defId)),subtitle:"Full service restored for free."});
       }
-    });
+    }, "Maintain building");
   };
 
   const handleMaintainAll = () => {
@@ -2006,7 +2022,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const fixed = maintainAllElements(draft);
       if (fixed === 0) showToast({id:"maint",title:"No buildings repaired",subtitle:"No maintenance is due. Burning buildings need a fire crew."});
       else showToast({id:"maint",title:`Maintained ${fixed} building${fixed > 1 ? "s" : ""}`,subtitle:"Service timers reset."});
-    });
+    }, "Maintain buildings");
   };
 
   const handleGodMutateSelected = (
@@ -2085,7 +2101,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   demolishRef.current = demolish;
 
   const handleRingUndo = () => {
-    if (submitShared({ kind: "undo" })) return;
+    if (submitShared({ kind: "undo", scope: "building" })) return;
     const anchor = deletedAnchor;
     let restored = false;
     commitState((draft) => {
@@ -2132,7 +2148,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     let outcome: AutoStepOutcome | undefined;
     commitState((draft) => {
       outcome = applyManagerChoice(draft, autoProfileRef.current, choice, (draft.autoCiv?.turn ?? 0) + 1);
-    });
+    }, "Apply city decision");
     if (outcome) showAutoAction(outcome);
   };
 
@@ -2259,7 +2275,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     commitState((draft) => {
       draft.timeOfDay = hour;
       recomputeConnectivityAndMetrics(draft);
-    });
+    }, "Change time of day");
   };
 
   const handleToggleTimeLocked = () => {
@@ -2267,7 +2283,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (submitShared({ kind: "weather", patch: { timeLocked: !stateRef.current.timeLocked } })) return;
     commitState((draft) => {
       draft.timeLocked = !draft.timeLocked;
-    });
+    }, "Change time lock");
   };
 
   const handleToggleDayNight = () => {
@@ -2281,7 +2297,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     commitState((draft) => {
       draft.weather = weather;
       draft.weatherTimerSec = 55;
-    });
+    }, "Change weather");
   };
 
   const handleToggleWeatherLocked = () => {
@@ -2289,7 +2305,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (submitShared({ kind: "weather", patch: { weatherLocked: !stateRef.current.weatherLocked } })) return;
     commitState((draft) => {
       draft.weatherLocked = !draft.weatherLocked;
-    });
+    }, "Change weather lock");
   };
 
   const handleSetWeatherIntensity = (val: number) => {
@@ -2297,7 +2313,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (submitShared({ kind: "weather", patch: { weatherIntensity: val } })) return;
     commitState((draft) => {
       draft.weatherIntensity = val;
-    });
+    }, "Change weather intensity");
   };
 
   const handleSetWindSpeed = (val: number) => {
@@ -2305,7 +2321,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (submitShared({ kind: "weather", patch: { windSpeed: val } })) return;
     commitState((draft) => {
       draft.windSpeed = val;
-    });
+    }, "Change wind speed");
   };
 
   const handleTriggerLightning = () => {
@@ -2315,13 +2331,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const handleLaunchAttack = (severity = attackSeverity) => {
     commitState((draft) => {
       launchIslandAttack(draft, severity);
-    });
+    }, "Launch island attack");
   };
 
   const handleClearAttack = () => {
     commitState((draft) => {
       draft.activeAttack = null;
-    });
+    }, "Clear island attack");
   };
 
   const handleToggleGodCrime = () => {
@@ -2339,7 +2355,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           ? "Burglars & police cruiser responses are now active."
           : "All crime & burglar animations turned off.",
       );
-    });
+    }, "Change crime settings");
   };
 
   const handleTriggerCrime = () => {
@@ -2357,7 +2373,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           "Place a building first (or wait for one of the 4 active prowls to finish).",
         );
       }
-    });
+    }, "Trigger crime");
   };
 
 
@@ -2375,9 +2391,11 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   } : undefined;
   const selectedDef=selected?ELEMENT_BY_ID[selected.defId]:undefined;
   const editCity=(fn:(draft:GameState)=>void,buildingEdit?:string)=>{
-    const update=(draft:GameState)=>{fn(draft);recomputeConnectivityAndMetrics(draft);};
-    if(buildingEdit)commitBuildingEdit(buildingEdit,update);
-    else commitState(update);
+    commitState(draft=>{
+      fn(draft);
+      rememberIslandEdit(stateRef.current,draft,buildingEdit ?? "Edit city");
+      recomputeConnectivityAndMetrics(draft);
+    });
   };
   // ---------- Live sculpting and aqueduct runs ----------
   const conduits = gameState.infrastructure?.conduits;
@@ -2386,6 +2404,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const live = keys.filter(key => conduits?.[key]);
       return live.length === keys.length ? keys : live;
     });
+    setAqueductSelection(current => current && conduits?.[`${current.gx},${current.gz}`] ? current : null);
   }, [conduits]);
   const bulkAqueductActive = bulkFilter === "aqueducts" || bulkAqueductKeys.length > 0;
   const aqueductKeys = useMemo(() => {
@@ -2399,16 +2418,14 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
   const undoWorks = (scope: "undo" | "redo" = "undo") => {
     if (submitShared({ kind: scope, scope: "terrain" })) return;
-    editCity(draft => {
+    commitState(draft => {
       const changed = scope === "undo" ? undoInfrastructure(draft) : redoInfrastructure(draft);
       if (!changed) pushToast(draft, "alert", "Aqueduct", "That terrain edit no longer fits the island or its budget.");
+      else recomputeConnectivityAndMetrics(draft);
     });
   };
 
-  undoRef.current = () => {
-    if (bulkSelectMode && bulkAqueductActive) undoWorks();
-    else handleUndoBuilding();
-  };
+  undoRef.current = () => handleUndo();
 
   const applyAqueductSelection = (keys: string[], target: SharedAqueductTarget, edit: AqueductEdit, expected: string | undefined,
     onApplied: () => void, onRejected?: (error: string) => void): string | undefined => {
@@ -2444,7 +2461,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const error = applyAqueductSelection(aqueductKeys, {gx,gz,scope}, edit, reviewedFingerprint, () => {
       if (edit.kind !== "remove") return;
       setAqueductSelection(current=>current===aqueductSelection ? null : current);
-      if (!shared) showToast({ id: "aqueduct-removed", title: "Aqueduct removed", subtitle: `${aqueductKeys.length} ${aqueductKeys.length === 1 ? "tile" : "tiles"} cleared.`, action: { label: "Undo", run: () => undoWorks() } });
+      if (!shared) showToast({ id: "aqueduct-removed", title: "Aqueduct removed", subtitle: `${aqueductKeys.length} ${aqueductKeys.length === 1 ? "tile" : "tiles"} cleared.`, action: { label: "Undo", run: () => handleUndo("aqueduct") } });
     });
     if (error) showToast({id:"aqueduct-edit",title:"Aqueduct edit unavailable",subtitle:error,tone:"alert"});
   };
@@ -2550,7 +2567,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const report = (error: string) => showToast({id: "aqueduct-fit", title: "Aqueduct grade", subtitle: error, tone: "alert"});
     const error = applyAqueductSelection(aqueductNetwork, {gx, gz, scope: "network"}, {kind: "fit"},
       aqueductSelectionFingerprint(gameState, aqueductNetwork), () => {
-        if (!shared) showToast({id: "aqueduct-fit", title: "Aqueduct grade fitted", action: {label: "Undo", run: () => undoWorks()}});
+        if (!shared) showToast({id: "aqueduct-fit", title: "Aqueduct grade fitted", action: {label: "Undo", run: () => handleUndo("aqueduct")}});
       }, report);
     if (error) report(error);
   };
@@ -2903,7 +2920,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     });
     setPendingWorks(null);
     setWorksTool(current => current?.kind === "aqueduct" ? {...clearDraftConnections(current), aqueductAnchor: undefined} : current);
-    showToast({id:"aqueduct-built",title:"Aqueduct built",action:{label:"Undo",run:()=>undoWorks()}});
+    showToast({id:"aqueduct-built",title:"Aqueduct built",action:{label:"Undo",run:()=>handleUndo("aqueduct")}});
   };
   const passagePreview=useMemo(()=>pendingWorks?previewWaterPassage(stateRef.current,pendingWorks.tool,pendingWorks.points):[],[pendingWorks,gameState.infrastructure?.stamp,gameState.elements.length]);
   const savedCount = saveSlots.filter(Boolean).length;
@@ -2912,7 +2929,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (stat === "power") { showLayer("power"); return; }
     openCity(stat==="people"?"people":stat==="money"?"money":"issues");
   };
-  const showPanel = (panel: "transit" | "money" | "people") => openCity(panel);
+  const showPanel = (panel: "transit" | "money" | "people") => panel === "transit" ? openTransit() : openCity(panel);
   const selectLayer = (layer: HeatmapKind) => {
     setActiveHeatmap(layer);
     if (layer === "power") trackDrawerAction("heatmap_power", 0.5);
@@ -3096,6 +3113,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
 
   const aqueductEditable = !shared || shared.room?.role === "owner" || shared.room?.role === "builder";
+  const lastEdit = useMemo(() => latestIslandEdit(gameState), [gameState.infrastructure?.undo.at(-1),
+    gameState.constructionHistory?.at(-1), gameState.cityHistory?.at(-1)]);
+  const canUndo = shared ? sharedCanEdit && Boolean(shared.room && shared.snapshot?.undoActor === shared.room.self) : Boolean(lastEdit);
+  const aqueductUndoKeys = shared ? shared.snapshot?.undoAqueductTiles : lastEdit?.aqueductTiles;
   const setAqueductView = (view: AqueductView) => setAqueductSelection(current => current ? {...current, view} : null);
   const extendAqueduct = (key: string) => {
     if (!sharedCanEdit || !extensionEnds.some(end => end.key === key)) return;
@@ -3118,7 +3139,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       onShift: delta => editAqueduct({kind: "shift", delta}),
       onStyle: style => editAqueduct({kind: "style", style}),
       onLevel: delta => editAqueduct({kind: "level", delta}),
-      onSetConnection: role => openSelectedConnection(role, aqueductSelection),
+      onSetConnection: role => {
+        if (aqueductSelection.view === "connections") setAqueductView("quick");
+        openSelectedConnection(role, aqueductSelection);
+      },
+      canUndo: canUndo && aqueductKeys.some(key => aqueductUndoKeys?.includes(key)),
+      onUndo: () => handleUndo("aqueduct"),
       onFit: canFitAqueduct ? fitAqueduct : undefined,
       onExtend: extensionEnds.length ? () => {
         if (extensionEnds.length === 1) extendAqueduct(extensionEnds[0].key);
@@ -3137,7 +3163,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const canUndoTerrain = shared ? shared.snapshot?.undoActor === shared.room?.self && shared.snapshot?.undoKind==="terrain"
     : Boolean(gameState.infrastructure?.undo.length);
   const worksPanel=<>
-    {returnLine&&<Button variant="quiet" small label={"← Back to "+returnLine.replace("line-","service #")} onClick={openTransit}/>}
+    {returnLine&&<Button variant="quiet" small label={"← Back to "+returnLine.replace("line-","service #")} onClick={()=>openTransit()}/>}
     <InfrastructurePanel onUseMap={tool=>{
       if (tool.kind==="aqueduct") armAqueduct(tool);
       else { setWorksTool(tool); setSheetState(null); }
@@ -3187,7 +3213,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           simSpeed,
           activeHeatmap,
           autoSpin,
-          canUndo: Boolean(gameState.constructionHistory?.length),
+          canUndo,
         },
         quickDrawerHabits,
         7,
@@ -3202,6 +3228,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       simSpeed,
       activeHeatmap,
       autoSpin,
+      canUndo,
       quickDrawerHabits,
       quickDrawerPrefs,
     ],
@@ -3236,7 +3263,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           break;
         }
         case "undo":
-          handleUndoBuilding();
+          handleUndo();
           break;
         case "city_issues":
           openCity("issues");
@@ -3333,7 +3360,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       handleMaintainAll,
       handleSetTimeOfDay,
       handleSetWeather,
-      handleUndoBuilding,
+      handleUndo,
       openCity,
       openMore,
       openSettings,
@@ -3344,9 +3371,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       trackDrawerAction,
     ],
   );
-  const currentStageMeta = STAGES[Math.max(0, Math.min(STAGES.length - 1, gameState.currentStage - 1))];
   const autoVisibleNav: NavSheet[] | undefined = activeTutorialStep?.visibleNav
-    ?? (gameState.mode === "idle" || gameState.mode === "manager" || shared?.room?.role === "visitor" ? ["city", "more"] : undefined);
+    ?? (gameState.mode === "idle" || gameState.mode === "manager" ? ["city", "more"]
+      : shared?.room?.role === "visitor" ? ["works", "city", "more"] : undefined);
 
   const openSharedLobby = () => { setSheetState(null); setSavesModalOpen(false); setSharedLobbyOpen(true); };
   const sharedPoint: SharedPoint | null = selected ? { gx: selected.gx, gz: selected.gz } : inspectPoint ?? hoverInfo;
@@ -3364,7 +3391,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const activeSheetKey = showInspector && selected && selectedDef
     ? `inspector:${selected.id}`
     : sheet
-      ? `sheet:${sheet}${sheet === "more" && morePage === "settings" ? ":settings" : ""}`
+      ? `sheet:${sheet}${sheet === "works" ? ":" + worksPage : sheet === "more" && morePage === "settings" ? ":settings" : ""}`
       : null;
 
   return (
@@ -3410,20 +3437,6 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         onFocus={point => {
           rendererRef.current?.focusGrid(point.gx, point.gz, 33);
         }} onLeave={sharedNavigation.leave} onClose={() => setSharedCrewOpen(false)} />}
-      {!hideChrome && !ringOpen && gameState.mode === "idle" && (
-        <IdleModeBanner
-          stage={gameState.currentStage}
-          stageName={eraStageTreatment(gameState.showOriginalNames ? "original" : displayedEra, currentStageMeta.stage).name}
-          lastAction={autoLastAction}
-          paused={idlePaused}
-          followGrowth={followGrowth}
-          onToggleFollow={() => {
-            if (followGrowth) rendererRef.current?.stopWatchingConstruction();
-            setFollowGrowth(value => !value);
-          }}
-          onTogglePause={() => setIdlePaused((p) => !p)}
-        />
-      )}
       {!hideChrome && !ringOpen && gameState.mode === "manager" && managerDecision && (
         <ManagerDecisionCard
           decision={managerDecision}
@@ -3495,8 +3508,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           canUndo={canUndoTerrain}
           canRedo={shared ? shared.snapshot?.redoActor === shared.room?.self && shared.snapshot?.redoKind==="terrain" : canRedoInfrastructure(gameState)} notice={sculptNotice}
           onKind={k=>armSculpt(k,sculptBrush)} onBrush={setBrushPart}
-          onUndo={()=>{if (!submitShared({ kind: "undo", scope: "terrain" })) editCity(d=>{if(!undoInfrastructure(d))pushToast(d,"alert","Undo","Something was built on that ground since, so it can't be undone.");});}}
-          onRedo={()=>{if (!submitShared({ kind: "redo", scope: "terrain" })) editCity(d=>{if(!redoInfrastructure(d))pushToast(d,"alert","Redo","Not enough money to redo that.");});}}
+          onUndo={()=>undoWorks()}
+          onRedo={()=>undoWorks("redo")}
           onDone={()=>{setWorksTool(null);setSculptNotice(undefined);}}
           onAdvanced={gameState.mode==="god"?()=>{setWorksTool(null);openWorks();}:undefined}
           onNotice={(text,bad)=>setSculptNotice({text,bad})}/>
@@ -3575,7 +3588,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               aria-label="Undo last sculpt"
               icon={<Undo2 size={16} />}
               disabled={!gameState.infrastructure?.undo.length}
-              onClick={() => editCity((d) => { undoInfrastructure(d); })}
+              onClick={() => undoWorks()}
             />
             <Button small label="Works" onClick={()=>openSheet("works")} />
             <IconButton variant="primary" aria-label="Done sculpting" icon={<Check size={20} />} onClick={() => setWorksTool(null)} />
@@ -3639,7 +3652,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         {worksPreview.valid&&passagePreview.length>0&&<small>{passagePreview.join(" ")}</small>}
       </div>}
       {dispatchTarget&&<PlacementBar label="Send vessel" title="Choose a destination" subtitle="Tap the water where this vessel should sail">
-        <Button label="Cancel" onClick={()=>{setDispatchTarget(undefined);openTransit();}}/>
+        <Button label="Cancel" onClick={()=>{setDispatchTarget(undefined);openTransit("harbor");}}/>
       </PlacementBar>}
 
       {bulkSelectMode && brush.movingGroupIds && (
@@ -3681,7 +3694,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onConnected={bulkAqueductActive ? selectConnectedAqueducts : handleSelectConnectedRoads}
           onSameKind={bulkAqueductActive ? ()=>setBulkAqueductKeys(Object.keys(conduits ?? {})) : handleSelectSameKind}
           onStyle={handleRestyleGroup} onUpgrade={handleUpgradeGroup} onMove={startGroupMove}
-          onDelete={() => demolish(selectedIds)} onUndo={bulkAqueductActive ? ()=>undoWorks() : handleUndoBuilding}
+          onDelete={() => demolish(selectedIds)} onUndo={bulkAqueductActive ? ()=>undoWorks() : ()=>handleUndo("building")}
           onClear={() => {setSelectedIds([]);setBulkAqueductKeys([]);}}
           onDone={() => {stopBulkSelect();setSelectedIds([]);}}/>
       )}
@@ -3760,7 +3773,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             const idx = sizes.findIndex((b) => b.id === sculptBrush.size);
             setBrushPart({ size: sizes[(idx + 1) % sizes.length].id });
           }}
-          onUndoSculpt={() => { if (!submitShared({ kind: "undo", scope: "terrain" })) editCity(d => { undoInfrastructure(d); }); }}
+          onUndoSculpt={()=>undoWorks()}
           onCustomizeQuickSculpt={() => {
             setQuickBuild(null);
             setFocusQuickSculptConfig((c) => c + 1);
@@ -3877,31 +3890,36 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             layers={<LayersContent state={gameState} active={activeHeatmap} onSelect={selectLayer} onFix={openFix}/>}
             mutate={editCity} selected={selected} onFocus={id=>{openSheet(null);focusSite(id);}}
             onLocateUnconnected={locateUnconnected} onFix={openFix} onShowLayer={showLayer} onShowPanel={showPanel} onMaintainAll={()=>{trackDrawerAction("repair_all",0.5);handleMaintainAll();}}
-            transitProps={{
-              sharedEdit: sharedMode ? submitShared : undefined,
-              onPickDestination:id=>{setDispatchTarget(id);setSheetState(null);},
-              onFollow:id=>{
+            idleActivity={gameState.mode === "idle" ? autoLastAction : undefined}/>
+        ) : sheet==="works" && worksPage === "transit" ? (
+          <BottomSheet id="sheet-transit" title="Transit" height="content" scrollKey={transitTab} onBack={closeWorksPage}
+            headerLead={<IconButton variant="quiet" aria-label="Back to Works" icon={<ChevronLeft size={18} />} onClick={closeWorksPage} />}
+            onClose={sheetProps.onClose} closeLabel="Close Transit">
+            <TransitContent state={gameState} mutate={editCity} selected={selected} tab={transitTab} onTab={setTransitTab}
+              sharedEdit={sharedMode ? submitShared : undefined} onBuild={canManualEdit ? handleSelectBrushDef : undefined}
+              onFocus={id=>{openSheet(null);focusSite(id);}}
+              onPickDestination={id=>{setDispatchTarget(id);setSheetState(null);}}
+              onFollow={id=>{
                 if (rendererRef.current) rendererRef.current.followService(id);
                 else {
                   setFollowedService(id);
                   if (id) setSheetState(null);
                 }
-              },
-              following:followedService,
-              focusLine:returnLine,
-              onGrid:(x,z,line)=>{setReturnLine(line);setInspectPoint({gx:x,gz:z});rendererRef.current?.focusGrid(x,z);setSelectedIds([]);openWorks();},
-              onRailOps:id=>setRailSite(id),
-            }}/>
+              }}
+              following={followedService} focusLine={returnLine}
+              onGrid={(x,z,line)=>{setReturnLine(line);setInspectPoint({gx:x,gz:z});rendererRef.current?.focusGrid(x,z);setSelectedIds([]);openWorks();}}
+              onRailOps={id=>setRailSite(id)}/>
+          </BottomSheet>
         ) : sheet==="works" ? (
-          <BottomSheet id="sheet-works" title="Works" subtitle={advancedWorks ? "Land & water" : undefined}
-            height={advancedWorks ? "half" : "content"}
-            headerLead={advancedWorks && <IconButton variant="quiet" aria-label="Back to Works"
-              icon={<ChevronLeft size={18} />} onClick={closeAdvancedWorks} />}
-            onBack={advancedWorks ? closeAdvancedWorks : undefined}
+          <BottomSheet id="sheet-works" title="Works" subtitle={worksPage === "engineering" ? "Land & water" : undefined}
+            height={worksPage === "engineering" ? "half" : "content"}
+            headerLead={worksPage === "engineering" && <IconButton variant="quiet" aria-label="Back to Works"
+              icon={<ChevronLeft size={18} />} onClick={closeWorksPage} />}
+            onBack={worksPage === "engineering" ? closeWorksPage : undefined}
             onClose={sheetProps.onClose} closeLabel="Close Works">
-            {advancedWorks ? <div className="ui-works-embedded">{worksPanel}</div> : (
+            {worksPage === "engineering" ? <div className="ui-works-embedded">{worksPanel}</div> : (
               <div>
-                <WorksCatalog state={gameState} onPick={kind=>{
+                <WorksCatalog state={gameState} onTransit={()=>{setReturnLine(undefined);openTransit();}} onPick={kind=>{
                   if (!canManualEdit) return;
                   if (kind === "aqueduct") armAqueduct();
                   else { openSheet(null); setWorksTool(worksToolFor(kind)); }
@@ -3920,7 +3938,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
                 onClick={() => setMorePage(null)}
               />
             }
-            onUndo={()=>{trackDrawerAction("undo",0.5);handleUndoBuilding();}}
+            canUndo={canUndo} onUndo={()=>{trackDrawerAction("undo",0.5);handleUndo();}}
             cursorBehavior={cursorBehavior} onCursorBehavior={handleChangeCursorBehavior}
             selectionFilter={selectionFilter} onSelectionFilter={setSelectionFilter}
             quickBuildMode={quickBuildMode} onQuickBuildMode={(m)=>{trackDrawerAction(m==="adaptive"?"mode_smart":m==="instant"?"mode_quick":m==="sculpt"?"mode_sculpt":"mode_exact",0.5);handleChangeQuickBuildMode(m);}}
@@ -3936,10 +3954,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               originalNames={gameState.showOriginalNames === true} onSelect={value=>{setEraError("");setPreviewEra(value);}}
               onApply={() => {
                 if (!sharedCanManage || !eraReady || (!gameState.exampleWorldId && !gate(productForEra(requestedEra)))) return;
-                if (!submitShared({ kind: "era", era: requestedEra })) commitState(draft => { draft.appearanceEra = requestedEra; });
+                if (!submitShared({ kind: "era", era: requestedEra })) commitState(draft => { draft.appearanceEra = requestedEra; }, "Change island era");
                 setPreviewEra(null);
               }}
-              onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; })}/>}
+              onOriginalNames={value => commitState(draft => { draft.showOriginalNames = value; }, "Change element names")}/>}
             tutorialMode={tutorialState?.mode ?? null} onStartTutorial={handleStartTutorial} onStopTutorial={()=>stopTutorial(false)}/>
         ) : sheet==="more" ? (
           <MoreSheet onShop={()=>setShop("")} {...sheetProps} saveNow={()=>saveActiveMode(stateRef.current)} state={gameState} page={morePage} onPage={setMorePage} savedCount={savedCount} slotCount={saveSlots.length}
@@ -3968,7 +3986,15 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       </AnimatedSheetHost>
 
       {!hideChrome && <BottomNav active={worksTool?.live?"sculpt":sheet} onToggle={id=>id==="sculpt"?openSculpt():id==="city"?toggleCityHome():openSheet(id,true)} badges={{city:issues.length}}
-        visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={ringOpen}/>}
+        visibleIds={autoVisibleNav} highlightId={activeTutorialStep?.highlightNav} hidden={ringOpen}
+        idle={gameState.mode === "idle" ? {
+          following: followGrowth, paused: idlePaused,
+          onFollow: () => {
+            if (followGrowth) rendererRef.current?.stopWatchingConstruction();
+            setFollowGrowth(value => !value);
+          },
+          onPause: () => setIdlePaused(value => !value),
+        } : undefined}/>}
 
       {railSite && gameState.elements.some(e=>e.id===railSite) && <RailOperations state={gameState} selected={gameState.elements.find(e=>e.id===railSite)!} change={editCity} sharedEdit={sharedMode ? submitShared : undefined}
         onClose={()=>setRailSite(undefined)} onFocus={e=>{setRailSite(undefined);setSheetState(null);focusSite(e.id);}}
@@ -4016,7 +4042,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             });
             return result;
           }}
-          onUndoWorld={handleUndoBuilding}
+          onUndoWorld={()=>handleUndo()}
           onOpenLayer={(layer) => showLayer(layer)}
           onFocusGrid={(gx, gz) => rendererRef.current?.focusGrid(gx, gz, 46)}
         />

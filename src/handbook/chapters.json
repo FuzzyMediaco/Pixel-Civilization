@@ -276,7 +276,7 @@
         "steps": [
           "At The market block, look for street entrances to the homes, market and baths.",
           "Visit The bridge and spring. Inspect the raised aqueduct and trace the water around the bend from the hillside to the baths.",
-          "At The passenger railway, open City → Transit and follow a train between the two stations."
+          "At The passenger railway, open Works → Transit and follow a train between the two stations."
         ],
         "examples": [
           {
@@ -335,7 +335,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -394,7 +394,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -453,7 +453,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -512,7 +512,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -571,7 +571,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -630,7 +630,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -689,7 +689,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -748,7 +748,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -807,7 +807,7 @@
         "steps": [
           "Follow a passenger to the second platform and trace spring water to the waterworks.",
           "Inspect the aqueduct bend and follow the water from the hillside spring towards the waterworks.",
-          "Open City → Transit, select the passenger service and follow a train between stations."
+          "Open Works → Transit, select the passenger service and follow a train between stations."
         ],
         "examples": [
           {
@@ -879,7 +879,7 @@
         "steps": [
           "Tap the alert above the map or choose City → Issues. Read the highest-priority problem and select Fix for the suggested tool.",
           "Choose City → Layers for a closer look. The main layers show supplies. Services includes safety coverage. Networks includes road lanes, ferry clearance, shared edges, passenger routes and aqueduct flow.",
-          "Read the legend before editing the island. Open City → Transit for lines, depots and boats. More holds camera settings, saved islands, guides and game modes."
+          "Read the legend before editing the island. Open Works → Transit for lines, depots and boats. More holds camera settings, saved islands, guides and game modes."
         ],
         "examples": [
           {
