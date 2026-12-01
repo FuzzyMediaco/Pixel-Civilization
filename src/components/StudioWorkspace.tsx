@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Layers, Paintbrush, RotateCw, Save, Send, Undo2 } from "lucide-react";
+import { Boxes, Layers, Paintbrush, RefreshCw, RotateCw, Save, Send, Undo2 } from "lucide-react";
 import { CATEGORY_META, ELEMENTS, getMaxElementLevel, getStandardFootprintForLevel, styleCount } from "../game/catalog";
 import { buildDesignVoxels } from "../game/voxelArchitect";
 import { getVoxelStyleColor, packVoxKey } from "../game/voxelCore";
@@ -7,6 +7,7 @@ import { operations } from "../game/operationsClient";
 import { cacheStudioForNextLaunch, type StudioContent, type VoxelEdit } from "../game/studioClient";
 import { studioModelKey } from "../game/studioContent.mjs";
 import { Button, ListRow, Tabs } from "./ui";
+import { OperationsLoading } from "./OperationsFeedback";
 
 type Edition = {version:number;content:StudioContent};
 type StudioState = {draft:Edition;live:Edition;history:number[]};
@@ -17,6 +18,7 @@ const menus = [
 ] as const;
 const elements = ELEMENTS.filter(def=>!def.isNetwork && !def.isWaterFeature && def.domain==="land");
 const categories = CATEGORY_META;
+const noEdits: VoxelEdit[] = [];
 const errorText = (e:unknown)=>e instanceof Error ? e.message : "Studio could not complete this change.";
 
 function hex(style:number) {
@@ -41,7 +43,7 @@ function VoxelEditor({content,change}: {content:StudioContent;change:(next:Studi
     return buildDesignVoxels(def,level,variant,sx,sz,0,{studio:false});
   },[def,level,variant]);
   const key=def?studioModelKey(def.id,level,variant):"";
-  const edits=content.models[key] ?? [];
+  const edits=content.models[key] ?? noEdits;
   const voxels=useMemo(()=>{
     const base=new Map([...model?.v.v.entries()??[]].map(([address,style])=>[address,hex(style)]));
     for(const [x,y,z,shade] of edits){
@@ -93,8 +95,8 @@ function VoxelEditor({content,change}: {content:StudioContent;change:(next:Studi
     setUndo(stack=>[...stack.slice(-19),edits]);setPosition({x:p.x,y,z:p.z});setNote("");
     change({...content,models:{...content.models,[key]:[...next,edited]}});
   }
-  return <div className="ui-list">
-    <div className="player-buttons">
+  return <div className="ui-list pc-studio-editor">
+    <div className="pc-studio-controls">
       <label className="ui-field">Category<select value={category} onChange={e=>{setCategory(e.target.value);setLevel(1);setVariant(0);setUndo([]);}}>
         {categories.filter(group=>elements.some(el=>el.category===group.id)).map(group=><option key={group.id} value={group.id}>{group.label}</option>)}
       </select></label>
@@ -111,18 +113,24 @@ function VoxelEditor({content,change}: {content:StudioContent;change:(next:Studi
     <canvas ref={canvas} width={440} height={330} className="pc-support-map" aria-label="Editable voxel model"
       onClick={e=>{
         const rect=e.currentTarget.getBoundingClientRect(),x=(e.clientX-rect.left)*440/rect.width,y=(e.clientY-rect.top)*330/rect.height;
-        const hit=[...polygons.current].reverse().find(p=>Math.abs(x-p.px)<=p.size && y>=p.py-p.size*.5 && y<=p.py+p.size*1.5);
-        if(hit)edit(hit);
+        for(let i=polygons.current.length-1;i>=0;i--) {
+          const voxel=polygons.current[i];
+          const side=Math.abs(x-voxel.px);
+          if(side<=voxel.size && y>=voxel.py-(voxel.size-side)*.5 && y<=voxel.py+voxel.size*1.5-side*.5) {
+            edit(voxel);
+            break;
+          }
+        }
       }}/>
     <Tabs label="Voxel tool" items={[{id:"paint",label:"Paint"},{id:"add",label:"Add"},{id:"erase",label:"Erase"}]} value={tool} onChange={setTool}/>
-    <div className="player-buttons">
+    <div className="pc-studio-undo">
       <label className="ui-field">Material<input type="color" value={color} onChange={e=>setColor(e.target.value)}/></label>
       <Button icon={<RotateCw size={16}/>} label="Orbit" onClick={()=>setView(v=>(v+1)%4)}/>
       <Button icon={<Undo2 size={16}/>} label="Undo" disabled={!undo.length} onClick={()=>{
         change({...content,models:{...content.models,[key]:undo.at(-1)??[]}});setUndo(s=>s.slice(0,-1));
       }}/>
     </div>
-    <div className="player-buttons">
+    <div className="pc-studio-controls pc-studio-coordinates">
       {(["x","y","z"] as const).map(axis=><label key={axis} className="ui-field">{axis.toUpperCase()}
         <input type="number" value={position[axis]} onChange={e=>setPosition(p=>({...p,[axis]:Math.trunc(Number(e.target.value))}))}/>
       </label>)}
@@ -132,38 +140,59 @@ function VoxelEditor({content,change}: {content:StudioContent;change:(next:Studi
   </div>;
 }
 
-export function StudioWorkspace({account,openPix}: {account:string;openPix:()=>void}) {
+export function StudioWorkspace({account,openPix,onDirtyChange}: {account:string;openPix:()=>void;onDirtyChange:(dirty:boolean)=>void}) {
   const [data,setData]=useState<StudioState>(), [working,setWorking]=useState<StudioContent>();
   const [section,setSection]=useState<"menus"|"elements"|"release">("menus"), [label,setLabel]=useState<string>("nature");
   const [notice,setNotice]=useState(""), [busy,setBusy]=useState(false), [checked,setChecked]=useState(false);
-  const [dirty,setDirty]=useState(false);
-  const change=(content:StudioContent)=>{setWorking(content);setChecked(false);setDirty(true);};
-  const load=async()=>{
-    const state=await operations<StudioState>("studio-read",account,{});
-    setData(state);setWorking(state.draft.version?state.draft.content:state.live.content);setDirty(false);
-  };
-  useEffect(()=>{void load().catch(e=>setNotice(errorText(e)));},[account]);
+  const [savedWorking,setSavedWorking]=useState<StudioContent>(), [attempt,retry]=useState(0);
+  const [releasing,setReleasing]=useState(false);
+  const lock=useRef(false);
+  const dirty=working!==savedWorking;
+  useEffect(()=>onDirtyChange(dirty),[dirty,onDirtyChange]);
+  const change=(content:StudioContent)=>{setWorking(content);setChecked(false);};
+  function acceptEdition(state:StudioState) {
+    const content=state.draft.version ? state.draft.content : state.live.content;
+    setData(state);setWorking(content);setSavedWorking(content);
+  }
+  useEffect(()=>{
+    let active=true;
+    setNotice("");
+    void operations<StudioState>("studio-read",account,{}).then(state=>{
+      if(active) acceptEdition(state);
+    }).catch(e=>{if(active)setNotice(errorText(e));});
+    return ()=>{ active=false; };
+  },[account,attempt]);
   async function save() {
-    if(!data||!working||busy)return;
-    setBusy(true);setNotice("");
+    if(!data||!working||lock.current)return;
+    lock.current=true;setBusy(true);setNotice("");
     try{
       const next=await operations<{version:number}>("studio-draft",account,{base:data.draft.version,content:working});
-      setData({...data,draft:{version:next.version,content:working}});setDirty(false);setNotice("Draft saved.");
-    }catch(e){setNotice(errorText(e));}finally{setBusy(false);}
+      setData({...data,draft:{version:next.version,content:working}});setSavedWorking(working);setNotice("Draft saved.");
+    }catch(e){setNotice(errorText(e));}finally{lock.current=false;setBusy(false);}
   }
   async function deploy(version:number,rollback=false) {
-    if(!data||busy||!checked||dirty)return;
-    setBusy(true);setNotice("");
+    if(!data||lock.current||!checked||dirty)return;
+    lock.current=true;setBusy(true);setReleasing(true);setNotice("");
     try{
       await operations(rollback?"studio-rollback":"studio-publish",account,{version,live:data.live.version});
-      await cacheStudioForNextLaunch();await load();setChecked(false);setNotice("Edition published. Reopen the game to load it.");
-    }catch(e){setNotice(errorText(e));}finally{setBusy(false);}
+      setChecked(false);
+      setNotice("Edition published. Reopen the game to load it.");
+      try {
+        acceptEdition(await operations<StudioState>("studio-read",account,{}));
+        await cacheStudioForNextLaunch();
+      } catch {
+        setNotice("Edition published. Reopen Studio to refresh the edition list.");
+      }
+    }catch(e){setNotice(errorText(e));}finally{lock.current=false;setBusy(false);setReleasing(false);}
   }
-  if(!working||!data)return <p role="status">{notice||"Opening Studio…"}</p>;
+  if(!working||!data)return notice ? <div className="ui-list">
+    <p role="alert">{notice}</p>
+    <Button label="Retry Studio" icon={<RefreshCw size={16}/>} onClick={()=>retry(value=>value+1)}/>
+  </div> : <OperationsLoading label="Opening Studio…"/>;
   return <div className="ui-list">
     <Button label="Open Pix" icon={<Boxes size={16}/>} onClick={openPix}/>
     <Tabs label="Studio panels" items={[{id:"menus",label:"Menus",icon:<Layers size={16}/>},{id:"elements",label:"Elements",icon:<Boxes size={16}/>},{id:"release",label:"Release",icon:<Send size={16}/>}]}
-      value={section} onChange={setSection}/>
+      value={section} onChange={value=>{ if(!releasing) setSection(value); }}/>
     {section==="menus" && <>
       <label className="ui-field">Label to edit<select value={label} onChange={e=>setLabel(e.target.value)}>{menus.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
       <label className="ui-field">Text<input value={working.labels[label]??menus.find(([key])=>key===label)?.[1]??""} maxLength={28}
@@ -174,7 +203,7 @@ export function StudioWorkspace({account,openPix}: {account:string;openPix:()=>v
       <label className="ui-field">Build buttons<select value={working.tapSize} onChange={e=>change({...working,tapSize:Number(e.target.value) as StudioContent["tapSize"]})}>
         <option value={44}>44 px</option><option value={48}>48 px</option>
       </select></label>
-      <div className={"ui-build-category-grid is-god pc-studio-build-"+working.columns+" pc-studio-tap-"+working.tapSize}>
+      <div className={"pc-studio-preview ui-build-category-grid is-god pc-studio-build-"+working.columns+" pc-studio-tap-"+working.tapSize}>
         {menus.slice(0,12).map(([id,fallback])=><Button key={id} label={working.labels[id]??fallback} small icon={<Layers size={16}/>} onClick={()=>setLabel(id)}/>)}
       </div>
     </>}
@@ -187,7 +216,7 @@ export function StudioWorkspace({account,openPix}: {account:string;openPix:()=>v
       {data.live.version>0 && [0,...data.history.filter(n=>n!==data.live.version)].slice(0,5).map(n=><Button key={n} icon={<Undo2 size={16}/>}
         label={n?"Restore edition "+n:"Restore bundled design"} disabled={!checked||dirty||busy} onClick={()=>void deploy(n,true)}/>)}
     </>}
-    {section!=="release" && <Button label={busy?"Saving":"Save draft"} icon={<Save size={16}/>} variant="primary" disabled={busy||!dirty} onClick={()=>void save()}/>}
+    {(section!=="release" || dirty) && <Button label={busy?"Saving":"Save draft"} icon={<Save size={16}/>} variant="primary" disabled={busy||!dirty} onClick={()=>void save()}/>}
     {notice&&<p role="status">{notice}</p>}
   </div>;
 }

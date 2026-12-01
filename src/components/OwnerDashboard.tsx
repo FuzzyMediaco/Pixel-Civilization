@@ -1,10 +1,12 @@
 import { StudioWorkspace } from "./StudioWorkspace";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, Briefcase, ClipboardList, Gamepad2, Link, Users, Wrench } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Activity, Briefcase, ClipboardList, Gamepad2, Link, LogOut, RefreshCw, ShieldOff, Users, Wrench } from "lucide-react";
 import { operations, type StaffRole } from "../game/operationsClient";
 import { AccountControls } from "./AccountControls";
 import { GameDialog } from "./GameDialog";
-import { Button, DialogHeader, ListRow, Tabs } from "./ui";
+import { OperationsHouse, OperationsLoading, playOperationsRipple } from "./OperationsFeedback";
+import "./operations.css";
+import { Button, ConfirmDialog, DialogHeader, ListRow, Tabs } from "./ui";
 
 const roles = ["support","developer","senior","affiliate"] as const;
 const roleName = {owner:"Owner",support:"Support",developer:"Developer",senior:"Senior developer",affiliate:"Affiliate"};
@@ -36,22 +38,48 @@ function urlWith(field:string,value:string) {
 }
 function StaffView({account,role,readOnly=false}: {account:string;role:StaffRole;readOnly?:boolean}) {
   const [link,setLink] = useState<Referral|null>(null), [error,setError] = useState("");
-  const [busy,setBusy] = useState(false);
+  const [loading,setLoading] = useState(!readOnly), [busy,setBusy] = useState(false);
+  const [attempt,retry] = useState(0);
+  const pending=useRef(false);
   useEffect(()=>{
-    if (!readOnly) void operations<{link:Referral|null}>("my-referral",account,{}).then(x=>setLink(x.link)).catch(e=>setError(err(e)));
-  },[account,readOnly]);
+    if (readOnly) return;
+    let active=true;
+    setLoading(true);
+    setError("");
+    void operations<{link:Referral|null}>("my-referral",account,{}).then(result=>{
+      if(active) setLink(result.link);
+    }).catch(e=>{ if(active) setError(err(e)); }).finally(()=>{ if(active) setLoading(false); });
+    return ()=>{ active=false; };
+  },[account,readOnly,attempt]);
+
+  async function generate() {
+    if (pending.current) return;
+    pending.current=true;
+    setBusy(true);setError("");
+    try {
+      const result=await operations<{link:Referral|null}>("generate-referral",account,{});
+      setLink(result.link);
+    } catch (e) { setError(err(e)); }
+    finally { pending.current=false;setBusy(false); }
+  }
+
   return <div className="ui-list">
     <ListRow icon={<Briefcase size={16}/>} title={roleName[role]} subtitle="Staff workspace"/>
-    <ListRow icon={<Link size={16}/>} title="Referral link" subtitle={link ? link.signups + " attributed signups" : "Generate a link to track game signups."}/>
-    {link && <Field label="Referral URL"><input value={urlWith("ref",link.code)} readOnly/></Field>}
-    {!link && <Button label="Generate link" icon={<Link size={16}/>} disabled={readOnly||busy} onClick={()=>{
-      setBusy(true); void operations<{link:Referral|null}>("generate-referral",account,{}).then(x=>setLink(x.link))
-        .catch(e=>setError(err(e))).finally(()=>setBusy(false));
-    }}/>}
+    {loading ? <OperationsLoading label="Loading referral…"/> : <>
+      <ListRow icon={<Link size={16}/>} title="Referral link" subtitle={link
+        ? link.signups + " attributed signups" + (link.active ? "" : " · Disabled by owner")
+        : readOnly ? "Account details are hidden in the role preview." : undefined}/>
+      {link && <Field label="Referral URL"><input value={urlWith("ref",link.code)} readOnly/></Field>}
+      {!link && !error && <Button label={busy?"Generating…":"Generate link"} icon={<Link size={16}/>}
+        disabled={readOnly||busy} onClick={()=>void generate()}/>}
+    </>}
     <ListRow icon={<Activity size={16}/>} title="Earnings" subtitle="Payment provider setup pending"/>
-    {error && <p role="alert">{error}</p>}
+    {error && <><p role="alert">{error}</p>
+      <Button label="Retry referral" icon={<RefreshCw size={16}/>} onClick={()=>retry(value=>value+1)}/>
+    </>}
   </div>;
 }
+
 export function OwnerDashboard({account,role,canGiveFunds,close}: {
   account:string;role:StaffRole;canGiveFunds:boolean;close:()=>void;
 }) {
@@ -60,47 +88,96 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
   const [audit,setAudit] = useState<Audit[]>([]), [referrals,setReferrals] = useState<Referral[]>([]), [rules,setRules] = useState<Rule[]>([]);
   const [view,setView] = useState<TeamRow>(), [invite,setInvite] = useState("");
   const [refresh,reload] = useState(0);
+  const [request,setRequest] = useState<{tab:Tab;refresh:number;error?:string}>();
+  const [studioOpened,setStudioOpened] = useState(false);
+  const [studioDirty,setStudioDirty] = useState(false);
+  const [exitMode,setExitMode] = useState<"dashboard"|"pix">();
+  const previewTrigger=useRef<HTMLElement|null>(null);
+  const lock=useRef(false);
+  const tabId=useId();
+  const pending = ["activity","team","applications","affiliates"].includes(tab);
+  const ready = request?.tab===tab && request.refresh===refresh;
+  const sectionError = ready ? request.error : undefined;
   const owner=role==="owner";
   useEffect(()=>{
     if (!owner || !["activity","team","applications","affiliates"].includes(tab)) return;
     let active=true;
     const actions={activity:"activity",team:"team",applications:"applications",affiliates:"referrals"} as const;
-    setNotice("Loading…");
+
     const run=async () => {
       if (tab==="activity") { const x=await operations<{rows:Audit[]}>(actions.activity,account,{}); if(active)setAudit(x.rows); }
       if (tab==="team") { const x=await operations<{rows:TeamRow[]}>(actions.team,account,{}); if(active)setTeam(x.rows); }
       if (tab==="applications") { const x=await operations<{rows:AppRow[]}>(actions.applications,account,{}); if(active)setApplications(x.rows); }
-      if (tab==="affiliates") { const x=await operations<{rows:Referral[];rules:Rule[]}>(actions.affiliates,account,{}); if(active){setReferrals(x.rows);setRules(x.rules);} }
-      if(active)setNotice("");
+      if (tab==="affiliates") {
+        const [links,members]=await Promise.all([
+          operations<{rows:Referral[];rules:Rule[]}>(actions.affiliates,account,{}),
+          operations<{rows:TeamRow[]}>(actions.team,account,{}),
+        ]);
+        if(active){ setReferrals(links.rows);setRules(links.rules);setTeam(members.rows); }
+      }
+      if(active)setRequest({tab,refresh});
     };
-    void run().catch(e=>{if(active)setNotice(err(e));});
+    void run().catch(e=>{if(active)setRequest({tab,refresh,error:err(e)});});
     return ()=>{active=false;};
   },[account,owner,tab,refresh]);
   async function action<T>(route:string, payload:object, after?:(value:T)=>void) {
-    if (busy || view) return;
-    setBusy(true);setNotice("");
+    if (lock.current || view) return;
+    lock.current=true;setBusy(true);setNotice("");
     try {const result=await operations<T>(route,account,payload);after?.(result);reload(n=>n+1);}
-    catch (e) {setNotice(err(e));} finally {setBusy(false);}
+    catch (e) {setNotice(err(e));} finally {lock.current=false;setBusy(false);}
   }
   function submit(e:FormEvent<HTMLFormElement>, handler:(fields:FormData)=>void) {
     e.preventDefault();
     handler(new FormData(e.currentTarget));
   }
-  return <GameDialog label={owner?"Owner Dashboard":"Staff workspace"} className="ui-dialog pc-owner-dashboard" onDismiss={close}>
-    <DialogHeader icon={<Gamepad2 size={20}/>} title={owner?"Owner Dashboard":"Staff workspace"} closeLabel="Close dashboard" onClose={close}/>
-    <div className="ui-dialog-body ui-list">
+  function selectSection(next:Tab) {
+    if (next===tab) return;
+    setRequest(undefined);
+    setNotice("");
+    if(next==="studio") setStudioOpened(true);
+    setTab(next);
+  }
+  function leave(mode:"dashboard"|"pix") {
+    if(studioDirty && mode!==exitMode) {
+      setExitMode(mode);
+      return;
+    }
+    close();
+    if(mode==="pix") window.dispatchEvent(new Event("pixel-open-pix"));
+  }
+  function exitPreview() {
+    setView(undefined);
+    requestAnimationFrame(()=>{
+      if(previewTrigger.current?.isConnected) previewTrigger.current.focus({preventScroll:true});
+      else document.getElementById(tabId+"-tab-team")?.focus({preventScroll:true});
+    });
+  }
+
+  const title = owner ? "Owner Dashboard" : "Staff workspace";
+  const terrain = !owner || view || tab==="activity" || tab==="affiliates" ? "is-water"
+    : tab==="studio" || tab==="applications" ? "is-earth" : "";
+  return <GameDialog label={title} className={"ui-dialog pc-owner-dashboard "+terrain} onDismiss={()=>leave("dashboard")}
+    onClickCapture={playOperationsRipple}>
+    <DialogHeader icon={<OperationsHouse/>} title={title} closeLabel="Close dashboard" onClose={()=>leave("dashboard")}/>
+    <div className="ui-dialog-body ui-list pc-operations-body">
       {view ? <>
         <ListRow icon={<Users size={16}/>} title={"Viewing as " + view.email} subtitle="Role preview · Read-only"
-          trailing={<Button label="Exit view" onClick={()=>setView(undefined)}/>}/>
+          trailing={<Button label="Exit view" icon={<LogOut size={16}/>} autoFocus onClick={exitPreview}/>}/>
         <StaffView account={account} role={view.role} readOnly/>
       </> : !owner ? <StaffView account={account} role={role}/> : <>
-        <Tabs className="pc-owner-tabs-grid" label="Dashboard sections" items={[...ownerTabs]} value={tab} onChange={id=>{setNotice("");setTab(id);}}/>
+        <Tabs className="pc-owner-tabs-grid" label="Dashboard sections" idPrefix={tabId}
+          items={[...ownerTabs]} value={tab} onChange={selectSection}/>
+        {tab!=="studio" && <div className="ui-list" id={tabId+"-panel-"+tab} role="tabpanel"
+          aria-labelledby={tabId+"-tab-"+tab} aria-busy={pending&&!ready}>
+        {pending&&!ready ? <OperationsLoading label={"Loading "+ownerTabs.find(item=>item.id===tab)?.label.toLowerCase()+"…"}/>
+          : sectionError ? <><p role="alert">{sectionError}</p>
+            <Button icon={<RefreshCw size={16}/>} label="Retry section" onClick={()=>reload(value=>value+1)}/>
+          </> : <>
         {tab==="overview" && <>
           <ListRow icon={<Gamepad2 size={16}/>} title="Windows pilot" subtitle="Download availability is shown under More → Downloads."/>
-          <ListRow icon={<ClipboardList size={16}/>} title="Developer applications" onClick={()=>setTab("applications")}/>
-          <ListRow icon={<Activity size={16}/>} title="Support reports" onClick={()=>setTab("activity")}/>
+          <ListRow icon={<ClipboardList size={16}/>} title="Developer applications" onClick={()=>selectSection("applications")}/>
+          <ListRow icon={<Activity size={16}/>} title="Support reports" onClick={()=>selectSection("activity")}/>
         </>}
-        {tab==="studio" && <StudioWorkspace account={account} openPix={()=>{close();window.dispatchEvent(new Event("pixel-open-pix"));}}/>}
         {tab==="players" && <AccountControls issuer={account} canGiveFunds={canGiveFunds} embedded/>}
         {tab==="activity" && (audit.length ? audit.map((row,index)=><ListRow key={row.created_at+"-"+index} icon={<Activity size={16}/>}
           title={row.kind} subtitle={new Date(row.created_at).toLocaleString()+" · "+row.detail}/>) : <p>No activity yet.</p>)}
@@ -113,8 +190,8 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
           {invite && <Field label="Single-use invite link · 24 hours"><input readOnly value={invite}/></Field>}
           {team.map(row=><ListRow key={row.id} icon={<Users size={16}/>} title={row.email}
             subtitle={roleName[row.role]+(row.active?"":" · Revoked")} trailing={!!row.active && <>
-              <Button label="View as" onClick={()=>setView(row)}/>
-              <Button label="Revoke" disabled={busy} onClick={()=>void action("revoke",{recipientId:row.id})}/>
+              <Button label="View as" icon={<Users size={16}/>} onClick={event=>{previewTrigger.current=event.currentTarget;setView(row);}}/>
+              <Button label="Revoke" icon={<ShieldOff size={16}/>} disabled={busy} onClick={()=>void action("revoke",{recipientId:row.id})}/>
             </>}/>)}
         </>}
         {tab==="applications" && (applications.length ? applications.map(row=><form key={row.user_id} className="player-auth"
@@ -135,18 +212,25 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
             scope:f.get("scope"),affiliate:Math.round(Number(f.get("affiliate"))*100),total:Math.round(Number(f.get("total"))*100),
             capCents:f.get("cap")===""?null:Math.round(Number(f.get("cap"))*100),effectiveAt:f.get("date")?Date.parse(String(f.get("date"))):Date.now(),
           }))}>
-            <Field label="Applies to"><select name="scope">{roleOptions}{referrals.map(r=><option key={r.user_id} value={r.user_id}>{r.email}</option>)}</select></Field>
+            <Field label="Applies to"><select name="scope">{roleOptions}{team.filter(member=>member.active).map(member=><option key={member.id} value={member.id}>{member.email}</option>)}</select></Field>
             <Field label="Affiliate share (%)"><input name="affiliate" type="number" min="0" max="100" step=".01" required/></Field>
             <Field label="Total share (%)"><input name="total" type="number" min="0" max="100" step=".01" required/></Field>
             <Field label="Monthly cap (USD)"><input name="cap" type="number" min="0" step=".01"/></Field>
             <Field label="Effective date"><input name="date" type="date"/></Field>
             <Button label="Save rule" type="submit" disabled={busy} icon={<Link size={16}/>}/>
           </form>
-          {rules.map(row=><ListRow key={row.id} title={referrals.find(x=>x.user_id===row.scope)?.email ?? row.scope}
+          {rules.map(row=><ListRow key={row.id} title={team.find(member=>member.id===row.scope)?.email ?? roleName[row.scope as StaffRole] ?? row.scope}
             icon={<Link size={16}/>} subtitle={row.affiliate_basis_points/100+"% affiliate · "+row.total_basis_points/100+"% total · "+new Date(row.effective_at).toLocaleDateString()}/>)}
         </>}
+        </>}
+        </div>}
       </>}
-      {notice && <p role="status">{notice}</p>}
+        {studioOpened && <div id={tabId+"-panel-studio"} role="tabpanel" aria-labelledby={tabId+"-tab-studio"} hidden={tab!=="studio" || !!view}>
+          <StudioWorkspace account={account} onDirtyChange={setStudioDirty} openPix={()=>leave("pix")}/>
+        </div>}
+      {notice && <p role="alert">{notice}</p>}
+      {exitMode && <ConfirmDialog title="Discard Studio edits?" message="Your unsaved edits will be discarded."
+        confirmLabel="Discard edits" onConfirm={()=>leave(exitMode)} onCancel={()=>setExitMode(undefined)}/>}
     </div>
   </GameDialog>;
 }
@@ -154,7 +238,11 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
 export function GameOperationsEntry({account,canGiveFunds=false,ownerKnown=false}: {account:string;canGiveFunds?:boolean;ownerKnown?:boolean}) {
   const [role,setRole]=useState<StaffRole|null>(ownerKnown?"owner":null);
   const [open,setOpen]=useState(false), [message,setMessage]=useState(""),[busy,setBusy]=useState(false);
-  const [entry,setEntry]=useState<string|null>(()=>new URL(location.href).searchParams.get("game-operations"));
+  const processing=useRef(false);
+  const [entry,setEntry]=useState<string|null>(()=>{
+    const route=new URL(location.href).searchParams.get("game-operations");
+    return route==="report" || route==="apply" ? route : null;
+  });
   const invite=new URL(location.href).searchParams.get("staff-invite");
   useEffect(()=>{
     if(ownerKnown){setRole("owner");return;}
@@ -163,19 +251,22 @@ export function GameOperationsEntry({account,canGiveFunds=false,ownerKnown=false
     return ()=>{active=false;};
   },[account,ownerKnown]);
   async function process<T>(route:string, payload:object, done:(reply:T)=>void) {
+    if(processing.current) return;
+    processing.current=true;
     setBusy(true);setMessage("");
-    try{done(await operations<T>(route,account,payload));}catch(e){setMessage(err(e));}finally{setBusy(false);}
+    try{done(await operations<T>(route,account,payload));}catch(e){setMessage(err(e));}
+    finally{processing.current=false;setBusy(false);}
   }
   return <>
     {role && <Button label={role==="owner"?"Owner Dashboard":"Staff workspace"} icon={<Wrench size={16}/>} onClick={()=>setOpen(true)}/>}
-    {open && role && <OwnerDashboard account={account} role={role} canGiveFunds={canGiveFunds} close={()=>setOpen(false)}/>}
+    {open && role && <OwnerDashboard key={account+"-"+role} account={account} role={role} canGiveFunds={canGiveFunds} close={()=>setOpen(false)}/>}
     {invite && <Button label="Accept staff invite" icon={<Link size={16}/>} disabled={busy} onClick={()=>void process<{role:StaffRole}>("accept",{token:invite},x=>{
       const url=new URL(location.href);url.searchParams.delete("staff-invite");history.replaceState(history.state,"",url);
       setRole(x.role);setOpen(true);
     })}/>}
     <div className="player-buttons">
-      <Button label="Report issue" icon={<Activity size={16}/>} onClick={()=>setEntry("report")}/>
-      <Button label="Developer application" icon={<Briefcase size={16}/>} onClick={()=>setEntry("apply")}/>
+      <Button label="Report issue" icon={<Activity size={16}/>} disabled={busy} onClick={()=>setEntry("report")}/>
+      <Button label="Developer application" icon={<Briefcase size={16}/>} disabled={busy} onClick={()=>setEntry("apply")}/>
     </div>
     {entry && <form className="player-auth" onSubmit={e=>{
       e.preventDefault();
@@ -185,10 +276,10 @@ export function GameOperationsEntry({account,canGiveFunds=false,ownerKnown=false
     }}>
       {entry==="apply"&&<Field label="Portfolio URL"><input name="portfolio" type="url" required maxLength={500}/></Field>}
       <Field label={entry==="report"?"What happened?":"Tell us about your game development work"}>
-        <textarea name="details" required maxLength={2000}/>
+        <textarea name="details" required minLength={entry==="report"?10:20} maxLength={2000}/>
       </Field>
       <Button label={entry==="report"?"Send report":"Submit application"} type="submit" variant="primary" disabled={busy}/>
-      <Button label="Cancel" onClick={()=>setEntry(null)}/>
+      <Button label="Cancel" disabled={busy} onClick={()=>setEntry(null)}/>
     </form>}
     {message && <p role="status">{message}</p>}
   </>;

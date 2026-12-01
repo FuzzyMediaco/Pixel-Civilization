@@ -121,7 +121,8 @@ export function SculptBar({
           {toolBtn(lastWater, "Water", <ChevronUp className="ui-sb-more" size={10} aria-hidden="true" />,
             () => setDrawer(drawer === "water" ? null : "water"), current?.group === "water" || drawer === "water")}
         </div>
-        <div className="ui-sb-row">
+        <div className="ui-sb-row ui-sculpt-controls">
+          <div className="ui-sculpt-brush">
           <span className="ui-sb-seg" role="group" aria-label="Brush size">
             {BRUSH_SIZES.map((s) => (
               <button key={s.id} type="button" className={brush.size === s.id ? "is-on" : ""} aria-pressed={brush.size === s.id}
@@ -139,7 +140,8 @@ export function SculptBar({
             title={["Soft", "Medium", "Strong"][brush.strength - 1]} onClick={() => onBrush({ strength: ((brush.strength % 3) + 1) as 1 | 2 | 3 })}>
             {[1, 2, 3].map((n) => <i key={n} className={n <= brush.strength ? "is-on" : ""} />)}
           </button>
-          <span className="ui-sb-grow" />
+          </div>
+          <div className="ui-sculpt-actions">
           {perTile > 0 && (
             <span className={"ui-sb-cost" + (runningCost > 0 ? " is-live" : "")} title={"Sculpting costs $" + perTile + " per tile"} aria-live="polite">
               {runningCost > 0 ? "$" + runningCost.toLocaleString() : "$" + perTile + "/tile"}
@@ -149,6 +151,7 @@ export function SculptBar({
           <button type="button" className="ui-sb-icon" aria-label="Redo" disabled={!canRedo} onClick={onRedo}><Redo2 size={16} /></button>
           {onAdvanced && <button type="button" className="ui-sb-icon" aria-label="Advanced tools" onClick={onAdvanced}><Ellipsis size={16} /></button>}
           <button type="button" className="ui-sb-icon is-primary" aria-label="Done sculpting" onClick={onDone}><Check size={18} /></button>
+          </div>
         </div>
       </div>
     </>

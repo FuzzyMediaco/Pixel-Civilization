@@ -1,0 +1,144 @@
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/ui/pixelify-sans-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+.game-dialog.pc-owner-dashboard {
+  --ui-font: "Pixelify Sans", "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --pc-operations-corner: 4px;
+  --pc-operations-edge: url("../assets/operations-grass.png");
+  width: min(920px, calc(100vw - 24px));
+  font: 400 var(--ui-t-md)/1.4 var(--ui-font);
+  color: var(--ui-ink);
+  background: var(--ui-paper);
+}
+.pc-owner-dashboard.is-earth { --pc-operations-edge: url("../assets/operations-dirt.png"); }
+.pc-owner-dashboard.is-water { --pc-operations-edge: url("../assets/operations-water.png"); }
+.pc-owner-dashboard :is(button, input, textarea, select) { font-family: var(--ui-font); }
+.pc-owner-dashboard .ui-dialog-head {
+  position: relative;
+  border-bottom: 0;
+  background: linear-gradient(to bottom, var(--ui-leaf), var(--ui-paper));
+}
+.pc-owner-dashboard .ui-dialog-head::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -16px;
+  height: 24px;
+  background: var(--pc-operations-edge) left top / 156px 24px repeat-x;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.pc-owner-dashboard .ui-dialog-icon {
+  background: transparent;
+  width: var(--ui-tap-lg);
+  height: var(--ui-tap-lg);
+}
+.pc-operations-house {
+  display: block;
+  width: var(--ui-tap-lg);
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.pc-owner-dashboard .pc-operations-body { padding-top: 24px; }
+.pc-owner-dashboard .pc-owner-tabs-grid {
+  display: grid;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+}
+.pc-owner-dashboard .pc-owner-tabs-grid > button {
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: var(--ui-t-sm);
+}
+.pc-owner-dashboard [role="tabpanel"] { min-width: 0; }
+.pc-owner-dashboard [role="tabpanel"][hidden] { display: none; }
+.pc-owner-dashboard :is(.ui-row-body, .ui-row, .ui-field, p, a) { overflow-wrap: anywhere; }
+.pc-owner-dashboard :is(.ui-btn, .ui-row, .ui-tabs, .ui-tabs button, .ui-iconbtn) { border-radius: var(--pc-operations-corner); }
+.pc-owner-dashboard .ui-tabs button { min-height: var(--ui-tap); }
+.pc-owner-dashboard .ui-dialog-titles p { font-size: var(--ui-t-sm); }
+.pc-owner-dashboard button { position: relative; }
+.pc-owner-dashboard button:enabled:active {
+  box-shadow: inset 0 2px color-mix(in srgb, var(--ui-ink) 25%, transparent);
+}
+.pc-owner-dashboard .pc-operations-ripple {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.pc-owner-dashboard .pc-operations-ripple,
+.pc-owner-dashboard .pc-operations-ripple::before {
+  animation: pc-ripple-fade 200ms ease-out both;
+}
+.pc-owner-dashboard .pc-operations-ripple::before {
+  content: "";
+  position: absolute;
+  top: var(--pc-press-y);
+  left: var(--pc-press-x);
+  width: 3px;
+  height: 3px;
+  color: currentColor;
+  background: currentColor;
+  box-shadow: 0 -6px, 0 6px, -6px 0, 6px 0, -3px -3px, -3px 3px, 3px -3px, 3px 3px;
+  animation: pc-ripple-spread 200ms steps(5, end) both;
+}
+@keyframes pc-ripple-spread {
+  from { transform: translate(-50%, -50%) scale(1); }
+  to { transform: translate(-50%, -50%) scale(8); }
+}
+@keyframes pc-ripple-fade { from { opacity: .33; } to { opacity: 0; } }
+
+.pc-operations-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap);
+  min-height: 64px;
+  padding: var(--ui-gap);
+  color: var(--ui-ink);
+}
+.pc-operations-progress {
+  display: inline-flex;
+  margin-inline-start: auto;
+  gap: 4px;
+}
+.pc-operations-progress i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: var(--ui-green);
+  animation: pc-progress-step 1.2s steps(2,end) 4;
+}
+.pc-operations-progress i:nth-child(2) { animation-delay: 150ms; }
+.pc-operations-progress i:nth-child(3) { animation-delay: 300ms; }
+@keyframes pc-progress-step { 50% { opacity: .35; } }
+.pc-owner-dashboard .pc-studio-preview button { flex-direction: column; min-width: 0; padding-inline: 2px; }
+.pc-owner-dashboard .pc-studio-preview button span { max-width: 100%; overflow-wrap: anywhere; }
+.pc-owner-dashboard .pc-studio-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); gap: var(--ui-gap); align-items: end; }
+.pc-owner-dashboard .pc-studio-coordinates { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.pc-owner-dashboard .pc-studio-coordinates button { grid-column: 1/-1; justify-self: start; }
+.pc-owner-dashboard .pc-studio-controls .ui-field { display: grid; min-width: 0; }
+.pc-owner-dashboard .pc-studio-controls input, .pc-owner-dashboard .pc-studio-controls select { width: 100%; min-width: 0; }
+.pc-owner-dashboard .pc-studio-editor { max-width: 560px; justify-self: center; width: 100%; }
+.pc-owner-dashboard .pc-support-map { display: block; max-width: 540px; margin-inline: auto; }
+.pc-owner-dashboard .pc-studio-editor canvas { background: var(--ui-leaf); cursor: crosshair; }
+.pc-owner-dashboard .pc-studio-undo { display: flex; flex-wrap: wrap; gap: var(--ui-gap); align-items: end; }
+.pc-owner-dashboard .pc-studio-undo input[type=color] { width: var(--ui-tap-lg); min-height: var(--ui-tap); }
+.pc-owner-dashboard .ui-row-trail { gap: var(--ui-gap); flex-wrap: wrap; }
+@media (max-width: 740px) {
+  .pc-owner-dashboard .pc-owner-tabs-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .pc-owner-dashboard .pc-owner-tabs-grid > button { flex-direction: column; font-size: var(--ui-t-sm); }
+}
+@media (max-width: 560px) {
+  .game-dialog.pc-owner-dashboard { width: 100%; }
+  .pc-owner-dashboard .ui-row:has(.ui-row-trail) { display: grid; grid-template-columns: auto minmax(0,1fr); }
+  .pc-owner-dashboard .ui-row-trail { grid-column: 2; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-operations-progress i { animation: none; }
+  .pc-owner-dashboard .pc-operations-ripple { display: none; }
+}
