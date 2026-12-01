@@ -1,3 +1,4 @@
+import { faithServices } from "../game/faith";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronDown, ChevronUp, Cloud, CloudLightning, CloudRain, Compass,
@@ -112,6 +113,7 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
   const wave = state.activeAttack;
   const sky = weatherPresets.find(p => p.id === state.weather) ?? weatherPresets[0];
   const SkyIcon = sky.icon;
+  const clearLift = state.weatherLocked ? 0 : Math.round(faithServices(state).clearWeatherBonus*100);
   const roster = [
     ["Soldiers", m.soldiersCount], ["Tanks", m.tanksCount], ["Naval", m.navalBoatsCount],
     ["Police", m.copsCount], ["SWAT", m.swatCount], ["Total", m.totalDefenders],
@@ -134,6 +136,7 @@ export function ViewEnvPanel(props: ViewEnvPanelProps) {
               icon={<Icon size={16} aria-hidden="true" />} variant={state.weather === id ? "primary" : "secondary"}
               aria-pressed={state.weather === id} onClick={() => props.onSetWeather(id)} />)}
           </div> : <p>Weather changes automatically.</p>}
+          {clearLift > 0 && <p>Faith services add {clearLift} percentage points to clear skies.</p>}
         </section>
         <section className="ui-panel-card">
           <div className="ui-studio-heading">

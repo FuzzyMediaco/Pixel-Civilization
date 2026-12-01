@@ -4,7 +4,7 @@ import { ELEMENT_BY_ID, ELEMENTS, STAGES, type GameMode } from "../src/game/cata
 import { advanceProgression, economyOf, migrateProgression, setEconomicControl } from "../src/game/cityEconomy";
 import { payEarnedGrants } from "../src/game/cityGrants";
 import { CITY_MILESTONE, legacyPopulationThreshold, populationThreshold, stageForLegacyTier, stageForPopulation } from "../src/game/progression";
-import { STAGE_CATALOG } from "../src/game/stageCatalog";
+import { ORIGINAL_UNLOCKS, STAGE_CATALOG } from "../src/game/stageCatalog";
 import { buildingLockReason, createInitialGameState, recomputeConnectivityAndMetrics } from "../src/game/simulation";
 import { toolStageAccess } from "../src/game/terrain";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
@@ -15,11 +15,16 @@ test("100 stages contain every catalog item once, retain the ten starters, and u
   const groups = STAGE_CATALOG.map(([, ids]) => ids);
   assert.deepEqual(groups[0], ["house", "businesses", "roads", "solar_panels", "grocery_store", "school", "water_treatment_plant", "landfill", "park", "shops"]);
   // Aqueduct access moved to its existing Works tier without changing any other unlock.
-  assert.equal(groups[26].length, 5);
+  assert.equal(ORIGINAL_UNLOCKS[26].length, 5);
   assert.ok(groups[26].includes("aqueduct"));
-  assert.equal(groups[75].length, 2);
-  assert.ok(groups.slice(1).every(ids => ids.length >= 2 && ids.length <= 5));
-  assert.equal(new Set(groups.flat()).size, 409);
+  assert.equal(ORIGINAL_UNLOCKS[75].length, 2);
+  assert.ok(groups.slice(1).every(ids => ids.length >= 2 && ids.length <= 6));
+  for (let index = 0; index < 100; index++) {
+    assert.deepEqual(groups[index].slice(0, ORIGINAL_UNLOCKS[index].length), ORIGINAL_UNLOCKS[index]);
+  }
+  assert.equal(new Set(groups.flat()).size, 551);
+  assert.ok(groups[1].includes("earth_berm_house") && groups[1].includes("potato_ridge_farm"));
+  assert.ok(groups[33].includes("ferry_landings") && groups[33].includes("venetian_waterbus"));
   assert.deepEqual(new Set(groups.flat()), new Set(ELEMENTS.map(def => def.id)));
   for (const mode of modes) {
     let last = -1;

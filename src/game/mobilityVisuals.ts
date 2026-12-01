@@ -255,17 +255,17 @@ export class MobilityVisuals {
           const red=l.blocked||l.rail?.waitingSince!==undefined;
           const signal=this.draw(l.id+"-signal","rolling:signal-"+(red?"red":"green"),l.depot,xx+1.16,y+.02,zz,0,dt);signal.userData.serviceId=l.id;
         }
-      } else {
+      } else if (!l.vesselId) {
         const mesh = this.draw(l.id, l.compactFerry ? "gondola" : l.mode, l.depot, xx, y + 0.12, zz, l.heading, dt);
         mesh.userData.serviceId = l.id;
         // The bus and taxi models have axles six and four 0.13 m voxels from the centre.
         if (!water) this.seatOnRoad(mesh, .12, (l.mode === "bus" ? 6 : 4) * .13);
       }
-      if (water && l.path.length > 1 && l.dwell <= 0 && !l.blocked && !/waiting|following/i.test(l.status)) {
+      if (water && !l.vesselId && l.path.length > 1 && l.dwell <= 0 && !l.blocked && !/waiting|following/i.test(l.status)) {
         this.trail(l.id, l.depot, xx, zz, y, l.heading, l.mode === "gondola" ? 1 : 1.85, false, dt, clock).userData.serviceId = l.id;
       }
       if (l.at && l.dwell > 0 && l.mode !== "freight" && l.rail?.service!=="freight") {
-        const stop = s.elements.find((e) => e.id === l.at);
+        const stop = nav?.stop(l.at) ?? s.elements.find((e) => e.id === l.at);
         if (!stop) continue;
         const cx = (stop.gx + stop.spanX * 0.5) * TILE_SIZE,
           cz = (stop.gz + stop.spanZ * 0.5) * TILE_SIZE;

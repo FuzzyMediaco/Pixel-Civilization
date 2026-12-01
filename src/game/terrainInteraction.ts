@@ -76,6 +76,12 @@ export const TERRAIN_INTERACTION_PROFILES: Record<string, TerrainInteractionProf
     blendVoxels: 6,
     previewNote: "Raises stepped alpine ridges & snow-capped crests",
   },
+  mount_sinai: {
+    kind: "mountain",
+    sculptsTerrain: true,
+    blendVoxels: 4,
+    previewNote: "Shapes the mountain and its summit approach",
+  },
   canyons: {
     kind: "canyon",
     sculptsTerrain: true,

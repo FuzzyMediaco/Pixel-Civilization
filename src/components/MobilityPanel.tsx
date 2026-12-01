@@ -1,6 +1,8 @@
+import { ferryRoute, ferrySeats, passengerPorts, usableFerryPorts } from "../game/ferryFleet";
+import { Button } from "./ui";
 import { trainFor } from "../game/railOperations";
 import { GRID_MIN, GRID_MAX } from "../game/mapBounds";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ELEMENT_BY_ID } from "../game/catalog";
 import type { GameState, PlacedElement } from "../game/simulation";
 import {
@@ -18,7 +20,7 @@ import {
   type TravelMode,
 } from "../game/mobility";
 import type { SharedCommand } from "../game/sharedIsland";
-import { vesselHull, vesselIds } from "../game/travelNetwork";
+import { getTravelNetwork, vesselHull, vesselIds } from "../game/travelNetwork";
 
 export type ChangeCity = (fn: (s: GameState) => void) => void;
 export type SharedTransportEdit = (command: Extract<SharedCommand, {kind: "transit" | "rail-edit" | "vessel"}>) => boolean;
@@ -52,10 +54,11 @@ export function MobilityPanel({
   onRailOps,
   focusLine,
 }: TransportProps) {
-  const [mode, setMode] = useState<TravelMode>(section === "rail" ? "rail" : "bus"),
+  const [mode, setMode] = useState<TravelMode>(section === "rail" ? "rail" : section === "harbor" ? "ferry" : "bus"),
     [depot, setDepot] = useState(""),
     [stops, setStops] = useState<string[]>([]),
     [message, setMessage] = useState("");
+  const [plannedBoat, setPlannedBoat]=useState("");
   const [editing, setEditing] = useState(""),
     [showBuilder, setShowBuilder] = useState(false);
   const editorRef = useRef<HTMLFieldSetElement>(null);
@@ -77,6 +80,19 @@ export function MobilityPanel({
   }, [selected?.id]);
   const ship = fleet.find((e) => e.id === shipId) ?? fleet[0],
     voyage = ship && state.mobility?.voyages[ship.id];
+  const ferry = mode==="ferry";
+  const ports=usableFerryPorts(state);
+  const passengerFleet=fleet.filter(boat=>ferrySeats(boat)>0);
+  const chosenBoat=passengerFleet.find(boat=>boat.id===plannedBoat)??passengerFleet[0];
+  const selectedStops=stops.filter(id=>id!==chosen);
+  const canPreview=showBuilder&&ferry&&chosenBoat&&chosen&&selectedStops.length>0;
+  const nav = canPreview ? getTravelNetwork(state) : undefined;
+  const previewKey=selectedStops.join("|");
+  const ferryPreview=useMemo(()=>{
+    if(!nav||!chosenBoat||!chosen) return;
+    const route=[chosen,...selectedStops].map(id=>nav.byId.get(id)).filter((x): x is PlacedElement=>Boolean(x));
+    return ferryRoute(nav,chosenBoat,route,state.mobility?.voyages[chosenBoat.id],true);
+  },[nav,chosenBoat?.id,chosen,previewKey]);
   const follow = (id: string) => {
     const next = following === id ? "" : id;
     onFollow(next || undefined);
@@ -91,14 +107,16 @@ export function MobilityPanel({
     );
   };
   const create = () => {
-    if (!editing && sharedEdit?.({ kind: "transit", mode, depot: chosen, stops })) {
+    if (ferry && !ferryPreview) return;
+    if ((!editing || ferry) && sharedEdit?.({ kind: "transit", mode, depot: chosen, stops,
+      ...(ferry ? {vesselId:chosenBoat!.id, line:editing||undefined} : {}) })) {
       setShowBuilder(false);
       return;
     }
     mutate((s) => {
       try {
-        const id = addLine(s, mode, chosen, stops);
-        if (editing) {
+        const id = addLine(s, mode, chosen, stops, undefined, ferry?chosenBoat?.id:undefined, ferry?editing||undefined:undefined);
+        if (editing && !ferry) {
           const prior = s.mobility!.lines.find((l) => l.id === editing),
             replacement = s.mobility!.lines.find((l) => l.id === id)!;
           if (prior) {
@@ -131,14 +149,35 @@ export function MobilityPanel({
       }
     });
   };
-  const dispatch = (id: string, action: "sail" | "recall" | "moor", destination?: Point) => {
+  const dispatch = (id: string, action: "sail" | "recall" | "moor" | "auto", destination?: Point) => {
     if (!sharedEdit?.({ kind: "vessel", id, action, destination })) mutate(state => dispatchVessel(state, id, action, destination));
   };
-  const lines = (state.mobility?.lines ?? []).filter(line => section === "lines" || line.mode === "rail");
+  const lines = (state.mobility?.lines ?? []).filter(line => section==="lines" || (section==="rail"?line.mode==="rail":
+    line.mode==="ferry"||line.mode==="gondola"||line.mode==="freight"));
+  const active=lines.filter(line=>line.enabled&&!line.blocked);
+  const hasPorts=ports.length>=2;
+  const crew=fleet.some(boat=>ferrySeats(boat)>0 && !state.mobility?.voyages[boat.id]?.privateService);
+  const harborState=active.length?"Passenger and harbor services":!hasPorts?"Waiting for a second landing":
+    !crew?"Ready for a passenger boat":"Waiting for a navigable route or available berth";
+
   return (
     <div className="ui-transit-content ui-city-section">
-      {section !== "harbor" && <>
-      <section className="ui-panel-card">
+      {section==="harbor" && <section className="ui-panel-card">
+        <div className="ui-card-head ui-transit-heading">
+          <strong>Ferry service</strong>
+          <Button small variant="primary" label={showBuilder?"Close ferry plan":"Plan ferry"} onClick={()=>{
+            setEditing("");setMode("ferry");setShowBuilder(!showBuilder);setStops([]);setMessage("");
+            if(selected&&passengerPorts.has(selected.defId))setDepot(selected.id);
+          }} />
+        </div>
+        <p className="ui-card-meta">{harborState} · {ports.length} landings · {passengerFleet.length} ferry-capable boats</p>
+        <dl className="ui-transit-stats">
+          <div><dt>Ferry seats</dt><dd>{active.reduce((n,line)=>n+ferrySeats(fleet.find(boat=>boat.id===line.vesselId)),0)}</dd></div>
+          <div><dt>Fare income</dt><dd>${Math.round(lines.reduce((n,line)=>n+(line.fareRevenue??0),0)).toLocaleString()}</dd></div>
+          <div><dt>Operating cost</dt><dd>${Math.round(lines.reduce((n,line)=>n+(line.operatingCost??0),0)).toLocaleString()}</dd></div>
+        </dl>
+      </section>}
+      {section !== "harbor" && <section className="ui-panel-card">
         <div className="ui-card-head ui-transit-heading">
           <strong>{section === "rail" ? "Rail services" : "Public transit"}</strong>
           <button
@@ -164,11 +203,11 @@ export function MobilityPanel({
         <p className="ui-card-meta">{readout.pressure || state.mobility?.lines.length
           ? `Demand ${readout.pressure} · ${readout.reliability}% reliable · ${readout.wait.toFixed(1)}s average wait · ${readout.freight} freight delivered`
           : "Transit demand appears once residents have places to go."}</p>
-      </section>
+      </section>}
       {showBuilder && (
         <fieldset id="transit-line-editor" className="ui-transit-fields" ref={editorRef}>
           <legend>{editing ? "Edit service" : "New service"}</legend>
-          {section !== "rail" && <label>
+          {section === "lines" && <label>
             Service
             <select
               aria-label="Service"
@@ -203,13 +242,22 @@ export function MobilityPanel({
               ))}
             </select>
           </label>
+          {ferry && <label>Passenger boat
+            <select value={chosenBoat?.id??""} onChange={e=>setPlannedBoat(e.target.value)}>
+              {!passengerFleet.length && <option value="">Place a ferry-capable boat</option>}
+              {passengerFleet.map(boat=><option key={boat.id} value={boat.id}>{placeName(boat)} · {ferrySeats(boat)} seats</option>)}
+            </select>
+          </label>}
+          {canPreview && <p className="ui-card-meta">{ferryPreview
+            ? `${ferryPreview.calls.length} landings · ${ferrySeats(chosenBoat)} seats · about ${Math.round(ferryPreview.minutes*60)}s round trip`
+            : "This boat cannot complete the route. Check depth, width, crossing clearance, and turning room."}</p>}
           <p className="ui-card-meta">{!chosen
             ? "Place a compatible depot or landing for this service."
             : available.length < 2
-              ? "Place at least two compatible stops and connect them to the depot."
+              ? "Place two reachable landings to start ferry service."
               : `Select stops in travel order · ${stops.length} selected`}</p>
           <div className="ui-transit-stops">
-            {available.map((e) => (
+            {available.filter(e=>!ferry||e.id!==chosen).map((e) => (
               <button
                 key={e.id}
                 aria-pressed={stops.includes(e.id)}
@@ -226,20 +274,20 @@ export function MobilityPanel({
             <button disabled={!chosen} onClick={suggest}>
               Suggest reachable stops
             </button>
-            <button className="ui-transit-primary" disabled={!chosen || stops.length < 2} onClick={create}>
+            <button className="ui-transit-primary" disabled={!chosen || (ferry ? !ferryPreview : stops.length < 2)} onClick={create}>
               {editing ? "Apply route" : "Start service"}
             </button>
           </div>
         </fieldset>
       )}
       {message && <p className="ui-panel-card ui-card-copy" role="status">{message}</p>}
-      {!lines.length && !showBuilder && <p className="ui-panel-card ui-card-copy">{section === "rail"
+      {section!=="harbor" && !lines.length && !showBuilder && <p className="ui-panel-card ui-card-copy">{section === "rail"
         ? "Connect the back of a depot and two stops with track, then plan a train."
         : "Plan a line to connect a depot or landing to two stops."}</p>}
       {lines.map((l) => (
         <details className="ui-fold" key={l.id} id={"service-" + l.id} open={focusLine === l.id || undefined}>
           <summary>
-            <span>{l.mode === "rail" ? (l.rail?.name ?? "Rail line") + " · Train" : modeNames[l.mode]} {l.id.replace("line-", "#")}</span>
+            <span>{l.shore?"Riverbank service":l.mode==="rail"?(l.rail?.name??"Rail line")+" · Train":modeNames[l.mode]}{l.automatic?" · Auto":""}</span>
             <small>{l.enabled ? l.status : "Paused"}</small>
           </summary>
           <div className="ui-fold-body ui-transit-fields">
@@ -252,7 +300,7 @@ export function MobilityPanel({
               return (
                 <li key={id}>
                   <button disabled={!e} onClick={() => onFocus(id)}>
-                    {e ? placeName(e) : "Stop removed"}
+                    {e ? placeName(e) : id.startsWith("bank:") ? "Natural boarding bank" : "Stop removed"}
                   </button>
                 </li>
               );
@@ -317,8 +365,8 @@ export function MobilityPanel({
             </label>
           )}
           <div className="ui-transit-actions">
-            <button disabled={!l.enabled} onClick={() => follow(l.id)}>
-              {following === l.id ? "Stop following" : "Follow vehicle"}
+            <button disabled={!l.enabled} onClick={() => follow(l.vesselId??l.id)}>
+              {following === (l.vesselId??l.id) ? "Stop following" : "Follow vehicle"}
             </button>
             <button
               onClick={() =>
@@ -330,7 +378,7 @@ export function MobilityPanel({
             >
               {l.enabled ? "Pause service" : "Resume service"}
             </button>
-            <button
+            {!l.vesselId && <button
               onClick={() =>
                 mutate((s) => {
                   try {
@@ -353,8 +401,8 @@ export function MobilityPanel({
               }
             >
               Add vehicle from depot
-            </button>
-            <button
+            </button>}
+            {!l.shore && <button
               onClick={() => {
                 if (l.mode === "rail") {
                   onRailOps(l.depot);
@@ -363,12 +411,13 @@ export function MobilityPanel({
                 setMode(l.mode);
                 setDepot(l.depot);
                 setStops([...l.stops]);
+                setPlannedBoat(l.vesselId??"");
                 setEditing(l.id);
                 setShowBuilder(true);
               }}
             >
               {l.mode === "rail" ? "Rail Operations" : "Edit route"}
-            </button>
+            </button>}
             {l.blocker && (
               <button onClick={() => onGrid(l.blocker![0], l.blocker![1], l.id)}>Show obstruction</button>
             )}
@@ -385,7 +434,6 @@ export function MobilityPanel({
           </div>
         </details>
       ))}
-      </>}
       {section === "harbor" && !fleet.length && <p className="ui-panel-card ui-card-copy">Place a vessel to manage it here.</p>}
       {section === "harbor" && !!fleet.length && (
         <fieldset className="ui-transit-fields">
@@ -403,7 +451,7 @@ export function MobilityPanel({
           {ship && (
             <>
               <p>
-                {voyage?.status ?? "At berth"} · Beam {vesselHull(ship).beam.toFixed(1)} m · Draft{" "}
+                {voyage?.status ?? "At berth"}{ferrySeats(ship)>0 ? ` · Ferry-capable · ${ferrySeats(ship)} seats` : ""} · Beam {vesselHull(ship).beam.toFixed(1)} m · Draft{" "}
                 {vesselHull(ship).draft.toFixed(1)} m · Headroom {vesselHull(ship).height.toFixed(1)} m
                 {vesselHull(ship).turningWidth &&
                   " · Turning basin " + vesselHull(ship).turningWidth!.toFixed(1) + " m"}
@@ -414,6 +462,7 @@ export function MobilityPanel({
                     {a === "sail" ? "Patrol" : a === "recall" ? "Return to berth" : "Hold position"}
                   </button>
                 ))}
+                {!!ferrySeats(ship) && <button onClick={()=>dispatch(ship.id,"auto")}>Auto ferry</button>}
                 <button onClick={() => follow(ship.id)}>
                   {following === ship.id ? "Stop following" : "Follow ship"}
                 </button>

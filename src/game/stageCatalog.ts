@@ -1,4 +1,5 @@
 import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
+import { ISLAND_EXPANSION } from "./islandExpansionCatalog";
 
 // The checked-in order is the build catalog ladder. Each row is one stage.
 const stages = [
@@ -110,4 +111,12 @@ for (const def of [...OUTDOOR_ELEMENTS].sort((a,b)=>a.stage-b.stage)) {
   const stage = STAGE_CATALOG.findIndex(([,unlocks],index)=>index+1>=def.stage && unlocks.length<5);
   if (stage<0) throw Error("No stage available for " + def.id);
   STAGE_CATALOG[stage][1].push(def.id);
+}
+
+// Add new catalog choices only after the original ladder, including its Nature additions.
+export const ORIGINAL_UNLOCKS = STAGE_CATALOG.map(([, unlocks]) => [...unlocks]);
+for (const def of ISLAND_EXPANSION) {
+  const row = STAGE_CATALOG[def.stage - 1];
+  if (def.stage <= 1 || !row || row[1].length >= 6) throw Error("Cannot schedule " + def.id + " at stage " + def.stage);
+  row[1].push(def.id);
 }

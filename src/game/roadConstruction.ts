@@ -1,3 +1,4 @@
+import { linearBuild } from "./greatWall";
 import { ELEMENT_BY_ID, styleCount, type CivElementDef } from "./catalog";
 import { transfer } from "./cityEconomy";
 import { withinMap } from "./mapBounds";
@@ -56,7 +57,7 @@ export function networkStrokeSite(id: string, piece: NetworkStrokePiece, variant
     connected: false, hasPoliceCover: false, hasFireCover: false, nuisancePenalty: 0,
     maintTimerSec: 0, disrepair: false, onFire: false, animProgress: 1, animKind: "place",
     ...(overWater && {overWater}), ...(roadAxis && {roadAxis}), ...(pedestrianDeck && {pedestrianDeck}),
-    ...(roadGrade && {roadGrade}),
+    ...(roadGrade && {roadGrade}), ...(def.id==="great_wall" && {wallSegment:true}),
   };
 }
 
@@ -135,10 +136,11 @@ function fitRoadStroke(state: GameState, pieces: NetworkStrokePiece[], occupancy
 /** Plan a catalog network stroke in draw order. Local placement failures leave gaps in the route. */
 export function planNetworkStroke(state: GameState, defId: string, samples: readonly GridPoint[], level: number, rotation: number,
   faceManually = false, {maxSpend = Infinity, elementLimit = Infinity, occupancy = buildOccupancyMap(state.elements)}: NetworkStrokeOptions = {}): NetworkStrokePlan {
-  const def = ELEMENT_BY_ID[defId];
+  const item = ELEMENT_BY_ID[defId];
+  const def = item?.id==="great_wall" ? {...item, isNetwork:true, cost:Math.ceil(item.cost/5)} : item;
   const drawn = routePoints(samples);
   const empty: NetworkStrokePlan = {valid:false, points:drawn ?? [], pieces:[], reused:[], skipped:[], cost:0, grades:{}, gradeCritical:false};
-  if (!def?.isNetwork) return {...empty, reason: "Choose a network element."};
+  if (!def || !linearBuild(def)) return {...empty, reason: "Choose a network element."};
   if (!drawn?.length) return {...empty, reason: "Draw a continuous route inside the island."};
   if (state.gameOver) return {...empty, reason: "This island has reached the end of its Survival run."};
 

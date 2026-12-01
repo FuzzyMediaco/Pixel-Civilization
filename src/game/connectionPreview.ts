@@ -1,3 +1,4 @@
+import { ISLAND_EXPANSION, newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { INVENTION_ELEMENTS } from "./inventionsCatalog";
 import { SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
 import { CHRISTMAS_ELEMENTS } from "./christmasCatalog";
@@ -99,6 +100,11 @@ for (const id of SKYLINE_GOVERNMENT_IDS) partners[id] = "park";
 for (const def of CHRISTMAS_ELEMENTS) partners[def.id] = "paths";
 for (const def of INVENTION_ELEMENTS) partners[def.id] = def.partner;
 for (const def of OUTDOOR_ELEMENTS) partners[def.id] = "paths";
+for (const def of ISLAND_EXPANSION) {
+  partners[def.id] = newVessels.has(def.id) ? "docks" : newHarborSites.has(def.id) ? "boats"
+    : def.category === "agriculture" ? "fields" : def.category === "faith" ? "graveyards"
+    : def.category === "landmarks" ? "walking_paths" : def.category === "maritime" ? "ferry_landings" : "roads";
+}
 
 function model(id:string,level:number,rotation:number): PlacedElement {
   const [w,h]=getStandardFootprintForLevel(ELEMENT_BY_ID[id],level);
@@ -113,7 +119,7 @@ export function findGuideElements(query: string, category: string) {
   const term = query.trim().toLowerCase().replaceAll("_", " ");
   return ELEMENTS.filter(def =>
     (!category || (category === "starter" ? def.isStarter : def.category === category)) &&
-    (def.name.toLowerCase().includes(term) || def.id.replaceAll("_"," ").includes(term)));
+    (def.name.toLowerCase().includes(term) || def.id.replaceAll("_"," ").includes(term) || def.searchAliases?.some(name => name.toLowerCase().includes(term))));
 }
 
 /** Continuation tiles belong to the selected network's style, including its markings and track bed. */

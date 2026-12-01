@@ -1,3 +1,5 @@
+import { buildWaterfrontAccess, type WaterfrontAccess } from "./waterfrontAccess";
+import { newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { switchAllows } from "./railOperations";
 import { railSpanAllows } from "./bridgeWorks";
 import { GRID_SIZE, cellIndex, cellFromIndex, withinMap } from "./mapBounds";
@@ -38,8 +40,15 @@ export const harborIds = new Set([
   "naval_base",
   "submarine_base",
 ]);
+for (const site of newHarborSites.values()) if (site.berths) harborIds.add(site.id);
+
 export function vesselHull(e: PlacedElement): Hull {
   const size = (e.level - 1) / 4;
+  const model = newVessels.get(e.defId);
+  if (model) return {
+    beam: model.beam * (1 + size * .16), draft: model.draft * (1 + size * .2),
+    height: model.height * (1 + size * .2), turningWidth: model.turningWidth * (1 + size * .14),
+  };
   switch (ELEMENT_BY_ID[e.defId]?.archetype) {
     case "aircraft_carrier":
       return { beam: 12 + size * 2, draft: 2.2 + size * 1.1, height: 3.8 + size * 2, turningWidth: 17 + size * 3 };
@@ -73,6 +82,13 @@ export class TravelNetwork {
   readonly occupancy;
   readonly byId;
   readonly water;
+  private shoreAccess?: WaterfrontAccess;
+  get waterfront() {
+    return this.shoreAccess ??= buildWaterfrontAccess(this.state, this);
+  }
+  stop(id: string) {
+    return this.byId.get(id) ?? (id.startsWith("bank:") ? this.waterfront.virtualStop(id) : undefined);
+  }
   private routeParents?: Int32Array;
   private routeVisits?: Uint32Array;
   private routeGeneration = 0;
@@ -124,6 +140,10 @@ export class TravelNetwork {
     return edges;
   }
   connectors(e: PlacedElement, mode: PathMode, hull?: Hull): Point[] {
+    if (e.id.startsWith("bank:")) {
+      const bank = this.waterfront.banks.get(e.id);
+      return bank && hull && this.water.canPass(...bank.water,hull) ? [bank.water] : [];
+    }
     if (mode === "walk")
       return this.access(e)
         .filter((p) => this.canUse(p.gx, p.gz, "walk"))
@@ -362,6 +382,7 @@ export class TravelNetwork {
     );
   }
   catchment(stop: PlacedElement): Set<string> {
+    if (stop.id.startsWith("bank:")) return this.waterfront.banks.get(stop.id)?.sites ?? new Set<string>();
     const cached = this.walking.get(stop.id);
     if (cached) return cached;
     const reached = new Set<string>([stop.id]),

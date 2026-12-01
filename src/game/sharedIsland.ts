@@ -1,3 +1,4 @@
+import { linearBuild } from "./greatWall";
 import { ELEMENT_BY_ID, STAGES, getElementFootprintLimit, getMaxElementLevel, styleCount } from "./catalog";
 import { rememberBuildingEdit } from "./constructionHistory";
 import { rememberCityEdit, undoIslandEdit, type IslandUndoScope } from "./islandHistory";
@@ -66,9 +67,9 @@ export type SharedCommand =
   | { kind: "live-sculpt"; tool: InfrastructureTool; dabs: SharedSculptDab[] }
   | SharedAqueductCommand
   | SharedFacilityCommand
-  | { kind: "transit"; mode: TravelMode; depot: string; stops: string[]; formation?: RailFormation }
+  | { kind: "transit"; mode: TravelMode; depot: string; stops: string[]; formation?: RailFormation; vesselId?: string; line?: string }
   | { kind: "rail-edit"; line: string; stops: string[]; formation: RailFormation }
-  | { kind: "vessel"; id: string; action: "sail" | "recall" | "moor"; destination?: [number, number] }
+  | { kind: "vessel"; id: string; action: "sail" | "recall" | "moor" | "auto"; destination?: [number, number] }
   | { kind: "speed"; value: number }
   | { kind: "era"; era: string }
   | { kind: "weather"; patch: SharedWeather }
@@ -192,7 +193,7 @@ function place(state: GameState, cmd: Extract<SharedCommand, { kind: "place" }>,
   const rotation = Number.isInteger(cmd.rotation) && cmd.rotation >= 0 && cmd.rotation <= 3 ? cmd.rotation : 0;
   const level = Number.isInteger(cmd.level) ? cmd.level : 1;
   const manual = cmd.faceManually === true;
-  if (def.isNetwork) {
+  if (linearBuild(def)) {
     if (cmd.maxSpend !== undefined && (!Number.isFinite(cmd.maxSpend) || cmd.maxSpend < 0)) throw Error("Invalid construction budget.");
     const route = applyNetworkStroke(state, def.id, sharedNetworkPoints(cmd), level, rotation, manual, cmd.variant, id,
       {maxSpend:cmd.maxSpend, elementLimit:MAX_SHARED_ELEMENTS});
@@ -589,15 +590,20 @@ function applyCommand(before: GameState, cmd: SharedCommand, id: () => string): 
   } else if (cmd.kind === "transit") {
     if (!Object.hasOwn(modeNames, cmd.mode) || typeof cmd.depot !== "string" || !Array.isArray(cmd.stops) ||
         cmd.stops.length > 24 || !cmd.stops.every(s => typeof s === "string")) throw Error("Choose a service and valid stops.");
+    if (cmd.vesselId !== undefined && (cmd.mode !== "ferry" || typeof cmd.vesselId !== "string")) throw Error("Choose a passenger boat.");
+    if (cmd.line !== undefined && (typeof cmd.line !== "string" || cmd.mode !== "ferry" ||
+        !state.mobility?.lines.some(line=>line.id===cmd.line&&line.mode==="ferry"))) throw Error("Choose a ferry service.");
     const formation = cmd.formation;
     if (formation) {
       if (cmd.mode !== "rail") throw Error("Choose a railway service for this formation.");
       validateSharedFormation(formation);
     }
-    const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24), formation);
+    const line = addLine(state, cmd.mode, cmd.depot, cmd.stops.length ? cmd.stops : autoStops(state, cmd.mode, cmd.depot).slice(0, 24), formation, cmd.vesselId, cmd.line);
     if (!line) throw Error("This service cannot be started.");
     recomputeConnectivityAndMetrics(state);
-    return { state, label: "Started " + modeNames[cmd.mode] + " service", undoable: false };
+    const label=(cmd.line?"Updated ":"Started ")+modeNames[cmd.mode]+" service";
+    const undoable=cmd.mode==="ferry"&&rememberCityEdit(before,state,label);
+    return { state, label, undoable, undoKind: undoable?"city":undefined };
   } else if (cmd.kind === "rail-edit") {
     if (typeof cmd.line !== "string" || !Array.isArray(cmd.stops) ||
       cmd.stops.length > 24 || !cmd.stops.every(stop => typeof stop === "string")) throw Error("Choose a railway line and valid stops.");
@@ -611,11 +617,13 @@ function applyCommand(before: GameState, cmd: SharedCommand, id: () => string): 
     return { state, label: "Updated railway service", undoable: false };
   } else if (cmd.kind === "vessel") {
     const boat = state.elements.find(el => el.id === cmd.id);
-    if (!boat || !vesselIds.has(boat.defId) || !["sail", "recall", "moor"].includes(cmd.action) ||
+    if (!boat || !vesselIds.has(boat.defId) || !["sail", "recall", "moor", "auto"].includes(cmd.action) ||
       (cmd.destination && (!Array.isArray(cmd.destination) || cmd.destination.length !== 2 ||
         !sitePoint({ gx: cmd.destination[0], gz: cmd.destination[1] })))) throw Error("Choose a vessel and a valid destination.");
     dispatchVessel(state, boat.id, cmd.action, cmd.destination);
-    return { state, label: cmd.action === "recall" ? "Recalled vessel" : cmd.action === "moor" ? "Moored vessel" : "Dispatched vessel", undoable: false };
+    const label=cmd.action==="auto"?"Released boat for ferry service":cmd.action==="recall"?"Recalled vessel":cmd.action==="moor"?"Moored vessel":"Dispatched vessel";
+    const undoable=rememberCityEdit(before,state,label);
+    return { state,label,undoable,undoKind:undoable?"city":undefined };
   } else if (cmd.kind === "group-move") {
     selection(state, cmd.ids);
     if (!sitePoint(cmd) || !relocateGroup(state, cmd.ids, cmd.gx, cmd.gz).valid) throw Error("That group does not fit there.");

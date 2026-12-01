@@ -1,3 +1,4 @@
+import { newCropSites, newFaithSites, newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { estateTileClaimed } from "./villaEstate";
 import { SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
@@ -46,17 +47,20 @@ export interface ParcelEdge {
 }
 const ids = (members: string) => new Set(members.split(" "));
 const farms = new Set([...FARM_ANCHOR_IDS,...FARM_MODULE_IDS,...ids("farm_houses farms fields orchards groves_of_olives plantations solar_canopy_orchard terraced_glasshouses")]);
-const rows = new Set([...FARM_ANCHOR_IDS,...FARM_MODULE_IDS]);
+const rows = new Set([...FARM_ANCHOR_IDS,...FARM_MODULE_IDS, ...newCropSites]);
 const greens = ids("supertree_grove park little_parks large_parks gardens italian_gardens floodplain_park shoreline_overlook");
 const foodOutlets = ids("grocery_store restaurants cheesesteak_restaurants growers_exchange bakery_coop");
 const publicFaith = ids("churches christian_churches monasteries temples synagogues mosques lds_temples bell_tower_chapel stone_abbey zen_shrine meditation_pavilion");
+for (const id of newFaithSites.keys()) publicFaith.add(id);
 const viewers = ids("guggenheim_bilbao large_landmarks washington_monument white_house smithsonian eiffel_tower the_london_eye the_great_pyramids colosseum stonehenge parthenon great_wall chichen_itza moai_statues angkor_wat machu_picchu civic_observatory solar_spire_arcology");
 const fresh = ids("rivers wide_rivers canals aqueduct municipal_reservoir");
 const basins = ids("rivers wide_rivers canals water_tile lakes ponds swamps municipal_reservoir");
 const shore = ids("beaches beach_houses beach_umbrellas sand boardwalks shoreline_overlook tidal_pool_walk");
 const publicWalks = ids("paths walking_paths side_walks pretty_roads trails boardwalks");
 const ports = ids("docks naval_base submarine_base shipyards ship_building_areas ferry_landings ferry_exchange canal_boat_lift maritime_college ocean_habitat_ring coast_rescue_station harbor_patrol_pier naval_shipyard_base naval_coast_guard_base naval_destroyer_dock naval_carrier_berth naval_amphibious_dock marine_amphib_base seafood_pier boatyard_slipway colossus_lighthouse maritime_museum");
+for (const site of newHarborSites.values()) if (site.berths) ports.add(site.id);
 export const vesselIds = ids("boats sail_boats speed_boats naval_vessels submarines aircraft_carriers naval_patrol_cutter naval_frigate_ship naval_minesweeper naval_hospital_ship harbor_tugboat coastal_corvette");
+for (const id of newVessels.keys()) vesselIds.add(id);
 const fuelIndustry = ids("factories trash_burning_plants trash_compacting_plants landfill coal_powerplants natural_gas_power_plants");
 const industrial = ids("factories landfill trash_compacting_plants coal_powerplants natural_gas_power_plants trash_burning_plants blacksmiths data_centers open_pit_mine materials_foundry freight_rail_terminal nuclear_power_plants geothermal_power_plants micro_reactor_nuclear recycling_center compost_works");
 const wetUtil = ids("water_treatment_plant water_pumping_station hydro_electric_power_plants municipal_reservoir aqueduct water_reuse_works pumped_storage_station tidal_sluice");

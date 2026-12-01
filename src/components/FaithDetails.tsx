@@ -4,6 +4,7 @@ import {
   bedsAt,
   BLESSINGS,
   faithServices,
+  faithStrength,
   invokeBlessing,
   isSanctuary,
   rehouseResidents,
@@ -44,7 +45,7 @@ export function FaithDetails({
           </span>
         </div>
         <p className="ui-card-copy">
-          Island-wide · +{service.happiness} happiness · −{service.crime} crime
+          {el.connected && !el.onFire && !el.disrepair ? Math.round(faithStrength(el)) : 0} faith reach here · +{service.happiness} happiness · −{service.crime} crime
           points · {Math.round(service.civicRelief * 100)}% less government
           demand · {Math.round(service.volunteerSupport * 100)}% faster
           firefighting.

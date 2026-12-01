@@ -1,3 +1,7 @@
+import { assignPassengerFleet, ferryRoute, ferrySeats, passengerPorts } from "./ferryFleet";
+import { transfer } from "./cityEconomy";
+import { activeBlessing } from "./faith";
+import { newHarborLights, newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { stationName, LOCOMOTIVES, defaultFormation, railCapacity, formationPrice, yardCapacity, trainFor, validateFormation, railPurchase, freightCall, advanceRailFreightStock, type RailFormation, type RailRun } from "./railOperations";
 import { claimRailLeg, clearRailBlock, heldByOthers, moveRail, onTrack, prepareRailLeg, railLeg, resolveRailConflicts, starvingBehind } from "./railMovement";
 import { ELEMENT_BY_ID } from "./catalog";
@@ -54,6 +58,11 @@ interface Delivery {
 export interface Run {
   rail?: RailRun;
   compactFerry?: boolean;
+  vesselId?: string;
+  automatic?: boolean;
+  shore?: boolean;
+  fareRevenue?: number;
+  operatingCost?: number;
   id: string;
   /** Line this vehicle belongs to (several trains can share one line). Defaults to its own id. */
   group?: string;
@@ -85,6 +94,7 @@ export interface Run {
 }
 export interface Voyage {
   origin: string;
+  privateService?: boolean;
   position: Point;
   heading: number;
   path: Point[];
@@ -115,6 +125,7 @@ export interface MobilityState {
   demand: number;
   nextId: number;
   lastFleetCheck?: number;
+  lastFerryPlan?: number;
   /** Riders waiting per line and stop ("line|stop"), oldest cohort first. */
   queues?: Record<string, { t: number; n: number }[]>;
   /** When riders were last generated at a queue. */
@@ -132,6 +143,7 @@ export function mobilityOf(s: GameState): MobilityState {
   return (s.mobility ??= { lines: [], voyages: {}, deliveries: [], transfers: {}, demand: 1, nextId: 1 });
 }
 export function eligibleDepots(s: GameState, mode: TravelMode): PlacedElement[] {
+  if (mode === "ferry") return s.elements.filter(e=>passengerPorts.has(e.defId));
   const allowed =
     mode === "rail"
       ? ["train_depots"]
@@ -140,7 +152,7 @@ export function eligibleDepots(s: GameState, mode: TravelMode): PlacedElement[] 
         : mode === "taxi"
           ? ["taxi_depots"]
           : mode === "freight"
-            ? ["shipyards", "docks", "ship_building_areas", "freight_rail_terminal"]
+            ? ["shipyards", "docks", "ship_building_areas", "freight_rail_terminal", ...[...newHarborSites.values()].filter(x=>x.model==="freight").map(x=>x.id)]
             : Array.from(harborIds);
   return s.elements.filter((e) => allowed.includes(e.defId));
 }
@@ -159,8 +171,8 @@ export function eligibleStops(s: GameState, mode: TravelMode): PlacedElement[] {
       : mode === "rail"
         ? ["train_stops"]
         : mode === "freight"
-          ? ["shipyards", "docks", "ship_building_areas", "ferry_exchange"]
-          : ["docks", "ferry_landings", "ferry_exchange", "ocean_habitat_ring"];
+          ? ["shipyards", "docks", "ship_building_areas", "ferry_exchange", ...[...newHarborSites.values()].filter(x=>x.model==="freight").map(x=>x.id)]
+          : [...passengerPorts];
   return s.elements.filter((e) => allowed.includes(e.defId));
 }
 const hullFor = (mode: TravelMode) => (marine(mode) ? waterHull[mode as keyof typeof waterHull] : undefined);
@@ -201,10 +213,11 @@ function servingNow(s: GameState, l: Run) {
   const night = s.timeOfDay < 6 || s.timeOfDay >= 21;
   return l.at !== l.depot || l.schedule === "all" || (night ? l.schedule === "night" : l.schedule === "day");
 }
-export function addLine(s: GameState, mode: TravelMode, depot: string, stops: string[], formation?: RailFormation): string {
+export function addLine(s: GameState, mode: TravelMode, depot: string, stops: string[], formation?: RailFormation, vesselId?: string,
+  replacing?: string): string {
   if (!eligibleDepots(s, mode).some((e) => e.id === depot))
     throw new Error("Choose a depot or staffed landing for this service.");
-  const ordered = [...new Set(stops)],
+  const ordered = [...new Set(mode === "ferry" ? [depot, ...stops] : stops)],
     allowed = new Set((mode==="rail" && formation?.service==="freight" ? s.elements.filter(e=>e.defId==="freight_rail_terminal") : eligibleStops(s, mode)).map((e) => e.id));
   if (ordered.some((id) => !allowed.has(id)) || ordered.length < 2)
     throw new Error("Choose two different passenger stops or freight berths.");
@@ -217,8 +230,12 @@ export function addLine(s: GameState, mode: TravelMode, depot: string, stops: st
     for(const id of [depot,...ordered]) if(!net.connectors(net.byId.get(id)!,"rail").length)
       throw Error(ELEMENT_BY_ID[net.byId.get(id)!.defId].name+" at "+net.byId.get(id)!.gx+", "+net.byId.get(id)!.gz+" needs track along its rear platform.");
   }
-  let { departure, failedLeg } = circuitStart(net, mode, route);
-  const compactFerry = !departure && mode === "ferry" && (s.mode === "idle" || s.mode === "manager");
+  const boat = vesselId ? net.byId.get(vesselId) : undefined;
+  const assigned = boat && mode === "ferry" && !m.lines.some(l=>l.vesselId===vesselId&&!l.automatic&&l.id!==replacing);
+  const planned = assigned && ferryRoute(net,boat!,ordered.map(id=>net.byId.get(id)!),m.voyages[boat!.id],true);
+  if (vesselId && !planned) throw Error("This boat needs a reachable berth at each stop and room to turn in the channel.");
+  let { departure, failedLeg } = planned ? { departure: planned.approach[0], failedLeg: 1 } : circuitStart(net, mode, route);
+  const compactFerry = !departure && !vesselId && mode === "ferry" && (s.mode === "idle" || s.mode === "manager");
   if (compactFerry) ({ departure, failedLeg } = circuitStart(net, mode, route, waterHull.gondola));
   if (!departure) {
     const previous = net.byId.get(route[failedLeg - 1])!,
@@ -229,27 +246,37 @@ export function addLine(s: GameState, mode: TravelMode, depot: string, stops: st
     if(m.lines.filter(l=>l.mode==="rail"&&l.depot===depot).length>=yardCapacity(s,net.byId.get(depot)!))throw Error("This yard is full. Add a siding or upgrade your depot.");
     railPurchase(s,formationPrice(consist),"Locomotive and cars");
   }
-  const id = "line-" + m.nextId++;
+  const old=replacing?m.lines.find(line=>line.id===replacing):undefined;
+  const id = old?.id ?? ("line-" + m.nextId++);
+  if (old) m.lines=m.lines.filter(line=>line!==old);
+  if (vesselId) {
+    m.lines = m.lines.filter(l=>!l.automatic || l.vesselId!==vesselId);
+    const v=m.voyages[vesselId];
+    if(v) { v.privateService=false; v.moored=false; v.returnHome=false; v.target=undefined; }
+  }
   m.lines.push({
     id,
     mode,
     ...(compactFerry ? { compactFerry: true } : {}),
+    vesselId,
     depot,
     stops: ordered,
-    enabled: true,
-    interval: consist?.frequency??8,
-    schedule: consist?.schedule??"all",
+    enabled: old?.enabled??true,
+    interval: consist?.frequency??old?.interval??8,
+    schedule: consist?.schedule??old?.schedule??"all",
     ...(consist?{rail:{...consist,cars:[...consist.cars],trainId:"T-"+id,trail:[],v:2}}:{}),
-    next: consist ? 0 : 1,
-    at: depot,
+    next: consist || vesselId ? 0 : 1,
+    at: vesselId ? undefined : depot,
     path: [],
     progress: 0,
     dwell: 0.5,
-    position: departure,
-    heading: 0,
-    riders: [],
-    delivered: 0,
-    departures: 0,
+    position: vesselId && m.voyages[vesselId] ? m.voyages[vesselId].position : departure,
+    heading: vesselId ? m.voyages[vesselId]?.heading??0 : 0,
+    riders: old?.riders.filter(r=>ordered.includes(r.destination))??[],
+    delivered: old?.delivered??0,
+    departures: old?.departures??0,
+    fareRevenue: old?.fareRevenue,
+    operatingCost: old?.operatingCost,
     status: consist ? "Ready in the depot" : "Boarding at the depot",
     blocked: false,
     demandScale: 1,
@@ -419,7 +446,7 @@ function transferAt(s: GameState, m: MobilityState, l: Run, here: PlacedElement,
   for (const other of m.lines) {
     if (other === l || !servingNow(s, other) || other.mode === "freight" || other.rail?.service==="freight") continue;
     for (const id of other.stops) {
-      const pickup = net.byId.get(id);
+      const pickup = net.stop(id);
       if (!pickup) continue;
       const distance = net.transferDistance(here, pickup);
       if (!Number.isFinite(distance)) continue;
@@ -451,6 +478,11 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
       }
     }
     l.delivered += r.count;
+    if (l.vesselId && (l.mode === "ferry" || l.shore)) {
+      const fare=r.count*(l.shore?1:2);
+      const charged=transfer(s,"households","treasury",fare,l.shore?"Waterfront fares":"Ferry fares");
+      l.fareRevenue=(l.fareRevenue??0)+charged;
+    }
     m.deliveries.push({
       time: s.activePlaySec,
       count: r.count,
@@ -462,7 +494,7 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
   if (!l.stops.includes(stop.id)) return;
   if (l.mode === "taxi" && (l.callsSinceDepot ?? 0) >= l.stops.length && !l.riders.length) return;
   const waiting = l.mode === "freight" ? [] : (m.transfers[stop.id] ?? []);
-  const capacity=l.mode==="rail"?railCapacity(trainFor(l)):capacities[l.compactFerry?"gondola":l.mode];
+  const capacity=l.vesselId?ferrySeats(net.byId.get(l.vesselId)):l.mode==="rail"?railCapacity(trainFor(l)):capacities[l.compactFerry?"gondola":l.mode];
   let room = capacity - l.riders.reduce((n, r) => n + r.count, 0);
   for (const r of waiting) {
     if (!room || !l.stops.includes(r.destination) || (r.readyAt ?? 0) > s.activePlaySec) continue;
@@ -483,7 +515,7 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
     }
     return goods;
   }
-  const targets = l.stops.filter((id) => id !== stop.id && net.byId.has(id) && demand(net.byId.get(id)!) > 0);
+  const targets = l.stops.filter((id) => id !== stop.id && net.stop(id) && demand(net.stop(id)!) > 0);
   if (!targets.length) return;
   const busy = l.mode !== "freight" && (s.timeOfDay < 5 || s.timeOfDay >= 22) ? 0.38 : 1;
   // Riders arrive at the platform continuously, whichever train of the line calls next. The queue is
@@ -503,6 +535,7 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
     (demand(stop) *
       busy *
       l.demandScale *
+      (activeBlessing(s)==="festival" && l.mode!=="freight" ? 1.12 : 1) *
       (l.mode === "freight" ? 1 : m.demand * Math.min(2, Math.sqrt(Math.max(s.population, 0)) / 7))) /
     10 /
     competition;
@@ -538,7 +571,7 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
   const waited = count ? waitSum / count : 0;
   // Destinations follow a light gravity model: busy places nearby attract more riders than a quiet far end.
   const weights = targets.map((id) => {
-    const e = net.byId.get(id)!;
+    const e = net.stop(id)!;
     const d = Math.max(2, Math.abs(e.gx - stop.gx) + Math.abs(e.gz - stop.gz));
     return { id, w: demand(e) / Math.pow(d, 0.8) };
   });
@@ -552,7 +585,7 @@ function completeStop(s: GameState, m: MobilityState, l: Run, stop: PlacedElemen
   for (let i = 0; assigned < count; i = (i + 1) % shares.length, assigned++) shares[i].n++;
   for (const share of shares) {
     if (share.n <= 0) continue;
-    const dest = net.byId.get(share.id)!;
+    const dest = net.stop(share.id)!;
     const transferCount = transferAt(s, m, l, dest, net) ? Math.floor(share.n / 4) : 0;
     if (transferCount)
       l.riders.push({ destination: share.id, boarded: s.activePlaySec, waited, count: transferCount, transfer: true });
@@ -846,17 +879,23 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
     return;
   }
   const route = allStops(l),
-    dest = net.byId.get(route[l.next % route.length]);
-  if (!dest || !net.byId.has(l.depot) || l.stops.some((id) => !net.byId.has(id))) {
+    dest = net.stop(route[l.next % route.length]);
+  const boat = l.vesselId ? net.byId.get(l.vesselId) : undefined;
+  if (l.vesselId && (!boat || boat.disrepair || boat.onFire)) {
+    l.blocked=true; l.status="Waiting for an available passenger boat";
+    return;
+  }
+  const hull = boat ? vesselHull(boat) : hullFor(l.mode);
+  if (!dest || !net.stop(l.depot) || l.stops.some((id) => !net.stop(id))) {
     l.blocked = true;
     l.status = "A stop was removed. Edit the line to replace it.";
     return;
   }
-  const depot = net.byId.get(l.depot)!;
-  if (depot.onFire || dest.onFire) {
+  const depot = net.stop(l.depot)!;
+  if (depot.onFire || dest.onFire || l.vesselId && (depot.disrepair || dest.disrepair)) {
     l.blocked = true;
     l.path = [];
-    l.status = "Service suspended for a fire at " + ELEMENT_BY_ID[(depot.onFire ? depot : dest).defId].name;
+    l.status = "Waiting for the landing to reopen";
     return;
   }
   if (l.dwell > 0) {
@@ -868,20 +907,25 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
     l.status = "Waiting for service hours";
     return;
   }
-  let runningHull = l.compactFerry ? waterHull.gondola : hullFor(l.mode);
+  let runningHull = boat ? hull : l.compactFerry ? waterHull.gondola : hull;
   if (
     (l.version !== version || !l.path.length) &&
     (!l.blocked || l.version !== version || s.activePlaySec - (l.plannedAt ?? 0) > 8)
   ) {
     l.plannedAt = s.activePlaySec;
     l.version = version;
-    const start: Point = l.position
+    const start: Point | undefined = l.position
         ? [Math.round(l.position[0]), Math.round(l.position[1])]
         : legOptions(net, net.byId.get(l.depot)!, l.mode)[0];
-    const ends = legOptions(net, dest, l.mode, runningHull);
+    const ends = net.connectors(dest,l.mode,runningHull);
+    const reserved = m.lines.filter(other=>other!==l&&other.vesselId&&other.enabled&&!other.blocked)
+      .flatMap(other=>other.at===dest.id&&other.position?[other.position]:
+        other.path.length?other.path.slice(-1):[]);
+    const open = boat ? ends.filter(p=>!reserved.some(at=>at[0]===p[0]&&at[1]===p[1])) : ends;
+    if (!open.length && ends.length) { l.dwell=.65; l.status="Waiting for an open berth"; return; }
     const starts = start ? [start] : [];
-    let path = net.path(starts, ends, l.mode, runningHull);
-    if (!path && l.mode === "ferry" && !l.compactFerry && (s.mode === "idle" || s.mode === "manager")) {
+    let path = net.path(starts, open, l.mode, runningHull);
+    if (!path && l.mode === "ferry" && !boat && !l.compactFerry && (s.mode === "idle" || s.mode === "manager")) {
       const routeIds = [l.depot, ...l.stops.filter(id=>id!==l.depot), l.depot];
       if (circuitStart(net,"ferry",routeIds,waterHull.gondola).departure) {
         path = net.path(starts,legOptions(net,dest,l.mode,waterHull.gondola),l.mode,waterHull.gondola);
@@ -900,6 +944,7 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
       return;
     }
     l.path = path;
+    if (boat && l.position && path.length>1 && (path[0][0]!==l.position[0] || path[0][1]!==l.position[1])) path[0]=l.position;
     l.progress = 0;
     l.blocked = false;
     l.blocker = undefined;
@@ -907,13 +952,16 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
   }
   if (l.blocked || !l.path.length) return;
   l.at = undefined;
-  const reached = advance(
-    s,
-    l,
-    seconds * speeds[l.mode] * (s.weather === "storm" ? 0.78 : 1),
-    l.mode,
-    runningHull,
-  );
+  const near = boat && l.path.length - 1 - l.progress < .8;
+  const lights = runningHull && (night || s.weather==="storm")
+    ? s.elements.reduce((bonus,site)=>{
+      const beacon=newHarborLights.get(site.defId)?.navigation ?? (site.defId==="lighthouse_alexandria"?7:0);
+      return beacon && site.connected && !site.disrepair && !site.onFire && l.position &&
+        Math.hypot(site.gx-l.position[0],site.gz-l.position[1])<=4+site.level
+        ? Math.max(bonus,beacon) : bonus;
+    },0) : 0;
+  const speed=boat?(newVessels.get(boat.defId)?.speed??.83):speeds[l.mode];
+  const reached = advance(s,l,seconds * speed * (s.weather==="storm"?.78+lights*.015:1) * (near?.68:1),l.mode,runningHull);
   if (reached === "following") {
     l.status = "Following a vessel through the channel";
     return;
@@ -923,10 +971,15 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
     return;
   }
   if (reached === "moving") {
-    l.status = "En route to " + ELEMENT_BY_ID[dest.defId].name;
+    l.status = "En route to " + (dest.id.startsWith("bank:") ? "the riverbank" : ELEMENT_BY_ID[dest.defId].name);
     return;
   }
   completeStop(s, m, l, dest, net);
+  if (boat && l.departures > 0 && !l.shore && l.departures%4===0 && s.mode!=="god") {
+    const serviced=s.elements.some(site=>site.defId==="shore_power_pier"&&site.connected&&!site.disrepair&&
+      Math.hypot(site.gx-dest.gx,site.gz-dest.gz)<3);
+    l.operatingCost=(l.operatingCost??0)+transfer(s,"treasury","outside",Math.max(1,ferrySeats(boat)*(serviced?.035:.05)),"Ferry operations");
+  }
   l.departures++;
   l.at = dest.id;
   l.next = (l.next + 1) % route.length;
@@ -951,7 +1004,7 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
   l.dwell = dest.id === l.depot ? l.interval * (night ? 1.8 : 1) : 1.75;
   l.path = [];
   l.progress = 0;
-  l.status = dest.id === l.depot ? "At the depot" : "Boarding at " + ELEMENT_BY_ID[dest.defId].name;
+  l.status = l.shore ? "Boarding at the riverbank" : dest.id === l.depot && !boat ? "At the depot" : "Boarding at " + ELEMENT_BY_ID[dest.defId].name;
 }
 
 const portCache = new WeakMap<TravelNetwork, Map<string, boolean>>();
@@ -970,11 +1023,13 @@ export function hasNavigableHarbor(s: GameState, e: PlacedElement): boolean {
   cache.set(e.id, ok);
   return ok;
 }
-export function dispatchVessel(s: GameState, id: string, action: "sail" | "recall" | "moor", to?: Point): void {
+export function dispatchVessel(s: GameState, id: string, action: "sail" | "recall" | "moor" | "auto", to?: Point): void {
   const m = mobilityOf(s),
     e = s.elements.find((e) => e.id === id);
   if (!e || !vesselIds.has(e.defId)) return;
   const v = (m.voyages[id] ??= newVoyage(e));
+  v.privateService=action!=="auto";
+  if(action!=="auto") m.lines=m.lines.filter(l=>l.vesselId!==id);
   v.moored = action === "moor";
   v.returnHome = action === "recall";
   v.holdAtHome = action === "recall";
@@ -1002,6 +1057,10 @@ export function moveVesselBerth(s: GameState, e: PlacedElement): void {
   const previous = voyages?.[e.id];
   if (!voyages || !previous) return;
   const v = newVoyage(e);
+  v.privateService=previous.privateService;
+  for (const line of s.mobility?.lines ?? []) if(line.vesselId===e.id){
+    line.position=v.position;line.heading=v.heading;line.path=[];line.version=-1;
+  }
   if (previous.moored) {
     v.moored = true;
     v.status = "Holding position";
@@ -1106,6 +1165,7 @@ export function stepMobility(s: GameState, dt: number): boolean {
     revision++;
   }
   const net = getTravelNetwork(s, signature);
+  assignPassengerFleet(s,net,vessels);
   advanceRailFreightStock(s,net,dt);
   // Trains already running move first and release track; then waiting trains claim it, longest wait first.
   const order = m.lines
@@ -1113,9 +1173,14 @@ export function stepMobility(s: GameState, dt: number): boolean {
     .sort((a, b) => a.w - b.w || a.i - b.i);
   for (const { l } of order) stepLine(s, m, l, dt, net, revision);
   resolveRailConflicts(s);
+  const assigned = new Map(m.lines.flatMap(l=>l.vesselId?[[l.vesselId,l] as const]:[]));
   for (const e of vessels) {
     const v = (m.voyages[e.id] ??= newVoyage(e));
-    stepVoyage(s, e, v, dt, net, revision);
+    const service=assigned.get(e.id);
+    if (service?.position) {
+      v.position=service.position; v.heading=service.heading; v.path=[]; v.progress=0;
+      v.status=service.status;
+    } else stepVoyage(s, e, v, dt, net, revision);
   }
   const current = new Set(vessels.map((e) => e.id));
   for (const id of Object.keys(m.voyages)) if (!current.has(id)) delete m.voyages[id];
@@ -1169,8 +1234,8 @@ export function transitReadout(s: GameState): TransitReport {
         if (groups[i] === groups[j]) continue;
         const connected = passenger[i].stops.some((id) =>
           passenger[j].stops.some((other) => {
-            const a = net.byId.get(id),
-              b = net.byId.get(other);
+            const a = net.stop(id),
+              b = net.stop(other);
             return a && b && Number.isFinite(net.transferDistance(a, b));
           }),
         );
@@ -1181,7 +1246,7 @@ export function transitReadout(s: GameState): TransitReport {
       }
     for (let i = 0; i < passenger.length; i++)
       for (const id of passenger[i].stops) {
-        const stop = net.byId.get(id);
+        const stop = net.stop(id);
         if (stop)
           for (const e of net.catchment(stop)) {
             reachable.add(e);

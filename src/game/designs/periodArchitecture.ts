@@ -1,3 +1,4 @@
+import { islandExpansionIds } from "../islandExpansionCatalog";
 import { aqueductModel } from "./aqueductModel";
 import { INVENTION_STYLES } from "../inventionsCatalog";
 import { SKYLINE_STYLES } from "../skylineCatalog";
@@ -341,7 +342,7 @@ function aqueduct(c:Ctx,p:Ink,wet:boolean) {
   aqueductModel(c,p.era,wet);
 }
 export function buildProduction(c:Ctx,p:Ink,def:CivElementDef,active:boolean,original:()=>void) {
-  if (def.id === "colossus_lighthouse" || OUTDOOR_IDS.has(def.id)) {
+  if (def.id === "colossus_lighthouse" || OUTDOOR_IDS.has(def.id) || islandExpansionIds.has(def.id)) {
     original();
     periodFinish(c.v, p);
     for (const rotor of c.rotors) periodFinish(rotor.vox, p);

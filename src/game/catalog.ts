@@ -13,6 +13,7 @@ import { BALANCED_EXPANSION_ELEMENTS } from "./expansionBalancedCatalog";
 import { getDesign, getLevelName } from "./designs/registry";
 import { ELEMENT_LEVEL_SPANS } from "./levelSpans";
 import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
+import { expansionSpans, ISLAND_EXPANSION } from "./islandExpansionCatalog";
 
 export { ELEMENT_LEVEL_SPANS };
 
@@ -2534,6 +2535,7 @@ const LEGACY_ELEMENTS: CivElementDef[] = [
     maxSpan: [3, 3],
     accentHex: "#f4c44e",
     description: "Eternal stepped limestone pyramids crowned in gleaming gold.",
+    searchAliases: ["Great Pyramid of Giza", "Giza Complex"],
   },
   ...WEALTH_PROJECTS,
   ...EXPANSION_ELEMENTS,
@@ -2544,6 +2546,7 @@ const LEGACY_ELEMENTS: CivElementDef[] = [
   ...SKYLINE_ELEMENTS,
   ...INVENTION_ELEMENTS,
   ...OUTDOOR_ELEMENTS,
+  ...ISLAND_EXPANSION,
 ];
 
 const LEGACY_ELEMENT_BY_ID = new Map(LEGACY_ELEMENTS.map(def => [def.id, def]));
@@ -2603,7 +2606,7 @@ export function getStandardFootprintForLevel(
   level: number,
 ): [number, number] {
   if (def.isNetwork) return [1, 1];
-  const levels = ELEMENT_LEVEL_SPANS[def.id];
+  const levels = ELEMENT_LEVEL_SPANS[def.id] ?? expansionSpans.get(def.id);
   const index = Math.max(0, Math.min((levels?.length ?? 1) - 1, (level | 0) - 1));
   const [x, z] = levels?.[index] ?? def.baseSpan ?? [1, 1];
   const limit = getElementFootprintLimit(def.id);

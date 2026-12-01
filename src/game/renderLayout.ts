@@ -105,7 +105,7 @@ export function roadGradeAppearance(
 
 function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupancy:Map<string,PlacedElement>,
   ground:(def:CivElementDef,x:number,z:number)=>number){
-  const connMask=def.isNetwork?getNetworkConnMask(state.elements,el,occupancy,state):0;
+  const connMask=(def.isNetwork || el.wallSegment)?getNetworkConnMask(state.elements,el,occupancy,state):0;
   const swapped=!def.isNetwork && el.rotation%2===1;
   const localSpanX=swapped?el.spanZ:el.spanX, localSpanZ=swapped?el.spanX:el.spanZ;
   const worksSpan=state.infrastructure?.spans[tileKey(el.gx,el.gz)];
@@ -133,7 +133,7 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
   const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),roadApronRenderKey(roadAprons),
-    el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(",")].join("|");
+    el.wallSegment?"wall-section":"",el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(",")].join("|");
   return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,wx,wz,baseY,key};
 }
 /** Render-only cache: simulation object identity may change on ticks or be edited in place. */

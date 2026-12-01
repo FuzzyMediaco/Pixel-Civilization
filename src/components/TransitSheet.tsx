@@ -1,4 +1,4 @@
-import { Anchor, ArrowUpRight, BusFront, Route, TrainFront, Warehouse } from "lucide-react";
+import { Anchor, ArrowUpRight, BusFront, Route, Ship, TrainFront, Warehouse } from "lucide-react";
 import { ELEMENT_BY_ID } from "../game/catalog";
 import { lineKey } from "../game/mobility";
 import { buildingLockReason } from "../game/simulation";
@@ -22,7 +22,7 @@ const construction = {
     {id: "train_stops", label: "Station", Icon: TrainFront},
     {id: "train_depots", label: "Depot", Icon: Warehouse},
   ],
-  harbor: [{id: "ferry_landings", label: "Ferry landing", Icon: Anchor}],
+  harbor: [{id: "ferry_landings", label: "Ferry landing", Icon: Anchor}, {id:"venetian_waterbus",label:"Ferry boat",Icon:Ship}],
 };
 
 export function TransitContent({ tab, onTab, onBuild, ...transport }: Omit<TransportProps, "section"> & {

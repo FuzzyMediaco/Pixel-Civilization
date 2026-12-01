@@ -1,3 +1,4 @@
+import { newFaithSites } from "./islandExpansionCatalog";
 import { ELEMENT_BY_ID } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
 import { levelMultiplier } from "./levelScaling";
@@ -28,6 +29,21 @@ export const BLESSINGS = {
     detail: "Local exports earn 15% more.",
     color: 0xf5d976,
   },
+  meal: {
+    name: "Community meal",
+    detail: "Available food reaches more households for a short time.",
+    color: 0xe6aa72,
+  },
+  volunteers: {
+    name: "Volunteer day",
+    detail: "Local volunteers reduce civic demand and help recovery.",
+    color: 0x8ed2c3,
+  },
+  festival: {
+    name: "Festival day",
+    detail: "Visitors make more trips and city happiness gains three points.",
+    color: 0xefb5a5,
+  },
   protection: {
     name: "Safe harbor",
     detail: "The invasion withdrew before reaching the island.",
@@ -47,32 +63,45 @@ export interface FaithRecord {
   active?: { kind: Blessing; temple: string; until: number };
   history: { at: number; kind: Blessing }[];
 }
-export const isSanctuary = (el: PlacedElement) => el.defId === "lds_temples";
+export const isSanctuary = (el: PlacedElement) => el.defId === "lds_temples" || newFaithSites.get(el.defId)?.temple === true;
 export const bedsAt = (el: PlacedElement) =>
   isSanctuary(el)
-    ? [8, 15, 25, 40, 60][Math.min(5, Math.max(1, el.level)) - 1]
+    ? Math.round([8, 15, 25, 40, 60][Math.min(5, Math.max(1, el.level)) - 1] * (el.defId === "manti_temple" ? 1.35 : 1))
     : 0;
 const working = (el: PlacedElement) =>
   el.connected && !el.onFire && !el.disrepair;
+export function faithStrength(el: PlacedElement) {
+  return (newFaithSites.get(el.defId)?.strength ?? (el.defId === "graveyards" ? 19 : 32)) * levelMultiplier("reach", el.level);
+}
+
 export function faithServices(s: GameState) {
   let strength = 0,
     beds = 0;
   for (const el of s.elements) {
     if (ELEMENT_BY_ID[el.defId]?.category !== "faith") continue;
     beds += bedsAt(el);
-    if (working(el))
-      strength +=
-        (el.defId === "graveyards" ? 19 : 32) * levelMultiplier("reach", el.level);
+    if (working(el)) strength += faithStrength(el);
   }
   const reach =
     strength / (strength + 35 + 1.45 * Math.sqrt(Math.max(0, s.population)));
+  const volunteering = activeBlessing(s) === "volunteers" ? .04 : 0;
   return {
-    happiness: Math.round(8 * reach),
+    strength,
+    reach,
+    clearWeatherBonus: .08 * reach,
+    happiness: Math.round(16 * reach),
     crime: Math.round(12 * reach),
-    civicRelief: 0.15 * reach,
-    volunteerSupport: 0.22 * reach,
+    civicRelief: Math.min(.25, .25 * reach + volunteering),
+    volunteerSupport: Math.min(.26, .22 * reach + volunteering),
     beds,
   };
+}
+export function automaticWeather(s: GameState, roll: number): GameState["weather"] {
+  const { reach }=faithServices(s);
+  if (roll < .45+.08*reach) return "clear";
+  if (roll < .72+.05*reach) return "cloudy";
+  if (roll < .90+.05*reach) return "rain";
+  return "storm";
 }
 export function faithOf(s: GameState): FaithRecord {
   return (s.faith ??= {
@@ -123,7 +152,7 @@ export function invokeBlessing(
 export function advanceFaith(s: GameState, random = Math.random) {
   const f = faithOf(s);
   if (s.activePlaySec < f.nextCheck) return;
-  const temples = s.elements.filter((el) => isSanctuary(el) && working(el));
+  const temples = s.elements.filter((el) => (isSanctuary(el) || newFaithSites.has(el.defId)) && working(el));
   f.nextCheck = s.activePlaySec + 55 + random() * 80;
   if (!temples.length || activeBlessing(s) || random() >= 0.55) return;
   const temple = temples[Math.floor(random() * temples.length)];

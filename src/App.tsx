@@ -1,4 +1,5 @@
 import { isLandformElement } from "./game/terrainInteraction";
+import { linearBuild } from "./game/greatWall";
 import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
 import { applyRoadRegrade, placeNetworkStroke, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
@@ -959,7 +960,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const cur = stateRef.current;
       if (cur.gameOver) return;
 
-      if (brushDef.isNetwork) {
+      if (linearBuild(brushDef)) {
         const variant = cur.mode === "god" && curBrush.variantMode >= 0 ? curBrush.variantMode : undefined;
         const result = buildNetworkStroke(brushDef, [{ gx, gz }], curBrush, variant);
         if (!result || result.shared) return;
@@ -1189,7 +1190,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (cur.gameOver) return;
 
       const { gx, gz } = qb;
-      if (brushDef.isNetwork) {
+      if (linearBuild(brushDef)) {
         const result = buildNetworkStroke(brushDef, [{ gx, gz }], { level: 1, rotation: 0, faceManually: false });
         if (result && !result.shared) {
           setQuickBuild(null);
@@ -1286,7 +1287,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const stroke = pendingNetworkStrokeRef.current;
     if (!stroke || sharedRef.current?.pending) return;
     const def = ELEMENT_BY_ID[stroke.defId];
-    if (!def?.isNetwork || stateRef.current.gameOver) {
+    if (!def || !linearBuild(def) || stateRef.current.gameOver) {
       setPendingNetworkStroke(null);
       return;
     }
@@ -3580,9 +3581,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
       {/* Context layer */}
       {brushDef&&<PlacementBar label="Placing" def={brushDef} title={eraElementName(brushDef.id,gameState.showOriginalNames ? "original" : displayedEra)+(maxPlacementLevel>1?" · Lv "+brush.level:"")}
-        subtitle={(brushCost?"$"+brushCost.toLocaleString()+(brushDef.isNetwork?" / tile":" each"):"Free")+(placeStats?.defId===brushDef.id?" · "+placeStats.count+" placed"+(placeStats.spent?" = $"+placeStats.spent.toLocaleString():""):"")}
+        subtitle={(brushCost?"$"+brushCost.toLocaleString()+(linearBuild(brushDef)?" / tile":" each"):"Free")+(placeStats?.defId===brushDef.id?" · "+placeStats.count+" placed"+(placeStats.spent?" = $"+placeStats.spent.toLocaleString():""):"")}
         hint={
-          brushDef.isNetwork
+          linearBuild(brushDef)
             ? pendingNetworkStroke ? "Tap ✓ to build · Tap the map to cancel" : "Tap to place a tile · Drag to draw a route, then tap ✓"
             : hoverBad ?? (hintsLeft > 0
               ? cursorBehavior === "place"
@@ -3590,8 +3591,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
                 : "Tap map to place · 2-finger pan/zoom"
               : undefined)
         }
-        hintBad={!!hoverBad && !brushDef.isNetwork}>
-        {!brushDef.isNetwork&&<IconButton aria-label="Rotate 90° (R)" icon={<RotateCw size={18}/>} onClick={()=>setBrush(b=>({...b,rotation:(b.rotation+1)%4,faceManually:true}))}/>}
+        hintBad={!!hoverBad && !linearBuild(brushDef)}>
+        {!linearBuild(brushDef)&&<IconButton aria-label="Rotate 90° (R)" icon={<RotateCw size={18}/>} onClick={()=>setBrush(b=>({...b,rotation:(b.rotation+1)%4,faceManually:true}))}/>}
         {maxPlacementLevel>1&&<span className="ui-level" role="group" aria-label="Placement level">
           <IconButton variant="quiet" aria-label="Lower placement level" icon={<Minus size={16}/>} disabled={!!pendingNetworkStroke || brush.level<=1} onClick={()=>setBrush(b=>({...b,level:Math.max(1,b.level-1)}))}/>
           <span>Lv{brush.level}</span>
