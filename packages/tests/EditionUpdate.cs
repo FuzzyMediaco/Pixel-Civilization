@@ -20,9 +20,9 @@ namespace PixelCivilization {
             var current=new OfflineEdition(web,profile);
             Check(Text(current)=="original island","Offline boot failed");
             bool rejected=false;
-            try {await current.CheckForUpdate((p,r,l)=>Task.FromResult(p=="offline-index.json"?Index(Next,2000):new byte[Next.Length]));}catch(InvalidDataException){rejected=true;}
+            try {await current.CheckForUpdate((p,r,l)=>Task.FromResult(p=="offline-windows-index.json"?Index(Next,2000):new byte[Next.Length]));}catch(InvalidDataException){rejected=true;}
             Check(rejected && Text(new OfflineEdition(web,profile))=="original island","Failed update replaced the playable edition");
-            Check(await current.CheckForUpdate((p,r,l)=>Task.FromResult(p=="offline-index.json"?Index(Next,2000):Next)),"New edition was not staged");
+            Check(await current.CheckForUpdate((p,r,l)=>Task.FromResult(p=="offline-windows-index.json"?Index(Next,2000):Next)),"New edition was not staged");
             Check(Text(current)=="original island","Update disrupted the current session");
             var reopened=new OfflineEdition(web,profile);
             Check(Text(reopened)=="new island","Restart failed to activate the completed edition");

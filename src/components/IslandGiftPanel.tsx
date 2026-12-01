@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { findGiftIslands, giftAccess, type GiftRecipient } from "../game/accountSync";
 import { IslandFundsForm } from "./IslandFundsForm";
-import { AccountControls } from "./AccountControls";
+import { GameOperationsEntry } from "./OwnerDashboard";
 
 export function IslandGiftPanel({ issuer }: { issuer:string }) {
   const [access, setAccess] = useState({ canGive:false, canManageAccounts:false });
@@ -15,9 +15,9 @@ export function IslandGiftPanel({ issuer }: { issuer:string }) {
     refresh(); window.addEventListener("online", refresh);
     return () => { active = false; window.removeEventListener("online", refresh); };
   }, [issuer]);
-  if (access.canManageAccounts) return <AccountControls issuer={issuer} canGiveFunds={access.canGive} />;
-  if (!access.canGive) return null;
-  return <details className="island-gifts">
+  if (access.canManageAccounts) return <GameOperationsEntry account={issuer} canGiveFunds={access.canGive} ownerKnown/>;
+  if (!access.canGive) return <GameOperationsEntry account={issuer}/>;
+  return <><GameOperationsEntry account={issuer}/><details className="island-gifts">
     <summary>Give island funds</summary>
     <p>Add in-game money to a player's island treasury.</p>
     <form className="player-auth" onSubmit={async e => {
@@ -32,5 +32,5 @@ export function IslandGiftPanel({ issuer }: { issuer:string }) {
     </form>
     {recipient && <IslandFundsForm issuer={issuer} recipient={recipient}/>}
     {error && <p role="alert">{error}</p>}
-  </details>;
+  </details></>;
 }

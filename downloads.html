@@ -21,10 +21,11 @@
     </header>
     <section class="editions" aria-label="Download the game">
       <article><h2>Android</h2><p>Download the APK, open it, and allow your browser or file manager to install the game if Android asks.</p>
-        <a class="download" href="https://github.com/FuzzyMediaco/Pixel-Civilization/releases/latest/download/Pixel-Civilization-Android.apk">Download Android APK</a>
+        <a class="download" href="/native/Pixel-Civilization-Android.apk">Download Android APK</a>
         <small>Android 8 or newer</small></article>
-      <article><h2>Windows</h2><p>Extract the whole ZIP into a folder, then open <strong>Pixel Civilization.exe</strong>. Keep the files together.</p>
-        <a class="download" href="https://github.com/FuzzyMediaco/Pixel-Civilization/releases/latest/download/Pixel-Civilization-Windows-x64.zip">Download Windows ZIP</a>
+      <article id="desktop-pilot" hidden><h2>Windows desktop beta</h2><p>Extract the whole ZIP into a folder, then open <strong>Pixel Civilization.exe</strong>. Keep the files together.</p>
+        <a class="download" href="/api/account/desktop/download" hidden>Download Windows ZIP</a>
+        <p data-install-status>The signed Windows build is being prepared.</p>
         <small>Windows 10 or 11 · 64-bit · Edge WebView2 Runtime</small></article>
     </section>
     <section class="help" aria-label="Saves and updates">
@@ -32,4 +33,5 @@
       <h2>How do updates work?</h2><p>Open the installed game while online to check for updates. The next launch uses the new edition once the download finishes. You can keep building offline while you wait.</p>
     </section>
   </main>
+  <script type="module" src="/src/desktopDownloadPage.ts"></script>
 </body></html>

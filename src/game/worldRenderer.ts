@@ -1,3 +1,4 @@
+import { desktopPreferences, isWindowsDesktop } from "./desktopPreferences";
 import { greatWallGateAt, greatWallGround, linearBuild, type WallGate } from "./greatWall";
 import { outdoorContact, outdoorGroundKey, sampleOutdoorGround } from "./outdoorGround";
 import { stepParts, type MovingPart } from "./partMotion";
@@ -2956,6 +2957,8 @@ export class PixelWorldRenderer {
     if (this.graphicsPaused) return;
     try {
       if (this.renderer.getContext().isContextLost()) this.pauseForContextLoss();
+      else if (isWindowsDesktop() && performance.now() - this.frameAt < 1000 / (document.hidden ? 10 : desktopPreferences().frameCap) - 1)
+        this.scheduleNextFrame();
       else this.tick();
     } catch (error) {
       this.handleGraphicsError("drawing a frame", error);
@@ -2998,7 +3001,8 @@ export class PixelWorldRenderer {
   }
 
   private pixelRatioLimit(): number {
-    return this.isSoftwareGl || this.recovery ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const max = this.isSoftwareGl || this.recovery ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    return isWindowsDesktop() && desktopPreferences().graphics === "low" ? Math.min(max, .8) : max;
   }
 
   private tuneDesktopResolution(dt: number): void {
@@ -3014,7 +3018,8 @@ export class PixelWorldRenderer {
     const floor = Math.min(native, Math.max(.6, Math.min(.85, Math.sqrt(950_000 / (w * h)))));
     const current = this.renderer.getPixelRatio();
     let next = current;
-    if (frameMs > 22) next = Math.max(floor, current * .85);
+    if (current > native) next = native;
+    else if (frameMs > (isWindowsDesktop() && desktopPreferences().frameCap === 30 ? 41 : 22)) next = Math.max(floor, current * .85);
     else if (frameMs < 18 && this.elapsed - this.resolutionChangeAt > 30) next = Math.min(native, current / .85);
     if (Math.abs(current - next) < .01) return;
     // Only the 3D buffer changes. The DOM, pointer coordinates and camera retain their CSS size.
@@ -3353,7 +3358,9 @@ export class PixelWorldRenderer {
             ? 0xdce4ee
             : 0xffffff;
     const cloudOpacity = Math.min(0.98, (weather === "clear" ? 0.45 : weather === "cloudy" ? 0.85 : 0.94) * (0.65 + intensity * 0.35));
-    const maxVisibleClouds = Math.max(2, Math.round(this.cloudMeshes.length * Math.min(1, 0.4 + intensity * 0.55)));
+    const cloudMode = isWindowsDesktop() ? desktopPreferences().clouds : "full";
+    const maxVisibleClouds = cloudMode === "off" ? 0 : Math.max(2, Math.round(this.cloudMeshes.length *
+      Math.min(1, 0.4 + intensity * 0.55) * (cloudMode === "simplified" ? .42 : 1)));
 
     for (let i = 0; i < this.cloudMeshes.length; i++) {
       const cg = this.cloudMeshes[i];

@@ -3,6 +3,7 @@ import type { Root } from "react-dom/client";
 import "./game/designs/index";
 import { App } from "./App";
 import { IslandFirstFrame } from "./game/firstFrame";
+import { startWindowsLifecycle } from "./game/windowsLifecycle";
 import { autosync } from "./game/accountSync";
 import { hydrateCustomElements } from "./game/customElements";
 import { currentPlayer } from "./game/deviceSaves";
@@ -11,6 +12,7 @@ import { fetchStoreAccess } from "./game/storeAccess";
 
 export async function openGame(root: Root, firstFrame: () => Promise<void>) {
   preserveExistingDeviceModes();
+  startWindowsLifecycle();
   if (currentPlayer()) await fetchStoreAccess();
   else void fetchStoreAccess();
   hydrateCustomElements();

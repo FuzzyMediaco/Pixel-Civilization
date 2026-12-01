@@ -1,3 +1,5 @@
+import { pendingReferral } from "./operationsClient";
+import { desktopPreferences, desktopSyncAllowed, isWindowsDesktop } from "./desktopPreferences";
 import {
   acceptCloud,
   acknowledgeUpload,
@@ -323,13 +325,15 @@ export async function bootAccountSync(requireAccount = false): Promise<boolean> 
       return useDeviceCopy();
     }
     if (!user) return false;
+    if (isWindowsDesktop() && local?.id !== user.id &&
+      !(await api<{ eligible: boolean }>("/desktop/access", "GET", undefined, user.id)).eligible) return false;
     if (local?.id !== user.id) {
       // A valid cookie can outlive the local profile selection. Select its cache before
       // reconciling saves so a returning player goes straight into their own island.
       await activateEntryProfile(user);
     }
   }
-  if (user) {
+  if (user && !isWindowsDesktop()) {
     try {
       await sync(user.id, true, AbortSignal.timeout(12000));
     } catch (error) {
@@ -344,15 +348,34 @@ export async function bootAccountSync(requireAccount = false): Promise<boolean> 
 }
 let switchInProgress = false;
 let scheduledSync: ReturnType<typeof setTimeout> | undefined;
+let desktopLastAttempt = Date.now();
 
 export function scheduleAccountSync() {
-  if (!currentPlayer() || scheduledSync !== undefined) return;
+  if (isWindowsDesktop() || !currentPlayer() || scheduledSync !== undefined) return;
   scheduledSync = setTimeout(() => {
     scheduledSync = undefined;
     void autosync();
   }, 750);
 }
+export async function desktopSyncNow(intent: "auto" | "manual" | "quit") {
+  const user = currentPlayer();
+  if (!isWindowsDesktop() || !desktopSyncAllowed(desktopPreferences().sync, intent, Date.now(), desktopLastAttempt)) return false;
+  if (!user || !cloudAvailable() || !navigator.onLine || switchInProgress) return false;
+  if (inFlight) return false;
+  desktopLastAttempt = Date.now();
+  try {
+    await sync(user.id, false, AbortSignal.timeout(intent === "quit" ? 3500 : 30000));
+    return state.conflicts.length === 0;
+  } catch (error) {
+    update({ message: errorText(error) });
+    return false;
+  }
+}
 export async function autosync() {
+  if (isWindowsDesktop()) {
+    await desktopSyncNow("auto");
+    return;
+  }
   await finishSignout();
   const user = currentPlayer();
   if (!user || !cloudAvailable() || switchInProgress) return;
@@ -383,11 +406,15 @@ export async function signIn(
     throw Error("Open the hosted or installed game online to sign in.");
   if (inFlight) await inFlight.catch(() => {});
   const { user } = await api<{ user: Player }>(
-    creating ? "/register" : "/login",
+    creating ? "/register?ref=" + encodeURIComponent(pendingReferral()) : "/login",
     "POST",
     { email: email.trim(), password },
   );
   if (!user?.id) throw Error("Account response was incomplete.");
+  if (isWindowsDesktop() && !(await api<{ eligible: boolean }>("/desktop/access", "GET", undefined, user.id)).eligible) {
+    await api("/logout", "POST", {}, user.id);
+    throw Error("Sign in with the account invited to the Windows desktop beta.");
+  }
   switchInProgress = true;
   freezeWrites(true);
   try {
@@ -423,7 +450,7 @@ export async function signOut() {
     // Give an online sign-out a final chance to send the last edits. Offline saves stay in this profile.
     if (navigator.onLine) {
       try {
-        await sync(user.id, false, AbortSignal.timeout(6000));
+        if (!isWindowsDesktop() || desktopPreferences().sync === "hourly") await sync(user.id, false, AbortSignal.timeout(6000));
       } catch {
         /* A device copy remains available on the next sign-in. */
       }
@@ -447,6 +474,7 @@ export async function signOut() {
   }
 }
 export async function openCloudChanges() {
+  if (isWindowsDesktop() && desktopPreferences().sync === "off") throw Error("Enable cloud sync in Desktop settings.");
   const user = currentPlayer();
   if (!user) return;
   switchInProgress = true;
@@ -461,6 +489,7 @@ export async function openCloudChanges() {
   }
 }
 export async function resolveSave(key: string, choice: "device" | "account") {
+  if (isWindowsDesktop() && desktopPreferences().sync === "off") throw Error("Enable cloud sync in Desktop settings.");
   const who = currentPlayer()?.id;
   if (!who) return;
   switchInProgress = true;

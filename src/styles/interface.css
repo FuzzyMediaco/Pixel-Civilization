@@ -35,3 +35,5 @@ button, select, summary { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
 }
+
+.pc-support-map { width: 100%; height: auto; border-radius: var(--ui-radius-sm); }
