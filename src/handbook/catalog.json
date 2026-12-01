@@ -19690,7 +19690,7 @@
       "policeRadius": 22
     },
     "description": "Dedicated aviation pad that launches patrolling police helicopters across the island skyline.",
-    "usage": "Dedicated aviation pad that launches patrolling police helicopters across the island skyline.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A painted H-pad expands with beacon lights, a hangar, radar mast and patrolling police choppers in the sky.",
     "maxLevel": 5,
     "levels": [
@@ -19784,7 +19784,7 @@
       "fireRadius": 16
     },
     "description": "Air-ambulance trauma pad dispatching red-and-white medevac helicopters over every district.",
-    "usage": "Air-ambulance trauma pad dispatching red-and-white medevac helicopters over every district.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A rooftop-grade H-pad adds an ambulance bay, triage clinic, approach strobes and airborne medevac choppers.",
     "maxLevel": 5,
     "levels": [
@@ -19875,7 +19875,7 @@
       "fireRadius": 26
     },
     "description": "Water-bomber fire helicopter base with refill tanks; dispatches firefighting choppers to active blazes.",
-    "usage": "Water-bomber fire helicopter base with refill tanks; dispatches firefighting choppers to active blazes.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A portable water dip-tank and pad grow into a multi-bay helitack station with water towers and flying fire choppers.",
     "maxLevel": 5,
     "levels": [
@@ -20061,7 +20061,7 @@
       "policeRadius": 15
     },
     "description": "Neighborhood K-9 kennel and agility yard boosting street safety and rapid suspect tracking.",
-    "usage": "Neighborhood K-9 kennel and agility yard boosting street safety and rapid suspect tracking.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Covered kennels and a grass training run expand into a full K-9 academy with patrol SUV bays.",
     "maxLevel": 5,
     "levels": [
@@ -20154,7 +20154,7 @@
       "policeRadius": 18
     },
     "description": "Scientific forensics and evidence laboratory that sharply suppresses island crime rates.",
-    "usage": "Scientific forensics and evidence laboratory that sharply suppresses island crime rates.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A quiet evidence office upgrades into a skylight laboratory with clean-room vents and mobile crime vans.",
     "maxLevel": 5,
     "levels": [
@@ -20248,7 +20248,7 @@
       "fireRadius": 18
     },
     "description": "Boathouse and beacon tower launching orange-and-white sea rescue boats across island waters.",
-    "usage": "Boathouse and beacon tower launching orange-and-white sea rescue boats across island waters.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A timber slipway grows a covered lifeboat shed, searchlight tower and active rescue boats patrolling the sea.",
     "maxLevel": 5,
     "levels": [
@@ -20340,7 +20340,7 @@
       "fireRadius": 20
     },
     "description": "Specialized industrial fire and decontamination squad protecting factories and power districts.",
-    "usage": "Specialized industrial fire and decontamination squad protecting factories and power districts.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A single decontamination bay adds foam tanks, sealed equipment trucks and a containment command deck.",
     "maxLevel": 5,
     "levels": [
@@ -20432,7 +20432,7 @@
       "fireRadius": 22
     },
     "description": "Multi-story ladder drill tower and hydrant yard training faster, wider-reaching fire brigades.",
-    "usage": "Multi-story ladder drill tower and hydrant yard training faster, wider-reaching fire brigades.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A hydrant practice yard rises into a towering burn-drill structure with engine bays and classroom wings.",
     "maxLevel": 5,
     "levels": [
@@ -20524,7 +20524,7 @@
       "policeRadius": 20
     },
     "description": "Interceptor cruiser depot and speed-control post keeping avenues and freeways orderly.",
-    "usage": "Interceptor cruiser depot and speed-control post keeping avenues and freeways orderly.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A roadside trooper booth expands into a wide garage lined with pursuit cruisers and radio masts.",
     "maxLevel": 5,
     "levels": [
@@ -20712,7 +20712,7 @@
       "fireRadius": 20
     },
     "description": "High-country rescue lodge and helipad launching all-weather emergency helicopters over rugged terrain.",
-    "usage": "High-country rescue lodge and helipad launching all-weather emergency helicopters over rugged terrain.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A timber ranger post expands with a bright rescue helipad, beacon tower and weather-tracking domes.",
     "maxLevel": 5,
     "levels": [
@@ -20806,7 +20806,7 @@
       "military": 60
     },
     "description": "Reinforced public emergency shelter and siren tower safeguarding citizens during storms or raids.",
-    "usage": "Reinforced public emergency shelter and siren tower safeguarding citizens during storms or raids.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A bermed concrete entrance grows air-filtration stacks, warning sirens and a solar-backed command bunker.",
     "maxLevel": 5,
     "levels": [
@@ -20898,7 +20898,7 @@
       "policeRadius": 19
     },
     "description": "Waterfront law-enforcement dock that dispatches patrolling harbor police boats across bays and canals.",
-    "usage": "Waterfront law-enforcement dock that dispatches patrolling harbor police boats across bays and canals.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A small patrol jetty grows covered boat slips, blue marine beacons and cruising police launches.",
     "maxLevel": 5,
     "levels": [
@@ -20989,7 +20989,7 @@
       "military": 165
     },
     "description": "Fortified army garrison with parade quadrangle, barracks blocks and flagstaff command hall.",
-    "usage": "Fortified army garrison with parade quadrangle, barracks blocks and flagstaff command hall.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Guard posts and barracks form a full quadrangle around a flagstaff plaza and command headquarters.",
     "maxLevel": 5,
     "levels": [
@@ -21081,7 +21081,7 @@
       "military": 135
     },
     "description": "High-gain satellite dish and radar communications hub coordinating national defense networks.",
-    "usage": "High-gain satellite dish and radar communications hub coordinating national defense networks.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A lone radio mast grows into a cluster of spinning radar dishes, geodesic radomes and ops bunkers.",
     "maxLevel": 5,
     "levels": [
@@ -21172,7 +21172,7 @@
       "military": 120
     },
     "description": "Quartermaster warehouses, fuel tanks and supply cranes keeping island defense forces provisioned.",
-    "usage": "Quartermaster warehouses, fuel tanks and supply cranes keeping island defense forces provisioned.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Stacked supply crates expand into vaulted logistics warehouses, crane gantries and fuel depots.",
     "maxLevel": 5,
     "levels": [
@@ -21263,7 +21263,7 @@
       "military": 195
     },
     "description": "Iconic paratrooper jump-training towers, rigging lofts and a short-strip drop zone.",
-    "usage": "Iconic paratrooper jump-training towers, rigging lofts and a short-strip drop zone.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Rigging sheds gain towering steel jump-training gantries, parachute lofts and a drop-zone apron.",
     "maxLevel": 5,
     "levels": [
@@ -21355,7 +21355,7 @@
       "military": 145
     },
     "description": "Pontoon bridge yards, heavy earthmovers and disaster-engineering workshops supporting defense and recovery.",
-    "usage": "Pontoon bridge yards, heavy earthmovers and disaster-engineering workshops supporting defense and recovery.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Bridge sections and timber stores grow into heavy fabrication bays, cranes and engineering workshops.",
     "maxLevel": 5,
     "levels": [
@@ -21448,7 +21448,7 @@
       "military": 110
     },
     "description": "Field hospital compound with red-cross pavilions and medevac helipad boosting defense resilience.",
-    "usage": "Field hospital compound with red-cross pavilions and medevac helipad boosting defense resilience.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Medical tents upgrade into clean modular wards, a command clinic and an active medevac landing pad.",
     "maxLevel": 5,
     "levels": [
@@ -21539,7 +21539,7 @@
       "military": 250
     },
     "description": "Heavy navy graving docks and gantry cranes that launch patrolling warships into surrounding waters.",
-    "usage": "Heavy navy graving docks and gantry cranes that launch patrolling warships into surrounding waters.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A repair quay expands into floodable drydocks, tall blue gantry cranes and patrolling naval ships.",
     "maxLevel": 5,
     "levels": [
@@ -21633,7 +21633,7 @@
       "military": 130
     },
     "description": "White-and-orange Coast Guard station with cutter pier and helipad dispatching sea patrols and choppers.",
-    "usage": "White-and-orange Coast Guard station with cutter pier and helipad dispatching sea patrols and choppers.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A single cutter slip grows a lighthouse watchtower, cutter piers, helipad and roaming Coast Guard boats.",
     "maxLevel": 5,
     "levels": [
@@ -21724,7 +21724,7 @@
       "military": 260
     },
     "description": "Deep-water fleet pier berthed with destroyers that automatically cruise island shipping lanes.",
-    "usage": "Deep-water fleet pier berthed with destroyers that automatically cruise island shipping lanes.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A concrete berth expands into twin deep-water piers with radar masts and cruising naval destroyers.",
     "maxLevel": 5,
     "levels": [
@@ -21815,7 +21815,7 @@
       "military": 520
     },
     "description": "Massive deep-water homeport berth supporting carrier strike groups, escorts and carrier aviation.",
-    "usage": "Massive deep-water homeport berth supporting carrier strike groups, escorts and carrier aviation.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A heavy concrete mole grows shore-power substations, command towers, berthed flattops and patrolling ships.",
     "maxLevel": 5,
     "levels": [
@@ -21906,7 +21906,7 @@
       "military": 280
     },
     "description": "Well-deck naval pier launching fast amphibious landing craft and coastal patrol boats across the bay.",
-    "usage": "Well-deck naval pier launching fast amphibious landing craft and coastal patrol boats across the bay.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A concrete landing ramp grows covered well-deck slips, command bridge and active sea craft patrols.",
     "maxLevel": 5,
     "levels": [
@@ -22357,7 +22357,7 @@
       "military": 420
     },
     "description": "Long-runway strategic airbase housing iconic 8-engine B-52 Stratofortress bombers that periodically fly over the island.",
-    "usage": "Long-runway strategic airbase housing iconic 8-engine B-52 Stratofortress bombers that periodically fly over the island.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A heavy concrete strip grows giant bomber hangars, parked B-52 Stratofortresses and high-altitude sky flyovers.",
     "maxLevel": 5,
     "levels": [
@@ -22448,7 +22448,7 @@
       "military": 480
     },
     "description": "Climate-controlled stealth hangars fielding flying-wing B-2 Spirit bombers that glide silently overhead.",
-    "usage": "Climate-controlled stealth hangars fielding flying-wing B-2 Spirit bombers that glide silently overhead.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Single hardened clamshell bays expand into a secretive stealth wing with parked and flying B-2 Spirit wings.",
     "maxLevel": 5,
     "levels": [
@@ -22539,7 +22539,7 @@
       "military": 320
     },
     "description": "Quick-reaction alert shelters launching supersonic delta-wing fighter jets across island skies.",
-    "usage": "Quick-reaction alert shelters launching supersonic delta-wing fighter jets across island skies.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "An alert strip adds hardened arched jet shelters, control tower, parked jets and fast fighter flyovers.",
     "maxLevel": 5,
     "levels": [
@@ -22631,7 +22631,7 @@
       "income": 65
     },
     "description": "Wide-body military transport hub sending massive four-engine airlifters soaring over the island.",
-    "usage": "Wide-body military transport hub sending massive four-engine airlifters soaring over the island.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A freight ramp expands with giant cargo hangars, loading cranes and heavy transport planes cruising the sky.",
     "maxLevel": 5,
     "levels": [
@@ -22723,7 +22723,7 @@
       "military": 360
     },
     "description": "Airborne early-warning base with huge geodesic radomes and orbiting AWACS radar planes.",
-    "usage": "Airborne early-warning base with huge geodesic radomes and orbiting AWACS radar planes.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A white radome and tarmac grow into an AWACS command hub with rotating radar planes patrolling aloft.",
     "maxLevel": 5,
     "levels": [
@@ -22815,7 +22815,7 @@
       "military": 290
     },
     "description": "High-altitude reconnaissance strip and satellite-link hangars launching sleek long-wing recon craft.",
-    "usage": "High-altitude reconnaissance strip and satellite-link hangars launching sleek long-wing recon craft.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A compact launch strip grows telemetry domes, solar-roofed hangars and patrolling high-altitude recon craft.",
     "maxLevel": 5,
     "levels": [
@@ -23088,7 +23088,7 @@
       "military": 235
     },
     "description": "Expeditionary Marine Corps barracks with crimson-and-gold colors, obstacle course and readiness armory.",
-    "usage": "Expeditionary Marine Corps barracks with crimson-and-gold colors, obstacle course and readiness armory.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "Barracks and drill fields expand into a disciplined Marine expeditionary compound with ceremonial arches.",
     "maxLevel": 5,
     "levels": [
@@ -23179,7 +23179,7 @@
       "military": 275
     },
     "description": "Beach-ramp and hovercraft staging quay launching Marine landing craft onto coastal waters.",
-    "usage": "Beach-ramp and hovercraft staging quay launching Marine landing craft onto coastal waters.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A sloped beach ramp grows wide hovercraft aprons, boat slips and active Marine landing craft offshore.",
     "maxLevel": 5,
     "levels": [
@@ -23270,7 +23270,7 @@
       "military": 345
     },
     "description": "Vertical-takeoff aviation pads fielding twin-rotor Marine tilt-rotor aircraft that patrol the island skies.",
-    "usage": "Vertical-takeoff aviation pads fielding twin-rotor Marine tilt-rotor aircraft that patrol the island skies.",
+    "usage": "Put the facility beside a compatible neighbor so the service entrance meets the adjoining parcel.",
     "growth": "A single VTOL pad grows into multi-pad rotor hangars with twin-prop tilt-rotors flying across the island.",
     "maxLevel": 5,
     "levels": [
@@ -25956,7 +25956,7 @@
       "income": 6
     },
     "description": "Scenic coastal promontory deck with timber railings, brass viewing telescope and wind-sculpted pines facing the sea.",
-    "usage": "Scenic coastal promontory deck with timber railings, brass viewing telescope and wind-sculpted pines facing the sea.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
     "growth": "A quiet cliffside bench grows into a cantilevered timber viewing deck with stone retaining walls, scopes and lanterns.",
     "maxLevel": 5,
     "levels": [
@@ -26497,7 +26497,7 @@
       "recreation": 56
     },
     "description": "Weathered cedar boardwalks winding across natural basalt tide pools brimming with turquoise water and coastal life.",
-    "usage": "Weathered cedar boardwalks winding across natural basalt tide pools brimming with turquoise water and coastal life.",
+    "usage": "Continue sand across the shoreline and keep beach facilities on the dry side.",
     "growth": "Natural rocky tidal basins gain low cedar walkways, interpretive signs, sea-grass tufts and sunlit tide pools.",
     "maxLevel": 5,
     "levels": [

@@ -1,3 +1,5 @@
+import { finishSafetyArchitecture, safetyArchitectureIds } from "./designs/defenseArchitecture";
+import { OUTDOOR_IDS } from "./outdoorCatalog";
 import { buildGreatWallSegment } from "./greatWall";
 import { buildRoadBank, deformRoadDeck, roadRim, supportMountainPath, trimGradedRoadVerge, type RoadRim } from "./gradedRoadMesh";
 import { sampleGradedPavement } from "./gradedDriveway";
@@ -5,6 +7,7 @@ import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { canDecorateForChristmas } from "./christmasDecorations";
 import { hangChristmasTrim } from "./designs/christmasTrim";
 import { seatBeachProps } from "./beachProps";
+import { seatOutdoorProps } from "./outdoorGround";
 import {dividedCarriageway} from "./designs/carriageways";
 import { currentRomeArt, currentProductionArt } from "./eraArtLoader";
 import { eraElementSpec, normalizeEra, ROME_PILOT_IDS, type RomeFamily } from "./eraStyles";
@@ -107,10 +110,11 @@ export function buildDesignVoxels(
     const rome = currentRomeArt();
     const buildOriginal = () => {
       design.build(c);
+      finishSafetyArchitecture(c);
       if (VEHICLE_ROADS.has(def.id)) paintRoadStage(c);
     };
     if (def.category === "christmas" || def.id === COURTYARD_VILLA_ID) buildOriginal();
-    else if (production && signature) {
+    else if (production && signature && !safetyArchitectureIds.has(def.id) && !OUTDOOR_IDS.has(def.id)) {
       signature(c, production.ink, appearance.eraActivity === "active");
     } else if (rome && spec && (era === "rome-forum" || era === "rome-aqueduct")) {
       rome.buildRome(c,era,spec.family as RomeFamily,appearance.eraActivity ?? "idle",buildOriginal);
@@ -152,6 +156,8 @@ function buildDesignTemplate(
   // Old saves retain their occupied cells. Fit the complete model, including its moving parts.
   const fit=Math.min(1,spanX/c.spanX,spanZ/c.spanZ), unit=VOXEL_SIZE*fit;
   const groundShift=def.domain==="land" ? VOXEL_SIZE-unit : 0;
+  const outdoorOffset = appearance.outdoorGround && seatOutdoorProps(c, unit, groundShift, appearance.outdoorGround);
+  const lift = (x: number, z: number) => outdoorOffset ? outdoorOffset(x, z) : 0;
   const mesh = (v: PixelVox,scale=1) => {
     const corridor=appearance.corridor;
     const cut = Math.round(CARRIAGEWAY_TAPER_START / (unit * scale));
@@ -198,7 +204,7 @@ function buildDesignTemplate(
   const rotors: BuiltRotor[] = (corridor?[]:c.rotors).map((r) => {
     const geo = mesh(r.vox);
     geo.computeBoundingBox();
-    const pivot: [number, number, number] = [r.pivot[0] * fit, r.pivot[1] * fit + groundShift / VOXEL_SIZE, r.pivot[2] * fit];
+    const pivot: [number, number, number] = [r.pivot[0] * fit, r.pivot[1] * fit + (groundShift+lift(r.pivot[0], r.pivot[2])) / VOXEL_SIZE, r.pivot[2] * fit];
     topY = Math.max(topY, pivot[1] * VOXEL_SIZE + (geo.boundingBox?.max.y ?? 0));
     const allowed = (def.id === "underground_missile_silo" && r.display?.kind === "hatch") ||
       (def.id === "drone_swarm_base" && r.display?.kind === "drone");
@@ -212,9 +218,9 @@ function buildDesignTemplate(
     topY: Math.max(0.3, topY),
     bobOnWater: c.floating || def.domain === "water",
     rotors,
-    smokePoints: (corridor?[]:c.smokePoints).map(([x, y, z, k]) => [x * unit, y * unit + groundShift, z * unit, k]),
+    smokePoints: (corridor?[]:c.smokePoints).map(([x, y, z, k]) => [x * unit, y * unit + groundShift + lift(x,z), z * unit, k]),
     critters: corridor ? [] : buildCritterPens(c.critterPens, unit, groundShift, fit),
-    blinkers: (corridor || appearance.lighting === "dark" ? [] : c.blinkers).map(([x, y, z, col]) => [(x + 0.5) * unit, (y + 0.5) * unit + groundShift, (z + 0.5) * unit, col]),
+    blinkers: (corridor || appearance.lighting === "dark" ? [] : c.blinkers).map(([x, y, z, col]) => [(x + 0.5) * unit, (y + 0.5) * unit + groundShift + lift(x,z), (z + 0.5) * unit, col]),
   };
 }
 
@@ -320,7 +326,7 @@ export function getOrBuildElementAsset(
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
   const surface = needsPathBed(elementId, appearance) ? "mountainPath" : appearance.roadGrade ? "graded" : "flat";
   const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${surface}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
-  if (def && (appearance.wallGround || appearance.shoreHeight || appearance.footbridge || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
+  if (def && (appearance.wallGround || appearance.shoreHeight || appearance.outdoorGround || appearance.footbridge || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
     const asset = buildDesignAsset(def, clampedLv, clampedVar, spanX, spanZ, connMask, appearance);
     asset.siteSpecific = true;
     return asset;

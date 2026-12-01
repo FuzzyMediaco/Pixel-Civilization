@@ -82,3 +82,39 @@ test("the actual canal provides job access before a waterbus starts bank service
   assert.ok(service?.shore && service.delivered>0);
   assert.equal(service.fareRevenue,service.delivered);
 });
+
+test("a moving ferry picks up new landings at the next berth and a second boat adds service", () => {
+  const state = harbor();
+  const basin = [-8,-4,0,4,8].flatMap(gx => [-8,-4,0,4,8].map(gz => ({gx,gz})));
+  assert.ok(applyInfrastructureStroke(state,{kind:"pond",depth:4,radius:4},basin).valid);
+  const ports = [placed(state, "ferry_landings", -6, 0), placed(state, "ferry_landings", 6, 0)];
+  const first = placed(state, "venetian_waterbus", 0, 0);
+  step(state, 6);
+  const service = state.mobility!.lines.find(line => line.vesselId === first.id)!;
+  assert.ok(service.path.length > 1);
+  const originalPosition = [...service.position!];
+
+  const sites = [[-5,-4],[-3,-6],[2,-6],[5,-4],[5,4],[2,6],[-3,6],[-5,4]];
+  for (const [x,z] of sites) ports.push(placed(state,"ferry_landings",x,z));
+  const second = placed(state,"venetian_waterbus",1,3);
+  step(state, .5);
+  assert.equal(service.stops.length, 2, "The boat finishes its current leg before changing course");
+  assert.ok(Math.hypot(service.position![0]-originalPosition[0],service.position![1]-originalPosition[1]) <= .6);
+
+  const calls = [new Set<string>(), new Set<string>()];
+  for (let i=0; i<650; i++) {
+    step(state, .5);
+    [first,second].forEach((boat,index) => {
+      const line = state.mobility!.lines.find(run => run.vesselId === boat.id)!;
+      if (line.at) calls[index].add(line.at);
+    });
+  }
+  const lines = state.mobility!.lines.filter(line => line.automatic);
+  assert.equal(lines.length,2);
+  for (const line of lines) {
+    assert.deepEqual(new Set(line.stops), new Set(ports.map(port => port.id)));
+    assert.ok(!line.blocked && line.delivered > 0);
+    assert.equal(line.fareRevenue,line.delivered*2);
+  }
+  assert.deepEqual(calls.map(visited => visited.size), [10,10]);
+});

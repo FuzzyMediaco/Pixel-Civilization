@@ -29,6 +29,7 @@ export interface ParcelAppearance {
   worldSculpted?: boolean;
   /** World terrain height relative to the model origin, sampled at a local prop anchor in metres. */
   shoreHeight?: (localX: number, localZ: number) => number;
+  outdoorGround?: import("./outdoorGround").OutdoorGround;
   /** Sea level in the same local coordinates, for finding dry seating. */
   shoreSeaLevel?: number;
 }

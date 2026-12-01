@@ -1,4 +1,4 @@
-import { assignPassengerFleet, ferryRoute, ferrySeats, passengerPorts } from "./ferryFleet";
+import { assignPassengerFleet, ferryRoute, ferrySeats, finishPassengerLeg, passengerPorts } from "./ferryFleet";
 import { transfer } from "./cityEconomy";
 import { activeBlessing } from "./faith";
 import { newHarborLights, newHarborSites, newVessels } from "./islandExpansionCatalog";
@@ -918,13 +918,11 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
         ? [Math.round(l.position[0]), Math.round(l.position[1])]
         : legOptions(net, net.byId.get(l.depot)!, l.mode)[0];
     const ends = net.connectors(dest,l.mode,runningHull);
-    const reserved = m.lines.filter(other=>other!==l&&other.vesselId&&other.enabled&&!other.blocked)
-      .flatMap(other=>other.at===dest.id&&other.position?[other.position]:
-        other.path.length?other.path.slice(-1):[]);
-    const open = boat ? ends.filter(p=>!reserved.some(at=>at[0]===p[0]&&at[1]===p[1])) : ends;
-    if (!open.length && ends.length) { l.dwell=.65; l.status="Waiting for an open berth"; return; }
+    const open = boat ? ends.filter(point=>!ferryBerthTaken(m,l,point,true)) : ends;
     const starts = start ? [start] : [];
-    let path = net.path(starts, open, l.mode, runningHull);
+    // Depart for the approach even when the other boat is still alongside the destination.
+    // The final segment waits for the berth, allowing two boats to leave opposite docks.
+    let path = net.path(starts, open.length ? open : ends, l.mode, runningHull);
     if (!path && l.mode === "ferry" && !boat && !l.compactFerry && (s.mode === "idle" || s.mode === "manager")) {
       const routeIds = [l.depot, ...l.stops.filter(id=>id!==l.depot), l.depot];
       if (circuitStart(net,"ferry",routeIds,waterHull.gondola).departure) {
@@ -961,7 +959,15 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
         ? Math.max(bonus,beacon) : bonus;
     },0) : 0;
   const speed=boat?(newVessels.get(boat.defId)?.speed??.83):speeds[l.mode];
-  const reached = advance(s,l,seconds * speed * (s.weather==="storm"?.78+lights*.015:1) * (near?.68:1),l.mode,runningHull);
+  let distance = seconds * speed * (s.weather==="storm"?.78+lights*.015:1) * (near?.68:1);
+  if (boat && ferryBerthTaken(m, l, l.path.at(-1)!, false)) {
+    distance = Math.min(distance, l.path.length - 1.85 - l.progress);
+    if (distance <= 0) {
+      l.status = "Waiting for an open berth";
+      return;
+    }
+  }
+  const reached = advance(s,l,distance,l.mode,runningHull);
   if (reached === "following") {
     l.status = "Following a vessel through the channel";
     return;
@@ -983,6 +989,7 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
   l.departures++;
   l.at = dest.id;
   l.next = (l.next + 1) % route.length;
+  if (l.automatic && boat) finishPassengerLeg(l, dest.id);
   if (l.mode === "taxi") {
     // A hired cab drops passengers at their destination before taking another call.
     l.callsSinceDepot = dest.id === l.depot ? 0 : (l.callsSinceDepot ?? 0) + 1;
@@ -1005,6 +1012,14 @@ function stepLine(s: GameState, m: MobilityState, l: Run, seconds: number, net: 
   l.path = [];
   l.progress = 0;
   l.status = l.shore ? "Boarding at the riverbank" : dest.id === l.depot && !boat ? "At the depot" : "Boarding at " + ELEMENT_BY_ID[dest.defId].name;
+}
+
+function ferryBerthTaken(m: MobilityState, run: Run, point: Point, reserveApproach: boolean) {
+  return m.lines.some(other => {
+    if (other === run || !other.vesselId || !other.enabled || other.blocked) return false;
+    const berth = other.at ? other.position : reserveApproach ? other.path.at(-1) : other.position;
+    return berth && Math.hypot(berth[0] - point[0], berth[1] - point[1]) < .55;
+  });
 }
 
 const portCache = new WeakMap<TravelNetwork, Map<string, boolean>>();

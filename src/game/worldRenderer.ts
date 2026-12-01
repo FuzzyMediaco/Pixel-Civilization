@@ -1,4 +1,5 @@
 import { greatWallGround, linearBuild } from "./greatWall";
+import { outdoorContact, outdoorGroundKey, sampleOutdoorGround } from "./outdoorGround";
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
 import { RenderLayout, roadBeneathConduit, roadApronRenderKey, roadDrivewayAprons, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
@@ -1421,7 +1422,7 @@ export class PixelWorldRenderer {
       const def = ELEMENT_BY_ID[el.defId];
       const parcel = this.renderLayout.parcels.get(el.id);
       if (!def || !parcel) continue;
-      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,footbridge,wx,wz,baseY}=parcel;
+      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,footbridge,contact,wx,wz,baseY}=parcel;
       const lighting = el.exteriorLighting ?? "auto";
       const spec = eraElementSpec(el.defId, this.appearanceEra);
       const eraActivity = spec && activeSites ? presentationActivity(state, el, spec.family, activeSites) : "idle";
@@ -1455,6 +1456,7 @@ export class PixelWorldRenderer {
           { edges, soils, lighting, corridor, worldSculpted, footbridge, christmasDecorated: el.christmasDecorated, era: this.appearanceEra, eraActivity,
             shoreSeaLevel: SEA - baseY,
             shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY) : undefined,
+            outdoorGround: contact ? sampleOutdoorGround(state, wx, wz, el.rotation, baseY, contact) : undefined,
             wallGround: el.wallSegment ? greatWallGround(state,wx,wz,baseY) : undefined,
             ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, undefined, roadAprons) },
         );
@@ -2385,8 +2387,11 @@ export class PixelWorldRenderer {
     const localSpanX = def.isNetwork || !oddRot ? spanX : spanZ;
     const localSpanZ = def.isNetwork || !oddRot ? spanZ : spanX;
     const beachPreview = def.id === "beaches" || (isBeachParcel(def.id) && Boolean(moving?.beachGrade));
-    const footbridge = footbridgeGrade(this.gameState, pose, baseY);
-    const wantedGhostKey = `${geometryKey}|${beneathChannel}|${footbridge ?? ""}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
+    const nativeNature = beachPreview || def.category === "nature_terrain" && (!isLandformElement(def.id) || Boolean(moving?.sculptsTerrain));
+    const contact = outdoorContact(def, nativeNature);
+    const ghostGround = contact ? outdoorGroundKey(this.gameState, pose, baseY) : "";
+    const footbridge = footbridgeGrade(this.gameState, { ...pose, variant }, baseY);
+    const wantedGhostKey = `${geometryKey}|${beneathChannel}|${footbridge ?? ""}|${ghostGround}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
     if (this.ghostKey !== wantedGhostKey) {
       if (this.ghostGroup) {
         this.overlayGroup.remove(this.ghostGroup);
@@ -2397,7 +2402,8 @@ export class PixelWorldRenderer {
         ? roadPreviewGround(planRoadEarthworks(this.gameState, previewRoads, {[tileKey(gx, gz)]:roadGrade}))
         : undefined;
       const asset = getOrBuildElementAsset(def.id, level, variant, localSpanX, localSpanZ, mask, { edges, soils, lighting, corridor, footbridge, era:this.appearanceEra,
-        worldSculpted: beachPreview || (def.category==="nature_terrain" && !isLandformElement(def.id)),
+        worldSculpted: nativeNature,
+        outdoorGround: contact ? sampleOutdoorGround(this.gameState, wx, wz, rotation, baseY, contact) : undefined,
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
         shoreSeaLevel: SEA - baseY,
         shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined });

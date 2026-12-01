@@ -198,7 +198,7 @@ export function alligators(c: Ctx): void {
   const { v, lv, hx, hz, variant: s } = c;
   const bank = ["#91a877", "#d0b580", "#c0bc9e", "#79956b"][s];
   ground(c, bank, "sandDark", true);
-  waterBlob(c, -1, 1, hx * 0.9, hz * 0.74, 12 + s, bank, 0.42, "#4c827e", "#76a89a");
+  if (!c.worldSculpted) waterBlob(c, -1, 1, hx * 0.9, hz * 0.74, 12 + s, bank, 0.42, "#4c827e", "#76a89a");
   const len = Math.min(2 * hx - 5, 5 + lv * 3);
   const x = -Math.floor(len / 2),
     z = s === 1 ? -2 : 1;
