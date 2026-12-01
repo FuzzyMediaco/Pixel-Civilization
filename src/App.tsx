@@ -21,6 +21,8 @@ import { CityEconomyPanel } from "./components/CityEconomyPanel";
 import { AQUEDUCT_OUTLETS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductConnectionKey, aqueductConnectionOptions, aqueductConnectionPoint, aqueductConnectionSideLabel, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, validAqueductConnection, type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool, type SculptSession, type WorksPreview } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
+import { OutdoorBrushBar } from "./components/OutdoorBrushBar";
+import { isOutdoorTool, OutdoorStroke, outdoorStage, type OutdoorBrushKind, type OutdoorBrushTool } from "./game/outdoorBrush";
 import { AqueductCard, AqueductExtensionDialog } from "./components/AqueductCard";
 import { aqueductQuickMenu, type AqueductEditControls, type AqueductView } from "./components/AqueductQuickMenu";
 import { AqueductConnectionEditor, type AqueductConnectionChoice } from "./components/AqueductConnectionEditor";
@@ -512,6 +514,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [sculptDrag,setSculptDrag]=useState<{cost:number}|null>(null);
   const [sculptNotice,setSculptNotice]=useState<{text:string;bad?:boolean}|undefined>();
   const liveSculpt=useRef<SculptSession|null>(null);
+  const liveOutdoors = useRef<OutdoorStroke|null>(null);
+  const [outdoorPlant,setOutdoorPlant] = useState("trees");
   const liveRoomStroke = useRef<{ revision: number; tool: InfrastructureTool; dabs: SharedSculptDab[] } | null>(null);
   const sculptCostShown=useRef(0);
   const sculptHandlers=useRef<{start:(vx:number,vz:number)=>boolean;dab:(path:{vx:number;vz:number}[],dt:number)=>void;end:(cancelled:boolean)=>void;aqueduct:(gx:number,gz:number)=>boolean}|null>(null);
@@ -2602,6 +2606,33 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setSculptNotice(undefined);
     notifyTutorial("open_sculpt");
   };
+  const armOutdoor = (kind: OutdoorBrushKind, plant = outdoorPlant, radius?: number) => {
+    if (!sharedCanEdit) return;
+    const cur = stateRef.current;
+    if (kind === "plant_brush" && outdoorStage(cur,{kind,plant})) {
+      const first = ["plants","trees","lavender","silver_birch"].find(id=>!outdoorStage(cur,{kind,plant:id}));
+      if (first) plant = first;
+    }
+    const tool: OutdoorBrushTool = {
+      kind, precision:"voxel", live:true,
+      voxelRadius: radius ?? (kind==="plant_brush" ? 8 : kind==="outdoor_erase" ? 4 : 2),
+      ...(kind==="plant_brush" && {plant}),
+    };
+    if (kind==="plant_brush") setOutdoorPlant(plant);
+    stopBulkSelect();
+    setQuickBuild(null);
+    setPendingWorks(null);
+    setPendingNetworkStroke(null);
+    setSelectedIds([]);
+    setInspectorDetailOpen(false);
+    setBrush(idleBrush);
+    setSheetState(null);
+    setWorksTool(tool);
+    const lock = outdoorStage(cur,tool);
+    const hint = kind==="plant_brush"?"Drag to plant · Two fingers to pan":
+      kind==="outdoor_erase"?"Drag over brush planting or trails":"Draw with one finger · Two fingers to pan";
+    setSculptNotice(lock?{text:lock,bad:true}:{text:hint});
+  };
   const setBrushPart=(part:Partial<BrushSettings>)=>{
     const next={...sculptBrush,...part};
     setSculptBrush(next);
@@ -2613,6 +2644,14 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     start:(vx,vz)=>{
       const tool=worksToolRef.current,cur=stateRef.current;
       if(!tool?.live||cur.gameOver||!sharedCanEdit)return false;
+      if (isOutdoorTool(tool)) {
+        const lock = outdoorStage(cur,tool);
+        if (lock) {setSculptNotice({text:lock,bad:true});return false;}
+        liveOutdoors.current = new OutdoorStroke(cur,tool);
+        liveRoomStroke.current = sharedRef.current ? {revision:sharedRef.current.snapshot?.revision ?? 0,tool,dabs:[]} : null;
+        sculptCostShown.current=0;
+        return true;
+      }
       const session=beginSculpt(cur,tool,vx,vz);
       if("reason" in session){setSculptNotice({text:session.reason,bad:true});return false;}
       liveSculpt.current=session;
@@ -2621,9 +2660,18 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       return true;
     },
     dab:(path,dt)=>{
+      const outdoor=liveOutdoors.current,cur=stateRef.current;
+      if(outdoor) {
+        const wasStopped=outdoor.stopped;
+        if (!wasStopped) liveRoomStroke.current?.dabs.push({path,dt});
+        const dirty=outdoor.dab(path,cur.money);
+        if (dirty.length) rendererRef.current?.previewOutdoors(outdoor,dirty);
+        if (!wasStopped && outdoor.stopped) setSculptNotice({text:outdoor.stopped,bad:true});
+        if (outdoor.cost!==sculptCostShown.current) {sculptCostShown.current=outdoor.cost;setSculptDrag({cost:outdoor.cost});}
+        return;
+      }
       const session=liveSculpt.current;
       if(!session)return;
-      const cur=stateRef.current;
       const wasStopped=session.stopped;
       if (!wasStopped) liveRoomStroke.current?.dabs.push({ path, dt });
       const dirty=dabSculpt(cur,session,path,dt);
@@ -2634,12 +2682,27 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if(cost!==sculptCostShown.current){sculptCostShown.current=cost;setSculptDrag({cost});}
     },
     end:(cancelled)=>{
+      const outdoor = liveOutdoors.current;
       const session=liveSculpt.current;
       const roomStroke = liveRoomStroke.current;
       liveSculpt.current=null;
+      liveOutdoors.current=null;
       liveRoomStroke.current = null;
       if(sculptCostShown.current){sculptCostShown.current=0;setSculptDrag(null);}
       const world=rendererRef.current;
+      if (outdoor) {
+        if (!cancelled && outdoor.tiles.size) {
+          if (roomStroke) submitShared({kind:"live-sculpt",tool:roomStroke.tool,dabs:roomStroke.dabs},roomStroke.revision);
+          else {
+            commitState(draft=>{if(outdoor.commit(draft))recomputeConnectivityAndMetrics(draft);});
+            world?.syncState(stateRef.current,selectedIdsRef.current);
+          }
+        }
+        world?.endOutdoorPreview();
+        if (outdoor.commitError) setSculptNotice({text:outdoor.commitError,bad:true});
+        else if (!outdoor.stopped || cancelled) setSculptNotice(undefined);
+        return;
+      }
       world?.endSculptPreview();
       if(!session)return;
       if(cancelled){
@@ -3502,7 +3565,16 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       {movingEl&&<PlacementBar label="Moving" def={ELEMENT_BY_ID[movingEl.defId]} title={"Moving "+ELEMENT_BY_ID[movingEl.defId].name} subtitle="Tap a free spot on the map" hint={hoverBad} hintBad={!!hoverBad}>
         <Button label="Cancel" onClick={()=>setBrush(idleBrush)}/>
       </PlacementBar>}
-      {worksTool?.live&&!pendingWorks&&!sheet&&(
+      {isOutdoorTool(worksTool) && !pendingWorks && !sheet && (
+        <OutdoorBrushBar state={gameState} tool={worksTool} cost={sculptDrag?.cost??0} notice={sculptNotice}
+          canUndo={canUndoTerrain} canRedo={shared ? shared.snapshot?.redoActor === shared.room?.self && shared.snapshot?.redoKind==="terrain" : canRedoInfrastructure(gameState)}
+          onTool={kind=>armOutdoor(kind)} onWidth={radius=>armOutdoor(worksTool.kind,outdoorPlant,radius)}
+          onPlant={plant=>armOutdoor("plant_brush",plant,worksTool.voxelRadius)}
+          onUndo={()=>undoWorks()} onRedo={()=>undoWorks("redo")} onSculpt={()=>{armSculpt();setSculptNotice(undefined);}}
+          onGrid={()=>handleSelectBrushDef(worksTool.kind==="trail_brush"?"trails":"paths")}
+          onDone={()=>{setWorksTool(null);setSculptNotice(undefined);}}/>
+      )}
+      {worksTool?.live&&!isOutdoorTool(worksTool)&&!pendingWorks&&!sheet&&(
         <SculptBar state={gameState} kind={sculptKind} brush={sculptBrush} runningCost={sculptDrag?.cost??0}
           perTile={buildingCharges(gameState)?3+2*(worksTool.depth??1):0}
           canUndo={canUndoTerrain}
@@ -3512,6 +3584,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onRedo={()=>undoWorks("redo")}
           onDone={()=>{setWorksTool(null);setSculptNotice(undefined);}}
           onAdvanced={gameState.mode==="god"?()=>{setWorksTool(null);openWorks();}:undefined}
+          onOutdoors={()=>armOutdoor("plant_brush")}
           onNotice={(text,bad)=>setSculptNotice({text,bad})}/>
       )}
       {aqueductSelection?.view === "details" && aqueductControls && (
@@ -3882,7 +3955,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             info={<CityEconomyPanel state={gameState} mutate={editCity} selected={selected} onFocus={focusSite} initialPanel="site" compactSite/>}/>
         ) : sheet==="build" ? (
           <BuildSheet key={buildOpening} {...sheetProps} state={gameState} brush={brush} cat={buildCat} onCat={setBuildCat}
-            fix={buildFix} onClearFix={()=>setBuildFix(undefined)} onPick={id=>handleSelectBrushDef(id)}/>
+            fix={buildFix} onClearFix={()=>setBuildFix(undefined)}
+            onPick={id=>id==="paths"||id==="trails"?armOutdoor(id==="trails"?"trail_brush":"path_brush"):handleSelectBrushDef(id)}
+            onBrush={()=>armOutdoor("plant_brush")}/>
         ) : sheet==="city" ? (
           <CitySheet {...sheetProps}
             height={cityTab === "layers" ? (activeHeatmap === "none" ? "half" : "content") : "viewport"}

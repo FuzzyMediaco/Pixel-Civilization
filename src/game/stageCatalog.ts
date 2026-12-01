@@ -1,5 +1,7 @@
+import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
+
 // The checked-in order is the build catalog ladder. Each row is one stage.
-export const STAGE_CATALOG = [
+const stages = [
   ["Village", ["house", "businesses", "roads", "solar_panels", "grocery_store", "school", "water_treatment_plant", "landfill", "park", "shops"]],
   ["Farmstead", ["cottages", "farms", "wells"]],
   ["School Crossroads", ["windmills", "dirt_roads", "preschool", "country_schoolhouse"]],
@@ -101,3 +103,11 @@ export const STAGE_CATALOG = [
   ["World Capital", ["christmas_carousel", "aircraft_carriers", "the_london_eye", "skybridge_university"]],
   ["Eternal Civilization", ["the_great_pyramids", "mega_skyscraper", "machu_picchu", "ocean_habitat_ring"]],
 ] as const;
+
+export const STAGE_CATALOG = stages.map(([name, unlocks]): [string,string[]] => [name, [...unlocks]]);
+// Preserve every existing unlock and keep each post-starter stage to at most five entries.
+for (const def of [...OUTDOOR_ELEMENTS].sort((a,b)=>a.stage-b.stage)) {
+  const stage = STAGE_CATALOG.findIndex(([,unlocks],index)=>index+1>=def.stage && unlocks.length<5);
+  if (stage<0) throw Error("No stage available for " + def.id);
+  STAGE_CATALOG[stage][1].push(def.id);
+}

@@ -37,7 +37,7 @@ export function ponds(c: Ctx): void {
   const { lv, variant: s, hx, hz, v } = c;
   ground(c, s === 1 ? "#93ae75" : "grass2", "grass3", true);
   const water = ["#76b7a0", "#68aebc", "#729a90", "#70a7ae"][s];
-  waterBlob(
+  if (!c.worldSculpted) waterBlob(
     c,
     -1,
     -1,
@@ -55,7 +55,7 @@ export function ponds(c: Ctx): void {
       z = Math.round(Math.sin(t) * hz * 0.36);
     if (s === 0) {
       v.cylinderY(x, z, 1, 2, 1.5, "#58864d");
-      v.put(x + 1, 1, z + 1, water);
+      if (!c.worldSculpted) v.put(x + 1, 1, z + 1, water);
       if (i % 2 === 0) v.put(x, 2, z, i % 4 === 0 ? "pink" : "cream");
     } else if (s === 1) {
       v.put(x, 1, z, "orange");
@@ -99,7 +99,7 @@ export function lakes(c: Ctx): void {
   ground(c, ["#83a473", "#99b574", "#738e6b", "#8b9f81"][s], "grass3", true);
   const col = ["#589eae", "#699d8c", "#528dae", "#618eac"][s];
   const shallow = ["#84c3c6", "#82b4a1", "#71b5c4", "#80abbd"][s];
-  for (let x = -hx; x < hx; x++)
+  if (!c.worldSculpted) for (let x = -hx; x < hx; x++)
     for (let z = -hz; z < hz; z++) {
       const u = x / hx,
         w = z / hz;
@@ -151,7 +151,7 @@ export function lakes(c: Ctx): void {
 export function swamps(c: Ctx): void {
   const { v, hx, hz, lv, variant: s } = c;
   ground(c, ["#69825a", "#739477", "#a19c61", "#708752"][s], "olive", true);
-  waterBlob(c, 0, 0, hx * 0.9, hz * 0.87, 20 + s, "#83946d", 0.6, "#466f6c", "#688f7b");
+  if (!c.worldSculpted) waterBlob(c, 0, 0, hx * 0.9, hz * 0.87, 20 + s, "#83946d", 0.6, "#466f6c", "#688f7b");
   for (let i = 0; i < 1 + lv; i++) {
     const a = 2.4 * i + s,
       t = i === 0 ? 0.35 : 0.64;

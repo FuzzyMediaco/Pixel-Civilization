@@ -9,6 +9,8 @@ import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from 
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, stageForCityCapability, transfer } from "./cityEconomy";
 import { SculptSession, type SculptTile } from "./sculptEngine";
+import type { OutdoorBrushKind } from "./outdoorBrush";
+import type { OutdoorTile, OutdoorTiles } from "./outdoorTiles";
 export { SculptSession } from "./sculptEngine";
 import { ELEMENT_BY_ID,getMaxElementLevel,type CivElementDef } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
@@ -129,6 +131,8 @@ export interface Infrastructure {
   cells: Record<string, TerrainCell>;
   /** Sparse 16x16 (0.25m pitch) per-tile voxel column overrides. Optional for legacy save compatibility. */
   voxels?: Record<string, VoxelTilePatch>;
+  /** Optional sub-tile paths, trails, and planted brush scenery. */
+  outdoors?: OutdoorTiles;
   spans: Record<string, Crossing>;
   conduits: Record<string, Conduit>;
   streets: Record<string, StreetControl>;
@@ -140,6 +144,7 @@ export interface Infrastructure {
 }
 export interface InfrastructureTool {
   kind:
+    | OutdoorBrushKind
     | "lock"
     | "dam"
     | "raise"
@@ -179,6 +184,7 @@ export interface InfrastructureTool {
   depth?: number;
   height?: number;
   material?: Material;
+  plant?: string;
   style?: number;
   outlet?: Conduit["outlet"];
   mode?: SpanMode;
@@ -211,6 +217,7 @@ interface Change {
   span?: Crossing;
   conduit?: Conduit;
   street?: StreetControl;
+  outdoor?: OutdoorTile | null;
 }
 export interface UndoStroke extends IslandEditOrder {
   label?: string;
@@ -346,6 +353,10 @@ export function getTerrainCell(
   return cell;
 }
 export const TOOL_STAGES: Record<InfrastructureTool["kind"], number> = {
+  path_brush: 5,
+  trail_brush: 11,
+  plant_brush: 1,
+  outdoor_erase: 1,
   lock: 9,
   dam: 12,
   raise: 4,
@@ -1109,6 +1120,7 @@ function capture(i: Infrastructure, key: string): Change {
     span: i.spans[key] && { ...i.spans[key] },
     conduit: i.conduits[key] && { ...i.conduits[key] },
     street: i.streets[key] && { ...i.streets[key] },
+    outdoor: i.outdoors?.[key] ?? null,
   };
 }
 function restore(i: Infrastructure, c: Change) {
@@ -1126,6 +1138,8 @@ function restore(i: Infrastructure, c: Change) {
   } else if (i.voxels) {
     delete i.voxels[c.key];
   }
+  if (c.outdoor) (i.outdoors ??= {})[c.key] = c.outdoor;
+  else if (c.outdoor === null && i.outdoors) delete i.outdoors[c.key];
 }
 function networkPiece(id: string, p: GridPoint, uid: string): PlacedElement {
   return {

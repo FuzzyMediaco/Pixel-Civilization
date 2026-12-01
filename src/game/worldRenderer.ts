@@ -48,6 +48,9 @@ import {
 } from "./simulation";
 import { TempleLights } from "./faithVisuals";
 import { EngineeringView } from "./engineeringView";
+import { OutdoorView } from "./outdoorView";
+import { footbridgeGrade } from "./footbridges";
+import type { OutdoorStroke } from "./outdoorBrush";
 import { buildNaturalTerrainGeometry } from "./naturalTerrainGeometry";
 import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadConnectionOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint, type WorksPreview } from "./terrain";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, sampleVoxelColumn, worldToVoxel, type VoxelCoord } from "./voxelTerrain";
@@ -55,7 +58,7 @@ import { isFlowTool, type SculptSession, type SculptTile } from "./sculptEngine"
 import { pickSculptPointer, type SculptPointerColumn, type SculptPointerHit } from "./sculptPointer";
 import { buildAqueductBay } from "./aqueductArt";
 import { aqueductBayAt } from "./aqueductScene";
-import { detectCoastRotation, getTerrainInteractionProfile, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
+import { detectCoastRotation, getTerrainInteractionProfile, isLandformElement, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { networkRoadProfile } from "./designs/networks";
 import { planFirstStreetFacing } from "./streetFacing";
 import { encodeRoadSitePort } from "./roadTopology";
@@ -431,6 +434,7 @@ export class PixelWorldRenderer {
 
   private templeLights = new TempleLights();
   private engineering = new EngineeringView(true);
+  private outdoors = new OutdoorView();
   private worksTool:InfrastructureTool|null=null;
   private hoverVoxel:[number,number]|null=null;
   private worksStroke:GridPoint[]=[];
@@ -737,7 +741,7 @@ export class PixelWorldRenderer {
 
     // 5. Build Terrain + Ocean + Weather + Scene Hierarchy
     this.buildIslandAndOcean();
-    this.scene.add(this.engineering.group,this.engineering.preview,this.templeLights.group);
+    this.scene.add(this.engineering.group,this.engineering.preview,this.templeLights.group,this.outdoors.group);
     this.buildWeatherVisuals();
     this.scene.add(this.islandGroup);
     this.scene.add(this.heatmapGroup);
@@ -1036,6 +1040,12 @@ export class PixelWorldRenderer {
     }
     this.sculptNatureOffsets.clear();
     this.refreshSculptPointer();
+  }
+  public previewOutdoors(stroke: OutdoorStroke, dirty: readonly string[]): void {
+    this.outdoors.preview(stroke.tiles, dirty);
+  }
+  public endOutdoorPreview(): void {
+    this.outdoors.endPreview();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
   public setHighlightTiles(keys: string[]): void {
@@ -1371,13 +1381,14 @@ export class PixelWorldRenderer {
     const seenIds = new Set<string>();
 
     let emittersChanged=this.renderLayout.update(state, (def, x, z) => this.getGroundElevationForElement(def, x, z));
+    this.outdoors.sync(state,this.renderLayout.occupancy,coastalStamp,this.appearanceEra);
     let movingBeacons=false;
     for (const el of state.elements) {
       seenIds.add(el.id);
       const def = ELEMENT_BY_ID[el.defId];
       const parcel = this.renderLayout.parcels.get(el.id);
       if (!def || !parcel) continue;
-      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,wx,wz,baseY}=parcel;
+      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,footbridge,wx,wz,baseY}=parcel;
       const lighting = el.exteriorLighting ?? "auto";
       const spec = eraElementSpec(el.defId, this.appearanceEra);
       const eraActivity = spec && activeSites ? presentationActivity(state, el, spec.family, activeSites) : "idle";
@@ -1408,7 +1419,7 @@ export class PixelWorldRenderer {
           localSpanX,
           localSpanZ,
           connMask,
-          { edges, soils, lighting, corridor, worldSculpted, christmasDecorated: el.christmasDecorated, era: this.appearanceEra, eraActivity,
+          { edges, soils, lighting, corridor, worldSculpted, footbridge, christmasDecorated: el.christmasDecorated, era: this.appearanceEra, eraActivity,
             shoreSeaLevel: SEA - baseY,
             shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY) : undefined,
             ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, undefined, roadAprons) },
@@ -2339,7 +2350,8 @@ export class PixelWorldRenderer {
     const localSpanX = def.isNetwork || !oddRot ? spanX : spanZ;
     const localSpanZ = def.isNetwork || !oddRot ? spanZ : spanX;
     const beachPreview = def.id === "beaches" || (isBeachParcel(def.id) && Boolean(moving?.beachGrade));
-    const wantedGhostKey = `${geometryKey}|${beneathChannel}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
+    const footbridge = footbridgeGrade(this.gameState, pose, baseY);
+    const wantedGhostKey = `${geometryKey}|${beneathChannel}|${footbridge ?? ""}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
     if (this.ghostKey !== wantedGhostKey) {
       if (this.ghostGroup) {
         this.overlayGroup.remove(this.ghostGroup);
@@ -2349,7 +2361,8 @@ export class PixelWorldRenderer {
       const earthworks = roadGrade && chk.valid && previewRoads.length
         ? roadPreviewGround(planRoadEarthworks(this.gameState, previewRoads, {[tileKey(gx, gz)]:roadGrade}))
         : undefined;
-      const asset = getOrBuildElementAsset(def.id, level, variant, localSpanX, localSpanZ, mask, { edges, soils, lighting, corridor, era:this.appearanceEra, worldSculpted: beachPreview,
+      const asset = getOrBuildElementAsset(def.id, level, variant, localSpanX, localSpanZ, mask, { edges, soils, lighting, corridor, footbridge, era:this.appearanceEra,
+        worldSculpted: beachPreview || (def.category==="nature_terrain" && !isLandformElement(def.id)),
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
         shoreSeaLevel: SEA - baseY,
         shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined });
@@ -5211,6 +5224,7 @@ export class PixelWorldRenderer {
     this.setHeatmap("none");
     this.clearGeography();
     this.engineering.dispose();
+    this.outdoors.dispose();
     this.templeLights.dispose();
     this.plumes.dispose();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);

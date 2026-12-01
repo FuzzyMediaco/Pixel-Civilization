@@ -107,3 +107,5 @@
 - 2026-12-01 — Sculpted rivers, canals, and lakes share the ocean’s blue palette, ripples, and lighting. Foam follows the banks, and coastal river steps meet the waterline on existing saves. [Phone before and after](../review/seamless-sculpt-water/before-after.webp).
 
 - 2026-12-01 — Grand Harbor Lighthouse is a freestanding tower with a rotating beacon. The cottage, quay pads, and period outbuildings were removed from its model. [Before and after](../review/standalone-lighthouse/before-after.webp).
+
+- 2026-12-01 — Draw paths and trails at 0.25 m resolution or brush a mix of planted species over the landscape. Small footbridges fit their approaches to the banks. Nature now includes 52 new items across plants, rock and woodland scenery, footbridges, cabins, and camping. Existing foliage and wetlands draw over the island terrain. [Phone before and after](../review/freehand-nature/before-after.webp).

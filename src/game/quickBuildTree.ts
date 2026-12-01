@@ -1,5 +1,6 @@
 import { CIVIC_ADMINISTRATION_IDS, SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
 import { CHRISTMAS_GROUPS } from "./christmasCatalog";
+import { OUTDOOR_SHELVES } from "./outdoorCatalog";
 import { readPlayerItem, writePlayerItem } from "./deviceSaves";
 /** Stable paths through Exact Build. The seven original branches retain their layout. */
 import {
@@ -254,6 +255,12 @@ export const QUICK_BUILD_TREE: DecisionTreeParent[] = [
         iconDefId: "mountains",
         elementIds: ["hills", "mountains", "canyons", "deserts", "shoreline_overlook", "alligators"],
       },
+      ...OUTDOOR_SHELVES.map(([label, elements]) => ({
+        id: "fn_" + elements[0].id,
+        label,
+        iconDefId: elements[0].id,
+        elementIds: elements.map(def => def.id),
+      })),
     ],
   },
   {

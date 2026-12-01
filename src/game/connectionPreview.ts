@@ -1,6 +1,7 @@
 import { INVENTION_ELEMENTS } from "./inventionsCatalog";
 import { SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
 import { CHRISTMAS_ELEMENTS } from "./christmasCatalog";
+import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
 import { ELEMENTS, ELEMENT_BY_ID, getStandardFootprintForLevel } from "./catalog";
 import { cellBeyondEdge, getParcelEdges, PARCEL_SIDES, type ParcelEdge } from "./parcelEdges";
 import { buildOccupancyMap, getNetworkConnMask, type PlacedElement } from "./simulation";
@@ -97,6 +98,7 @@ meets("mega_skyscraper","bus_stops");
 for (const id of SKYLINE_GOVERNMENT_IDS) partners[id] = "park";
 for (const def of CHRISTMAS_ELEMENTS) partners[def.id] = "paths";
 for (const def of INVENTION_ELEMENTS) partners[def.id] = def.partner;
+for (const def of OUTDOOR_ELEMENTS) partners[def.id] = "paths";
 
 function model(id:string,level:number,rotation:number): PlacedElement {
   const [w,h]=getStandardFootprintForLevel(ELEMENT_BY_ID[id],level);

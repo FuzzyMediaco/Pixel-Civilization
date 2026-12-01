@@ -12,6 +12,7 @@ import { NEW_SAFETY_MILITARY_COMMERCE_ELEMENTS } from "./expansionSafetyMilitary
 import { BALANCED_EXPANSION_ELEMENTS } from "./expansionBalancedCatalog";
 import { getDesign, getLevelName } from "./designs/registry";
 import { ELEMENT_LEVEL_SPANS } from "./levelSpans";
+import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
 
 export { ELEMENT_LEVEL_SPANS };
 
@@ -2542,6 +2543,7 @@ const LEGACY_ELEMENTS: CivElementDef[] = [
   ...CHRISTMAS_ELEMENTS,
   ...SKYLINE_ELEMENTS,
   ...INVENTION_ELEMENTS,
+  ...OUTDOOR_ELEMENTS,
 ];
 
 const LEGACY_ELEMENT_BY_ID = new Map(LEGACY_ELEMENTS.map(def => [def.id, def]));

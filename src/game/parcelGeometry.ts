@@ -1,5 +1,6 @@
 import {roadPortalWidth} from "./roadTopology";
 import { ELEMENT_BY_ID } from "./catalog";
+import { OUTDOOR_IDS } from "./outdoorCatalog";
 import { type Ctx } from "./designs/kit";
 import { PixelVox, packVoxKey } from "./voxelCore";
 import { isBeachParcel } from "./beachTerrain";
@@ -13,6 +14,8 @@ export interface ParcelAppearance {
   corridor?: import("./roadCorridors").CorridorArt;
   /** Absolute pavement elevations. The placed model origin is one voxel below the middle of the road. */
   roadGrade?: import("./roadGrades").RoadGrade;
+  /** Vertical offsets at the two entrances of a small footbridge. */
+  footbridge?: [number,number];
   roadAprons?: readonly import("./gradedDriveway").DrivewayApron[];
   /** Actual island surface at a world-aligned offset (metres) from the routing tile's centre. */
   roadGround?: (localX: number, localZ: number) => number;
@@ -79,8 +82,8 @@ const coastalSlabIds = new Set(["beaches", "deserts", "beach_houses", "beach_umb
 
 /** Modify only the part of a lot that actually touches the neighboring parcel. */
 export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.spanX, siteZ=c.spanZ) {
-  // The standalone lighthouse leaves its coastline visible around the tower.
-  if (c.id === "colossus_lighthouse") return;
+  // Freestanding scenes leave the natural ground visible around the model.
+  if (c.id === "colossus_lighthouse" || OUTDOOR_IDS.has(c.id)) return;
   const v = c.v;
   // The complete current model is centered and scaled uniformly onto its saved plot.
   // Map painted cells and neighbor offsets through the same transform as its mesh.

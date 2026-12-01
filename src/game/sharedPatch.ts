@@ -2,11 +2,11 @@ import type { GameState, PlacedElement } from "./simulation";
 import type { Infrastructure } from "./terrain";
 
 type RecordPatch<T> = { set: Record<string, T>; remove: string[] };
-type InfrastructureTables = Pick<Infrastructure, "cells" | "spans" | "conduits" | "streets" | "storage" | "voxels">;
+type InfrastructureTables = Pick<Infrastructure, "cells" | "spans" | "conduits" | "streets" | "storage" | "voxels" | "outdoors">;
 type TableKey = keyof InfrastructureTables;
 type TablesPatch = { [Key in TableKey]?: null | RecordPatch<NonNullable<InfrastructureTables[Key]>[string]> };
 
-const TABLES = ["cells", "spans", "conduits", "streets", "storage", "voxels"] as const satisfies readonly TableKey[];
+const TABLES = ["cells", "spans", "conduits", "streets", "storage", "voxels", "outdoors"] as const satisfies readonly TableKey[];
 const INFRASTRUCTURE_FIELDS = new Set<string>([...TABLES, "undo", "redo"]);
 const WORLD_FIELDS = new Set<string>(["elements", "infrastructure", "constructionHistory", "cityHistory", "undoOrder"]);
 

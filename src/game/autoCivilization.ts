@@ -1,5 +1,6 @@
 import { CITY_MILESTONE } from "./progression";
 import { ELEMENT_BY_ID, ELEMENTS, getMaxElementLevel, getStandardFootprintForLevel, STAGES, type CivElementDef } from "./catalog";
+import { OUTDOOR_IDS } from "./outdoorCatalog";
 import { cityMilestoneTier, AUTHORITY_BUILDINGS, buildingCharges, economyOf, stagePopulationThreshold, transfer, upgradeReadiness } from "./cityEconomy";
 import { basePollution } from "./cityDynamics";
 import { cellFromIndex, cellIndex, GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
@@ -496,7 +497,8 @@ function needs(state: GameState, site: Survey, turn: number): Need[] {
 
 function proposals(state: GameState, site: Survey, rows: Need[], profile: AutoCivProfile, turn: number) {
   const addingHousing = rows.some(need => need.label === housing.label);
-  const defs = ELEMENTS.filter(d => (addingHousing || !d.popBase) &&
+  // Reserve city-building turns for service lots and established district features.
+  const defs = ELEMENTS.filter(d => !OUTDOOR_IDS.has(d.id) && (addingHousing || !d.popBase) &&
     !buildingLockReason(d,state) && (!buildingCharges(state) || d.cost <= state.money));
   const seen = new Set<string>();
   const result: {label:string; def:CivElementDef}[] = [];

@@ -193,11 +193,12 @@ export function cloneEditableGameState(state: GameState): GameState {
   if (constructionHistory) next.constructionHistory = [...constructionHistory];
   if (cityHistory) next.cityHistory = [...cityHistory];
   if (infrastructure) {
-    const { voxels, undo, ...works } = infrastructure;
+    const { voxels, outdoors, undo, ...works } = infrastructure;
     next.infrastructure = {
       ...structuredClone(works),
       undo: [...(undo ?? [])],
       ...(voxels && { voxels: { ...voxels } }),
+      ...(outdoors && { outdoors: { ...outdoors } }),
     };
   }
   return next;

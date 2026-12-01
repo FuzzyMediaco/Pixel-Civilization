@@ -4,6 +4,7 @@ import { LEGACY_STAGE_COUNT, STAGE_COUNT } from "./progression";
 import { migrateProgression } from "./cityEconomy";
 import { enforceModeBalance, getCustomElementSpec, listCustomElements, registerCustomElement, type CustomElementSpec } from "./customElements";
 import { withinMap } from "./mapBounds";
+import { validOutdoorTiles } from "./outdoorTiles";
 import { isGradeRoad, roadMaxHalfRise, validRoadGrade } from "./roadGrades";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
 import type { GameState } from "./simulation";
@@ -73,7 +74,8 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
   }
   if (state.infrastructure != null) {
     const infra = record(state.infrastructure);
-    if (!infra || !["cells", "spans", "conduits", "streets", "storage"].every(key => record(infra[key])) || !Array.isArray(infra.undo)) {
+    if (!infra || !["cells", "spans", "conduits", "streets", "storage"].every(key => record(infra[key])) || !Array.isArray(infra.undo) ||
+        (infra.outdoors !== undefined && !validOutdoorTiles(infra.outdoors))) {
       throw Error("This world contains invalid terrain or infrastructure data.");
     }
   }
