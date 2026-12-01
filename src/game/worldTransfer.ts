@@ -5,6 +5,7 @@ import { migrateProgression } from "./cityEconomy";
 import { enforceModeBalance, getCustomElementSpec, listCustomElements, registerCustomElement, type CustomElementSpec } from "./customElements";
 import { withinMap } from "./mapBounds";
 import { validOutdoorTiles } from "./outdoorTiles";
+import { validLandformGround } from "./landformGround";
 import { isGradeRoad, roadMaxHalfRise, validRoadGrade } from "./roadGrades";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
 import type { GameState } from "./simulation";
@@ -82,6 +83,9 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
 
   const world = state as unknown as GameState;
   delete world.cityHistory;
+  if (world.elements.some(el => el.landformGround !== undefined && !validLandformGround(el.landformGround))) {
+    throw Error("This world contains invalid landform ground.");
+  }
   if (world.elements.some(el => el.roadGrade !== undefined && (
     !validRoadGrade(el.roadGrade) || !isGradeRoad(world, el) ||
     (el.roadGrade.bench && roadMaxHalfRise(el.defId, el.roadGrade) === roadMaxHalfRise(el.defId))

@@ -4492,6 +4492,14 @@ export class PixelWorldRenderer {
         cur = cur.parent;
       }
     }
+    const grid = this.computePointerGrid(clientX, clientY);
+    if (grid) {
+      const [gx, gz] = grid;
+      const landform = this.gameState.elements.find(e =>
+        isLandformElement(e.defId) && gx >= e.gx && gx < e.gx + e.spanX && gz >= e.gz && gz < e.gz + e.spanZ &&
+          (this.selectionFilter === "all" || matchesSelectionFilter(ELEMENT_BY_ID[e.defId], this.selectionFilter)));
+      if (landform) return landform.id;
+    }
     if (!this.bulkSelectMode) {
       const mobilityHits = this.raycaster.intersectObjects([this.mobilityVisuals.root], true);
       for (const h of mobilityHits) {

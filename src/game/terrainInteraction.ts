@@ -273,12 +273,23 @@ export function detectCoastRotation(
   return { rotation: bestRot, foundWater: bestScore > 0.1 };
 }
 
+export interface TerrainInteractionOptions {
+  preserveRotation?: boolean;
+  baselineElevation?: number;
+  restoreBeach?: boolean;
+  paintedBeds?: ReadonlyMap<string, number>;
+  protectedGround?: (gx: number, gz: number) => boolean;
+  protectedColumn?: (vx: number, vz: number) => boolean;
+  beforeWrite?: (plan: TerrainInteractionPlan) => void;
+}
+
 export interface TerrainInteractionPlan {
   profile: TerrainInteractionProfile;
   autoRotation: number;
   beachGrade?: boolean;
   edits: Map<string, VoxelColumnEdit>;
   touchedTiles: Set<string>;
+  datum?: number;
   extraCellMeta?: Partial<Pick<TerrainCell, "form" | "source" | "flowDir" | "excavated">>;
   summary: string;
 }
@@ -297,14 +308,15 @@ export function planElementTerrainInteraction(
   level: number,
   variant: number,
   rotation: number,
-  options?: { preserveRotation?: boolean; baselineElevation?: number; restoreBeach?: boolean; paintedBeds?: ReadonlyMap<string, number>; protectedGround?: (gx: number, gz: number) => boolean },
+  options?: TerrainInteractionOptions,
 ): TerrainInteractionPlan | null {
   const profile = TERRAIN_INTERACTION_PROFILES[def.id];
   if (isBeachParcel(def.id)) {
-    const ground = planBeachGround(state, { defId: def.id, gx, gz, spanX, spanZ }, rotation, options?.restoreBeach, options?.paintedBeds);
+    const ground = planBeachGround(state, { defId: def.id, gx, gz, spanX, spanZ }, rotation, options?.restoreBeach, options?.paintedBeds,
+      level, options?.protectedGround, options?.protectedColumn);
     if (ground) {
       const beachProfile = def.id === "sand" ? TERRAIN_INTERACTION_PROFILES.beach_umbrellas : profile;
-      return { ...ground, profile: beachProfile, summary: beachProfile.previewNote, beachGrade: true };
+      return { ...ground, datum: SEA, profile: beachProfile, summary: beachProfile.previewNote, beachGrade: true };
     }
     if (options?.restoreBeach) return null;
   }
@@ -404,7 +416,7 @@ export function planElementTerrainInteraction(
   const depthV = spanZ * VOXELS_PER_TILE;
   const blendV = profile.blendVoxels;
 
-  // Baseline elevation sampled gently from perimeter so repeated upgrades remain idempotent
+  // Level edits pass the saved datum rather than sampling a previous cut or peak.
   const baselineY =
     options?.baselineElevation !== undefined
       ? options.baselineElevation
@@ -415,7 +427,8 @@ export function planElementTerrainInteraction(
   for (let vz = minVz - blendV; vz <= maxVz + blendV; vz++) {
     for (let vx = minVx - blendV; vx <= maxVx + blendV; vx++) {
       const loc = voxelToTileLocal(vx, vz);
-      if (!withinMap(loc.gx, loc.gz) || options?.protectedGround?.(loc.gx,loc.gz)) continue;
+      if (!withinMap(loc.gx, loc.gz) || options?.protectedGround?.(loc.gx, loc.gz)
+        || options?.protectedColumn?.(vx, vz)) continue;
 
       const outX = vx < minVx ? minVx - vx : vx > maxVx ? vx - maxVx : 0;
       const outZ = vz < minVz ? minVz - vz : vz > maxVz ? vz - maxVz : 0;
@@ -424,6 +437,7 @@ export function planElementTerrainInteraction(
 
       const edgeBlend = outDist === 0 ? 1 : 0.5 * (1 + Math.cos((Math.PI * outDist) / (blendV + 0.5)));
       const cur = sampleVoxelColumn(state, vx, vz);
+      if (profile.sculptsTerrain && (cur.overhang || cur.painted)) continue;
 
       // Normalized coordinates inside footprint [0..1]
       const uRaw = clamp((vx - minVx + 0.5) / widthV, 0, 1);
@@ -508,21 +522,21 @@ export function planElementTerrainInteraction(
           // Serpentine sunken rocky gorge
           const meander = Math.sin(vCenter * 2.4 + variant) * 0.24;
           const gorgeDist = Math.abs(uCenter - meander);
-          const carveFactor =
-            gorgeDist < 0.34
-              ? 1
-              : gorgeDist < 0.82
-                ? clamp(1 - (gorgeDist - 0.34) / 0.48, 0, 1)
-                : 0;
+          const floorWidth = 0.34 + 0.025 * (level - 1);
+          const sides = clamp(1 - (gorgeDist - floorWidth) / (0.82 - floorWidth), 0, 1);
+          if (!sides) continue;
+          const stepped = Math.round(sides * (level + 3)) / (level + 3);
+          const carveFactor = sides < 1 ? (sides + stepped) / 2 : 1;
           const cutDepth = (1.5 + level * 0.55) * carveFactor * edgeBlend;
           const rawY = baselineY - cutDepth;
           const targetY = round2(Math.round(rawY / 0.25) * 0.25);
           col = {
             y: round2(Math.min(cur.elevation, targetY)),
             m: carveFactor > 0.22 ? "rock" : "clay",
-            w: "dry",
-            wl: undefined,
-            wet: false,
+            w: cur.water,
+            wl: cur.water === "dry" ? undefined : cur.waterLevel,
+            wet: cur.wet,
+            s: 1,
             form: "canyon",
           };
           extraCellMeta = { form: "canyon", excavated: true };
@@ -540,11 +554,13 @@ export function planElementTerrainInteraction(
           const waterLevel = round2(Math.max(SEA, baselineY - 0.22));
           let basinFactor = 0;
           if (isRiver || isCanal) {
-            const halfW = def.id === "wide_rivers" ? 0.85 : isCanal ? 0.72 : 0.65;
+            const halfW = (def.id === "wide_rivers" ? 0.85 : isCanal ? 0.72 : 0.65) + .022 * (level - 1);
             const d = Math.abs(uCenter) / halfW;
             basinFactor = d < 1 ? (isCanal ? (d < 0.82 ? 1 : 0.4) : 0.5 * (1 + Math.cos(Math.PI * d))) : 0;
           } else {
-            const d = radial / (isSwamp ? 0.98 : 0.92);
+            const bank = (isSwamp ? 0.98 : 0.92) + .016 * (level - 1);
+            const indentation = 0.045 * (1 - Math.min(1, radial)) * waveNoise;
+            const d = Math.max(0, radial + indentation) / bank;
             basinFactor = d < 1 ? 0.5 * (1 + Math.cos(Math.PI * d)) : 0;
           }
           basinFactor *= edgeBlend;
@@ -556,9 +572,9 @@ export function planElementTerrainInteraction(
                 : isSwamp
                   ? 0.45
                   : 1.15;
-          const carve = maxDepth * basinFactor;
+          const carve = (maxDepth + (isSwamp ? .18 : .28) * (level - 1)) * basinFactor;
           if (carve > 0.08) {
-            const floorY = round2(waterLevel - carve);
+            const floorY = round2(waterLevel - Math.max(.25, Math.round(carve * 4) / 4));
             col = {
               y: Math.min(cur.elevation, floorY),
               m: isSwamp ? "wetland" : isCanal ? "clay" : "sand",
@@ -568,6 +584,7 @@ export function planElementTerrainInteraction(
               form: isCanal ? "canal" : isRiver ? "river" : "lake",
             };
           } else {
+            if (outDist > 0 || (!basinFactor && radial > 1)) continue;
             col = {
               y: cur.elevation,
               m: isSwamp ? "wetland" : isCanal ? cur.material : "sand",
@@ -629,6 +646,7 @@ export function planElementTerrainInteraction(
     autoRotation: activeRot,
     edits,
     touchedTiles,
+    datum: baselineY,
     extraCellMeta,
     summary: profile.previewNote,
   };
@@ -636,12 +654,12 @@ export function planElementTerrainInteraction(
 
 /**
  * Applies the unified Terrain Interaction Plan when placing, moving, rotating, or upgrading an element.
- * Idempotent: stores/reuses baseline elevation so upgrading never double-raises terrain.
+ * The caller can supply the original datum and claim the resulting columns.
  */
 export function applyElementTerrainInteraction(
   state: GameState,
   el: PlacedElement,
-  options?: { preserveRotation?: boolean; restoreBeach?: boolean; paintedBeds?: ReadonlyMap<string, number>; protectedGround?: (gx: number, gz: number) => boolean },
+  options?: TerrainInteractionOptions,
 ): TerrainInteractionPlan | null {
   const def = ELEMENT_BY_ID[el.defId];
   if (!def) return null;
@@ -670,6 +688,7 @@ export function applyElementTerrainInteraction(
 
   if (!plan.edits.size) return plan;
   const infra = ensureInfrastructure(state);
+  options?.beforeWrite?.(plan);
   writeVoxelEditsToState(state, plan.edits.values(), plan.extraCellMeta);
 
   markInfrastructureChanged(infra, Boolean(plan.beachGrade));

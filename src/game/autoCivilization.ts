@@ -694,11 +694,15 @@ function startTransit(state: GameState, mode: TravelMode, selected?: PlacedEleme
   if (eligibleStops(state,mode).length < 2) return;
   const depots = selected ? [selected] : eligibleDepots(state,mode).filter(working).slice(0,6);
   for (const depot of depots) {
-    if (state.mobility?.lines.some(run => run.mode === mode && run.depot === depot.id)) continue;
+    if (state.mobility?.lines.some(run => run.mode === mode && run.depot === depot.id && !run.blocked)) continue;
     const stops = autoStops(state,mode,depot.id);
     if (stops.length < 2) continue;
     try {
       addLine(state,mode,depot.id,stops);
+      for (const old of state.mobility?.lines ?? []) {
+        if (old.mode !== mode || !old.blocked || !old.enabled) continue;
+        old.enabled = false;
+      }
       recomputeConnectivityAndMetrics(state);
       return action(transitNames[mode] ?? "Started a transit service",depot);
     } catch {
@@ -751,7 +755,7 @@ function waterfrontLot(state: GameState, site: Survey, profile: AutoCivProfile, 
   mode: "ferry" | "freight", origin?: PlacedElement) {
   const def = ELEMENT_BY_ID[id];
   const net = getTravelNetwork(state);
-  const hull = waterHull[mode];
+  const hull = mode === "ferry" ? waterHull.gondola : waterHull.freight;
   const departure = origin ? net.connectors(origin,mode,hull) : undefined;
   const {land} = crossingSurvey(state);
   const {parent,steps} = approachNetwork(site,land);
@@ -763,14 +767,14 @@ function waterfrontLot(state: GameState, site: Survey, profile: AutoCivProfile, 
       const berth: Point = [curb[0]+dx,curb[1]+dz];
       if (!withinMap(...berth) || site.occupancy.has(key(...berth)) || dry(state,...berth)) continue;
       const distance = origin ? Math.hypot(berth[0]-origin.gx,berth[1]-origin.gz) : 0;
-      if (origin && distance < 7) continue;
+      if (origin && distance < 5) continue;
       const score = steps[i]*3 + site.distance(...berth)*.12 + (origin ? Math.abs(18-distance)*.25 : 0) +
         noise(profile.seed+turn,...berth)*3;
       choices.push({berth,curb,score});
     }
   }
   choices.sort((a,b) => a.score-b.score);
-  for (const {berth,curb} of choices.slice(0,64)) {
+  for (const {berth,curb} of choices.slice(0,128)) {
     const [x,z] = berth;
     const plan = planConstruction(state,def,x,z,1,0,false,undefined,site.occupancy);
     if (!plan.valid) continue;
@@ -795,7 +799,7 @@ function buildTransit(state: GameState, site: Survey, profile: AutoCivProfile, t
   const lines = state.mobility?.lines ?? [];
   const options = ["rail", "bus", "ferry", "taxi", "freight"] as const;
   const mature = state.metrics.congestionDaily > 95;
-  const existingCount = (mode: TravelMode) => lines.filter(line => line.mode === mode && line.enabled).length;
+  const existingCount = (mode: TravelMode) => lines.filter(line => line.mode === mode && line.enabled && !line.blocked).length;
   const planned = [...options].sort((a,b) => existingCount(a)-existingCount(b));
   for (const mode of planned) {
     const passenger = mode === "rail" || mode === "bus";
@@ -816,8 +820,8 @@ function buildTransit(state: GameState, site: Survey, profile: AutoCivProfile, t
     const next = structuredClone(state);
     let draft = survey(next,profile);
     const marine = mode === "ferry" || mode === "freight";
-    const depot = eligibleDepots(next,mode).find(el => working(el) && !lines.some(line => line.mode === mode && line.depot === el.id) &&
-      (!marine || getTravelNetwork(next).connectors(el,mode,waterHull[mode]).length)) ??
+    const depot = eligibleDepots(next,mode).find(el => working(el) && !lines.some(line => line.mode === mode && line.depot === el.id && !line.blocked) &&
+      (!marine || getTravelNetwork(next).connectors(el,mode,mode==="ferry"?waterHull.gondola:waterHull.freight).length)) ??
       (marine ? waterfrontLot(next,draft,profile,turn,ids[0],mode) : placeLot(next,draft,ELEMENT_BY_ID[ids[0]],profile,turn));
     if (!depot) continue;
     if (marine) draft = survey(next,profile);

@@ -103,7 +103,12 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
     { label: "Jobs & Workplaces", supply: m.jobsAvailable, demand: m.jobsNeeded },
     { label: "Food & Groceries", supply: m.foodSupply, demand: m.foodDemand },
     { label: "Schools & Education", supply: m.educationSupply, demand: m.educationDemand },
-    { label: "Parks & Leisure", supply: m.recreationSupply, demand: m.recreationDemand },
+    { label: "Parks & Leisure", supply: m.recreationSupply, demand: m.recreationDemand,
+      detail: [
+        m.sculptedLeisure ? m.sculptedLeisure.toLocaleString() + " from Sculpt" : "",
+        m.brushLeisure ? m.brushLeisure.toLocaleString() + " from planting" : "",
+        m.offRoadLeisure ? m.offRoadLeisure.toLocaleString() + " from parks without streets" : "",
+      ].filter(Boolean).join(" · ") },
     ...(m.govDemand > 0
       ? [{ label: "Government Services", supply: m.govSupply, demand: m.govDemand }]
       : []),
@@ -132,7 +137,9 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                           className="rounded-lg border border-stone-200 bg-white p-2.5"
                         >
                           <div className="flex items-center justify-between text-xs font-semibold">
-                            <span className="text-stone-700">{row.label}</span>
+                            <span className="text-stone-700">{row.label}
+                              {"detail" in row && row.detail && <small className="ui-kpi-sub">{row.detail}</small>}
+                            </span>
                             <span
                               className={`font-mono-num font-bold ${
                                 ok ? "text-emerald-700" : "text-rose-700"

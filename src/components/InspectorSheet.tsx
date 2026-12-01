@@ -17,6 +17,7 @@ import {
   Hammer,
   Info,
   Link2,
+  Mountain,
   Move,
   RotateCw,
   Route,
@@ -55,6 +56,7 @@ export function InspectorSheet({
   onDemolish,
   onRailOps,
   onRegradeRoad,
+  onFitTerrain,
   onFieldGuide,
   onFix,
   onShowLayer,
@@ -77,6 +79,7 @@ export function InspectorSheet({
   onDemolish: () => void;
   onRailOps: () => void;
   onRegradeRoad?: () => void;
+  onFitTerrain?: () => void;
   onFieldGuide: () => void;
   onFix: (fix: IssueFix) => void;
   onShowLayer: (layer: HeatmapKind) => void;
@@ -208,6 +211,7 @@ export function InspectorSheet({
       {tab === "needs" && (
         <div className="ui-list">
           {onRegradeRoad && <ListRow icon={<Route size={17} />} title="Regrade route" subtitle="Fit this road and its neighbors to the slope" onClick={onRegradeRoad} />}
+          {onFitTerrain && <ListRow icon={<Mountain size={17} />} title="Fit terrain to level" subtitle="Preview the updated bed and banks" onClick={onFitTerrain} />}
           {voyage && <ListRow icon={<Ship size={17} />} title="Voyage" subtitle={voyage.status} />}
           {!atMax && building && ready.goal > 0 && (
             <ListRow

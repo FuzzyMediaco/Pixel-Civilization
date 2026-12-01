@@ -38,7 +38,8 @@ import {
   type VoxelCoord,
   type VoxelTilePatch,
 } from "./voxelTerrain";
-import { applyElementTerrainInteraction } from "./terrainInteraction";
+import { applyElementTerrainInteraction, isLandformElement, planElementTerrainInteraction, type TerrainInteractionOptions } from "./terrainInteraction";
+import { changedLandformColumn, claimLandformGround, historicLandformGround, landformTileGuard, releaseLandformGround, snapshotTerrainTile } from "./landformGround";
 
 export const SEA = -0.62;
 export const DIRECTIONS = [
@@ -3208,14 +3209,94 @@ export function advanceReservoirs(state: GameState, dt: number) {
     infra.storage[e.id] = clip(current + dt * STORAGE_PER_FLOW_SECOND * (input - output), 0, 100 * e.level);
   }
 }
-export function applyLandformPlacement(state: GameState, e: PlacedElement, protectedGround?: (gx: number, gz: number) => boolean) {
-  const plan = applyElementTerrainInteraction(state, e, {protectedGround});
-  if (!plan || plan.edits.size === 0) return;
+export function applyLandformPlacement(state: GameState, e: PlacedElement,
+  protectedGround?: (gx: number, gz: number) => boolean, options?: TerrainInteractionOptions) {
+  const ground = new Map<string, { previous: ReturnType<typeof snapshotTerrainTile>; indices: Set<number> }>();
+  const plan = applyElementTerrainInteraction(state, e, {
+    ...options,
+    protectedGround: protectedGround ?? (isLandformElement(e.defId) ? landformTileGuard(state, e) : undefined),
+    beforeWrite(plan) {
+      if (!plan.profile.sculptsTerrain || plan.datum === undefined) return;
+      const i = ensureInfrastructure(state);
+      for (const { tileKey: key, idx } of plan.edits.values()) {
+        let tile = ground.get(key);
+        if (!tile) {
+          tile = { previous: snapshotTerrainTile(i, key), indices: new Set() };
+          ground.set(key, tile);
+        }
+        tile.indices.add(idx);
+      }
+    },
+  });
+  if (!plan || plan.edits.size === 0) return plan;
   const i = ensureInfrastructure(state);
   const before = new Map<string, Change>();
   for (const k of plan.touchedTiles) before.set(k, capture(i, k));
   accountCoastalWater(state, before);
+  if (ground.size && plan.datum !== undefined) {
+    const { gx, gz, spanX, spanZ } = e;
+    e.landformGround = { ...claimLandformGround(i, e.level, plan.datum, ground), origin: { gx, gz, spanX, spanZ } };
+  }
   changed(i, true);
+  return plan;
+}
+
+/** Build the new shape against the old feature's substrate before committing either change. */
+export function fitLandformTerrain(state: GameState, old: PlacedElement, next: PlacedElement) {
+  if (!isLandformElement(next.defId)) return false;
+  const i = state.infrastructure;
+  const draft: GameState = { ...state, infrastructure: i && { ...i, cells: { ...i.cells }, voxels: { ...i.voxels } } };
+  const plot = { ...next, gx: Math.min(old.gx, next.gx), gz: Math.min(old.gz, next.gz) };
+  plot.spanX = Math.max(old.gx + old.spanX, next.gx + next.spanX) - plot.gx;
+  plot.spanZ = Math.max(old.gz + old.spanZ, next.gz + next.spanZ) - plot.gz;
+  const guard = landformTileGuard(state, plot);
+  const record = old.landformGround ?? historicLandformGround(state, old);
+  const { later } = releaseLandformGround(draft, record, guard);
+  const options: TerrainInteractionOptions = {
+    preserveRotation: true,
+    protectedGround: guard,
+    baselineElevation: Number.isFinite(record?.datum) ? record?.datum : undefined,
+    protectedColumn: (vx, vz) => changedLandformColumn(draft, record, later, vx, vz),
+  };
+  const preview = planElementTerrainInteraction(draft, ELEMENT_BY_ID[next.defId], next.gx, next.gz,
+    next.spanX, next.spanZ, next.level, next.variant, next.rotation, options);
+  if (!preview?.edits.size || ![...preview.edits.values()].some(({ gx, gz }) =>
+    gx >= next.gx && gz >= next.gz && gx < next.gx + next.spanX && gz < next.gz + next.spanZ)) return false;
+  const plan = applyLandformPlacement(draft, next, guard, options);
+  if (!plan?.edits.size) return false;
+  if (next.landformGround && record?.origin) next.landformGround.origin = record.origin;
+  state.infrastructure = draft.infrastructure;
+  return true;
+}
+
+export function previewLandformFit(state: GameState, site: PlacedElement) {
+  if (site.landformGround || !isLandformElement(site.defId)) return;
+  const draft = { ...state };
+  const next = { ...site };
+  if (!fitLandformTerrain(draft, site, next)) return;
+  const old = state.infrastructure;
+  const ground = draft.infrastructure!;
+  const keys = new Set([...Object.keys(old?.voxels ?? {}), ...Object.keys(ground.voxels ?? {})]);
+  const tiles: GridPoint[] = [];
+  let fingerprint = 2166136261;
+  for (const key of [...keys].sort()) {
+    const before = old?.voxels?.[key], after = ground.voxels?.[key];
+    if (before === after || JSON.stringify(before) === JSON.stringify(after)) continue;
+    const [gx, gz] = key.split(",").map(Number);
+    tiles.push({ gx, gz });
+    const sample = JSON.stringify([site.id, site.level, site.rotation, key, before, after]);
+    for (let n = 0; n < sample.length; n++) fingerprint = Math.imul(fingerprint ^ sample.charCodeAt(n), 16777619);
+  }
+  if (!tiles.length) return;
+  return { draft, next, tiles, expected: (fingerprint >>> 0).toString(36) };
+}
+
+export function applyLandformFit(state: GameState, site: PlacedElement, expected: string) {
+  const review = previewLandformFit(state, site);
+  if (!review || review.expected !== expected) return false;
+  state.infrastructure = review.draft.infrastructure;
+  Object.assign(site, review.next);
+  return true;
 }
 
 function damBanks(state: GameState, x: number, z: number): boolean {

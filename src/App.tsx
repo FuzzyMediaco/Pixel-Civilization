@@ -1,3 +1,4 @@
+import { isLandformElement } from "./game/terrainInteraction";
 import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
 import { applyRoadRegrade, placeNetworkStroke, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
@@ -18,7 +19,7 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { AQUEDUCT_OUTLETS, applyAqueductEdit, applyInfrastructureStroke, applyLandformPlacement, planAqueductEdit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductConnectionKey, aqueductConnectionOptions, aqueductConnectionPoint, aqueductConnectionSideLabel, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, validAqueductConnection, type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool, type SculptSession, type WorksPreview } from "./game/terrain";
+import { AQUEDUCT_OUTLETS, applyAqueductEdit, applyInfrastructureStroke, applyLandformFit, applyLandformPlacement, planAqueductEdit, previewLandformFit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductConnectionKey, aqueductConnectionOptions, aqueductConnectionPoint, aqueductConnectionSideLabel, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, validAqueductConnection, type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool, SculptSession, type WorksPreview } from "./game/terrain";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { OutdoorBrushBar } from "./components/OutdoorBrushBar";
@@ -2394,6 +2395,42 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setSelectionUndo(prev => ({targetId:selected.id, steps:(prev?.targetId === selected.id ? prev.steps : 0) + 1}));
   } : undefined;
   const selectedDef=selected?ELEMENT_BY_ID[selected.defId]:undefined;
+  const [landformReview, setLandformReview] = useState<{ id: string; fit: NonNullable<ReturnType<typeof previewLandformFit>> }>();
+  useEffect(() => {
+    const world = rendererRef.current;
+    if (!landformReview || !world) return;
+    const { fit } = landformReview;
+    const first = fit.tiles[0];
+    const session = new SculptSession(fit.draft, { kind: "flatten" }, first.gx * 16, first.gz * 16);
+    for (const { gx, gz } of fit.tiles) {
+      const tile = session.tile(gx, gz);
+      if (tile) session.changedTiles.add(tile);
+    }
+    world.previewSculpt(session, [...session.changedTiles]);
+    return () => world.endSculptPreview();
+  }, [landformReview, graphicsAttempt]);
+  const reviewLandform = (site: PlacedElement) => {
+    const fit = previewLandformFit(stateRef.current, site);
+    if (!fit) {
+      showToast({ id: "terrain-fit", title: "No terrain fit available", subtitle: "The bed already fits this level or the existing Sculpt edits fill the area." });
+      return;
+    }
+    rendererRef.current?.focusGrid(site.gx + (site.spanX - 1) / 2, site.gz + (site.spanZ - 1) / 2, 35);
+    setLandformReview({ id: site.id, fit });
+  };
+  const confirmLandformFit = () => {
+    if (!landformReview) return;
+    const { id, fit } = landformReview;
+    setLandformReview(undefined);
+    if (submitShared({ kind: "fit-landform", id, expected: fit.expected })) return;
+    commitBuildingEdit("Fit terrain to level", draft => {
+      const site = draft.elements.find(e => e.id === id);
+      if (!site || !applyLandformFit(draft, site, fit.expected)) {
+        showToast({ id: "terrain-fit", title: "Ground changed", subtitle: "Open the terrain preview again.", tone: "alert" });
+      }
+    });
+  };
+
   const editCity=(fn:(draft:GameState)=>void,buildingEdit?:string)=>{
     commitState(draft=>{
       fn(draft);
@@ -3949,6 +3986,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
             onRegradeRoad={canManualEdit && !selected.roadGrade && isGradeRoad(gameState, selected) ? () => regradeRoad(selected.id) : undefined}
+            onFitTerrain={canManualEdit && !selected.landformGround && isLandformElement(selected.defId)
+              ? () => reviewLandform(selected) : undefined}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:catalogBridgeStyle(gameState, selected)+1})}
             onFix={openFix} onShowLayer={showLayer}
             links={<Connections s={gameState} el={selected} change={editCity} go={t=>t==="transit"?openTransit():t==="works"?(setInspectPoint({gx:selected.gx,gz:selected.gz}),openWorks(true)):undefined}/>}
@@ -4122,6 +4161,17 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onFocusGrid={(gx, gz) => rendererRef.current?.focusGrid(gx, gz, 46)}
         />
       )}
+      {landformReview && <GameDialog label="Fit terrain to level" onDismiss={() => setLandformReview(undefined)}
+        className="island-modal terrain-fit fixed inset-0 z-50 flex items-end justify-center">
+        <div className="ui-confirm">
+          <h3>Fit terrain to level</h3>
+          <p>Previewing the bed and banks across {landformReview.fit.tiles.length} map tiles. Existing Sculpt edits and buildings keep their ground.</p>
+          <div className="ui-actions">
+            <Button label="Cancel" onClick={() => setLandformReview(undefined)} data-dialog-focus />
+            <Button label="Fit terrain" variant="primary" onClick={confirmLandformFit} />
+          </div>
+        </div>
+      </GameDialog>}
       {confirmResetOpen&&<ConfirmDialog title={"Reset "+(MODE_TUTORIAL_LABELS[gameState.mode] ?? gameState.mode)+" island?"}
         message="This clears every placed element on this mode's island. Other modes and your save slots stay as they are."
         confirmLabel="Reset island" onCancel={()=>setConfirmResetOpen(false)} onConfirm={handleResetCurrentIsland}/>}
