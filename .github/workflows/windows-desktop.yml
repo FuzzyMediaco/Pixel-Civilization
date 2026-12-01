@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ["packages/windows/**", "packages/tests/EditionUpdate.cs", ".github/workflows/windows-desktop.yml"]
+    paths: ["packages/windows/**", "packages/tests/EditionUpdate.cs", "packages/build-windows-installer.ps1", ".github/workflows/windows-desktop.yml"]
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,34 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./packages/test-updates.ps1
           ./packages/build-windows.ps1 -WebDirectory "desktop-dist"
+      - name: Compile and verify Windows installer
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version 6.4.3 -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          ./packages/build-windows-installer.ps1
+          $setup=(Resolve-Path -LiteralPath "portable/Pixel-Civilization-Windows-Setup-x64.exe").Path
+          $testFolder = Join-Path $env:RUNNER_TEMP "pixel-setup-smoke"
+          $installed=Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',("/DIR="+$testFolder)) -Wait -PassThru
+          if ($installed.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$testFolder/Pixel Civilization.exe")) { throw "Windows installer smoke test failed." }
+      - name: Sign owner pilot
+        if: github.event_name == 'workflow_dispatch' && github.event.repository.private
+        shell: pwsh
+        env:
+          PIXEL_WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.PIXEL_WINDOWS_SIGNING_PFX_BASE64 }}
+          PIXEL_WINDOWS_SIGNING_PASSWORD: ${{ secrets.PIXEL_WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          if ($env:PIXEL_WINDOWS_SIGNING_PFX_BASE64) {
+            ./packages/build-windows-installer.ps1
+            'PIXEL_SIGNED_PILOT=true' | Out-File -FilePath $env:GITHUB_ENV -Append
+          } else {
+            Write-Output "Windows signing credential is not configured. Keeping the result as a private QA artifact."
+          }
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && github.event.repository.private
         with:
-          name: Pixel-Civilization-Windows-Pilot-Unsigned
-          path: portable/Pixel-Civilization-Windows-x64.zip
+          name: Pixel-Civilization-Windows-Pilot-${{ env.PIXEL_SIGNED_PILOT == 'true' && 'Signed' || 'Unsigned' }}
+          path: portable/Pixel-Civilization-Windows-Setup-x64.exe
           if-no-files-found: error

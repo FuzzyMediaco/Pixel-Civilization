@@ -31,3 +31,9 @@ The scripts write both downloads into `portable/`. The Android script verifies t
 Deploy the complete `dist/` from the same `npm run build` to Cloudflare. Its small `offline-index.json` describes every game file and determines which files installed copies fetch. The installer and website can share this build. Content updates do not require a new APK or Windows ZIP. Publish a new package for native wrapper changes. Every deployment must have a newer generation than its predecessor; the build defaults to Unix build time in seconds and accepts `SOURCE_DATE_EPOCH` for reproducible release builds.
 
 The live Cloudflare zone has a configuration rule called **Serve byte-identical game files to installed editions**. It disables automatic Web Analytics script insertion for `pixelcivilization.app` requests whose query starts with `edition=`. Keep this rule when moving the domain. Injecting a script changes the HTML after the game computes its checksum and causes installed copies to reject the update. Ordinary website visits continue to use the site's usual analytics setting.
+
+## Windows owner pilot
+
+The desktop workflow builds the core edition with a separate update index and a per-user x64 installer. It checks installation on a Windows runner. The signed installer and the app inside it need a trusted Windows publisher signature. Configure the protected workflow credentials `PIXEL_WINDOWS_SIGNING_PFX_BASE64` and `PIXEL_WINDOWS_SIGNING_PASSWORD` or use the publisher's approved signing service. Unsigned results are private QA artifacts.
+
+Only upload the verified signed installer to the private `DESKTOP_DOWNLOADS` binding, under `Pixel-Civilization-Windows-Setup-x64.exe`. The Worker authorizes the game owner before streaming the file. Installation and uninstallation affect the program directory. Saves and preferences remain under the separate existing local game profile.

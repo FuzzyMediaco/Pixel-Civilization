@@ -1,5 +1,5 @@
 import { AccountError, json } from "./account-http.mjs";
-const installer = "Pixel-Civilization-Windows-x64.zip";
+const installer = "Pixel-Civilization-Windows-Setup-x64.exe";
 
 export async function desktopPilot(request, env, user, action) {
   if (request.method !== "GET") throw new AccountError(405, "Unsupported method.", "method");
@@ -13,7 +13,7 @@ export async function desktopPilot(request, env, user, action) {
   const file = await env.DESKTOP_DOWNLOADS?.get(installer);
   if (!file) throw new AccountError(404,"The Windows pilot is being prepared.","not_found");
   return new Response(file.body, {headers:{
-    "Content-Type":"application/zip",
+    "Content-Type":"application/octet-stream",
     "Content-Disposition":'attachment; filename="' + installer + '"',
     "Content-Length":String(file.size),
     "Cache-Control":"private, no-store",
