@@ -35,12 +35,12 @@ export function chooseFootbridgeRotation(state: GameState, gx:number, gz:number,
   return score(cross)>score(preferred)?cross:preferred;
 }
 
-export function footbridgeGrade(state: GameState, site: Pose & {defId:string}, baseY: number): [number,number] | undefined {
+export function footbridgeGrade(state: GameState, site: Pose & {defId:string; variant?:number}, baseY: number): [number,number] | undefined {
   if (!FOOTBRIDGE_IDS.has(site.defId)) return;
   const [a,b]=footbridgePorts(site);
   // The authored end treads are two voxels high, except the stepped rope approaches.
   const rope=site.defId==="rope_footbridge";
-  const top=(rope?4:2)*VOXEL_SIZE;
+  const top=(rope?4+Number(site.variant===2):2)*VOXEL_SIZE;
   const adjustment=(port:VoxelCoord)=>{
     const end=portGround(state,port);
     return end.y-baseY-top+(rope && end.wet ? .5 : 0);

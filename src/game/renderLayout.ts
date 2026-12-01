@@ -11,6 +11,7 @@ import { buildOccupancyMap, getNetworkConnMask, gridToWorldCenter, type GameStat
 import { getTerrainCell, tileKey } from "./terrain";
 import { isLandformElement, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { footbridgeGrade } from "./footbridges";
+import { outdoorContact, outdoorGroundKey } from "./outdoorGround";
 import { sampleTerrainAt, worldToVoxel, type VoxelColumnEdit, type VoxelTilePatch } from "./voxelTerrain";
 
 type RoadRenderSite = Pick<PlacedElement, "gx" | "gz" | "defId" | "spanX" | "spanZ" | "roadAxis">;
@@ -130,11 +131,13 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE
     : el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def, wx, wz);
   const footbridge = footbridgeGrade(state,el,baseY);
+  const contact = outdoorContact(def, worldSculpted);
+  const groundKey = contact ? outdoorGroundKey(state, el, baseY) : "";
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
   const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),roadApronRenderKey(roadAprons),
-    el.wallSegment?"wall-section":"",el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(",")].join("|");
-  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,wx,wz,baseY,key};
+    el.wallSegment?"wall-section":"",el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(","),groundKey].join("|");
+  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,contact,wx,wz,baseY,key};
 }
 /** Render-only cache: simulation object identity may change on ticks or be edited in place. */
 export class RenderLayout {

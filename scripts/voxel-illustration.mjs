@@ -6,6 +6,7 @@ import { buildDesignVoxels, buildCorridorVoxels } from "../src/game/voxelArchite
 import { parkedVoxels } from "./review/parkedVoxels.ts";
 import { getVoxelStyleColor } from "../src/game/voxelCore.ts";
 import {ELEMENT_BY_ID, getMaxElementLevel, getStandardFootprintForLevel} from "../src/game/catalog.ts";
+import {isLandformElement} from "../src/game/terrainInteraction.ts";
 
 export function voxels(id, level, variant, mask, edges = [], appearance = {}) {
   const def = ELEMENT_BY_ID[id],
@@ -13,7 +14,8 @@ export function voxels(id, level, variant, mask, edges = [], appearance = {}) {
   if(mask===undefined && roadWidth(id)>1)
     return guideCarriagewayVoxels(id,lv,variant,art=>buildCorridorVoxels(id,lv,variant,10,{...appearance,corridor:art}));
   const [width, depth] = getStandardFootprintForLevel(def, lv);
-  const c = buildDesignVoxels(def, lv, variant, width, depth, mask ?? (def.isNetwork ? 5 : 0), { ...appearance, edges });
+  const worldSculpted = def.category === "nature_terrain" && !isLandformElement(id) && id !== "water_tile";
+  const c = buildDesignVoxels(def, lv, variant, width, depth, mask ?? (def.isNetwork ? 5 : 0), { worldSculpted, ...appearance, edges });
   return parkedVoxels(c);
 }
 export function faces(map) {

@@ -64,6 +64,27 @@ export function ferryRoute(
 }
 
 const lastPlan = new WeakMap<TravelNetwork, string>();
+type Itinerary = { calls: string[]; group: string; shore: boolean };
+const nextItinerary = new WeakMap<Run, Itinerary>();
+
+function setItinerary(run: Run, plan: Itinerary) {
+  run.depot = plan.calls[0];
+  run.stops = plan.calls;
+  run.group = plan.group;
+  run.shore = plan.shore;
+  run.mode = plan.shore ? "gondola" : "ferry";
+  run.riders = run.riders.filter(rider => plan.calls.includes(rider.destination));
+}
+
+/** Change the circuit at the end of a leg, while the real boat is alongside a landing. */
+export function finishPassengerLeg(run: Run, landingId: string) {
+  const itinerary = nextItinerary.get(run);
+  if (!itinerary) return;
+  nextItinerary.delete(run);
+  setItinerary(run, itinerary);
+  run.next = (run.stops.indexOf(landingId) + 1) % run.stops.length;
+}
+
 export function assignPassengerFleet(s: GameState, nav: TravelNetwork, vessels: PlacedElement[]) {
   const m=s.mobility!;
   const ports=usableFerryPorts(s);
@@ -93,6 +114,7 @@ export function assignPassengerFleet(s: GameState, nav: TravelNetwork, vessels: 
     const plan = (ports.length >= 2 ? ferryRoute(nav,boat,ports,voyage) : undefined) ??
       (banks.length >= 2 ? ferryRoute(nav,boat,banks,voyage) : undefined);
     if (!plan) {
+      if (existing) nextItinerary.delete(existing);
       // Keep a boat at its last position while a player repairs a temporarily blocked route.
       if (existing?.stops.every(id => nav.stop(id))) accepted.add(existing);
       continue;
@@ -101,13 +123,18 @@ export function assignPassengerFleet(s: GameState, nav: TravelNetwork, vessels: 
     const group = (shore ? "bank-service:" : "passenger-service:") + [...plan.calls].sort().join("/");
     if (existing) {
       accepted.add(existing);
-      if (existing.group === group) continue;
-      const invalid=existing.stops.some(id=>!nav.stop(id));
-      if (!invalid && !existing.blocked && existing.path.length) continue;
+      if (existing.group === group) {
+        nextItinerary.delete(existing);
+        continue;
+      }
+      const invalid = !existing.stops.every(id => nav.stop(id) && working(nav.stop(id)!));
+      if (!invalid && !existing.blocked && existing.path.length) {
+        nextItinerary.set(existing, { calls: plan.calls, group, shore });
+        continue;
+      }
+      nextItinerary.delete(existing);
       const next=existing.stops[existing.next % existing.stops.length];
-      existing.depot=plan.calls[0]; existing.stops=plan.calls;
-      existing.group=group; existing.shore=shore; existing.mode=shore?"gondola":"ferry";
-      existing.riders=existing.riders.filter(r=>plan.calls.includes(r.destination));
+      setItinerary(existing, { calls: plan.calls, group, shore });
       existing.next=Math.max(0,plan.calls.indexOf(next));
       existing.version=-1; existing.path=[]; existing.blocked=false;
       continue;
