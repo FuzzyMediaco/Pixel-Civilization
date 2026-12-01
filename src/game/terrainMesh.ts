@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { terraceSandColor } from "./beachTerraces";
 import { SEA, type Material } from "./terrain";
 import { OceanColumnMask, OCEAN_MASK_BLOCKED } from "./oceanColumnMask";
-import { COL_BEACH, COL_STRATA, COL_WET, COLUMN_MATERIALS } from "./voxelTerrain";
+import { COL_BEACH, COL_STRATA, COL_WET, COLUMN_FORMS, COLUMN_MATERIALS } from "./voxelTerrain";
+import { drawWaterLevel } from "./waterSurface";
 
 /** Thickness of one layer of strata on a rock face, metres. */
 const STRATUM = 0.75;
@@ -24,6 +25,10 @@ export class QuadBuffer {
   private n = 0;
   get empty() { return this.n === 0; }
   reset() { this.n = 0; }
+
+  waterSurface(y: number, ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number) {
+    this.quad(ax, y, az, bx, y, bz, cx, y, cz, dx, y, dz, 1, 1, 1, 0, 1, 0);
+  }
   private room() {
     if (this.n + 18 <= this.pos.length) return;
     const grow = (a: Float32Array) => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
@@ -57,6 +62,7 @@ export interface ColumnSource {
   w: Uint8Array;
   wl: Float32Array;
   f: Uint8Array;
+  form: Uint8Array;
   /** Underside and top of rock spanning above the ground; top <= underside means none. */
   ob: Float32Array;
   ot: Float32Array;
@@ -64,6 +70,11 @@ export interface ColumnSource {
 
 /** Fills `out` with the [underside, top] of any rock span at a column beyond the tile's edge. */
 export type SpanLookup = (vx: number, vz: number, out: Float32Array) => void;
+type TileNeighbors = {
+  spanAt?: SpanLookup;
+  waterAt?: (vx: number, vz: number) => number;
+  tidalRiver?: boolean;
+};
 
 type RGB = [number, number, number];
 const rgb = (hex: number): RGB => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
@@ -76,6 +87,16 @@ export interface TerrainPalette {
 const padded = new Float32Array(PW * PW);
 const SW = N + 2;
 const spanLow = new Float32Array(SW * SW), spanHigh = new Float32Array(SW * SW), spanOut = new Float32Array(2);
+const waterLevels = new Float64Array(SW * SW);
+const river = COLUMN_FORMS.indexOf("river");
+
+export function drawnColumnGround(ground: number, flags: number) {
+  return flags & COL_BEACH ? ground : Math.round(ground * 4) / 4;
+}
+
+export function drawnColumnWater(src: ColumnSource, index: number, ground: number, seaPlane: boolean, tidalRiver: boolean) {
+  return drawWaterLevel(src.w[index] !== 0, ground, src.wl[index], seaPlane, tidalRiver && src.form[index] === river);
+}
 
 export class TerrainMesher {
   private readonly top: RGB[];
@@ -86,9 +107,6 @@ export class TerrainMesher {
   private readonly wetSandDeep = [rgb(0xb49668), rgb(0xad8f62)];
   private readonly wetSandSide = rgb(0xa98d62);
   private readonly snowyRock = [rgb(0xe4eeea), rgb(0xd8e4e0)];
-  private readonly foam = rgb(0xaee6f0);
-  private readonly salt = [rgb(0x3dbfe0), rgb(0x2ca2d4), rgb(0x1f7ac7)];
-  private readonly fresh = [rgb(0x57c0d2), rgb(0x3a99b8)];
   private readonly beachCache = new Map<number, RGB>();
 
   constructor(palette: TerrainPalette, private readonly oceanWithWaves: boolean, private readonly oceanColumns: OceanColumnMask) {
@@ -109,26 +127,41 @@ export class TerrainMesher {
    * `heights` are the tile's own ground heights; `heightAt` answers for columns beyond its edge.
    * Returns the tile’s ocean mask mode. Mixed tiles retain the exact column mask in the ocean atlas.
    */
-  tile(src: ColumnSource, heights: Float32Array, gx: number, gz: number, heightAt: (vx: number, vz: number) => number, solid: QuadBuffer, water: QuadBuffer, spanAt?: SpanLookup): number {
+  tile(src: ColumnSource, heights: Float32Array, gx: number, gz: number, heightAt: (vx: number, vz: number) => number,
+    solid: QuadBuffer, water: QuadBuffer, {spanAt, waterAt, tidalRiver = false}: TileNeighbors = {}): number {
     const baseVx = gx * N, baseVz = gz * N, x0 = gx * N * VOXEL_PITCH, z0 = gz * N * VOXEL_PITCH;
-    const drawn = (i: number) => (src.f[i] & COL_BEACH ? heights[i] : Math.round(heights[i] * 4) / 4);
     for (let lz = -PAD; lz < N + PAD; lz++) for (let lx = -PAD; lx < N + PAD; lx++) {
       const inside = lx >= 0 && lx < N && lz >= 0 && lz < N;
-      padded[(lz + PAD) * PW + lx + PAD] = inside ? drawn(lz * N + lx) : heightAt(baseVx + lx, baseVz + lz);
+      const i = lz * N + lx;
+      padded[(lz + PAD) * PW + lx + PAD] = inside ? drawnColumnGround(heights[i], src.f[i]) : heightAt(baseVx + lx, baseVz + lz);
     }
-    const oceanMask = this.oceanWithWaves
+    const hasWater = src.w.some(w => w !== 0);
+    if (hasWater) {
+      for (let z = -1; z <= N; z++) for (let x = -1; x <= N; x++) {
+        const inside = x >= 0 && x < N && z >= 0 && z < N, i = z * N + x;
+        const level = inside ? drawnColumnWater(src, i, padded[(z + PAD) * PW + x + PAD], this.oceanWithWaves, tidalRiver)
+          : waterAt?.(baseVx + x, baseVz + z) ?? -Infinity;
+        waterLevels[(z+1)*SW+x+1] = level;
+      }
+    } else waterLevels.fill(-Infinity);
+    const oceanMask = this.oceanWithWaves && hasWater
       ? this.oceanColumns.writeTile(gx, gz, (i) => {
-        const y = padded[(Math.floor(i / N) + PAD) * PW + (i % N) + PAD];
-        return y < SEA - 0.01 && !(src.w[i] === 2 && src.wl[i] - y > 0.01 && Math.abs(src.wl[i] - SEA) < 0.035);
+        const x = i % N, z = Math.floor(i / N);
+        const level = waterLevels[(z + 1) * SW + x + 1];
+        const ground = padded[(z + PAD) * PW + x + PAD];
+        // Keep a little sea coverage behind a rising river at the join. The mesh above
+        // supplies its real grade; the plane fills samples between its edge and the mask.
+        return level < SEA || level > SEA + 0.12 || ground >= SEA - 0.01;
       })
       : OCEAN_MASK_BLOCKED;
     for (let lz = 0; lz < N; lz++) for (let lx = 0; lx < N; lx++) {
       const i = lz * N + lx, p = (lz + PAD) * PW + lx + PAD;
-      const y = padded[p], mat = src.m[i], w = src.w[i], wl = src.wl[i], f = src.f[i];
-      const depth = w ? Math.max(0, wl - y) : 0;
+      const j = (lz + 1) * SW + lx + 1;
+      const y = padded[p], mat = src.m[i], wl = waterLevels[j], f = src.f[i];
+      const depth = Math.max(0, wl - y);
       const ax = x0 + lx * VOXEL_PITCH, az = z0 + lz * VOXEL_PITCH, bx = ax + VOXEL_PITCH, bz = az + VOXEL_PITCH;
       const checker = (baseVx + lx + baseVz + lz) & 1;
-      const usesLiveOcean = this.oceanWithWaves && w === 2 && depth > 0.01 && Math.abs(wl - SEA) < 0.035;
+      const usesLiveOcean = this.oceanWithWaves && wl === SEA;
       const skipDeepSeabed = usesLiveOcean && y < -2.25;
       if (!skipDeepSeabed) {
         let c = this.top[mat];
@@ -166,12 +199,19 @@ export class TerrainMesher {
           else solid.quad(ex0, ny, ez0, ex0, lip, ez0, ex1, lip, ez1, ex1, ny, ez1, sideC[0], sideC[1], sideC[2], nx, 0, nz);
         }
       }
-      // Fresh water, canals, raised pools and masked basins draw their own surface;
-      // open sea at the tide line is left to the animated ocean.
-      if (depth > 0.02 && !usesLiveOcean) {
-        const isFoam = depth < 0.085 && (w === 2 || (checker === 0 && depth < 0.065));
-        const c = isFoam ? this.foam : w === 2 ? this.salt[depth > 1.35 ? 2 : depth > 0.55 ? 1 : 0] : this.fresh[depth > 1 ? 1 : 0];
-        water.quad(ax, wl, az, ax, wl, bz, bx, wl, bz, bx, wl, az, c[0], c[1], c[2], 0, 1, 0);
+      // At sea level the animated plane already covers this wet column precisely.
+      if (depth > 0 && !usesLiveOcean) {
+        water.waterSurface(wl, ax, az, ax, bz, bx, bz, bx, az);
+        // A stepped water surface still covers the entire join. The higher column fills
+        // the face, except at the sea plane where the local mesh owns the join.
+        for (let side = 0; side < 4; side++) {
+          const next = waterLevels[j + (side === 0 ? -SW : side === 1 ? SW : side === 2 ? -1 : 1)];
+          if (!Number.isFinite(next) || Math.abs(wl - next) < 0.001 || (next > wl && next !== SEA)) continue;
+          const vertical = side >= 2;
+          const ex = side === 3 ? bx : ax, ez = side === 1 ? bz : az;
+          const tx = vertical ? ex : bx, tz = vertical ? bz : ez;
+          water.quad(ex, wl, ez, tx, wl, tz, tx, next, tz, ex, next, ez, 1, 1, 1, 0, 1, 0);
+        }
       }
     }
     this.spans(src, baseVx, baseVz, x0, z0, solid, spanAt);

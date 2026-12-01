@@ -1,4 +1,4 @@
-import { Mesh } from "three";
+import { Mesh, ShaderMaterial } from "three";
 import { editedCoastline, sharesOceanSurface } from "../src/game/coastline";
 import { GRID_SIZE, GRID_MIN, GRID_MAX, cellIndex, cellFromIndex } from "../src/game/mapBounds";
 import { EngineeringView } from "../src/game/engineeringView";
@@ -491,6 +491,7 @@ test("the ocean mask follows individual sculpted columns and restores with undo 
         ? { y: -4, m: "sand", w: "salt", wl: SEA }
         : lx < 9 ? { y: -1.5, m: "clay", w: "dry" }
         : lx < 12 ? { y: -2, m: "sand", w: "fresh", wl: -1 }
+        : lx < 14 ? { y: -2, m: "sand", w: "fresh", wl: SEA }
         : { y: 0.75, m: "grass", w: "dry" };
       return { gx, gz, idx, tileKey: key, vx: gx * n + lx, vz: gz * n + lz, col };
     });
@@ -501,15 +502,51 @@ test("the ocean mask follows individual sculpted columns and restores with undo 
   const packed = () => [...view.oceanColumns.readTile(gx, gz)];
   view.sync(s);
   assert.equal(mode(), OCEAN_MASK_MIXED);
-  assert.deepEqual(packed(), Array.from({ length: 2 * n }, (_, i) => i % 2 ? 0x0f : 0xc0));
+  assert.deepEqual(packed(), Array.from({ length: 2 * n }, (_, i) => i % 2 ? 0xcf : 0xc0));
   assert.ok(undoInfrastructure(s));
   view.sync(s);
   assert.equal(mode(), 0);
   assert.ok(redoInfrastructure(s));
   view.sync(s);
   assert.equal(mode(), OCEAN_MASK_MIXED);
-  assert.deepEqual(packed().slice(0, 2), [0xc0, 0x0f]);
+  assert.deepEqual(packed().slice(0, 2), [0xc0, 0xcf]);
   view.dispose();
+});
+
+test("a saved river mouth meets the sea plane even when the voxel grade dips below the tide", () => {
+  const s = createInitialGameState("god"), gx = 90, gz = 91, key = tileKey(gx, gz), n = VOXELS_PER_TILE;
+  const infra = ensureInfrastructure(s);
+  infra.cells[key] = { ...getTerrainCell(s, gx, gz), form: "river", water: "fresh", waterLevel: SEA, source: 5 };
+  infra.voxels = {
+    [key]: { v: 1, cols: Object.fromEntries(Array.from({length: n * n}, (_, idx): [number, VoxelColumn] => [
+      idx, {y: -2, m: "sand", w: "fresh", wl: -0.98, form: idx % n < 8 ? "river" : "lake"},
+    ])) },
+  };
+  const view = new EngineeringView(true);
+  try {
+    view.sync(s);
+    assert.equal(view.mask.image.data[cellIndex(gx, gz) * 4 + 1], OCEAN_MASK_MIXED);
+    assert.deepEqual([...view.oceanColumns.readTile(gx, gz)], Array.from({length: 2*n}, (_, i) => i % 2 ? 0xff : 0));
+    const water = view.group.getObjectByName("Edited terrain")!.getObjectsByProperty("isMesh", true)
+      .filter((m): m is Mesh => m instanceof Mesh && m.material instanceof ShaderMaterial);
+    assert.equal(water.length, 1);
+    const surface = water[0].geometry.getAttribute("position");
+    let joins = 0, lower = 0;
+    for (let i = 0; i < surface.count; i++) {
+      assert.ok(surface.getX(i) >= gx * 4 + 2, "only the isolated lake needs a lower surface");
+      if (Math.abs(surface.getY(i) - SEA) < 0.0001) joins++;
+      else {
+        assert.ok(Math.abs(surface.getY(i) + 0.98) < 0.0001);
+        lower++;
+      }
+    }
+    assert.ok(joins > 0 && lower > 0, "the surface joins the adjacent tide without lifting the lake");
+    const saved = sampleVoxelColumn(s, gx*n, gz*n);
+    assert.equal(saved.water, "fresh");
+    assert.equal(saved.waterLevel, -0.98);
+  } finally {
+    view.dispose();
+  }
 });
 
 test("a connected tidal shelf keeps its voxel water even when the parcel summary is dry", () => {
@@ -548,6 +585,19 @@ test("edited open water cannot retain the former foam outline in the shore trans
   const after = editedCoastline(s, before, tide);
   assert.equal(after[previousShore], 0, "drowned foam uses the new open ocean distance");
   assert.equal(after[farShore], before[farShore], "untouched shores keep their existing surf");
+});
+
+test("shore distance stays in open water across a change of water type and height", () => {
+  const s = createInitialGameState("god"), gx = 90, gz = 91, key = tileKey(gx, gz);
+  const n = GRID_SIZE * 4, ocean = new Uint8Array(n*n), tide = new Uint8Array(n*n).fill(1);
+  ensureInfrastructure(s).voxels = {
+    [key]: {v: 1, cols: Object.fromEntries(Array.from({length: VOXELS_PER_TILE ** 2}, (_, idx) =>
+      [idx, {y: -2, m: "sand", w: "fresh", wl: -0.98, form: "river"}]))},
+  };
+  const distance = editedCoastline(s, ocean, tide);
+  const row = ((gz - GRID_MIN) * 4 + 1) * n;
+  const first = (gx - GRID_MIN)*4;
+  assert.deepEqual([...distance.slice(row + first - 1, row + first + 5)], [0, 0, 0, 0, 0, 0]);
 });
 
 test("tidal shelves do not draw deep grid walls below the visible seabed", () => {

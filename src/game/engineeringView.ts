@@ -42,7 +42,8 @@ import {
   type VoxelTilePatch,
 } from "./voxelTerrain";
 import {buildOccupancyMap, getNetworkConnMask, type GameState} from "./simulation";
-import { QuadBuffer, TerrainMesher } from "./terrainMesh";
+import { drawnColumnGround, drawnColumnWater, QuadBuffer, TerrainMesher } from "./terrainMesh";
+import { createWaterSurfaceMaterial, riverReachesTide, type WaterSurfaceUniforms, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
 import type { SculptSession, SculptTile } from "./sculptEngine";
 
 export const VOXEL_EARTH: Record<Material, number> = {
@@ -145,6 +146,7 @@ export class EngineeringView {
   readonly preview = new THREE.Group();
   readonly mask: THREE.DataTexture;
   readonly oceanColumns = new OceanColumnMask();
+  readonly waterUniforms: WaterSurfaceUniforms;
   private pixels = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
   private material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -153,14 +155,7 @@ export class EngineeringView {
     flatShading: true,
     side: THREE.DoubleSide,
   });
-  private voxelWaterMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.24,
-    metalness: 0.06,
-    transparent: true,
-    opacity: 0.78,
-    side: THREE.DoubleSide,
-  });
+  private readonly waterMaterial: THREE.ShaderMaterial;
   private previewMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
@@ -215,6 +210,11 @@ export class EngineeringView {
     this.mask.magFilter = THREE.NearestFilter;
     this.mask.minFilter = THREE.NearestFilter;
     this.mask.needsUpdate = true;
+    this.waterUniforms = {
+      uTime: this.flowTime, uDaylight: { value: 1 }, uCoast: { value: null }, uBeachSurf: { value: null },
+      uWorksMask: { value: this.mask }, uOceanColumnMask: { value: this.oceanColumns.texture },
+    };
+    this.waterMaterial = createWaterSurfaceMaterial(this.waterUniforms);
   }
   patchLand(mat: THREE.MeshStandardMaterial, voxelChecker = true) {
     mat.onBeforeCompile = (s) => {
@@ -309,7 +309,7 @@ export class EngineeringView {
         const solid = hasVoxelGround(tile.patch) || tile.cell.gateKind ? structures : legacy;
         this.meshTerrainTile(state, tile, solid);
       }
-      for (const [quads, material] of [[this.solidQuads, this.terrainMaterial], [this.waterQuads, this.voxelWaterMat]] as const) {
+      for (const [quads, material] of [[this.solidQuads, this.terrainMaterial], [this.waterQuads, this.waterMaterial]] as const) {
         const mesh = quads.mesh(material);
         if (!mesh) continue;
         mesh.userData.sculptGround = true;
@@ -367,6 +367,22 @@ export class EngineeringView {
       }
     }
     const heightAt = (vx: number, vz: number) => Math.round(session.heightAt(vx, vz) * 4) / 4;
+    const tides = new Map<SculptTile, boolean>();
+    const tidalRiver = (tile: SculptTile) => {
+      if (!this.drawOceanWithWaves) return false;
+      const cached = tides.get(tile);
+      if (cached !== undefined) return cached;
+      const cell = this.terrainTiles.get(tile.key)?.cell;
+      const tidal = cell ? riverReachesTide(cell) : tile.w0.includes(2);
+      tides.set(tile, tidal);
+      return tidal;
+    };
+    const waterAt = (vx: number, vz: number) => {
+      const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE), tile = session.tile(tx, tz);
+      if (!tile) return -Infinity;
+      const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
+      return drawnColumnWater(tile, i, drawnColumnGround(tile.h[i], tile.f[i]), this.drawOceanWithWaves, tidalRiver(tile));
+    };
     const spanAt = (vx: number, vz: number, out: Float32Array) => {
       const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE), t = session.tile(tx, tz);
       const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
@@ -382,9 +398,10 @@ export class EngineeringView {
       if (old) { this.clear(old); old.removeFromParent(); }
       this.solidQuads.reset();
       this.waterQuads.reset();
-      const oceanMask = this.mesher.tile(t, t.h, t.gx, t.gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
+      const oceanMask = this.mesher.tile(t, t.h, t.gx, t.gz, heightAt, this.solidQuads, this.waterQuads,
+        {spanAt, waterAt, tidalRiver: tidalRiver(t)});
       const g = new THREE.Group();
-      const ground = this.solidQuads.mesh(this.terrainMaterial), water = this.waterQuads.mesh(this.voxelWaterMat);
+      const ground = this.solidQuads.mesh(this.terrainMaterial), water = this.waterQuads.mesh(this.waterMaterial);
       if (ground) g.add(ground);
       if (water) g.add(water);
       preview.group.add(g);
@@ -455,7 +472,15 @@ export class EngineeringView {
         const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
         out[0] = near.ob[i]; out[1] = near.ot[i];
       };
-      const oceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.solidQuads, this.waterQuads, spanAt);
+      const waterAt = (vx: number, vz: number) => {
+        const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE), near = this.columns(state, tx, tz);
+        const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
+        const cell = this.terrainTiles.get(tileKey(tx, tz))?.cell;
+        return drawnColumnWater(near, i, drawnColumnGround(near.y[i], near.f[i]), this.drawOceanWithWaves,
+          Boolean(cell && this.drawOceanWithWaves && riverReachesTide(cell)));
+      };
+      const tidalRiver = this.drawOceanWithWaves && riverReachesTide(cell);
+      const oceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.solidQuads, this.waterQuads, {spanAt, waterAt, tidalRiver});
       this.pixels[maskPixel + 1] = oceanMask;
       if (cell.depth > 0) {
         if (cell.gateKind) {
@@ -635,7 +660,7 @@ export class EngineeringView {
         }
       }
     }
-    const naturalWater = cell.depth > 0 && cell.form !== "canal";
+    const naturalWater = cell.depth > WATER_SURFACE_MIN_DEPTH && cell.form !== "canal";
     const canyon = cell.form === "canyon";
     if (naturalWater || canyon) {
       // Clip exposed corners inside the owning tile. Shared wet edges stay open from bank to bank.
@@ -644,7 +669,6 @@ export class EngineeringView {
       );
       const level = naturalWater ? cell.waterLevel : base + 0.02;
       const center = [x + 2, level, z + 2];
-      const waterColor = cell.water === "salt" ? 0x40aebc : 0x56b2c3;
       const boundary: { outer: number[]; edge: number[]; hasBank: boolean }[] = [];
       for (let j = 0; j < 4; j++) {
         const prev = (j + 3) % 4;
@@ -683,7 +707,8 @@ export class EngineeringView {
       for (let j = 0; j < boundary.length; j++) {
         const a = boundary[j],
           b = boundary[(j + 1) % boundary.length];
-        if (naturalWater && !tidal) solid.face(center, b.edge, a.edge, center, waterColor);
+        if (naturalWater && !tidal)
+          this.waterQuads.waterSurface(level, center[0], center[2], b.edge[0], b.edge[2], a.edge[0], a.edge[2], center[0], center[2]);
         if (!a.hasBank) continue;
         const band = (v: { outer: number[]; edge: number[] }) =>
           v.outer.map((coord, n) => v.edge[n] + (coord - v.edge[n]) * 0.45);
@@ -694,27 +719,8 @@ export class EngineeringView {
       }
     }
     if (cell.depth) {
-      if (!naturalWater && !tidal)
-        solid.face(
-          [x, cell.waterLevel, z],
-          [x, cell.waterLevel, z + 4],
-          [x + 4, cell.waterLevel, z + 4],
-          [x + 4, cell.waterLevel, z],
-          0x369b98,
-        );
-      const glimmer = cell.water === "salt" ? 0x6bc1c9 : 0x72c0c5;
-      for (let n = 0; !tidal && n < 2; n++) {
-        const off = ((((gx * 13 + gz * 7 + n * 11) % 13) + 13) % 13) * 0.2;
-        solid.box(
-          x + 0.35 + off * 0.35,
-          cell.waterLevel + 0.015,
-          z + 0.5 + n * 1.15 + off * 0.2,
-          0.22 + off * 0.22,
-          0.015,
-          0.07,
-          glimmer,
-        );
-      }
+      if (cell.form === "canal" && cell.depth > WATER_SURFACE_MIN_DEPTH && !tidal)
+        this.waterQuads.waterSurface(cell.waterLevel, x, z, x, z + 4, x + 4, z + 4, x + 4, z);
       if (cell.gateKind) {
         const axis = cell.flowDir === 1 || cell.flowDir === 3;
         for (const offset of [-1, 1]) {
@@ -1359,7 +1365,7 @@ export class EngineeringView {
     this.clear(this.preview);
     this.material.dispose();
     this.terrainMaterial.dispose();
-    this.voxelWaterMat.dispose();
+    this.waterMaterial.dispose();
     this.previewMat.dispose();
     this.mask.dispose();
     this.oceanColumns.texture.dispose();
