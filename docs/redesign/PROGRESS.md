@@ -97,3 +97,5 @@
 - 2026-11-30 — Bulk Select supports aqueduct tiles, with a shortcut from the aqueduct inspector. The Works catalog shows its seven direct tools. [Phone before and after](../review/bulk-aqueducts/before-after.webp).
 
 - 2026-11-30 — Aqueducts can target individual sources and outlets from the map in the flow inspector and during route review. Existing channels can fit a downhill grade between chosen connections. [Phone before and after](../review/aqueduct-flow-controls/before-after.webp).
+
+- 2026-12-01 — Aqueducts open a spiral quick menu at the selected segment. The center changes the scope, and the three-dot button opens a compact inspector. Quick edits cover connections, height, stone, level, extension, bulk selection, and removal. [Phone before and after](../review/aqueduct-quick-edit/before-after.webp).

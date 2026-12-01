@@ -1,189 +1,173 @@
-import React, { useId, useState } from "react";
-import { ArrowDown, ArrowUp, CopyCheck, GitBranch, Layers3, Minus, Palette, Plus, SquareDashed, Trash2, Waypoints, Waves } from "lucide-react";
-import { AQUEDUCT_RISE, type AqueductConnectionRole, type AqueductRunInfo } from "../game/terrain";
-import {
-  AqueductConnectionActions, AqueductEnds, AqueductFlowTag, AqueductHeader, AqueductLevelField, AqueductStones, aqueductTiles,
-  type AqueductLevel,
-} from "./AqueductPlacement";
-import { Button, ConfirmDialog, IconButton, Tabs, type TabItem } from "./ui";
+import { useId, useState } from "react";
+import { ArrowDown, ArrowUp, CopyCheck, Droplets, Flag, LocateFixed, Minus, Palette, Pencil, Plus, Trash2, Waypoints, Waves } from "lucide-react";
+import { AQUEDUCT_HEIGHT_PRESETS, AQUEDUCT_SCOPES, aqueductLevelAction, aqueductLevelLabel, type AqueductEditControls } from "./AqueductQuickMenu";
+import { AqueductFlowTag, AqueductHeader, AqueductStones, aqueductTiles } from "./AqueductPlacement";
+import { Button, DialogHeader, IconButton, Tabs, type TabItem } from "./ui";
+import { GameDialog } from "./GameDialog";
 
-export type AqueductScope = "segment" | "section" | "network";
-
-export interface AqueductEndpoint {
-  key: string;
-  label: string;
-}
-
-export interface AqueductDiagnostics {
-  flowingTiles?: number;
+interface AqueductDiagnostics {
   source?: string;
   destination?: string;
   detail?: string;
-  mixedStone?: boolean;
-  upgradeLevel?: number | null;
-  levelCosts?: readonly number[];
 }
-
-const HEIGHT_PRESETS = [2, 5, 9] as const;
-const SCOPES = [
-  { id: "segment", label: "Segment", Icon: SquareDashed },
-  { id: "section", label: "Section", Icon: GitBranch },
-  { id: "network", label: "Network", Icon: Layers3 },
-] as const;
 
 type DetailTab = "flow" | "route" | "style";
 const TABS: TabItem<DetailTab>[] = [
-  { id: "flow", label: "Flow", icon: <Waves size={17} aria-hidden="true" /> },
-  { id: "route", label: "Route", icon: <Waypoints size={17} aria-hidden="true" /> },
-  { id: "style", label: "Style", icon: <Palette size={17} aria-hidden="true" /> },
+  { id: "flow", label: "Flow", icon: <Waves size={18} aria-hidden="true" /> },
+  { id: "route", label: "Route", icon: <Waypoints size={18} aria-hidden="true" /> },
+  { id: "style", label: "Style", icon: <Palette size={18} aria-hidden="true" /> },
 ];
 
-export function AqueductCard({
-  info, scope = "segment", onScope, endpoints, diagnostics, onShift, onStyle, onSetConnection, onFit, onLevel,
-  onExtend, onRemove, onBulkSelect, selectionToken, onClose, onLocateSource, onLocateDestination, disabled, shiftBlocked,
-}: {
-  info: AqueductRunInfo;
-  scope?: AqueductScope;
-  onScope?: (scope: AqueductScope) => void;
-  endpoints?: readonly AqueductEndpoint[];
+export function AqueductCard({controls, diagnostics, onBack, onClose, onLocateSource, onLocateDestination}: {
+  controls: AqueductEditControls;
   diagnostics?: AqueductDiagnostics;
-  onShift: (delta: number) => void;
-  onStyle: (style: number) => void;
-  onSetConnection?: (role: AqueductConnectionRole) => void;
-  onFit?: () => void;
-  onLevel?: (level: AqueductLevel) => void;
-  onExtend: (key?: string) => void;
-  onRemove: (selectionToken?: string) => void;
-  onBulkSelect?: () => void;
-  selectionToken?: string;
+  onBack: () => void;
   onClose: () => void;
   onLocateSource?: () => void;
   onLocateDestination?: () => void;
-  disabled?: boolean;
-  shiftBlocked?: { lower?: string; raise?: string };
 }) {
   const [tab, setTab] = useState<DetailTab>("flow");
-  const [choosingEnd, setChoosingEnd] = useState(false);
-  const [selectedEnd, setSelectedEnd] = useState("");
-  const [confirmRemove, setConfirmRemove] = useState<{tiles:string;token?:string}>();
   const id = useId();
+  const {info, scope, editable, busy, shiftBlocked, levels} = controls;
   const total = info.keys.length;
-  const rise = info.rise;
-  const flowing = Math.min(total, diagnostics?.flowingTiles ?? info.flowingTiles);
-  const dry = total - flowing;
-  const tileLabel = aqueductTiles(total);
-  const heightNotice = [shiftBlocked?.lower, shiftBlocked?.raise].filter(Boolean);
-  const currentEnd = endpoints?.find(endpoint => endpoint.key === selectedEnd) ?? endpoints?.[0];
-  const hasHeightPreset = HEIGHT_PRESETS.some(height => height === rise);
-  const chooseEndpoint = () => {
-    if (!endpoints || endpoints.length === 1) onExtend(currentEnd?.key);
-    else setChoosingEnd(previous => !previous);
-  };
+  const flowing = info.flowingTiles;
+  const disabled = !editable || busy;
+  const scopeName = AQUEDUCT_SCOPES.find(item => item.id === scope)?.label;
+  const heightNotice = [...new Set([shiftBlocked.lower, shiftBlocked.raise].filter(Boolean))];
+  const hasHeightPreset = AQUEDUCT_HEIGHT_PRESETS.some(({metres}) => metres === info.rise);
+  const connections = [
+    {role: "intake", label: "Intake", Icon: Droplets, value: diagnostics?.source ?? "None detected", onLocate: onLocateSource},
+    {role: "discharge", label: "Outlet", Icon: Flag, value: diagnostics?.destination ?? "None detected", onLocate: onLocateDestination},
+  ] as const;
 
   return (
-    <section className="ui-placebar ui-aqueduct ui-aqueduct-inspector" role="dialog" aria-label="Aqueduct">
-      <AqueductHeader title="Aqueduct" subtitle={tileLabel} onClose={onClose} closeLabel="Close aqueduct"
+    <section className="ui-placebar ui-aqueduct ui-aqueduct-inspector" role="dialog" aria-label="Aqueduct details">
+      <AqueductHeader title="Aqueduct" subtitle={`${scopeName} · ${aqueductTiles(total)}`}
+        onBack={onBack} onClose={onClose} closeLabel="Close aqueduct"
         status={<AqueductFlowTag flowing={flowing} total={total} />} />
-      {onScope && <div className="ui-aq-actions" role="group" aria-label="Aqueduct selection scope">
-        {SCOPES.map(({ id, label, Icon }) => (
-          <Button key={id} label={label} icon={<Icon size={16} aria-hidden="true" />}
-            variant={scope === id ? "primary" : undefined} aria-pressed={scope === id} onClick={() => {
-              setChoosingEnd(false);
-              setSelectedEnd("");
-              onScope(id);
-            }} />
-        ))}
-        {onBulkSelect && <IconButton aria-label="Bulk select aqueduct tiles" icon={<CopyCheck size={16} aria-hidden="true" />} onClick={onBulkSelect} />}
-      </div>}
-      <Tabs label="Aqueduct details" items={TABS} value={tab} onChange={setTab} idPrefix={id} />
-      <div className="ui-aq-surface ui-aq-body" role="tabpanel" id={id + "-panel-" + tab} aria-labelledby={id + "-tab-" + tab}>
-        {tab === "flow" && (
-          <>
-            <AqueductEnds
-              source={diagnostics?.source ?? (flowing ? "Unidentified" : "None detected")}
-              destination={diagnostics?.destination ?? "Unidentified"}
-              onLocateSource={onLocateSource}
-              onLocateDestination={onLocateDestination}
-            />
-            {onSetConnection && <AqueductConnectionActions onSetConnection={onSetConnection} disabled={disabled} />}
-            {onFit && <Button label="Fit to flow" icon={<Waypoints size={16} aria-hidden="true" />} disabled={disabled} onClick={onFit} />}
-            <div className="ui-aq-metrics" aria-label="Flow summary" role="status">
-              <span><strong>{flowing}</strong> flowing</span>
-              <span><strong>{dry}</strong> dry</span>
-              <span><strong>+{info.water.toLocaleString()}</strong> city water</span>
-            </div>
-            {(diagnostics?.detail || flowing === 0) && (
-              <p className={"ui-aq-message" + (flowing === 0 ? " is-warn" : "")}>{diagnostics?.detail ?? info.status}</p>
-            )}
-            {flowing === 0 && info.tooHighBy > 0 && (
-              <Button label={`Lower ${info.tooHighBy} m`} icon={<ArrowDown size={16} aria-hidden="true" />}
-                disabled={disabled} onClick={() => onShift(-info.tooHighBy)} />
-            )}
-          </>
-        )}
-        {tab === "route" && (
-          <>
-            <div className="ui-aq-fields ui-aq-height-fields">
-              <div className="ui-aq-height" role="group" aria-label="Aqueduct height">
-                <IconButton aria-label="Lower by half a metre" icon={<Minus size={16} aria-hidden="true" />}
-                  disabled={disabled || Boolean(shiftBlocked?.lower) || rise <= AQUEDUCT_RISE.min + 0.01}
-                  title={shiftBlocked?.lower} onClick={() => onShift(-0.5)} />
-                <output aria-live="polite" aria-label="Channel height">{rise.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} m</output>
-                <IconButton aria-label="Raise by half a metre" icon={<Plus size={16} aria-hidden="true" />}
-                  disabled={disabled || Boolean(shiftBlocked?.raise) || rise >= AQUEDUCT_RISE.max - 0.01}
-                  title={shiftBlocked?.raise} onClick={() => onShift(0.5)} />
+      <div className="ui-aq-surface ui-aq-inspect">
+        <div className="ui-aq-inspect-nav">
+          <div className="ui-aq-scopes" role="group" aria-label="Aqueduct selection scope">
+            {AQUEDUCT_SCOPES.map(({ id, label, Icon }) => (
+              <IconButton key={id} aria-label={label} icon={<Icon size={18} aria-hidden="true" />}
+                variant={scope === id ? "primary" : "quiet"} aria-pressed={scope === id} onClick={() => controls.onScope(id)} />
+            ))}
+          </div>
+          <Tabs label="Aqueduct settings" items={TABS} value={tab} onChange={setTab} idPrefix={id} iconOnly />
+        </div>
+        <div className="ui-aq-body" role="tabpanel" id={id + "-panel-" + tab} aria-labelledby={id + "-tab-" + tab}>
+          {tab === "flow" && (
+            <>
+              <dl className="ui-aq-connection-rows">
+                {connections.map(({role, label, Icon, value, onLocate}) => (
+                  <div key={role}>
+                    <dt><Icon size={16} aria-hidden="true" />{label}</dt>
+                    <dd>{value}</dd>
+                    <dd className="ui-aq-connection-buttons">
+                      {onLocate && <IconButton variant="quiet" aria-label={`Locate ${label.toLowerCase()}`}
+                        icon={<LocateFixed size={17} aria-hidden="true" />} onClick={onLocate} />}
+                      {editable && <IconButton aria-label={`Set ${label.toLowerCase()}`} icon={<Pencil size={17} aria-hidden="true" />}
+                        disabled={busy} onClick={() => controls.onSetConnection(role)} />}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="ui-aq-flow-footer">
+                <p className="ui-aq-stats" role="status">
+                  <span><strong>{flowing}</strong> flowing</span>
+                  <span><strong>{total - flowing}</strong> dry</span>
+                  <span><strong>+{info.water.toLocaleString()}</strong> city water</span>
+                </p>
+                {editable && controls.onFit && <IconButton aria-label="Fit to flow" title="Fit the network to flow"
+                  icon={<Waypoints size={17} aria-hidden="true" />} disabled={busy} onClick={controls.onFit} />}
               </div>
-              <label className="ui-aq-preset">
-                <span className="sr-only">Height preset</span>
-                <select value={hasHeightPreset ? rise : ""} disabled={disabled}
-                  onChange={event => onShift(Number(event.currentTarget.value) - rise)}>
-                  {!hasHeightPreset && <option value="" disabled>Height preset</option>}
-                  {HEIGHT_PRESETS.map((height, index) => (
-                    <option key={height} value={height}>{["Low", "Mid", "High"][index]} · {height} m</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {heightNotice.length > 0 && <p className="ui-aq-message">{[...new Set(heightNotice)].join(" ")}</p>}
-            <div className="ui-aq-actions">
-              <Button label="Extend" icon={<Waypoints size={16} aria-hidden="true" />} onClick={chooseEndpoint}
-                disabled={disabled || endpoints?.length === 0} aria-expanded={endpoints && endpoints.length > 1 ? choosingEnd : undefined} />
-              <Button label="Remove" icon={<Trash2 size={16} aria-hidden="true" />} variant="danger" disabled={disabled}
-                onClick={() => setConfirmRemove({tiles:tileLabel,token:selectionToken})} />
-            </div>
-            {endpoints?.length === 0 && <p className="ui-aq-message">Select a section with an endpoint to extend.</p>}
-            {choosingEnd && currentEnd && endpoints && (
-              <div className="ui-aq-actions">
-                <label className="ui-field">
-                  <span className="sr-only">Extension endpoint</span>
-                  <select value={currentEnd.key} disabled={disabled} onChange={event => setSelectedEnd(event.currentTarget.value)}>
-                    {endpoints.map(endpoint => <option key={endpoint.key} value={endpoint.key}>{endpoint.label}</option>)}
+              {(diagnostics?.detail || !flowing) && <p className={"ui-aq-message" + (!flowing ? " is-warn" : "")}>
+                {diagnostics?.detail ?? info.status.replace(/^Dry · /, "")}
+              </p>}
+              {editable && !flowing && info.tooHighBy > 0 && <Button label={`Lower ${info.tooHighBy} m`}
+                icon={<ArrowDown size={16} aria-hidden="true" />} disabled={busy || Boolean(shiftBlocked.lower)}
+                onClick={() => controls.onShift(-info.tooHighBy)} />}
+            </>
+          )}
+          {tab === "route" && (
+            <>
+              <div className="ui-aq-fields ui-aq-height-fields">
+                <div className="ui-aq-height" role="group" aria-label="Aqueduct height">
+                  <IconButton aria-label="Lower by half a metre" icon={<Minus size={16} aria-hidden="true" />}
+                    disabled={disabled || Boolean(shiftBlocked.lower)} title={shiftBlocked.lower || undefined} onClick={() => controls.onShift(-0.5)} />
+                  <output aria-live="polite" aria-label="Channel height">{info.rise.toLocaleString()} m</output>
+                  <IconButton aria-label="Raise by half a metre" icon={<Plus size={16} aria-hidden="true" />}
+                    disabled={disabled || Boolean(shiftBlocked.raise)} title={shiftBlocked.raise || undefined} onClick={() => controls.onShift(0.5)} />
+                </div>
+                <label className="ui-aq-preset">
+                  <span className="sr-only">Height preset</span>
+                  <select aria-label="Height preset" value={hasHeightPreset ? info.rise : ""} disabled={disabled}
+                    onChange={event => controls.onShift(Number(event.currentTarget.value) - info.rise)}>
+                    {!hasHeightPreset && <option value="" disabled>Height preset</option>}
+                    {AQUEDUCT_HEIGHT_PRESETS.map(({label, metres}) => {
+                      const blocked = metres < info.rise ? shiftBlocked.lower : metres > info.rise ? shiftBlocked.raise : "";
+                      return <option key={metres} value={metres} disabled={Boolean(blocked)}>{label} · {metres} m</option>;
+                    })}
                   </select>
                 </label>
-                <Button label="Use endpoint" icon={<ArrowUp size={16} aria-hidden="true" />} variant="primary"
-                  onClick={() => onExtend(currentEnd.key)} disabled={disabled} />
               </div>
-            )}
-          </>
-        )}
-        {tab === "style" && (
-          <>
-            {diagnostics?.mixedStone && <p className="ui-aq-message">Mixed stone finishes</p>}
-            <AqueductStones value={diagnostics?.mixedStone ? undefined : info.style} onChange={onStyle} disabled={disabled} />
-            {onLevel && diagnostics?.upgradeLevel !== null && (
-              <div className="ui-aq-fields">
-                <AqueductLevelField value={diagnostics?.upgradeLevel ?? 1} onChange={onLevel}
-                  costs={diagnostics?.levelCosts} adjacentOnly disabled={disabled} />
+              {editable && heightNotice.length > 0 && <p className="ui-aq-message">{heightNotice.join(" ")}</p>}
+              {editable && <div className="ui-aq-actions">
+                <Button label="Extend" icon={<Waypoints size={16} aria-hidden="true" />}
+                  disabled={busy || !controls.onExtend} onClick={controls.onExtend} />
+                {controls.onBulkSelect && <Button label="Bulk" aria-label="Bulk select aqueduct tiles" icon={<CopyCheck size={16} aria-hidden="true" />}
+                  disabled={busy} onClick={controls.onBulkSelect} />}
+                <Button label="Remove" icon={<Trash2 size={16} aria-hidden="true" />} variant="danger" disabled={busy} onClick={controls.onRemove} />
+              </div>}
+              {editable && !controls.onExtend && <p className="ui-aq-message">This network has no open endpoints.</p>}
+            </>
+          )}
+          {tab === "style" && (
+            <>
+              <AqueductStones value={info.styles.length === 1 ? info.style : undefined} disabled={disabled} onChange={controls.onStyle} />
+              {info.styles.length > 1 && <p className="ui-aq-message">Mixed stone finishes</p>}
+              <div className="ui-aq-levels" role="group" aria-label="Aqueduct level">
+                <IconButton aria-label={levels.lower.valid ? aqueductLevelAction(info, false, 0) : "Downgrade aqueduct"}
+                  title={levels.lower.valid ? undefined : levels.lower.reason} icon={<ArrowDown size={18} aria-hidden="true" />}
+                  disabled={disabled || !levels.lower.valid} onClick={() => controls.onLevel(-1)} />
+                <output aria-live="polite" aria-label="Channel level">
+                  {aqueductLevelLabel(info)}
+                  {editable && levels.raise.cost > 0 && <small>Upgrade ${levels.raise.cost.toLocaleString()}</small>}
+                </output>
+                <IconButton aria-label={levels.raise.valid ? aqueductLevelAction(info, true, levels.raise.cost) : "Upgrade aqueduct"}
+                  title={levels.raise.valid ? undefined : levels.raise.reason} icon={<ArrowUp size={18} aria-hidden="true" />}
+                  disabled={disabled || !levels.raise.valid} onClick={() => controls.onLevel(1)} />
               </div>
-            )}
-            {onLevel && diagnostics?.upgradeLevel === null && <p className="ui-aq-message">Select a segment to change its level.</p>}
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
-      {confirmRemove && (
-        <ConfirmDialog title="Remove aqueduct?" message={`Remove ${confirmRemove.tiles} from this aqueduct?`} confirmLabel="Remove"
-          onConfirm={() => { setConfirmRemove(undefined); onRemove(confirmRemove.token); }} onCancel={() => setConfirmRemove(undefined)} />
-      )}
     </section>
   );
+}
+
+export function AqueductExtensionDialog({ends, preferred, busy, onExtend, onClose}: {
+  ends: readonly {key: string; label: string}[];
+  preferred: string;
+  busy: boolean;
+  onExtend: (key: string) => void;
+  onClose: () => void;
+}) {
+  const [key, setKey] = useState(preferred);
+  return <GameDialog label="Extend aqueduct" className="ui-dialog" onDismiss={onClose}>
+    <DialogHeader icon={<Waypoints size={20} aria-hidden="true" />} title="Extend aqueduct"
+      onClose={onClose} closeLabel="Cancel extension" />
+    <div className="ui-dialog-body">
+      <label className="ui-field">
+        Start at
+        <select aria-label="Extension endpoint" data-dialog-focus value={key} onChange={event => setKey(event.currentTarget.value)}>
+          {ends.map(end => <option key={end.key} value={end.key}>{end.label}</option>)}
+        </select>
+      </label>
+    </div>
+    <footer className="ui-dialog-foot">
+      <Button label="Extend" icon={<Waypoints size={16} aria-hidden="true" />} variant="primary"
+        disabled={busy || !ends.some(end => end.key === key)} onClick={() => onExtend(key)} />
+    </footer>
+  </GameDialog>;
 }

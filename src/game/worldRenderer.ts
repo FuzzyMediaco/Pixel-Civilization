@@ -1242,11 +1242,13 @@ export class PixelWorldRenderer {
     }));
   }
 
-  /** Screen position of a room marker. Camera movement stays local to this viewer. */
-  public projectSharedTile(gx: number, gz: number) {
-    const cell = getTerrainCell(this.gameState, gx, gz);
-    const elevation = Math.max(cell.elevation, cell.waterLevel ?? SEA);
-    const point = this.projVec.set((gx + 0.5) * TILE_SIZE, elevation + 0.65, (gz + 0.5) * TILE_SIZE).project(this.camera);
+  /** Screen position of a tile marker, with an optional elevation for raised works. */
+  public projectSharedTile(gx: number, gz: number, height?: number) {
+    if (height === undefined) {
+      const cell = getTerrainCell(this.gameState, gx, gz);
+      height = Math.max(cell.elevation, cell.waterLevel ?? SEA) + 0.65;
+    }
+    const point = this.projVec.set((gx + 0.5) * TILE_SIZE, height, (gz + 0.5) * TILE_SIZE).project(this.camera);
     if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) return null;
     return { x: (point.x + 1) * this.canvas.clientWidth / 2, y: (1 - point.y) * this.canvas.clientHeight / 2 };
   }
