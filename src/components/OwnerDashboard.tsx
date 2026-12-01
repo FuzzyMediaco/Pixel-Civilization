@@ -69,7 +69,7 @@ function StaffView({account,role,readOnly=false}: {account:string;role:StaffRole
       <ListRow icon={<Link size={16}/>} title="Referral link" subtitle={link
         ? link.signups + " attributed signups" + (link.active ? "" : " · Disabled by owner")
         : readOnly ? "Account details are hidden in the role preview." : undefined}/>
-      {link && <Field label="Referral URL"><input value={urlWith("ref",link.code)} readOnly/></Field>}
+      {link && <Field label="Referral URL"><input value={urlWith("ref",link.code)} readOnly onFocus={event=>event.currentTarget.select()}/></Field>}
       {!link && !error && <Button label={busy?"Generating…":"Generate link"} icon={<Link size={16}/>}
         disabled={readOnly||busy} onClick={()=>void generate()}/>}
     </>}
@@ -187,7 +187,7 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
             <Field label="Role"><select name="role">{roleOptions}</select></Field>
             <Button label="Create invite" type="submit" disabled={busy} icon={<Link size={16}/>}/>
           </form>
-          {invite && <Field label="Single-use invite link · 24 hours"><input readOnly value={invite}/></Field>}
+          {invite && <Field label="Single-use invite link · 24 hours"><input readOnly value={invite} onFocus={event=>event.currentTarget.select()}/></Field>}
           {team.map(row=><ListRow key={row.id} icon={<Users size={16}/>} title={row.email}
             subtitle={roleName[row.role]+(row.active?"":" · Revoked")} trailing={!!row.active && <>
               <Button label="View as" icon={<Users size={16}/>} onClick={event=>{previewTrigger.current=event.currentTarget;setView(row);}}/>

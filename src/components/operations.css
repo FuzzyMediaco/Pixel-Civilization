@@ -142,3 +142,18 @@
   .pc-operations-progress i { animation: none; }
   .pc-owner-dashboard .pc-operations-ripple { display: none; }
 }
+
+.pc-owner-dashboard .ui-field:has(input[readonly]) {
+  display: grid;
+  text-align: start;
+}
+.pc-owner-dashboard .ui-field input[readonly] {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-tap);
+  padding-inline: var(--ui-gap);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--pc-operations-corner);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+}

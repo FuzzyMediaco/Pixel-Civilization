@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 // The first Modernist opening frame cropped to its opaque pixels.
-import house from "../assets/operations-house.webp";
+import house from "../assets/operations-house.webp?inline";
 
 export function OperationsHouse() {
   return <img className="pc-operations-house" src={house} alt="" aria-hidden="true" draggable={false}/>;
