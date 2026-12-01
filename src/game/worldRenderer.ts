@@ -8,7 +8,7 @@ import { presentationActivity, eraActiveSites } from "./eraActivity";
 import { eraStageTreatment, drawStageMarker } from "./eraStage";
 import { isBeachParcel } from "./beachTerrain";
 import { beachSurfMask, editedCoastline } from "./coastline";
-import { maskOceanFragment } from "./oceanColumnMask";
+import { createWaterSurfaceMaterial, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
 import { getTravelNetwork, travelSignature, type TravelNetwork } from "./travelNetwork";
@@ -468,7 +468,6 @@ export class PixelWorldRenderer {
   private naturalTide?:Uint8Array;
   private coastalStamp="";
   private renderedGeography?:number;
-  private oceanUniforms = { uTime: { value: 0 }, uDaylight: { value: 1 } };
   private placedEntries = new Map<string, PlacedRenderEntry>();
   private activeHeatmap: HeatmapKind = "none";
   private selectionFilter: SelectionFilter = "all";
@@ -827,7 +826,7 @@ export class PixelWorldRenderer {
         const wx = worldMin + x * stepM + sampleOffset;
         const margin = islandMarginAtWorld(wx, wz, version);
         coast[z * coastRes + x] = Math.round(THREE.MathUtils.clamp((margin + 36) / 48, 0, 1) * 255);
-        tide[z * coastRes + x] = Number(SEA - elevationFromMargin(margin) > 0.02);
+        tide[z * coastRes + x] = Number(SEA - elevationFromMargin(margin) > WATER_SURFACE_MIN_DEPTH);
       }
     }
     this.naturalCoastline = coast;
@@ -843,100 +842,9 @@ export class PixelWorldRenderer {
     const oceanGeo = new THREE.PlaneGeometry(size * 4, size * 4, 1, 1);
     oceanGeo.rotateX(-Math.PI / 2);
 
-    const oceanMat = new THREE.ShaderMaterial({
-      uniforms: { ...this.oceanUniforms, uCoast: { value: this.coastlineTexture }, uBeachSurf: { value: this.beachSurfTexture }, uWorksMask: { value: this.engineering.mask }, uOceanColumnMask: { value: this.engineering.oceanColumns.texture } },
-      transparent: true,
-      vertexShader: `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform sampler2D uWorksMask;
-        uniform sampler2D uOceanColumnMask;
-        uniform float uTime;
-        uniform float uDaylight;
-        varying vec3 vWorldPos;
-
-        uniform sampler2D uCoast;
-        uniform sampler2D uBeachSurf;
-        float islandMargin(vec2 p){
-          vec2 uv=p/${size.toFixed(1)}+.5;
-          if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,vec2(1.))))return -36.;
-          return texture2D(uCoast,uv).r*48.-36.;
-        }
-
-        void main() {
-          vec2 vWorksXZ=vWorldPos.xz;
-          ${maskOceanFragment}
-          vec2 water = vWorldPos.xz;
-          float m = islandMargin(water);
-
-          float shallows = clamp((m + 24.0) / 24.0, 0.0, 1.0);
-
-          vec3 deepCol = vec3(0.12, 0.48, 0.78);
-          vec3 shallowCol = vec3(0.24, 0.75, 0.88);
-          vec3 col = mix(deepCol, shallowCol, shallows);
-
-          // Long wind-driven ripples. Fade unresolved crests at island-wide zoom.
-          float along = dot(water, vec2(0.63, 0.12));
-          float across = dot(water, vec2(-0.42, 2.16));
-          float bend = sin(along * 0.78 + across * 0.43);
-          float phase = across + bend * 0.68 - uTime * 1.5;
-          float resolved = 1.0 - smoothstep(0.4, 2.6, fwidth(phase));
-          float crest = smoothstep(0.56, 1.0, sin(phase)) * smoothstep(0.05, 0.92, sin(along + bend + uTime * 0.29));
-          col += resolved * crest * vec3(0.045, 0.053, 0.044);
-
-          float shoreBand = abs(m + 1.85 + sin(uTime * 1.55 + dot(water, vec2(0.2, 0.17))) * 0.55);
-          float baseAA = clamp(fwidth(m) * 0.5, 0.12, 2.5);
-          float foam = (1.0 - oceanPreview) * (1.0 - smoothstep(max(0.0, 0.67 - baseAA), 0.67 + baseAA, shoreBand)) / max(1.0, baseAA);
-          vec3 naturalShore = mix(col, vec3(0.94, 0.99, 1.0), foam * 0.91);
-          float beach = (1.0 - oceanPreview) * texture2D(uBeachSurf, water / ${size.toFixed(1)} + 0.5).r;
-          float opacity = 0.91;
-          float shoreAA = clamp(fwidth(m) * 0.55, 0.045, 1.25);
-          if (beach > 0.0) {
-            // Signed distance to the actual wet/dry boundary in world metres. Both
-            // the swash and the intermittent outer breaker bend around the same bank.
-            float offshore = -(m + 2.2);
-            const float pitch = ${VOXEL_SIZE.toFixed(2)};
-            float gridFade = 1.0 - smoothstep(pitch * 0.40, pitch, max(fwidth(water.x), fwidth(water.y)));
-            vec2 centre = (floor(water / pitch) + 0.5) * pitch;
-            offshore = mix(offshore, -(islandMargin(centre) + 2.2), gridFade);
-            float shoal = 1.0 - smoothstep(0.0, 7.5, offshore);
-            col = mix(col, vec3(0.44, 0.80, 0.79), shoal * 0.43);
-            col = mix(col, vec3(0.67, 0.83, 0.73), 0.26 * (1.0 - smoothstep(0.15, 1.75, offshore)));
-            float drift = dot(water, vec2(0.32, -0.21));
-            float wave = sin(uTime * 1.18 + drift * 0.69 + 0.55 * sin(drift));
-            float scallop = 0.13 * sin(dot(water, vec2(1.03, 0.76)) + uTime * 0.65);
-            float lip = 0.38 + 0.34 * wave + scallop;
-            float aa = shoreAA;
-            float lace = sin(dot(water, vec2(1.7, 1.13)) + 0.36 * sin(water.y * 2.5) - uTime * 0.38);
-            float line = (1.0 - smoothstep(0.025, 0.18 + aa, abs(offshore - lip)))
-                         * (0.68 + 0.32 * smoothstep(-0.8, 0.55, lace));
-            float swell = abs(offshore - (2.05 + 0.57 * wave + 0.27 * sin(drift * 1.4)));
-            float breaking = smoothstep(0.12, 0.84, sin(drift + uTime * 0.33) + 0.27 * sin(drift * 3.7));
-            float crestFoam = breaking * (1.0 - smoothstep(0.035, 0.20 + aa, swell));
-            line *= 0.62 + 0.38 * smoothstep(-0.5, 0.55, lace);
-            crestFoam *= 0.52;
-            col = mix(col, vec3(0.94, 0.985, 0.95), max(line * 0.88, crestFoam * 0.68) / max(1.0, aa * 2.0));
-            // Hide the submerged end of the sand mesh while showing the bed in the wash.
-            float bed = 0.17 * (1.0 - smoothstep(0.5, 3.0, offshore)) * (1.0 - line * 0.8);
-            float openWater = 0.09 * smoothstep(9.0, 18.0, offshore);
-            opacity = mix(opacity, 1.0 - max(bed, openWater), beach);
-            col = mix(naturalShore, col, beach);
-          } else col = naturalShore;
-
-          float distFade = clamp(length(vWorldPos.xz) / 620.0, 0.0, 1.0);
-          col = mix(col, vec3(0.80, 0.93, 1.0), distFade * 0.75);
-
-          vec3 moonlit = col * vec3(0.22, 0.34, 0.48);
-          gl_FragColor = vec4(mix(moonlit, col, uDaylight), opacity);
-        }
-      `,
-    });
+    this.engineering.waterUniforms.uCoast.value = this.coastlineTexture;
+    this.engineering.waterUniforms.uBeachSurf.value = this.beachSurfTexture;
+    const oceanMat = createWaterSurfaceMaterial(this.engineering.waterUniforms, true);
 
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.y = SEA;
@@ -3035,7 +2943,6 @@ export class PixelWorldRenderer {
     this.stepLiveGesture();
 
     const waterTime = this.reduceMotion?.matches ? 0 : elapsed;
-    this.oceanUniforms.uTime.value = waterTime;
     this.engineering.animate(this.gameState, waterTime);
     this.templeLights.update(this.gameState, this.placedEntries, elapsed);
     this.handleKeyboardNavigation(dt);
@@ -3325,7 +3232,7 @@ export class PixelWorldRenderer {
 
     this.scene.environmentIntensity = THREE.MathUtils.lerp(0.055, 0.28, dayFactor) * weatherDim;
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.90, 0.97, dayFactor);
-    this.oceanUniforms.uDaylight.value = dayFactor;
+    this.engineering.waterUniforms.uDaylight.value = dayFactor;
     this.scene.background = this.skyBgColor;
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.fogColor.copy(this.skyBgColor);

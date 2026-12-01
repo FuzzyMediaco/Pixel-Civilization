@@ -2,16 +2,15 @@ import { berthFade, shorelineLayout } from "./beachTerraces";
 import { TILE_SIZE } from "./voxelCore";
 import { GRID_HALF, GRID_MIN, GRID_SIZE, withinMap } from "./mapBounds";
 import type { GameState } from "./simulation";
-import { getTerrainCell, SEA, type TerrainCell } from "./terrain";
-import { sampleVoxelColumn, VOXELS_PER_TILE, type VoxelTerrainSample } from "./voxelTerrain";
+import { getTerrainCell, type TerrainCell } from "./terrain";
+import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
+import { atSeaLevel, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
+
+const hasWaterSurface = (column: Pick<TerrainCell, "water" | "depth">) =>
+  column.water !== "dry" && column.depth > WATER_SURFACE_MIN_DEPTH;
 
 export const sharesOceanSurface = (cell: TerrainCell) =>
-  cell.water === "salt" && cell.depth > 0 && Math.abs(cell.waterLevel - SEA) < 0.05;
-
-/** The renderer and shore-distance update must agree on which columns use the open ocean. */
-export const columnSharesOceanSurface = (column: Pick<VoxelTerrainSample, "water" | "depth" | "waterLevel">) =>
-  column.water === "salt" && column.depth > 0.01 && Math.abs(column.waterLevel - SEA) < 0.035;
-
+  hasWaterSurface(cell) && atSeaLevel(cell.waterLevel);
 
 // Two linear passes approximate Euclidean shore distance in texel units.
 function spread(field: Float32Array, width: number, height: number) {
@@ -43,7 +42,8 @@ function spread(field: Float32Array, width: number, height: number) {
 }
 
 /**
- * Updates the coastline distance texture around edited shores.
+ * Updates the wet/dry distance around edited shores. A river mouth or a change in water
+ * height still has water on both sides, so it cannot generate another line of surf.
  * Supports both legacy 192x192 maps and high-resolution (e.g. 768x768) voxel shoreline maps.
  */
 export function editedCoastline(state: GameState, natural: Uint8Array, naturalTide?: Uint8Array) {
@@ -59,7 +59,7 @@ export function editedCoastline(state: GameState, natural: Uint8Array, naturalTi
     if (overridden && withinMap(x, z)) overridden[(z - GRID_MIN) * GRID_SIZE + x - GRID_MIN] = 1;
     if (
       voxelPatches[key] ||
-      sharesOceanSurface(c) !== sharesOceanSurface(getTerrainCell({ terrainVersion: state.terrainVersion }, x, z))
+      hasWaterSurface(c) !== hasWaterSurface(getTerrainCell({ terrainVersion: state.terrainVersion }, x, z))
     ) {
       changedTiles.add(key);
     }
@@ -97,19 +97,19 @@ export function editedCoastline(state: GameState, natural: Uint8Array, naturalTi
   for (let tz = z0; tz < z1; tz++) {
     for (let tx = x0; tx < x1; tx++) {
       const i = (tz - z0) * width + tx - x0;
-      let sea: boolean;
+      let covered: boolean;
       if (naturalTide && overridden && !overridden[Math.floor(tz / sub) * GRID_SIZE + Math.floor(tx / sub)]) {
-        sea = Boolean(naturalTide[tz * n + tx]);
+        covered = Boolean(naturalTide[tz * n + tx]);
       } else if (sub === 1) {
-        sea = sharesOceanSurface(getTerrainCell(state, tx + GRID_MIN, tz + GRID_MIN));
+        covered = hasWaterSurface(getTerrainCell(state, tx + GRID_MIN, tz + GRID_MIN));
       } else {
         const vx = (tx - GRID_HALF * sub) * voxPerTexel + Math.floor(voxPerTexel * 0.5);
         const vz = (tz - GRID_HALF * sub) * voxPerTexel + Math.floor(voxPerTexel * 0.5);
         const s = sampleVoxelColumn(state, vx, vz);
-        sea = columnSharesOceanSurface(s);
+        covered = hasWaterSurface(s);
       }
-      dry[i] = sea ? 300 * sub : 0;
-      wet[i] = sea ? 0 : 300 * sub;
+      dry[i] = covered ? 300 * sub : 0;
+      wet[i] = covered ? 0 : 300 * sub;
     }
   }
 
