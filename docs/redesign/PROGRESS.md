@@ -109,3 +109,4 @@
 - 2026-12-01 — Grand Harbor Lighthouse is a freestanding tower with a rotating beacon. The cottage, quay pads, and period outbuildings were removed from its model. [Before and after](../review/standalone-lighthouse/before-after.webp).
 
 - 2026-12-01 — Draw paths and trails at 0.25 m resolution or brush a mix of planted species over the landscape. Small footbridges fit their approaches to the banks. Nature now includes 52 new items across plants, rock and woodland scenery, footbridges, cabins, and camping. Existing foliage and wetlands draw over the island terrain. [Phone before and after](../review/freehand-nature/before-after.webp).
+- 2026-12-01 — Flattened the Nature catalog and added a matching Nature Brush tile in the top-right slot. City’s five tabs now fill their row. [Nature and City comparison](../review/nature-city-grid/before-after.webp).

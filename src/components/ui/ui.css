@@ -3446,20 +3446,17 @@ button.ui-row:hover { border-color: var(--ui-green); }
 /* Fit four 82px item rows beneath the header and category grid when the viewport allows. */
 #sheet-build {
   --build-sheet-height: 565px;
-  height: min(calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px) + var(--build-nature-height, 0px)), var(--ui-sheet-available));
+  height: min(calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px)), var(--ui-sheet-available));
 }
 /* Two category rows leave room for five 82px item rows in God mode. */
 #sheet-build:has(.ui-build-category-grid.is-god) {
   --build-sheet-height: 588px;
   height: min(var(--ui-sheet-fit-height, var(--build-sheet-height)),
-    calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px) + var(--build-nature-height, 0px)),
+    calc(var(--build-sheet-height) + var(--build-toolbar-height, 0px)),
     var(--ui-sheet-available));
 }
 #sheet-build:has(.ui-build-toolbar) {
   --build-toolbar-height: 48px;
-}
-#sheet-build:has(.ui-nature-filters) {
-  --build-nature-height: calc(var(--ui-tap) + 4px);
 }
 #sheet-build .ui-sheet-shadow-title {
   flex-wrap: wrap;
@@ -3590,6 +3587,17 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-build-cards .ui-cost {
   flex: none;
   margin: 0;
+}
+.ui-cards.is-compact.ui-build-cards.has-nature-brush {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ui-build-brush {
+  grid-row: 1;
+  grid-column: -2 / -1;
+}
+.ui-build-brush .element-favicon {
+  color: var(--ui-green);
+  padding: 10px;
 }
 .ui-build-cards .ui-card:focus-visible { outline-offset: -3px; }
 
@@ -4315,8 +4323,6 @@ fieldset.ui-transit-fields {
 
 /* ---------- Sculpt bar: live brush tools, one compact glass bar above the nav ---------- */
 .ui-placebar.ui-sculptbar { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
-.ui-nature-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
-.ui-nature-filters .ui-btn { min-height: var(--ui-tap); padding-inline: 3px; }
 .ui-outdoor-brush .ui-sb-seg button { height: var(--ui-tap); }
 .ui-sculptbar .ui-sb-hint { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); margin: 0; padding: 5px 11px; border-radius: 999px; background: #1f3d34e6; color: #fff; font-size: 11px; font-weight: 600; text-align: center; pointer-events: none; }
 .ui-sculptbar .ui-sb-hint.is-bad { background: #6b221be6; }

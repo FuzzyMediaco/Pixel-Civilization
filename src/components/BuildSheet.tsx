@@ -21,7 +21,6 @@ import { type IssueFix, suppliesNeed } from "../game/cityIssues";
 import { isCustomElementId } from "../game/customElements";
 import { buildingLockReason, type GameState } from "../game/simulation";
 import { ElementFavicon } from "./ElementFavicon";
-import { CAMPING_IDS, plantSpacing } from "../game/outdoorCatalog";
 import { BottomSheet, Button, IconButton } from "./ui";
 
 export type BuildCategory = "suggested" | "all" | "custom" | "utilities" | "projects" | ElementCategory;
@@ -145,7 +144,6 @@ export function BuildSheet({
   const inputRef = useRef<HTMLInputElement>(null);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
-  const [natureShelf, setNatureShelf] = useState<"All" | "Plants" | "Camping">("All");
   const searchOpen = searchQuery !== null;
   const query = searchQuery ?? "";
   const god = state.mode === "god";
@@ -183,9 +181,8 @@ export function BuildSheet({
       const top = SUGGESTED_IDS.map((id) => byId.get(id)).filter((d): d is CivElementDef => !!d);
       return top.length ? top : list.slice(0, 12);
     }
-    return list.filter(d => inBuildCategory(d, filterCat) && (!nature || natureShelf === "All" ||
-      (natureShelf === "Plants" ? plantSpacing(d.id) !== undefined : CAMPING_IDS.has(d.id))));
-  }, [state, god, wealth, query, filterCat, fix, era, aqueductStage, nature, natureShelf]);
+    return list.filter(d => inBuildCategory(d, filterCat));
+  }, [state, god, wealth, query, filterCat, fix, era, aqueductStage]);
 
   const lockedCount = useMemo(() => {
     if (god || filterCat === "suggested" || filterCat === "custom" || searching) return 0;
@@ -215,6 +212,41 @@ export function BuildSheet({
     setSearchQuery(null);
     onCat(id);
   };
+
+  const brushTile = nature && onBrush && (
+    <button type="button" className="ui-card is-compact ui-build-brush" aria-label="Nature Brush" onClick={onBrush}>
+      <b>Nature Brush</b>
+      <Paintbrush className="element-favicon" aria-hidden="true" />
+    </button>
+  );
+  const cards = items.map((d, i) => {
+    const aqueduct = d.id === "aqueduct";
+    const cost = aqueduct ? aqueductCost : constructionCost(state, d);
+    const poor = cost > 0 && state.money < cost;
+    const selected = brush.kind === "place" && brush.defId === d.id;
+    const label = periodName(d.id);
+    const price = cost > 0 ? "$" + cost.toLocaleString() + (aqueduct ? " / tile" : "") : "Free";
+    return (
+      <button
+        key={d.id}
+        type="button"
+        className="ui-card is-compact"
+        title={label}
+        aria-pressed={selected}
+        disabled={poor}
+        aria-label={
+          label +
+          (god ? "" : ", " + price) +
+          (poor ? ", not enough funds" : "")
+        }
+        onClick={() => onPick(d.id)}
+      >
+        <b>{label}</b>
+        <ElementFavicon def={d} eager={i < 12} />
+        {!god && <span className={"ui-cost" + (poor ? " is-bad" : "")}>{price}</span>}
+      </button>
+    );
+  });
 
   return (
     <BottomSheet
@@ -266,7 +298,7 @@ export function BuildSheet({
         </div>
       }
       onBack={searchOpen ? closeSearch : undefined}
-      scrollKey={searching ? "search:" + query : nature ? activeCat + ":" + natureShelf : activeCat}
+      scrollKey={searching ? "search:" + query : activeCat}
       height={god ? "content" : "viewport"}
       onClose={onClose}
       closeLabel="Close Build"
@@ -339,49 +371,17 @@ export function BuildSheet({
               );
             })}
           </div>
-          {nature && <div className="ui-nature-filters" role="group" aria-label="Nature items">
-            {(["All","Plants","Camping"] as const).map(shelf=><Button key={shelf} small label={shelf}
-              variant={natureShelf===shelf?"primary":undefined} aria-pressed={natureShelf===shelf} onClick={()=>setNatureShelf(shelf)}/>)}
-            {onBrush && <Button small label="Brush" aria-label="Paths and planting brush" icon={<Paintbrush size={16}/>} onClick={onBrush}/>}
-          </div>}
         </div>
       }
     >
-      {items.length === 0 ? (
+      {items.length === 0 && !brushTile ? (
         <div className="ui-empty">
           Nothing unlocked matches {query ? `“${query}”` : "this category"} yet.
         </div>
       ) : (
         <>
-          <div className={"ui-cards is-compact ui-build-cards" + (god ? " is-god" : "")} role="group" aria-label="Items">
-            {items.map((d, i) => {
-              const aqueduct = d.id === "aqueduct";
-              const cost = aqueduct ? aqueductCost : constructionCost(state, d);
-              const poor = cost > 0 && state.money < cost;
-              const selected = brush.kind === "place" && brush.defId === d.id;
-              const label = periodName(d.id);
-              const price = cost > 0 ? "$" + cost.toLocaleString() + (aqueduct ? " / tile" : "") : "Free";
-              return (
-                <button
-                  key={d.id}
-                  type="button"
-                  className="ui-card is-compact"
-                  title={label}
-                  aria-pressed={selected}
-                  disabled={poor}
-                  aria-label={
-                    label +
-                    (god ? "" : ", " + price) +
-                    (poor ? ", not enough funds" : "")
-                  }
-                  onClick={() => onPick(d.id)}
-                >
-                  <b>{label}</b>
-                  <ElementFavicon def={d} eager={i < 12} />
-                  {!god && <span className={"ui-cost" + (poor ? " is-bad" : "")}>{price}</span>}
-                </button>
-              );
-            })}
+          <div className={"ui-cards is-compact ui-build-cards" + (god ? " is-god" : "") + (brushTile ? " has-nature-brush" : "")} role="group" aria-label="Items">
+            {brushTile ? <>{cards.slice(0, 3)}{brushTile}{cards.slice(3)}</> : cards}
           </div>
           {lockedCount > 0 && (
             <p className="ui-empty">
