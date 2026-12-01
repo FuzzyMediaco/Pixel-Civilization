@@ -30,7 +30,7 @@ test("100 stages contain every catalog item once, retain the ten starters, and u
       assert.equal(stageForPopulation(threshold - 1, mode), Math.max(1, item.stage - 1));
       last = threshold;
     }
-    assert.equal(last, 10_000_000);
+    assert.equal(last, mode === "idle" ? 100_000 : 10_000_000);
   }
 });
 

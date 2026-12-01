@@ -15,6 +15,7 @@ import type { GameState, PlacedElement } from "./simulation";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { networkRoadProfile } from "./designs/networks";
 import { buildOccupancyMap, getNetworkConnMask } from "./simulation";
+import { nextIslandEditOrder, type IslandEditOrder } from "./islandEditOrder";
 import {
   cloneVoxelPatch,
   computeVoxelStrokeEdits,
@@ -211,7 +212,8 @@ interface Change {
   conduit?: Conduit;
   street?: StreetControl;
 }
-interface UndoStroke {
+export interface UndoStroke extends IslandEditOrder {
+  label?: string;
   before: Change[];
   after: Change[];
   removed: PlacedElement[];
@@ -1341,7 +1343,7 @@ export function applyInfrastructureStroke(
     if (entries.length) recordInfrastructureEdit(state, entries.map(([key]) => key), plan.cost, () => {
       for (const [key, duct] of entries) ducts[key] = duct;
       if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Aqueduct construction");
-    }, false);
+    }, false, "Build aqueduct");
     return plan;
   }
   const i = ensureInfrastructure(state),
@@ -1428,15 +1430,13 @@ export function applyInfrastructureStroke(
     accountCoastalWater(state, before);
     transfer(state, "treasury", "outside", plan.cost, "Public works");
     changed(i, true);
-    i.undo.push({
+    appendTerrainEdit(state, {
       before: [...before.values()],
       after: [...before.keys()].map((k) => capture(i, k)),
       removed,
       added,
       cost: plan.cost,
-    });
-    if (i.undo.length > UNDO_DEPTH) i.undo.shift();
-    i.redo = [];
+    }, "Sculpt terrain");
     return plan;
   }
 
@@ -1603,16 +1603,20 @@ export function applyInfrastructureStroke(
   if (newCells.size || tool.kind === "erase") accountCoastalWater(state, before);
   transfer(state, "treasury", "outside", plan.cost, "Public works");
   changed(i, newCells.size > 0 || tool.kind === "erase");
-  i.undo.push({
+  appendTerrainEdit(state, {
     before: [...before.values()],
     after: [...before.keys()].map((k) => capture(i, k)),
     removed,
     added,
     cost: plan.cost,
-  });
-  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
-  i.redo = [];
+  }, tool.kind === "erase" ? "Remove works" : tool.kind === "bridge" ? "Build bridge" : "Edit public works");
   return plan;
+}
+
+export function aqueductUndoTiles(stroke: UndoStroke | undefined): string[] {
+  if (!stroke) return [];
+  const after = new Map(stroke.after.map(change => [change.key, change.conduit]));
+  return stroke.before.filter(change => !sameConduit(change.conduit, after.get(change.key))).map(change => change.key);
 }
 /** Once a building or crossing occupies the corridor, history cannot restore a conflicting conduit. */
 function canRestoreAqueducts(
@@ -1695,7 +1699,7 @@ export function redoInfrastructure(state: GameState): boolean {
   for (const c of edit.after) restore(i, c);
   transfer(state, "treasury", "outside", edit.cost, "Public works");
   i.redo!.pop();
-  i.undo.push(edit);
+  i.undo.push({...edit, order: nextIslandEditOrder(state)});
   if (i.undo.length > UNDO_DEPTH) i.undo.shift();
   changed(i, edit.coastlineChanged ?? true);
   return true;
@@ -1704,16 +1708,22 @@ export function redoInfrastructure(state: GameState): boolean {
 /** How many ground and works edits can be undone. */
 export const UNDO_DEPTH = 50;
 
+function appendTerrainEdit(state: GameState, edit: UndoStroke, label: string) {
+  if (!edit.before.length && !edit.removed.length && !edit.added.length) return;
+  const i = ensureInfrastructure(state);
+  i.undo.push({...edit, label, order: nextIslandEditOrder(state)});
+  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
+  i.redo = [];
+}
+
 /** Record a finished edit made by `fn`, capturing the given tiles before and after. */
 export function recordInfrastructureEdit(
-  state: GameState, keys: Iterable<string>, cost: number, fn: () => void, coastlineChanged = true,
+  state: GameState, keys: Iterable<string>, cost: number, fn: () => void, coastlineChanged = true, label = "Edit public works",
 ): void {
   const i = ensureInfrastructure(state);
   const before = [...new Set(keys)].map((k) => capture(i, k));
   fn();
-  i.undo.push({ before, after: before.map((c) => capture(i, c.key)), removed: [], added: [], cost, coastlineChanged });
-  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
-  i.redo = [];
+  appendTerrainEdit(state, { before, after: before.map((c) => capture(i, c.key)), removed: [], added: [], cost, coastlineChanged }, label);
   changed(i, coastlineChanged);
 }
 
@@ -1809,15 +1819,13 @@ export function commitSculpt(state: GameState, session: SculptSession): number {
   });
   accountCoastalWater(state, before);
   if (cost) transfer(state, "treasury", "outside", cost, "Public works");
-  i.undo.push({
+  appendTerrainEdit(state, {
     before: [...before.values()],
     after: [...before.keys()].map((k) => capture(i, k)),
     removed: [],
     added: [],
     cost,
-  });
-  if (i.undo.length > UNDO_DEPTH) i.undo.shift();
-  i.redo = [];
+  }, "Sculpt terrain");
   changed(i, true);
   return cost;
 }
@@ -2127,7 +2135,7 @@ export function applyAqueductEdit(state: GameState, keys: readonly string[], edi
       else delete ducts[key];
     }
     if (plan.cost) transfer(state, "treasury", "outside", plan.cost, "Aqueduct upgrade");
-  }, false);
+  }, false, "Edit aqueduct");
   return plan;
 }
 

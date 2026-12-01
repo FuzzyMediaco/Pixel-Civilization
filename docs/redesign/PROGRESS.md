@@ -101,3 +101,5 @@
 - 2026-12-01 — Aqueducts open a spiral quick menu at the selected segment. The center changes the scope, and the three-dot button opens a compact inspector. Quick edits cover connections, height, stone, level, extension, bulk selection, and removal. [Phone before and after](../review/aqueduct-quick-edit/before-after.webp).
 
 - 2026-12-01 — Aqueduct spiral buttons use icons only. The style ring shows paid upgrade costs in its header. [Phone before and after](../review/aqueduct-icon-only/before-after.webp).
+
+- 2026-12-01 — Idle plans seeded districts, fixes access and service gaps, upgrades working sites, and operates transit and aqueducts through its 100-stage progression. Follow and Pause live in the Idle dock. Works now opens Transit with Lines, Rail, and Harbor. The HUD shows the spendable treasury in Real and Survival, and island Undo covers construction, public works, aqueducts, and city controls. [Phone before and after](../review/idle-transit-undo/before-after.webp).

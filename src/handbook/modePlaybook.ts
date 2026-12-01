@@ -155,7 +155,7 @@ export const EXTRA_PLAYBOOK_CHAPTERS: ExtraPlaybookChapter[] = [
           "Auto-Linking Roads: Every road, avenue, bridge, and street automatically links to all adjacent buildings and neighboring roads the instant you place it — in every game mode, with zero manual wiring required.",
           "Multi-Tile Roads & Bridges: Drag a road or bridge stroke across multiple tiles to preview its cost and route, then tap the floating green checkmark to confirm (or tap anywhere else on the map to cancel cleanly).",
           "Activate Bulk Select from the Top-Right Quick Menu, then draw or tap to select roads or buildings. Upgrade eligible items one level, move the selection together to a previewed destination, or delete the selection. Use Undo to reverse the last batch.",
-          "The bottom bar opens Build, Works, City, Sculpt, and More. Choose City → Layers for overlays or City → Transit for routes. Menu controls float over the live island.",
+          "The bottom bar opens Build, Works, City, Sculpt, and More. Choose City → Layers for overlays or Works → Transit for routes. Menu controls float over the live island.",
         ],
         examples: [],
         designs: ["road", "bridge", "avenue"],

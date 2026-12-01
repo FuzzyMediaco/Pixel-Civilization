@@ -84,6 +84,8 @@ test("room delta updates terrain tiles and site order, leaving the prior snapsho
   const publicSnapshot = (state: ReturnType<typeof sharedWorld>) => {
     const copy = structuredClone(state);
     delete copy.constructionHistory;
+    delete copy.cityHistory;
+    delete copy.undoOrder;
     if (copy.infrastructure) {
       copy.infrastructure.undo = [];
       delete copy.infrastructure.redo;
@@ -235,7 +237,9 @@ test("shared God facility controls retain their existing target and range rules"
   }, () => "well").state;
   const result = applySharedCommand(room, { kind: "facility", id: "well", key: "pressure", value: 17.5 });
   assert.equal(result.state.infrastructure?.facilities?.well?.pressure, 17.5);
-  assert.equal(result.undoable, false);
+  assert.equal(result.undoKind, "city");
+  const restored = applySharedCommand(result.state, {kind: "undo"}).state;
+  assert.equal(restored.infrastructure?.facilities?.well?.pressure, undefined);
   assert.throws(() => applySharedCommand(room, { kind: "facility", id: "well", key: "pressure", value: 45 }), /0 to 40/);
   assert.throws(() => applySharedCommand(room, { kind: "facility", id: "well", key: "fill", value: 20 }), /storage amount/);
   assert.throws(() => applySharedCommand(sharedWorld("real"), { kind: "facility", id: "well", key: "pressure", value: 10 }), /God mode/);

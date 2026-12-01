@@ -1,6 +1,6 @@
 import {
-  ArrowDown, ArrowLeft, ArrowUp, CopyCheck, Droplets, Flag, GitBranch, Layers3, Minus, MoreHorizontal,
-  MoveVertical, Palette, Plus, SquareDashed, Trash2, Waves, Waypoints,
+  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, CopyCheck, Droplets, Flag, GitBranch, Layers3, Minus, MoreHorizontal,
+  MoveVertical, Palette, Plus, SquareDashed, Trash2, Undo2, Waves, Waypoints,
 } from "lucide-react";
 import { AQUEDUCT_STONES } from "../game/aqueductArt";
 import type { AqueductConnectionRole, AqueductRunInfo, AqueductScope } from "../game/terrain";
@@ -17,7 +17,7 @@ export const AQUEDUCT_HEIGHT_PRESETS = [
   { label: "Low", metres: 2 }, { label: "Mid", metres: 5 }, { label: "High", metres: 9 },
 ] as const;
 
-export type AqueductView = "quick" | "height" | "style" | "details";
+export type AqueductView = "quick" | "connections" | "height" | "style" | "details";
 
 interface EditAvailability {
   valid: boolean;
@@ -37,6 +37,8 @@ export interface AqueductEditControls {
   onStyle: (style: number) => void;
   onLevel: (delta: -1 | 1) => void;
   onSetConnection: (role: AqueductConnectionRole) => void;
+  canUndo: boolean;
+  onUndo: () => void;
   onFit?: () => void;
   onExtend?: () => void;
   onRemove: () => void;
@@ -63,6 +65,16 @@ export function aqueductQuickMenu(key: string, view: AqueductView, controls: Aqu
   const back: RingAction = {id: "back", label: "Back to aqueduct quick menu",
     icon: <ArrowLeft size={19} aria-hidden="true" />, onClick: () => onView("quick")};
   const menuKey = `aqueduct:${key}:${view}`;
+
+  if (view === "connections") return {
+    key: menuKey, title: "Aqueduct connections", label: "Aqueduct connections", center: back,
+    actions: [
+      {id: "intake", label: "Set intake", icon: <Droplets size={18} aria-hidden="true" />,
+        disabled: busy, onClick: () => controls.onSetConnection("intake")},
+      {id: "outlet", label: "Set outlet", icon: <Flag size={18} aria-hidden="true" />,
+        disabled: busy, onClick: () => controls.onSetConnection("discharge")},
+    ],
+  };
 
   if (view === "height") {
     const actions: RingAction[] = [
@@ -101,10 +113,10 @@ export function aqueductQuickMenu(key: string, view: AqueductView, controls: Aqu
   const center: RingAction = {id: "scope", label: `${current.label} selected. Select ${next.label.toLowerCase()}`,
     icon: <current.Icon size={19} aria-hidden="true" />, tone: "primary", onClick: () => controls.onScope(next.id)};
   const actions: RingAction[] = editable ? [
-    {id: "intake", label: "Set intake", icon: <Droplets size={18} aria-hidden="true" />,
-      disabled: busy, onClick: () => controls.onSetConnection("intake")},
-    {id: "outlet", label: "Set outlet", icon: <Flag size={18} aria-hidden="true" />,
-      disabled: busy, onClick: () => controls.onSetConnection("discharge")},
+    {id: "connections", label: "Aqueduct connections", icon: <ArrowLeftRight size={18} aria-hidden="true" />,
+      onClick: () => onView("connections")},
+    {id: "undo", label: "Undo last aqueduct edit", icon: <Undo2 size={18} aria-hidden="true" />,
+      tone: "undo", disabled: busy || !controls.canUndo, onClick: controls.onUndo},
     {id: "height", label: "Change aqueduct height", icon: <MoveVertical size={19} aria-hidden="true" />,
       onClick: () => onView("height")},
     {id: "style", label: "Change aqueduct stone or level", icon: <Palette size={18} aria-hidden="true" />,

@@ -4,12 +4,13 @@ import { roadReservation } from "./roadCorridors";
 import { ensureInfrastructure, markInfrastructureChanged, type TerrainCell, type Crossing, type Conduit, type StreetControl } from "./terrain";
 import type { VoxelTilePatch } from "./voxelTerrain";
 import { recomputeConnectivityAndMetrics, type GameState, type PlacedElement } from "./simulation";
+import { nextIslandEditOrder, type IslandEditOrder } from "./islandEditOrder";
 
 type GroundLayers = {cells:TerrainCell; voxels:VoxelTilePatch; spans:Crossing; conduits:Conduit; streets:StreetControl};
 type GroundKey = keyof GroundLayers;
 interface GroundEdit {key:string; layer:GroundKey; before?:GroundLayers[GroundKey]; after?:GroundLayers[GroundKey]}
 interface SiteEdit {id:string; before?:PlacedElement; after?:PlacedElement; previousAccount?:SiteAccount; workAfter?:number}
-export interface BuildingEdit {
+export interface BuildingEdit extends IslandEditOrder {
   label:string;
   sites:SiteEdit[];
   ground:GroundEdit[];
@@ -62,12 +63,14 @@ function routeSignature(state:GameState, sites:SiteEdit[]) {
 function paid(state:GameState) {
   const bucket=Math.floor(state.activePlaySec/10)*10;
   return (state.economy?.ledger??[]).reduce((total,t)=>total+(t.time===bucket && t.from==="treasury" && t.to==="outside" &&
-    (t.label==="Construction" || t.label==="Building upgrade" || t.label==="Crossing upgrade" || t.label==="Carriageway widening") ? t.amount:0),0);
+    (t.label==="Construction" || t.label==="Auto-Construction" || t.label==="Building upgrade" || t.label==="Crossing upgrade" || t.label==="Carriageway widening") ? t.amount:0),0);
 }
 
 /** Compare the two states already owned by the App transaction. Only the touched
  * parcels, affected infrastructure layers and exact paid amount enter the journal. */
 export function rememberBuildingEdit(before:GameState, after:GameState, label:string):void {
+  // Public works already record any sites they create or remove in their terrain stroke.
+  if ((after.infrastructure?.undo.at(-1)?.order ?? 0) > (before.undoOrder ?? 0)) return;
   const old=new Map(before.elements.map(e=>[e.id,e])), next=new Map(after.elements.map(e=>[e.id,e]));
   const sites:SiteEdit[]=[];
   for(const id of new Set([...old.keys(),...next.keys()])) {
@@ -88,7 +91,7 @@ export function rememberBuildingEdit(before:GameState, after:GameState, label:st
       }
     }
   }
-  const edit:BuildingEdit={label,sites,ground,guardedGround:groundSignature(after,sites),routes:routeSignature(after,sites),
+  const edit:BuildingEdit={label,order:nextIslandEditOrder(after),sites,ground,guardedGround:groundSignature(after,sites),routes:routeSignature(after,sites),
     refund:Math.max(0,paid(after)-paid(before))};
   if (sites.some(site => site.after?.beachGrade || site.before?.beachGrade)) {
     const changed = new Set(ground.filter(g => g.layer === "cells").map(g => g.key));
@@ -102,6 +105,7 @@ export function rememberBuildingEdit(before:GameState, after:GameState, label:st
     if (Object.keys(neighbors).length) edit.beachNeighbors = neighbors;
   }
   after.constructionHistory=[...(after.constructionHistory??[]).slice(-23),edit];
+  if (after.infrastructure?.redo?.length) after.infrastructure.redo = [];
 }
 
 function overlaps(a:PlacedElement,b:PlacedElement) {
@@ -184,9 +188,10 @@ export function undoBuildingEdit(state:GameState): {ok:boolean; reason?:string; 
 /** Voxel writers replace patches and both undo journals replace or append snapshots.
  * Copy their containers for the transaction without cloning unrelated earthworks. */
 export function cloneEditableGameState(state: GameState): GameState {
-  const { infrastructure, constructionHistory, ...world } = state;
+  const { infrastructure, constructionHistory, cityHistory, ...world } = state;
   const next: GameState = structuredClone(world);
   if (constructionHistory) next.constructionHistory = [...constructionHistory];
+  if (cityHistory) next.cityHistory = [...cityHistory];
   if (infrastructure) {
     const { voxels, undo, ...works } = infrastructure;
     next.infrastructure = {

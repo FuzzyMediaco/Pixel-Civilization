@@ -2,13 +2,41 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rememberBuildingEdit, undoBuildingEdit } from "../src/game/constructionHistory";
 import { transfer } from "../src/game/cityEconomy";
-import { ensureInfrastructure, getTerrainCell, applyLandformPlacement } from "../src/game/terrain";
+import { latestIslandEdit, rememberIslandEdit, undoIslandEdit } from "../src/game/islandHistory";
+import { ensureInfrastructure, getTerrainCell, applyInfrastructureStroke, applyLandformPlacement } from "../src/game/terrain";
 import { createInitialGameState, removePlacedElements, widenLegacyRoad, type PlacedElement } from "../src/game/simulation";
 
 function site(id:string,gx=0,gz=0):PlacedElement {
   return {id,defId:"house",gx,gz,spanX:1,spanZ:1,rotation:0,level:1,variant:0,connected:false,
     hasPoliceCover:false,hasFireCover:false,nuisancePenalty:0,maintTimerSec:0,disrepair:false,onFire:false,animProgress:0,animKind:"place"};
 }
+
+test("master undo restores city controls, aqueducts and buildings in reverse edit order after reload", () => {
+  const state = createInitialGameState("god");
+  const beforeBuild = structuredClone(state);
+  state.elements.push(site("older-house", 4,4));
+  transfer(state,"treasury","outside",35,"Construction");
+  rememberIslandEdit(beforeBuild,state,"Place house");
+  assert.ok(applyInfrastructureStroke(state,{kind:"aqueduct",height:3},[{gx:5,gz:6},{gx:7,gz:6}]).valid);
+  const beforePolicy = structuredClone(state);
+  state.timeLocked = true;
+  transfer(state,"treasury","outside",90,"Manual dispatch");
+  rememberIslandEdit(beforePolicy,state,"Change city controls");
+  const saved = JSON.parse(JSON.stringify(state)) as typeof state;
+  saved.money += 77;
+  saved.activePlaySec = 20;
+  assert.equal(undoIslandEdit(saved,"aqueduct").ok,false);
+  assert.equal(undoIslandEdit(saved).label,"Change city controls");
+  assert.equal(saved.timeLocked,false);
+  assert.equal(saved.money,beforePolicy.money+77);
+  assert.deepEqual(latestIslandEdit(saved,"aqueduct")?.aqueductTiles,["5,6","6,6","7,6"]);
+  assert.equal(undoIslandEdit(saved,"aqueduct").label,"Build aqueduct");
+  assert.deepEqual(saved.infrastructure?.conduits,{});
+  assert.equal(undoIslandEdit(saved).label,"Place house");
+  assert.deepEqual(saved.elements,[]);
+  assert.equal(saved.money,beforeBuild.money+77);
+  assert.equal(saved.activePlaySec,20);
+});
 
 test("undo placement refunds its receipt, preserving elapsed time, later income and neighboring construction",()=>{
   const s=createInitialGameState("real");s.money=300;

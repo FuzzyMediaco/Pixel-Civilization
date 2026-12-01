@@ -4,7 +4,7 @@ import "../src/game/designs/index";
 import { ELEMENT_BY_ID, ELEMENTS } from "../src/game/catalog";
 import { NEW_SAFETY_MILITARY_COMMERCE_ELEMENTS } from "../src/game/expansionSafetyMilitaryCommerce";
 import { createInitialGameState, stepSimulation } from "../src/game/simulation";
-import { getTerrainCell } from "../src/game/terrain";
+import { getTerrainCell, hydraulics } from "../src/game/terrain";
 import { getTravelNetwork, type Point } from "../src/game/travelNetwork";
 import {
   applyManagerChoice,
@@ -29,11 +29,11 @@ test("all 60 safety, military, and commerce expansion elements are registered an
   }
 });
 
-test("Idle builds a growing city with reachable services and occupied islands across finished bridges", () => {
+test("Idle grows from a starter street to Stage 100 with upgraded buildings and working infrastructure", () => {
   const state = createInitialGameState("idle");
   const profile = createAutoCivProfile(4242);
   state.weatherLocked = state.timeLocked = true;
-  for (let i = 1; i <= 225; i++) {
+  for (let i = 1; i <= 420; i++) {
     runAutoCivStep(state, profile, i);
     stepSimulation(state, 1.5, true);
     if (i === 16) {
@@ -46,8 +46,16 @@ test("Idle builds a growing city with reachable services and occupied islands ac
   const lots = state.elements.filter(e => !ELEMENT_BY_ID[e.defId].isNetwork);
   const groceryStores = lots.filter(e => e.defId === "grocery_store");
   assert.ok(lots.length >= 90 && new Set(lots.map(e => e.defId)).size >= 40);
+  assert.ok(lots.filter(e => e.level > 1).length >= 15, "Growth must include useful upgrades");
   assert.ok(groceryStores.length < lots.length / 8);
-  assert.ok(state.highestStageReached >= 7);
+  assert.equal(state.highestStageReached, 100);
+  assert.ok(state.population >= 100_000);
+  assert.ok(state.metrics.disconnectedBuildings <= 2, "The planner must preserve occupied lots' access");
+  assert.equal(state.metrics.groundwaterPlants, 0);
+  assert.ok([...hydraulics(state).runs.values()].some(run => run.flow > 0));
+  assert.ok(state.mobility?.lines.some(line => line.mode === "rail" && line.enabled && line.delivered > 0));
+  assert.ok(state.mobility?.lines.some(line => line.mode === "bus" && line.enabled && line.delivered > 0));
+  assert.ok(state.mobility?.lines.some(line => line.mode === "ferry" && line.enabled && !line.blocked));
   assert.ok(new Set(lots.map(e => [Math.floor(e.gx / 12), Math.floor(e.gz / 12)].join())).size >= 10);
   const runs = new Map<string, string[]>();
   for (const [coord, span] of Object.entries(state.infrastructure?.spans ?? {})) {

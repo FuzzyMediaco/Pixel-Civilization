@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { applySharedCommand, sharedMode, sharedWorld } from "../src/game/sharedIsland.ts";
+import { claimIslandEdit, forgetIslandEditActor, latestIslandEdit } from "../src/game/islandHistory.ts";
 import { stepSimulation } from "../src/game/simulation.ts";
 import { withinMap } from "../src/game/mapBounds.ts";
 import { normalizeEra } from "../src/game/eraStyles.ts";
@@ -43,8 +44,8 @@ export class SharedIsland extends DurableObject {
     const pieces = this.sql.exec("SELECT data FROM shared_state ORDER BY part").toArray();
     if (pieces.length) {
       const text = pieces.map(({ data }, n) => decoder.decode(data, { stream: n < pieces.length - 1 })).join("");
-      const { world, revision, history, undoActor, redoActor, undoKind } = JSON.parse(text);
-      Object.assign(this, { world, revision, history, undoActor, redoActor, undoKind });
+      const { world, revision, history, undoActor, redoActor, undoKind, undoFloor } = JSON.parse(text);
+      Object.assign(this, { world, revision, history, undoActor, redoActor, undoKind, undoFloor });
     }
   }
 
@@ -57,7 +58,8 @@ export class SharedIsland extends DurableObject {
   prepared(world, change = {}) {
     const next = {
       world, revision: this.revision ?? 0, history: this.history ?? [],
-      undoActor: this.undoActor ?? null, redoActor: this.redoActor ?? null, undoKind: this.undoKind ?? null, ...change,
+      undoActor: this.undoActor ?? null, redoActor: this.redoActor ?? null, undoKind: this.undoKind ?? null,
+      undoFloor: this.undoFloor ?? 0, ...change,
     };
     const bytes = encoder.encode(JSON.stringify(next));
     if (bytes.byteLength > MAX_SHARED_WORLD_BYTES) problem(413, "world_limit", "This shared island exceeds the 4 MiB shared save limit.");
@@ -280,6 +282,7 @@ export class SharedIsland extends DurableObject {
         this.history = undefined;
         this.revision = undefined;
         this.undoActor = this.redoActor = this.undoKind = null;
+        this.undoFloor = 0;
         await this.ctx.storage.deleteAlarm();
         for (const ws of sockets) this.terminateSocket(ws, "The island was deleted.");
         return;
@@ -293,7 +296,9 @@ export class SharedIsland extends DurableObject {
       const history = this.history.map(item => item.actor === user ? { ...item, actor: "former-player", by: "Former player", undoable: false } : item);
       const undoActor = this.undoActor === user ? null : this.undoActor;
       const redoActor = this.redoActor === user ? null : this.redoActor;
-      this.commit(this.prepared(this.world, { history, undoActor, redoActor }), room, undefined, user);
+      const world = structuredClone(this.world);
+      forgetIslandEditActor(world, user);
+      this.commit(this.prepared(world, { history, undoActor, redoActor }), room, undefined, user);
       for (const ws of this.ctx.getWebSockets(user)) this.terminateSocket(ws, "Access removed.");
       this.broadcastRooms();
       this.broadcastPresence();
@@ -323,7 +328,7 @@ export class SharedIsland extends DurableObject {
   }
 
   publicWorld() {
-    const { constructionHistory, ...world } = this.world;
+    const { constructionHistory, cityHistory, undoOrder, ...world } = this.world;
     const infra = world.infrastructure;
     if (infra) {
       const { undo, redo, ...publicInfrastructure } = infra;
@@ -335,7 +340,8 @@ export class SharedIsland extends DurableObject {
   snapshot() {
     return { revision: this.revision, world: this.publicWorld(), history: this.history,
       undoActor: this.undoActor, redoActor: this.redoActor,
-      undoKind: this.undoActor ? this.undoKind : null, redoKind: this.redoActor ? this.undoKind : null };
+      undoKind: this.undoActor ? this.undoKind : null, redoKind: this.redoActor ? "terrain" : null,
+      undoAqueductTiles: this.undoActor && this.undoKind === "terrain" ? latestIslandEdit(this.world, "terrain")?.aqueductTiles : undefined };
   }
 
   send(ws, data) {
@@ -467,13 +473,16 @@ export class SharedIsland extends DurableObject {
       }
       if (command.kind === "undo" && this.undoActor !== player.user) return reply("Undo is available for your latest edit if nobody has changed the island since.");
       if (command.kind === "redo" && this.redoActor !== player.user) return reply("Redo is no longer available on this island.");
-      if ((command.kind === "undo" || command.kind === "redo") && command.scope !== undefined && command.scope !== this.undoKind) {
+      const aqueductUndo = command.scope === "aqueduct" && this.undoKind === "terrain" && !!latestIslandEdit(this.world, "terrain")?.aqueductTiles.length;
+      if (command.scope !== undefined && ((command.kind === "undo" && command.scope !== this.undoKind && !aqueductUndo) ||
+        (command.kind === "redo" && command.scope !== "terrain"))) {
         return reply("The latest edit is in a different undo history.");
       }
 
       try {
         await requireSharedProducts(this.env.GAME_ACCOUNTS, player.user, this.world.mode, command.kind === "era" ? command.era : undefined);
-        const edit = command.kind === "undo" || command.kind === "redo" ? { ...command, scope: this.undoKind } : command;
+        const edit = command.kind === "undo" ? { ...command, scope: this.undoKind } :
+          command.kind === "redo" ? { ...command, scope: "terrain" } : command;
         const project = command.kind === "project" ? this.changeProject(command, player.user, now) : null;
         const result = project ? { state: this.world, label: project.label, undoable: false } : applySharedCommand(this.world, edit);
         if (!project && result.state === this.world) {
@@ -484,12 +493,16 @@ export class SharedIsland extends DurableObject {
         }
         const history = [...this.history.slice(-39), { label: result.label, actor: player.user, by: member.name, at: now, undoable: result.undoable }];
         const revision = this.revision + 1;
-        const undoActor = result.undoable ? player.user : null;
+        if (result.undoable) claimIslandEdit(result.state, result.undoKind, player.user);
+        const undoFloor = !result.undoable && command.kind !== "undo" ? result.state.undoOrder ?? 0 : this.undoFloor ?? 0;
+        const previousEdit = command.kind === "undo" ? latestIslandEdit(result.state) : undefined;
+        const previousOwner = previousEdit && previousEdit.order > undoFloor && previousEdit.actor && this.member(previousEdit.actor) ? previousEdit.actor : null;
+        const undoActor = result.undoable ? player.user : previousOwner;
         const hasNewRedo = (result.state.infrastructure?.redo?.length ?? 0) > (this.world.infrastructure?.redo?.length ?? 0);
         const redoActor = command.kind === "undo" && this.undoKind === "terrain" && hasNewRedo ? player.user : null;
-        const undoKind = result.undoKind ?? (redoActor ? this.undoKind : null);
+        const undoKind = result.undoable ? result.undoKind : previousOwner ? previousEdit.kind : null;
         const previous = this.snapshot();
-        const saved = this.prepared(result.state, { revision, history, undoActor, redoActor, undoKind });
+        const saved = this.prepared(result.state, { revision, history, undoActor, redoActor, undoKind, undoFloor });
         this.commit(saved, project?.room, { player: player.user, request: data.request, label: result.label, revision });
         this.send(ws, { type: "ack", request: data.request, label: result.label, revision });
         this.broadcastState(previous);

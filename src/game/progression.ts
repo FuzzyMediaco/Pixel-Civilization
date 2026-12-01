@@ -60,6 +60,8 @@ export function legacyTierForPopulation(population: number, mode: GameMode) {
 
 function scaledPopulation(minimum: number, index: number, mode: GameMode, scale?: number) {
   if (scale !== undefined) return Math.ceil(minimum * scale / 100);
+  // Idle develops at the established autoplay scale throughout the whole catalog ladder.
+  if (mode === "idle") return Math.ceil(minimum * 0.01);
   if (mode === "real" || mode === "god" || minimum === MAX_POPULATION) return minimum;
   const t = index / (STAGE_COUNT - 1);
   const multiplier = mode === "survival" ? 0.55 : 0.01;

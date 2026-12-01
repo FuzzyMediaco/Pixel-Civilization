@@ -2236,62 +2236,7 @@ button.ui-row:hover { border-color: var(--ui-green); }
   margin: 0 auto 4px;
 }
 
-/* ---------- Idle Mode Banner & Manager Mode Decision Card ---------- */
-.pc-idle-banner {
-  position: fixed;
-  z-index: 36;
-  top: calc(var(--hud-top, 10px) + 56px);
-  left: 10px;
-  right: 10px;
-  margin: 0 auto;
-  max-width: 540px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: var(--ui-paper, #faf9f1);
-  border: 1.5px solid var(--ui-green);
-  color: var(--ui-ink, #19392f);
-  box-shadow: 0 8px 22px rgba(20, 47, 41, 0.18);
-}
-.pc-idle-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.pc-idle-copy strong {
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-.pc-idle-copy span {
-  font-size: 12px;
-  color: var(--ui-muted, #5a6d65);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pc-idle-btn {
-  min-height: 36px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--ui-green);
-  background: var(--ui-green);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.pc-idle-btn[aria-pressed="false"] {
-  background: transparent;
-  color: var(--ui-ink, #19392f);
-}
-
+/* ---------- Manager Mode Decision Card ---------- */
 .pc-mgr-card {
   position: fixed;
   z-index: 38;
@@ -3605,7 +3550,8 @@ button.ui-row:hover { border-color: var(--ui-green); }
   .ui-cards.is-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 340px) {
-  .ui-cards.is-compact.ui-build-cards.is-god { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ui-cards.is-compact.ui-build-cards.is-god,
+  .ui-cards.is-compact.ui-works-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .ui-card.is-compact {
   min-height: 82px;
@@ -4299,6 +4245,8 @@ fieldset.ui-transit-fields {
 }
 .ui-transit-content button:disabled { opacity: 0.5; }
 .ui-transit-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.ui-transit-build { display: flex; gap: 5px; flex-wrap: wrap; }
+.ui-transit-build > button { flex: 1 1 auto; }
 .ui-transit-actions > label { flex: 1 1 80px; }
 .ui-transit-stops, .ui-transit-fields ol { display: grid; gap: 4px; min-width: 0; }
 .ui-transit-fields ol { margin: 0; padding-left: 20px; list-style: decimal; }

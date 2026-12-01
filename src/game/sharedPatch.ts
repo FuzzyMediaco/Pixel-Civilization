@@ -8,7 +8,7 @@ type TablesPatch = { [Key in TableKey]?: null | RecordPatch<NonNullable<Infrastr
 
 const TABLES = ["cells", "spans", "conduits", "streets", "storage", "voxels"] as const satisfies readonly TableKey[];
 const INFRASTRUCTURE_FIELDS = new Set<string>([...TABLES, "undo", "redo"]);
-const WORLD_FIELDS = new Set<string>(["elements", "infrastructure", "constructionHistory"]);
+const WORLD_FIELDS = new Set<string>(["elements", "infrastructure", "constructionHistory", "cityHistory", "undoOrder"]);
 
 export interface SharedPatch {
   set: Partial<GameState>;

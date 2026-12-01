@@ -130,7 +130,7 @@ export const QUICK_DRAWER_CATALOG_META: QuickDrawerCatalogMeta[] = [
   { id: "heatmap_traffic", label: "Traffic Map", desc: "Toggle Traffic & Transit overlay", group: "City & Map" },
 
   // Tools & Studio
-  { id: "undo", label: "Undo", desc: "Undo last building edit", group: "Tools & Studio", modeNote: "Manual build modes" },
+  { id: "undo", label: "Undo", desc: "Undo the latest island edit", group: "Tools & Studio" },
   { id: "public_works", label: "Land & Bridges", desc: "Open land, canal & bridge tools", group: "Tools & Studio", modeNote: "Manual build modes" },
   { id: "pix_advise", label: "Pix Advisor", desc: "Open live city coaching in Pix Studio", group: "Tools & Studio" },
   { id: "save_slots", label: "Quick Save", desc: "Open island save slots", group: "Tools & Studio" },
@@ -388,13 +388,9 @@ export function buildQuickDrawerItem(
       return {
         id,
         label: "Undo",
-        title: !ctx.canManualEdit
-          ? "Undo is available in God, Real & Survival modes"
-          : ctx.canUndo
-            ? "Undo last building edit"
-            : "No building edits to undo yet",
+        title: ctx.canUndo ? "Undo the latest island edit" : "No island edits to undo yet",
         stayOpen: true,
-        disabled: !ctx.canManualEdit || !ctx.canUndo,
+        disabled: !ctx.canUndo,
         score,
       };
     case "city_issues":
@@ -641,7 +637,7 @@ export function recommendQuickDrawerActions(
   push("sim_speed", defaultAnchor(82) + (ctx.simSpeed === 0 ? 28 : 4));
 
   // 6+. Simplified Feature & Settings Quick-Access Catalog
-  if (ctx.canUndo && ctx.canManualEdit) {
+  if (ctx.canUndo) {
     push("undo", defaultAnchor(76) + 10);
   }
   if (issues.length > 0) {

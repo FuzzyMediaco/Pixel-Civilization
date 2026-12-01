@@ -119,7 +119,8 @@ export function useSharedIsland(id: string | null) {
           }
           try {
             apply({ revision: value.revision, history: value.history, undoActor: value.undoActor, redoActor: value.redoActor,
-              undoKind: value.undoKind, redoKind: value.redoKind, world: applySharedPatch(before.world, value.patch) });
+              undoKind: value.undoKind, redoKind: value.redoKind, undoAqueductTiles: value.undoAqueductTiles,
+              world: applySharedPatch(before.world, value.patch) });
           } catch {
             ws.close(4001, "Synchronizing shared island");
           }
