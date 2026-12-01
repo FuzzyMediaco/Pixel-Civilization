@@ -1,5 +1,5 @@
 import { natureLeisure, offersPassiveLeisure } from "./natureLeisure";
-import { greatWallMask } from "./greatWall";
+import { greatWallMask, wallSectionShare, wallServiceShares } from "./greatWall";
 import { getTravelNetwork } from "./travelNetwork";
 import { CITY_MILESTONE, legacyPopulationThreshold, type SavedProgression } from "./progression";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
@@ -1131,7 +1131,7 @@ export function getNetworkConnMask(
   gradeAware = true,
 ): number {
   const def = ELEMENT_BY_ID[el.defId];
-  if(el.wallSegment) return greatWallMask(el, occIn ?? buildOccupancyMap(elements));
+  if(el.wallSegment) return greatWallMask(el, occIn ?? buildOccupancyMap(elements), state);
   if (!def?.isNetwork) return 0;
   const occ = occIn ?? buildOccupancyMap(elements);
   let mask = 0;
@@ -1299,6 +1299,7 @@ export function widenLegacyRoad(state:GameState,el:PlacedElement){
 export function placedUpgradeCost(state:GameState,el:PlacedElement){
   const pieces=crossingPieces(state,el);
   if (isFreeSurvivalBusiness(state, ELEMENT_BY_ID[el.defId])) return 0;
+  if (el.wallSegment) return Math.ceil(getUpgradeCost(ELEMENT_BY_ID[el.defId],el.level)/5);
   return pieces.length?crossingUpgradePrice(pieces[0][1],pieces.length):getUpgradeCost(ELEMENT_BY_ID[el.defId],el.level);
 }
 export function upgradeElementDirect(state: GameState, id: string, refresh = true): { ok: boolean; reason?: string } {
@@ -1597,6 +1598,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   for (const site of state.elements) if (isSanctuary(site)) {site.onFire = false; site.disrepair = false;}
   const elements = state.elements;
   const parcelOccupancy = buildOccupancyMap(elements);
+  const wallEffects = wallServiceShares(state,parcelOccupancy);
   const {edges:parcelEdges,effects:borderEffects,roads} = districtConnections(state,parcelOccupancy);
   let unportedVessels = 0;
   const freeAccess=state.mode==="god"&&effective(state,"access",0)>0;
@@ -1754,8 +1756,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     const edgeEffect = { ...edgeRaw, recreation: edgeRaw.recreation * amenity, waste: edgeRaw.waste * amenity,
       education: edgeRaw.education * amenity, heat: edgeRaw.heat * amenity };
     // A missed service begins with reduced output before deeper disrepair.
-    const serviceHealth = maintenanceOutput(state,el) * synMult * (el.wallSegment ? el.wallLegacyShare ?? .2 : 1);
-    upkeepSum += lv.upkeep;
+    const serviceHealth = maintenanceOutput(state,el) * synMult * (wallEffects.get(el.id) ?? 1);
+    upkeepSum += lv.upkeep * (el.wallSegment ? wallSectionShare(el) : 1);
 
     // Shared edible beds feed their household. Ceremonial walks and connected habitat are small
     // local amenities, so a ten-tile boundary grants the same benefit as one working gate.

@@ -80,7 +80,7 @@ export function buildDesignVoxels(
   const c = makeCtx(def.id, lv, ((variant | 0) % count + count) % count,
     appearance.wallGround ? 1 : designX, appearance.wallGround ? 1 : designZ, connMask);
   if(appearance.wallGround) {
-    buildGreatWallSegment(c,appearance.wallGround);
+    buildGreatWallSegment(c,appearance.wallGround,appearance.wallGate);
     clampVoxToFootprint(c.v,c.hx,c.hz);
     return c;
   }
@@ -425,7 +425,12 @@ export function visibleModelBounds(model: THREE.Object3D): THREE.Box3 {
 
 /** Joined lots and previews belong to one placed group. Shared catalog meshes stay cached. */
 export function releaseParcelGeometry(group: THREE.Group): void {
-  if (!group.userData.siteSpecific) return;
+  if (!group.userData.siteSpecific) {
+    for (const child of group.children) {
+      if (child instanceof THREE.Group && child.userData.siteSpecific) releaseParcelGeometry(child);
+    }
+    return;
+  }
   group.traverse(o => {
     if (o instanceof THREE.Mesh && o.userData.isVoxelMesh) o.geometry.dispose();
   });

@@ -116,3 +116,5 @@
 - 2026-12-01 — Added 142 elements to the 100-stage catalog, bringing it to 551. Small homes and farms start at Stage 2, and Venetian Waterbus unlocks with Ferry Landing at Stage 34. The expansion adds jobs and community services, real ferry and riverside trips, and a Great Wall that joins on the terrain. [Catalog and stages](../review/island-expansion/catalog-stages.webp).
 
 - 2026-12-01 — Reworked 52 Nature models and 45 Safety facilities across their saved levels and styles. Updated the illustrated Nature and Safety catalog, added structural era details, and seated Nature pieces on the actual ground and water. Active ferry routes now pick up added landings at the next port and share busy approaches. [Nature comparison](../review/nature-safety-art/nature.webp) · [Safety comparison](../review/nature-safety-art/safety.webp).
+
+- 2026-12-01 — Great Wall steps match along sculpted cliffs and gain a masonry arch over a straight, narrow road. Select the joined wall in its details to upgrade, restyle, or demolish the run with the usual bulk controls. [Road arch and whole-run selection](../review/great-wall/road-crossing.webp).

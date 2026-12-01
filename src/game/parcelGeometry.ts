@@ -17,6 +17,7 @@ export interface ParcelAppearance {
   /** Vertical offsets at the two entrances of a small footbridge. */
   footbridge?: [number,number];
   wallGround?: import("./greatWall").WallGround;
+  wallGate?: {axis: "x" | "z"; roadHeight: number};
   roadAprons?: readonly import("./gradedDriveway").DrivewayApron[];
   /** Actual island surface at a world-aligned offset (metres) from the routing tile's centre. */
   roadGround?: (localX: number, localZ: number) => number;
