@@ -9,6 +9,7 @@ import { getTerrainCell, type Material } from "./terrain";
 import type { GameState } from "./simulation";
 
 export interface ParcelAppearance {
+  studio?: boolean;
   era?: import("./eraStyles").EraKey;
   eraActivity?: import("./eraStyles").EraActivity;
   corridor?: import("./roadCorridors").CorridorArt;

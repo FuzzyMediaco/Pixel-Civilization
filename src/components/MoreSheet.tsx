@@ -1,3 +1,4 @@
+import { studioLabel } from "../game/studioClient";
 import { loadTutorialProgress } from "../game/tutorialProgress";
 import React from "react";
 import { islandProductAvailable } from "../game/islandLicenses";
@@ -39,9 +40,9 @@ const TITLES: Record<Exclude<MorePage, null>, string> = {
   mode: "Game Mode",
   god: "God Tools",
   settings: "Settings",
-  account: "Account",
+  account: studioLabel("account-title","Account"),
   tutorial: "Tutorial",
-  downloads: "Downloads",
+  downloads: studioLabel("downloads-title","Downloads"),
   islands: "Islands",
 };
 

@@ -1,3 +1,4 @@
+import { StudioWorkspace } from "./StudioWorkspace";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Activity, Briefcase, ClipboardList, Gamepad2, Link, Users, Wrench } from "lucide-react";
 import { operations, type StaffRole } from "../game/operationsClient";
@@ -20,6 +21,7 @@ const ownerTabs = [
   {id:"team",label:"Team",icon:<Briefcase size={16}/>},
   {id:"applications",label:"Applications",icon:<ClipboardList size={16}/>},
   {id:"affiliates",label:"Affiliates",icon:<Link size={16}/>},
+  {id:"studio",label:"Studio",icon:<Wrench size={16}/>},
 ] as const;
 type Tab = typeof ownerTabs[number]["id"];
 
@@ -84,7 +86,7 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
     e.preventDefault();
     handler(new FormData(e.currentTarget));
   }
-  return <GameDialog label={owner?"Owner Dashboard":"Staff workspace"} className="ui-dialog" onDismiss={close}>
+  return <GameDialog label={owner?"Owner Dashboard":"Staff workspace"} className="ui-dialog pc-owner-dashboard" onDismiss={close}>
     <DialogHeader icon={<Gamepad2 size={20}/>} title={owner?"Owner Dashboard":"Staff workspace"} closeLabel="Close dashboard" onClose={close}/>
     <div className="ui-dialog-body ui-list">
       {view ? <>
@@ -92,12 +94,13 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
           trailing={<Button label="Exit view" onClick={()=>setView(undefined)}/>}/>
         <StaffView account={account} role={view.role} readOnly/>
       </> : !owner ? <StaffView account={account} role={role}/> : <>
-        <Tabs label="Dashboard sections" items={[...ownerTabs]} value={tab} onChange={id=>{setNotice("");setTab(id);}}/>
+        <Tabs className="pc-owner-tabs-grid" label="Dashboard sections" items={[...ownerTabs]} value={tab} onChange={id=>{setNotice("");setTab(id);}}/>
         {tab==="overview" && <>
           <ListRow icon={<Gamepad2 size={16}/>} title="Windows pilot" subtitle="Download availability is shown under More → Downloads."/>
           <ListRow icon={<ClipboardList size={16}/>} title="Developer applications" onClick={()=>setTab("applications")}/>
           <ListRow icon={<Activity size={16}/>} title="Support reports" onClick={()=>setTab("activity")}/>
         </>}
+        {tab==="studio" && <StudioWorkspace account={account} openPix={()=>{close();window.dispatchEvent(new Event("pixel-open-pix"));}}/>}
         {tab==="players" && <AccountControls issuer={account} canGiveFunds={canGiveFunds} embedded/>}
         {tab==="activity" && (audit.length ? audit.map((row,index)=><ListRow key={row.created_at+"-"+index} icon={<Activity size={16}/>}
           title={row.kind} subtitle={new Date(row.created_at).toLocaleString()+" · "+row.detail}/>) : <p>No activity yet.</p>)}

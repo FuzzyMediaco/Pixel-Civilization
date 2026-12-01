@@ -20,3 +20,4 @@ small { color: #4c6154; margin-top: 10px; }
 .help h2 { font-size: 21px; margin-top: 24px; }
 p { margin: 10px 0 18px; }
 @media (max-width: 620px) { header, .editions { grid-template-columns: 1fr; } header { gap: 4px; } header img { max-height: 210px; object-fit: cover; } }
+.editions [hidden] { display: none; }

@@ -1,3 +1,4 @@
+import { studioLabel, studioLayout } from "../game/studioClient";
 import { eraElementName } from "../game/eraStyles";
 import { usePeriodNames } from "./PeriodPicker";
 import React, { useMemo, useRef, useState } from "react";
@@ -113,6 +114,10 @@ const CAT_LABELS: Record<string, string> = {
   ...Object.fromEntries(CATEGORY_META.map((c) => [c.id, c.label])),
 };
 
+const studioBuildKeys: Record<string,string> = {
+  housing:"home",roads_transit:"roads",agriculture:"food",utilities:"utilities",commerce:"trade",civic_parks:"civic",
+  police_military:"safety",maritime:"maritime",nature_terrain:"nature",faith:"faith",projects:"projects",christmas:"holiday",
+};
 const COMPACT_MONEY = (v: number) =>
   new Intl.NumberFormat("en", {
     notation: Math.abs(v) >= 100000 ? "compact" : "standard",
@@ -351,21 +356,22 @@ export function BuildSheet({
               )}
             </div>
           )}
-          <div className={"ui-build-category-grid" + (god ? " is-god" : "")} role="group" aria-label="Build categories">
+          <div className={"ui-build-category-grid" + (god ? " is-god pc-studio-build-"+studioLayout.columns+" pc-studio-tap-"+studioLayout.tapSize : "")} role="group" aria-label="Build categories">
             {(god ? GOD_CATEGORIES : STANDARD_CATEGORIES).map(id => {
               const { caption, Icon } = BUILD_CATEGORY_TILES[id];
               const selected = !searching && activeCat === id;
+              const label = studioLabel(studioBuildKeys[id], "");
               return (
                 <Button
                   key={id}
                   small
                   className="ui-build-category"
-                  label={caption}
+                  label={label || caption}
                   icon={<Icon size={17} strokeWidth={1.9} aria-hidden="true" />}
                   variant={selected ? "primary" : undefined}
                   aria-pressed={selected}
-                  aria-label={CAT_LABELS[id]}
-                  title={CAT_LABELS[id]}
+                  aria-label={label || CAT_LABELS[id]}
+                  title={label || CAT_LABELS[id]}
                   onClick={() => pickCategory(id)}
                 />
               );

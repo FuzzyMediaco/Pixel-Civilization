@@ -3333,6 +3333,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const defaultTab: PixTab = tab ?? (gameState.mode === "idle" || gameState.mode === "manager" ? "advise" : "element");
     setPixModal({ open: true, tab: defaultTab });
   };
+  useEffect(()=>{
+    const show=()=>openPixStudio();
+    window.addEventListener("pixel-open-pix",show);
+    return ()=>window.removeEventListener("pixel-open-pix",show);
+  });
+
   const quickDrawerItems = useMemo(
     () =>
       recommendQuickDrawerActions(

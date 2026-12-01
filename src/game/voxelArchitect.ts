@@ -1,3 +1,4 @@
+import { studioVoxels } from "./studioClient";
 import { finishSafetyArchitecture, safetyArchitectureIds } from "./designs/defenseArchitecture";
 import { OUTDOOR_IDS } from "./outdoorCatalog";
 import { buildGreatWallSegment } from "./greatWall";
@@ -126,6 +127,16 @@ export function buildDesignVoxels(
     c.v.box(-c.hx + 2, 0, -c.hz + 2, c.hx - 2, 6, c.hz - 2, "magenta");
   }
   if (appearance.christmasDecorated && canDecorateForChristmas(def)) hangChristmasTrim(c, def.archetype === "mall_plaza");
+  if (appearance.studio !== false && !def.isNetwork && !def.isWaterFeature && def.domain==="land") {
+    const edits=studioVoxels(def.id,lv,variant);
+    if(edits.length) {
+      const original = new Map(c.v.v);
+      for (const [x,y,z,paint] of edits) {
+        if(x>=-c.hx && x<c.hx && z>=-c.hz && z<c.hz) c.v.put(x,y,z,paint);
+      }
+      if(!c.v.size)c.v.v=original;
+    }
+  }
   trimLandscapeEdge(def, c.v, c.hx, c.hz);
   applyParcelAppearance(c, appearance, spanX, spanZ);
   clampVoxToFootprint(c.v, c.hx, c.hz);
