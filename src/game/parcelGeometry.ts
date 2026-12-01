@@ -79,6 +79,8 @@ const coastalSlabIds = new Set(["beaches", "deserts", "beach_houses", "beach_umb
 
 /** Modify only the part of a lot that actually touches the neighboring parcel. */
 export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.spanX, siteZ=c.spanZ) {
+  // The standalone lighthouse leaves its coastline visible around the tower.
+  if (c.id === "colossus_lighthouse") return;
   const v = c.v;
   // The complete current model is centered and scaled uniformly onto its saved plot.
   // Map painted cells and neighbor offsets through the same transform as its mesh.

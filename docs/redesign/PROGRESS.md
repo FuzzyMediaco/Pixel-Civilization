@@ -105,3 +105,5 @@
 - 2026-12-01 — Idle plans seeded districts, fixes access and service gaps, upgrades working sites, and operates transit and aqueducts through its 100-stage progression. Follow and Pause live in the Idle dock. Works now opens Transit with Lines, Rail, and Harbor. The HUD shows the spendable treasury in Real and Survival, and island Undo covers construction, public works, aqueducts, and city controls. [Phone before and after](../review/idle-transit-undo/before-after.webp).
 
 - 2026-12-01 — Sculpted rivers, canals, and lakes share the ocean’s blue palette, ripples, and lighting. Foam follows the banks, and coastal river steps meet the waterline on existing saves. [Phone before and after](../review/seamless-sculpt-water/before-after.webp).
+
+- 2026-12-01 — Grand Harbor Lighthouse is a freestanding tower with a rotating beacon. The cottage, quay pads, and period outbuildings were removed from its model. [Before and after](../review/standalone-lighthouse/before-after.webp).

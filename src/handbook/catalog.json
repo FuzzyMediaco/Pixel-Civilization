@@ -27042,9 +27042,9 @@
       "recreation": 260,
       "income": 125
     },
-    "description": "Monumental tapered masonry lighthouse with spiral stone parapet, brass lantern room and rotating sea beacon.",
-    "usage": "Monumental tapered masonry lighthouse with spiral stone parapet, brass lantern room and rotating sea beacon.",
-    "growth": "A coastal beacon rises into a soaring tapered lighthouse with keeper's wings, gallery walk and rotating golden beam.",
+    "description": "A freestanding tapered lighthouse with a gallery, lantern room, and rotating sea beacon.",
+    "usage": "Place the tower on a headland or in coastal water to mark the harbor.",
+    "growth": "A coastal beacon rises into a taller masonry tower with a gallery and a sweeping golden beam.",
     "maxLevel": 5,
     "levels": [
       {

@@ -442,11 +442,11 @@ export const BALANCED_EXPANSION_ELEMENTS: ExpandedCivElement[] = [
     education: 40,
     income: 125,
     accentHex: "#f59e0b",
-    description: "Monumental tapered masonry lighthouse with spiral stone parapet, brass lantern room and rotating sea beacon.",
+    description: "A freestanding tapered lighthouse with a gallery, lantern room, and rotating sea beacon.",
     footprints: f22,
     levelNames: ["Beacon Cairn", "Stone Tower", "Fresnel Lighthouse", "Keeper's Citadel", "Pharos of the Isles"],
     styleNames: ["Classic Red-Band", "Alexandrian Limestone", "Granite Copper", "Emerald Sea-Stone"],
-    growth: "A coastal beacon rises into a soaring tapered lighthouse with keeper's wings, gallery walk and rotating golden beam.",
+    growth: "A coastal beacon rises into a taller masonry tower with a gallery and a sweeping golden beam.",
   },
 
   // 21. lm_monuments (+1 of 2)

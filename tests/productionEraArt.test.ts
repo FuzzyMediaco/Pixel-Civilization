@@ -9,11 +9,34 @@ import {networkRoadProfile} from "../src/game/designs/networks";
 import {guideCarriageway} from "../src/game/designs/carriageways";
 import {packVoxKey} from "../src/game/voxelCore";
 import type {EraKey} from "../src/game/eraStyles";
+import type {ParcelEdge} from "../src/game/parcelEdges";
 
 function model(id:string,era:EraKey,conn:number,active=false){
   const def=ELEMENT_BY_ID[id],level=Math.min(3,getMaxElementLevel(id));
   return buildDesignVoxels(def,level,1,...getStandardFootprintForLevel(def,level),conn,{era,eraActivity:active?"active":"idle"});
 }
+test("the lighthouse keeps its tower and beacon without coastal pads or era annexes", async () => {
+  const def = ELEMENT_BY_ID.colossus_lighthouse;
+  const edges: ParcelEdge[] = [
+    { side: "front", slot: 0, kind: "quay", neighbor: "sea" },
+    { side: "right", slot: 0, kind: "dock", neighbor: "boats" },
+  ];
+  for (const era of PRODUCTION_ERAS) await loadEraArt(era);
+  for (let level = 1; level <= getMaxElementLevel(def.id); level++) {
+    const [sx, sz] = getStandardFootprintForLevel(def, level);
+    for (let variant = 0; variant < 4; variant++) {
+      const original = buildDesignVoxels(def, level, variant, sx, sz, 0);
+      assert.equal(original.v.v.has(packVoxKey(8, 3, 0)), false, "keeper's cottage");
+      for (const era of ["original", ...PRODUCTION_ERAS] as const) {
+        const coast = buildDesignVoxels(def, level, variant, sx, sz, 0, { era, edges });
+        assert.equal(coast.v.size, original.v.size, era + " added parcel decorations");
+        assert.ok([...coast.v.v.keys()].every(key => original.v.v.has(key)), era + " changed the tower footprint");
+        assert.equal(coast.rotors.length, 1);
+        assert.equal(coast.rotors[0].speed, 1.3);
+      }
+    }
+  }
+});
 test("all production periods resolve the entire base catalog and keep separate meshes",async()=>{
   assert.equal(PRODUCTION_ART_IDS.length,337);
   assert.equal(PRODUCTION_ERAS.length,10);

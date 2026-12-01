@@ -43,6 +43,7 @@ const specific: Record<string, string> = {
   rivers: "Continue the river downstream and connect a fresh-water source for pumps, farms, or a dam.",
   wide_rivers: "Join wide river reaches and supply an upstream source. Clear, deep channels can carry boats.",
   canals: "Dig a continuous canal and join replenished water to carry flow to fields, pumps, or locks.",
+  colossus_lighthouse: "Place the tower on a headland or in coastal water to mark the harbor.",
   water_tile:
     "Use water tiles for ponds and connected waterways. Check supply and depth before relying on a water intake or boat route.",
   wells: "Place a well on land and connect the town to its fresh-water supply.",
