@@ -1,6 +1,6 @@
 import {
   ArrowDown, ArrowLeft, ArrowUp, CopyCheck, Droplets, Flag, GitBranch, Layers3, Minus, MoreHorizontal,
-  MoveVertical, Palette, Plus, SquareDashed, Trash2, Waypoints,
+  MoveVertical, Palette, Plus, SquareDashed, Trash2, Waves, Waypoints,
 } from "lucide-react";
 import { AQUEDUCT_STONES } from "../game/aqueductArt";
 import type { AqueductConnectionRole, AqueductRunInfo, AqueductScope } from "../game/terrain";
@@ -60,22 +60,22 @@ export function aqueductQuickMenu(key: string, view: AqueductView, controls: Aqu
   const scopeIndex = AQUEDUCT_SCOPES.findIndex(item => item.id === scope);
   const current = AQUEDUCT_SCOPES[scopeIndex];
   const next = AQUEDUCT_SCOPES[(scopeIndex + 1) % AQUEDUCT_SCOPES.length];
-  const back: RingAction = {id: "back", label: "Back to aqueduct quick menu", caption: "Back",
+  const back: RingAction = {id: "back", label: "Back to aqueduct quick menu",
     icon: <ArrowLeft size={19} aria-hidden="true" />, onClick: () => onView("quick")};
   const menuKey = `aqueduct:${key}:${view}`;
 
   if (view === "height") {
     const actions: RingAction[] = [
-      {id: "raise", label: shiftBlocked.raise || "Raise by half a metre", caption: "+0.5 m", icon: <Plus size={19} aria-hidden="true" />,
+      {id: "raise", label: shiftBlocked.raise || "Raise by half a metre", icon: <Plus size={19} aria-hidden="true" />,
         disabled: busy || Boolean(shiftBlocked.raise), onClick: () => controls.onShift(0.5)},
       ...AQUEDUCT_HEIGHT_PRESETS.map(({label, metres}, index) => {
         const delta = metres - info.rise;
         const block = delta < 0 ? shiftBlocked.lower : shiftBlocked.raise;
         const Icon = index === 0 ? ArrowDown : index === 1 ? MoveVertical : ArrowUp;
-        return {id: label, label: block || `${label} height · ${metres} m`, caption: `${label} · ${metres} m`,
+        return {id: label, label: block || `${label} height · ${metres} m`,
           icon: <Icon size={18} aria-hidden="true" />, disabled: busy || !delta || Boolean(block), onClick: () => controls.onShift(delta)};
       }),
-      {id: "lower", label: shiftBlocked.lower || "Lower by half a metre", caption: "−0.5 m", icon: <Minus size={19} aria-hidden="true" />,
+      {id: "lower", label: shiftBlocked.lower || "Lower by half a metre", icon: <Minus size={19} aria-hidden="true" />,
         disabled: busy || Boolean(shiftBlocked.lower), onClick: () => controls.onShift(-0.5)},
     ];
     return {key: menuKey, title: `${current.label} height · ${info.rise.toLocaleString()} m`, label: "Aqueduct height", center: back, actions};
@@ -84,41 +84,41 @@ export function aqueductQuickMenu(key: string, view: AqueductView, controls: Aqu
   if (view === "style") {
     const actions: RingAction[] = [
       {id: "upgrade", label: levels.raise.valid ? aqueductLevelAction(info, true, levels.raise.cost) : levels.raise.reason,
-        caption: levels.raise.cost ? `$${levels.raise.cost.toLocaleString()}` : "Upgrade", icon: <ArrowUp size={19} aria-hidden="true" />,
+        icon: <ArrowUp size={19} aria-hidden="true" />,
         disabled: busy || !levels.raise.valid, onClick: () => controls.onLevel(1)},
       ...AQUEDUCT_STONES.map(stone => ({id: `stone-${stone.id}`, label: stone.label,
-        caption: stone.label === "Mossy stone" ? "Mossy" : stone.label,
         icon: <i className="ui-aq-swatch" style={{ backgroundColor: stone.hex }} aria-hidden="true" />,
         tone: info.styles.length === 1 && info.style === stone.id ? "primary" as const : undefined,
         disabled: busy, onClick: () => controls.onStyle(stone.id)})),
       {id: "downgrade", label: levels.lower.valid ? aqueductLevelAction(info, false, 0) : levels.lower.reason,
-        caption: "Downgrade", icon: <ArrowDown size={19} aria-hidden="true" />,
+        icon: <ArrowDown size={19} aria-hidden="true" />,
         disabled: busy || !levels.lower.valid, onClick: () => controls.onLevel(-1)},
     ];
-    return {key: menuKey, title: `${current.label} · ${aqueductLevelLabel(info)}`, label: "Aqueduct stone and level", center: back, actions};
+    const price = levels.raise.cost > 0 ? ` · Upgrade $${levels.raise.cost.toLocaleString()}` : "";
+    return {key: menuKey, title: `${current.label} · ${aqueductLevelLabel(info)}${price}`, label: "Aqueduct stone and level", center: back, actions};
   }
 
-  const center: RingAction = {id: "scope", label: `${current.label} selected. Select ${next.label.toLowerCase()}`, caption: current.label,
+  const center: RingAction = {id: "scope", label: `${current.label} selected. Select ${next.label.toLowerCase()}`,
     icon: <current.Icon size={19} aria-hidden="true" />, tone: "primary", onClick: () => controls.onScope(next.id)};
   const actions: RingAction[] = editable ? [
-    {id: "intake", label: "Set intake", caption: "Intake", icon: <Droplets size={18} aria-hidden="true" />,
+    {id: "intake", label: "Set intake", icon: <Droplets size={18} aria-hidden="true" />,
       disabled: busy, onClick: () => controls.onSetConnection("intake")},
-    {id: "outlet", label: "Set outlet", caption: "Outlet", icon: <Flag size={18} aria-hidden="true" />,
+    {id: "outlet", label: "Set outlet", icon: <Flag size={18} aria-hidden="true" />,
       disabled: busy, onClick: () => controls.onSetConnection("discharge")},
-    {id: "height", label: "Change aqueduct height", caption: "Height", icon: <MoveVertical size={19} aria-hidden="true" />,
+    {id: "height", label: "Change aqueduct height", icon: <MoveVertical size={19} aria-hidden="true" />,
       onClick: () => onView("height")},
-    {id: "style", label: "Change aqueduct stone or level", caption: "Style & Lv", icon: <Palette size={18} aria-hidden="true" />,
+    {id: "style", label: "Change aqueduct stone or level", icon: <Palette size={18} aria-hidden="true" />,
       onClick: () => onView("style")},
-    ...(controls.onExtend ? [{id: "extend", label: "Extend aqueduct", caption: "Extend", icon: <Waypoints size={18} aria-hidden="true" />,
+    ...(controls.onExtend ? [{id: "extend", label: "Extend aqueduct", icon: <Waypoints size={18} aria-hidden="true" />,
       disabled: busy, onClick: controls.onExtend}] : []),
-    ...(controls.onFit ? [{id: "fit", label: "Fit network to flow", caption: "Fit flow", icon: <Waypoints size={18} aria-hidden="true" />,
+    ...(controls.onFit ? [{id: "fit", label: "Fit network to flow", icon: <Waves size={18} aria-hidden="true" />,
       disabled: busy, onClick: controls.onFit}] : []),
-    ...(controls.onBulkSelect ? [{id: "bulk", label: "Bulk select aqueduct tiles", caption: "Bulk select", icon: <CopyCheck size={18} aria-hidden="true" />,
+    ...(controls.onBulkSelect ? [{id: "bulk", label: "Bulk select aqueduct tiles", icon: <CopyCheck size={18} aria-hidden="true" />,
       disabled: busy, onClick: controls.onBulkSelect}] : []),
-    {id: "remove", label: "Remove aqueduct", caption: "Remove", icon: <Trash2 size={18} aria-hidden="true" />,
+    {id: "remove", label: "Remove aqueduct", icon: <Trash2 size={18} aria-hidden="true" />,
       tone: "danger", disabled: busy, onClick: controls.onRemove},
   ] : [];
-  actions.push({id: "more", label: "Aqueduct details", caption: "Details", icon: <MoreHorizontal size={20} aria-hidden="true" />,
+  actions.push({id: "more", label: "Aqueduct details", icon: <MoreHorizontal size={20} aria-hidden="true" />,
     onClick: () => onView("details")});
   return {key: menuKey, title: `Aqueduct · ${aqueductTiles(info.keys.length)}`, label: "Aqueduct quick menu", center, actions};
 }

@@ -869,21 +869,6 @@ button.ui-row:hover { border-color: var(--ui-green); }
   min-height: var(--ui-tap);
 }
 .ui-ring.is-contextual .ui-ring-name { bottom: calc(var(--ring-r) + 29px); }
-.ui-ring-caption {
-  position: absolute;
-  top: calc(100% - 3px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 76px;
-  padding: 2px 5px;
-  border-radius: 999px;
-  background: var(--ui-paper);
-  color: var(--ui-ink);
-  font: 800 var(--ui-t-xs)/1.15 var(--ui-font);
-  box-shadow: var(--ui-shadow);
-}
-.ui-ring-btn:disabled .ui-ring-caption { color: var(--ui-muted); }
 .ui-ring-btn:hover:not(:disabled) {
   background: rgba(255, 254, 249, 0.94);
   border-color: var(--ui-green);

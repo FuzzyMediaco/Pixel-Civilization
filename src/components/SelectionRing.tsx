@@ -27,7 +27,6 @@ export interface RingAction {
   id: string;
   label: string;
   icon: React.ReactNode;
-  caption?: string;
   tone?: "primary" | "danger" | "undo";
   disabled?: boolean;
   onClick: () => void;
@@ -48,7 +47,6 @@ function RingActionButton({action, center, onTrack}: {action: RingAction; center
       action.onClick();
     }}>
     {action.icon}
-    {action.caption && <span className="ui-ring-caption" aria-hidden="true">{action.caption}</span>}
   </button>;
 }
 
