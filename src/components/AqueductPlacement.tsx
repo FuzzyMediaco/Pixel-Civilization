@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, CircleHelp, Droplets, Flag, Landmark, LocateFixed, Settings2, Waves, X } from "lucide-react";
+import { ArrowLeft, Check, CircleHelp, Droplets, Flag, Landmark, LocateFixed, Settings2, Waves, X } from "lucide-react";
 import type { AqueductConnectionRole, InfrastructureTool } from "../game/terrain";
 import { AQUEDUCT_STONES } from "../game/aqueductArt";
 import { Button, IconButton, Tag } from "./ui";
@@ -38,9 +38,10 @@ const LEVELS: readonly AqueductLevel[] = [1, 2, 3, 4, 5];
 const currency = (amount: number) => "$" + amount.toLocaleString();
 export const aqueductTiles = (count: number) => count.toLocaleString() + (count === 1 ? " tile" : " tiles");
 
-export function AqueductHeader({ title, subtitle, onClose, closeLabel, status, disabled }: {
+export function AqueductHeader({ title, subtitle, onBack, onClose, closeLabel, status, disabled }: {
   title: string;
   subtitle?: string;
+  onBack?: () => void;
   onClose: () => void;
   closeLabel: string;
   status?: React.ReactNode;
@@ -48,7 +49,9 @@ export function AqueductHeader({ title, subtitle, onClose, closeLabel, status, d
 }) {
   return (
     <header className="ui-aq-header ui-aq-surface">
-      <span className="ui-works-ico"><Landmark aria-hidden="true" size={20} /></span>
+      {onBack
+        ? <IconButton aria-label="Back to aqueduct quick menu" icon={<ArrowLeft size={19} aria-hidden="true" />} onClick={onBack} />
+        : <span className="ui-works-ico"><Landmark aria-hidden="true" size={20} /></span>}
       <div className="ui-aq-title">
         <h2>{title}</h2>
         {subtitle && <p>{subtitle}</p>}

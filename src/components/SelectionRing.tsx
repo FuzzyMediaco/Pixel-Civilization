@@ -23,13 +23,48 @@ import { type GameState, type PlacedElement, placedUpgradeCost } from "../game/s
 import type { SelectionRingProjection } from "../game/worldRenderer";
 import { RAIL_SITES } from "./InspectorSheet";
 
-interface RingAction {
+export interface RingAction {
   id: string;
   label: string;
   icon: React.ReactNode;
+  caption?: string;
   tone?: "primary" | "danger" | "undo";
   disabled?: boolean;
   onClick: () => void;
+}
+
+export interface ContextualRingMenu {
+  key: string;
+  title: string;
+  label: string;
+  actions: RingAction[];
+  center: RingAction;
+}
+
+function RingActionButton({action, center, onTrack}: {action: RingAction; center?: boolean; onTrack?: (id: string) => void}) {
+  return <button type="button" className={"ui-ring-btn" + (center ? " ui-ring-btn-center" : "") + (action.tone ? ` is-${action.tone}` : "")}
+    aria-label={action.label} title={action.label} disabled={action.disabled} onClick={() => {
+      onTrack?.(action.id);
+      action.onClick();
+    }}>
+    {action.icon}
+    {action.caption && <span className="ui-ring-caption" aria-hidden="true">{action.caption}</span>}
+  </button>;
+}
+
+function RingSpiral({actions, onTrack}: {actions: RingAction[]; onTrack?: (id: string) => void}) {
+  return <div className="ui-ring-cluster">
+    {actions.map((action, index) => (
+      <span key={action.id} className="ui-ring-spoke" style={{
+        "--ang": `${-90 + (index / actions.length) * 360}deg`,
+        "--idx": index,
+      } as React.CSSProperties}>
+        <span className="ui-ring-arm"><span className="ui-ring-counter">
+          <RingActionButton action={action} onTrack={onTrack} />
+        </span></span>
+      </span>
+    ))}
+  </div>;
 }
 
 export interface PendingConfirmAction {
@@ -47,6 +82,7 @@ export function SelectionRing({
   def,
   deletedName,
   pendingConfirm,
+  contextualMenu,
   bulkCount = 0,
   bulkActive = false,
   canUndo,
@@ -71,6 +107,7 @@ export function SelectionRing({
   def?: CivElementDef;
   deletedName?: string;
   pendingConfirm?: PendingConfirmAction | null;
+  contextualMenu?: ContextualRingMenu;
   bulkCount?: number;
   bulkActive?: boolean;
   canUndo: boolean;
@@ -111,7 +148,7 @@ export function SelectionRing({
       pressedButton.current = null;
     },
   };
-  const activeKey = pendingConfirm
+  const activeKey = contextualMenu?.key ?? (pendingConfirm
     ? `confirm:${pendingConfirm.key}`
     : bulkActive && bulkCount > 0
       ? `bulk:${bulkCount}`
@@ -119,7 +156,8 @@ export function SelectionRing({
         ? `multi:${bulkCount}`
         : deletedName
           ? `del:${deletedName}`
-          : el?.id ?? "";
+          : el?.id ?? "");
+  const contextual = Boolean(contextualMenu);
 
   useEffect(() => {
     readyRef.current = false;
@@ -137,12 +175,16 @@ export function SelectionRing({
         return;
       }
       host.dataset.hidden = "false";
-      const y = host.classList.contains("has-element-name")
-        ? `max(${proj.y}px, calc(${proj.radiusPx}px + var(--hud-top) + 66px))`
-        : `${proj.y}px`;
-      host.style.transform = `translate3d(${proj.x}px, ${y}, 0)`;
-      host.style.setProperty("--ring-x", `${proj.x}px`);
-      host.style.setProperty("--ring-r", `${proj.radiusPx}px`);
+      const radiusLimit = Math.max(66, Math.min(window.innerWidth / 2 - 45, window.innerHeight / 2 - 112));
+      const radius = contextual ? Math.min(radiusLimit, Math.max(88, proj.radiusPx)) : proj.radiusPx;
+      const pad = Math.min(window.innerWidth / 2, radius + 45);
+      const x = contextual ? Math.max(pad, Math.min(proj.x, window.innerWidth - pad)) : proj.x;
+      const top = `calc(${radius}px + var(--hud-top) + 66px)`;
+      const y = contextual ? `clamp(${top}, ${proj.y}px, calc(100dvh - var(--above-nav) - ${radius + 45}px))` :
+        host.classList.contains("has-element-name") ? `max(${proj.y}px, ${top})` : `${proj.y}px`;
+      host.style.transform = `translate3d(${x}px, ${y}, 0)`;
+      host.style.setProperty("--ring-x", `${x}px`);
+      host.style.setProperty("--ring-r", `${radius}px`);
       if (!readyRef.current) {
         readyRef.current = true;
         host.style.opacity = "1";
@@ -158,7 +200,16 @@ export function SelectionRing({
       cancelAnimationFrame(raf);
       unsub();
     };
-  }, [onSubscribeProjection, activeKey]);
+  }, [onSubscribeProjection, activeKey, contextual]);
+
+  if (contextualMenu) {
+    return <div ref={ringRef} {...guardRingClick} className="ui-ring has-element-name is-contextual" data-ready="false"
+      role="toolbar" aria-label={contextualMenu.label}>
+      <span className="ui-ring-name" aria-hidden="true">{contextualMenu.title}</span>
+      <RingSpiral key={activeKey} actions={contextualMenu.actions} />
+      <RingActionButton action={contextualMenu.center} center />
+    </div>;
+  }
 
   // 1. Floating Checkmark confirmation for 2+ road/bridge stretches (tap anywhere else to cancel)
   if (pendingConfirm) {
@@ -395,7 +446,6 @@ export function SelectionRing({
   if (onChristmas) actions.push({ id: "christmas", label: christmasActionLabel(el), icon: <TreePine size={18} aria-hidden="true" />, onClick: onChristmas });
 
   const orderedActions = isIdle || isManager ? actions : resolveQuickEditActions(actions, quickEditPrefs);
-  const count = orderedActions.length;
 
   return (
     <div
@@ -407,42 +457,7 @@ export function SelectionRing({
       aria-label={`Quick Edit ${periodName(def.id)}`}
     >
       <span className="ui-ring-name" aria-hidden="true">{periodName(def.id)}</span>
-      <div key={el.id} className="ui-ring-cluster">
-        {orderedActions.map((action, idx) => {
-          const angDeg = Number((-90 + (idx / count) * 360).toFixed(2));
-          return (
-            <span
-              key={action.id}
-              className="ui-ring-spoke"
-              style={{
-                "--ang": `${angDeg}deg`,
-                "--idx": idx,
-              } as React.CSSProperties}
-            >
-              <span className="ui-ring-arm">
-                <span className="ui-ring-counter">
-                  <button
-                    type="button"
-                    className={
-                      "ui-ring-btn" +
-                      (action.tone ? ` is-${action.tone}` : "")
-                    }
-                    aria-label={action.label}
-                    title={action.label}
-                    disabled={action.disabled}
-                    onClick={() => {
-                      onTrackQuickEditAction?.(action.id);
-                      action.onClick();
-                    }}
-                  >
-                    {action.icon}
-                  </button>
-                </span>
-              </span>
-            </span>
-          );
-        })}
-      </div>
+      <RingSpiral key={el.id} actions={orderedActions} onTrack={onTrackQuickEditAction} />
     </div>
   );
 }
