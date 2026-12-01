@@ -174,6 +174,16 @@ function buildDesignTemplate(
   if (needsPathBed(def.id, appearance)) supportMountainPath(deck, def.id, connMask, unit * scale);
   const rim = appearance.roadGrade ? roadRim(deck, unit * scale, connMask, corridor) : undefined;
   const baseGeo = mesh(deck, scale);
+  if (appearance.footbridge) {
+    const [near,far] = appearance.footbridge;
+    const positions=baseGeo.getAttribute("position");
+    const depth=c.hz*unit*2;
+    for (let i=0; i<positions.count; i++) {
+      const fraction=positions.getZ(i)/depth+.5;
+      positions.setY(i,positions.getY(i)+near+(far-near)*fraction);
+    }
+    baseGeo.computeVertexNormals();
+  }
   if (groundShift) baseGeo.translate(0, groundShift, 0);
   if (appearance.shoreHeight) seatBeachProps(baseGeo, c, unit, groundShift, appearance.shoreHeight);
   baseGeo.computeBoundingBox();
@@ -303,7 +313,7 @@ export function getOrBuildElementAsset(
   const styleKey = themed ? `${appearance.era}:${appearance.eraActivity ?? "idle"}` : "original";
   const surface = needsPathBed(elementId, appearance) ? "mountainPath" : appearance.roadGrade ? "graded" : "flat";
   const key = `${appearance.christmasDecorated ? "christmas" : ""}|${styleKey}|${surface}|${appearance.worldSculpted ? "sculpted" : "model"}|${appearance.corridor?JSON.stringify(appearance.corridor):""}|${elementId}|L${clampedLv}|V${clampedVar}|${spanX}x${spanZ}|C${def?.isNetwork ? connMask : 0}`;
-  if (def && (appearance.shoreHeight || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
+  if (def && (appearance.shoreHeight || appearance.footbridge || appearance.edges?.length || appearance.soils?.length || (appearance.lighting && appearance.lighting !== "auto"))) {
     const asset = buildDesignAsset(def, clampedLv, clampedVar, spanX, spanZ, connMask, appearance);
     asset.siteSpecific = true;
     return asset;

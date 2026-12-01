@@ -19,7 +19,7 @@ test("100 stages contain every catalog item once, retain the ten starters, and u
   assert.ok(groups[26].includes("aqueduct"));
   assert.equal(groups[75].length, 2);
   assert.ok(groups.slice(1).every(ids => ids.length >= 2 && ids.length <= 5));
-  assert.equal(new Set(groups.flat()).size, 357);
+  assert.equal(new Set(groups.flat()).size, 409);
   assert.deepEqual(new Set(groups.flat()), new Set(ELEMENTS.map(def => def.id)));
   for (const mode of modes) {
     let last = -1;

@@ -11,6 +11,7 @@ import "./faith";
 import "./security";
 import "./maritime";
 import "./nature";
+import "./outdoorModels";
 import "./landmarks";
 import "./networks";
 import "./projects";

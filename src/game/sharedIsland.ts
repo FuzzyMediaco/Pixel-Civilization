@@ -22,6 +22,8 @@ import {
 } from "./terrain";
 import { VOXELS_PER_TILE } from "./voxelCore";
 import { isLandKind } from "./sculptTools";
+import { isOutdoorTool, OutdoorStroke, outdoorStage } from "./outdoorBrush";
+import { plantSpacing } from "./outdoorCatalog";
 import { readWorldFile } from "./worldTransfer";
 import type { SharedProjectCommand, SharedUndoKind } from "./sharedProtocol";
 
@@ -235,6 +237,7 @@ const worksOptions: Record<string, (value: unknown) => boolean> = {
   depth: v => scalar(v, 0.25, 12),
   height: v => scalar(v, -12, 24),
   material: v => tag(v, ["grass", "sand", "rock", "clay", "wetland", "snow"]),
+  plant: v => typeof v === "string" && plantSpacing(v) !== undefined,
   style: v => Number.isInteger(v) && scalar(v, 0, 3),
   outlet: v => tag(v, ["auto", "north", "east", "south", "west", "cap"]),
   aqueductAnchor: v => v !== null && typeof v === "object" && sitePoint(v as GridPoint),
@@ -264,7 +267,8 @@ export function sharedWorksTool(tool: InfrastructureTool): InfrastructureTool {
   for (const [key, value] of Object.entries(tool)) {
     if (key === "kind" || value === undefined) continue;
     if (!Object.hasOwn(worksOptions, key) || !worksOptions[key](value) ||
-        ((key.startsWith("aqueduct") || key === "upgradeLevel") && tool.kind !== "aqueduct")) {
+        ((key.startsWith("aqueduct") || key === "upgradeLevel") && tool.kind !== "aqueduct") ||
+        (key === "plant" && tool.kind !== "plant_brush")) {
       throw Error("Invalid Public Works settings.");
     }
     Object.assign(effective, { [key]: value });
@@ -326,7 +330,7 @@ function editFacility(state: GameState, command: SharedFacilityCommand): SharedR
 /** Replay one locally previewed gesture through the same restrictions, terrain and charging as solo play. */
 function applyLiveSculpt(state: GameState, command: Extract<SharedCommand, { kind: "live-sculpt" }>): SharedResult {
   const tool = sharedWorksTool(command.tool);
-  if (!isLandKind(tool.kind)) throw Error("Choose a Sculpt tool for this gesture.");
+  if (!isLandKind(tool.kind) && !isOutdoorTool(tool)) throw Error("Choose a Sculpt or outdoor brush.");
   const dabs = command.dabs;
   if (!Array.isArray(dabs) || !dabs.length || dabs.length > 900) throw Error("Choose a shorter Sculpt gesture.");
   let points = 0, work = 0;
@@ -351,6 +355,18 @@ function applyLiveSculpt(state: GameState, command: Extract<SharedCommand, { kin
     if (points > 4096 || work > 8_000_000 || maxX - minX > 512 || maxZ - minZ > 512) {
       throw Error("Choose a shorter Sculpt gesture.");
     }
+  }
+  if (isOutdoorTool(tool)) {
+    const lock = outdoorStage(state,tool);
+    if (lock) throw Error(lock);
+    const stroke = new OutdoorStroke(state,tool);
+    for (const dab of dabs) {
+      stroke.dab(dab.path,state.money);
+      if (stroke.stopped) break;
+    }
+    if (!stroke.commit(state)) throw Error(stroke.commitError ?? stroke.stopped ?? "The brush didn't place anything here.");
+    recomputeConnectivityAndMetrics(state);
+    return { state, label: stroke.label, undoable: true, undoKind: "terrain" };
   }
   const anchor = dabs[0].path[0];
   const session = beginSculpt(state, tool, anchor.vx, anchor.vz);
@@ -534,6 +550,7 @@ function applyCommand(before: GameState, cmd: SharedCommand, id: () => string): 
       const radius = Number.isInteger(cmd.radius) ? Math.max(0, Math.min(8, cmd.radius)) : 0;
       tool = { kind: cmd.tool, ...(voxel ? { precision: "voxel", voxelRadius: radius } : {}), radius: 1 };
     }
+    if (isOutdoorTool(tool)) throw Error("Use the live brush for paths and planting.");
     const terrainUndo = state.infrastructure?.undo.at(-1);
     const points = sharedWorksPoints(tool, cmd.points);
     const plan = applyInfrastructureStroke(state, tool, points);

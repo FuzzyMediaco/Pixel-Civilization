@@ -9,7 +9,8 @@ import { corridorArt, roadBounds } from "./roadCorridors";
 import { getRoadGrade, roadMaxHalfRise, ROAD_PAVEMENT_CLEARANCE, type RoadGrade } from "./roadGrades";
 import { buildOccupancyMap, getNetworkConnMask, gridToWorldCenter, type GameState, type PlacedElement } from "./simulation";
 import { getTerrainCell, tileKey } from "./terrain";
-import { stripsFlatGroundSlabInWorld } from "./terrainInteraction";
+import { isLandformElement, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
+import { footbridgeGrade } from "./footbridges";
 import { sampleTerrainAt, worldToVoxel, type VoxelColumnEdit, type VoxelTilePatch } from "./voxelTerrain";
 
 type RoadRenderSite = Pick<PlacedElement, "gx" | "gz" | "defId" | "spanX" | "spanZ" | "roadAxis">;
@@ -113,7 +114,8 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const soils=def.domain==="land"?getParcelSoils(state,pose):undefined;
   const corridor=corridorArt(el,occupancy);
   const strip=el.sculptsTerrain || stripsFlatGroundSlabInWorld(el.defId);
-  let terrainOverbuilt=false,worldSculpted=el.defId==="beaches" || !!el.beachGrade;
+  let terrainOverbuilt=false,worldSculpted=!!el.beachGrade ||
+    (def.category==="nature_terrain" && (!isLandformElement(el.defId) || !!el.sculptsTerrain));
   if(strip){
     for(let dx=0;dx<el.spanX;dx++)for(let dz=0;dz<el.spanZ;dz++){
       const x=el.gx+dx,z=el.gz+dz,k=tileKey(x,z);
@@ -127,11 +129,12 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const roadAprons = roadDrivewayAprons(state, el, roadGrade, occupancy, ground);
   const baseY = roadGrade ? roadGrade.center - VOXEL_SIZE
     : el.estate ? el.estate.base + 0.025 - VOXEL_SIZE : ground(def, wx, wz);
+  const footbridge = footbridgeGrade(state,el,baseY);
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
   const key=[el.estate?.base??"",JSON.stringify(corridor)??"",terrainOverbuilt?"coexist":"",worldSculpted?"ws":"",deckKey,roadGrade && roadGradeRenderKey(state, el, roadGrade),roadApronRenderKey(roadAprons),
-    el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??""].join("|");
-  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,wx,wz,baseY,key};
+    el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(",")].join("|");
+  return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,wx,wz,baseY,key};
 }
 /** Render-only cache: simulation object identity may change on ticks or be edited in place. */
 export class RenderLayout {

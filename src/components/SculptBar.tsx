@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import {
   AlignVerticalJustifyEnd, ArrowDown, ArrowUp, ChartNoAxesColumnIncreasing, Check, ChevronUp, CircleDot, Columns3, Droplet,
   Droplets, Ellipsis, FoldVertical, LandPlot, Lock, Minus, Mountain, MountainSnow, Paintbrush, Redo2, Slash, Sparkle,
-  Rainbow, Sparkles, Spline, Undo2, Waves,
+  Rainbow, Sparkles, Spline, Sprout, Undo2, Waves,
 } from "lucide-react";
 import { brushMetres, BRUSH_SIZES, LAND_TOOLS, landTool, landToolFor, type BrushSettings, type LandKind } from "../game/sculptTools";
 import { toolStageAccess, type Material } from "../game/terrain";
@@ -28,7 +28,7 @@ export function sculptLockStage(state: GameState, kind: LandKind, brush: BrushSe
 
 export function SculptBar({
   state, kind, brush, runningCost, perTile, canUndo, canRedo, notice,
-  onKind, onBrush, onUndo, onRedo, onDone, onAdvanced, onNotice,
+  onKind, onBrush, onUndo, onRedo, onDone, onAdvanced, onOutdoors, onNotice,
 }: {
   state: GameState;
   kind: LandKind;
@@ -46,6 +46,7 @@ export function SculptBar({
   onRedo: () => void;
   onDone: () => void;
   onAdvanced?: () => void;
+  onOutdoors?: () => void;
   onNotice: (text: string, bad?: boolean) => void;
 }) {
   const [drawer, setDrawer] = useState<"shapes" | "water" | null>(null);
@@ -85,6 +86,9 @@ export function SculptBar({
         {drawer && (
           <div className="ui-sb-drawer" role="group" aria-label={drawer === "shapes" ? "Shapes" : "Water"}>
             {drawerTools.map((t) => toolBtn(t.kind))}
+            {drawer==="shapes" && onOutdoors && (
+              <button type="button" className="ui-sb-tool" onClick={onOutdoors}><Sprout size={19} aria-hidden="true"/><span>Outdoors</span></button>
+            )}
           </div>
         )}
         {(kind === "paint") && (

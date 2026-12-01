@@ -4,7 +4,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   Box, Building2, Church, Droplets, FilterX, Gem, Gift, Grid2X2, House, Landmark, PlugZap,
-  Route, Search, Shield, Ship, Sparkles, Sprout, Store, Trees, Wheat, X, Zap,
+  Paintbrush, Route, Search, Shield, Ship, Sparkles, Sprout, Store, Trees, Wheat, X, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { worksToolFor } from "../game/sculptTools";
@@ -21,6 +21,7 @@ import { type IssueFix, suppliesNeed } from "../game/cityIssues";
 import { isCustomElementId } from "../game/customElements";
 import { buildingLockReason, type GameState } from "../game/simulation";
 import { ElementFavicon } from "./ElementFavicon";
+import { CAMPING_IDS, plantSpacing } from "../game/outdoorCatalog";
 import { BottomSheet, Button, IconButton } from "./ui";
 
 export type BuildCategory = "suggested" | "all" | "custom" | "utilities" | "projects" | ElementCategory;
@@ -127,6 +128,7 @@ export function BuildSheet({
   fix,
   onClearFix,
   onPick,
+  onBrush,
   onClose,
 }: {
   state: GameState;
@@ -136,12 +138,14 @@ export function BuildSheet({
   fix?: IssueFix;
   onClearFix: () => void;
   onPick: (defId: string) => void;
+  onBrush?: () => void;
   onClose: () => void;
 }) {
   const { era, name: periodName } = usePeriodNames();
   const inputRef = useRef<HTMLInputElement>(null);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [natureShelf, setNatureShelf] = useState<"All" | "Plants" | "Camping">("All");
   const searchOpen = searchQuery !== null;
   const query = searchQuery ?? "";
   const god = state.mode === "god";
@@ -150,6 +154,7 @@ export function BuildSheet({
   const searching = query.trim().length > 0;
   const activeCat = buildCategoryForMode(fix?.category ?? cat, state.mode);
   const filterCat = fix?.category ?? activeCat;
+  const nature = filterCat === "nature_terrain" && !searching && !fix;
 
   const aqueductStage = toolStageAccess(state, worksToolFor("aqueduct"));
   const aqueductCost = charges ? AQUEDUCT_TILE_COST : 0;
@@ -178,8 +183,9 @@ export function BuildSheet({
       const top = SUGGESTED_IDS.map((id) => byId.get(id)).filter((d): d is CivElementDef => !!d);
       return top.length ? top : list.slice(0, 12);
     }
-    return list.filter(d => inBuildCategory(d, filterCat));
-  }, [state, god, wealth, query, filterCat, fix, era, aqueductStage]);
+    return list.filter(d => inBuildCategory(d, filterCat) && (!nature || natureShelf === "All" ||
+      (natureShelf === "Plants" ? plantSpacing(d.id) !== undefined : CAMPING_IDS.has(d.id))));
+  }, [state, god, wealth, query, filterCat, fix, era, aqueductStage, nature, natureShelf]);
 
   const lockedCount = useMemo(() => {
     if (god || filterCat === "suggested" || filterCat === "custom" || searching) return 0;
@@ -260,7 +266,7 @@ export function BuildSheet({
         </div>
       }
       onBack={searchOpen ? closeSearch : undefined}
-      scrollKey={searching ? "search:" + query : activeCat}
+      scrollKey={searching ? "search:" + query : nature ? activeCat + ":" + natureShelf : activeCat}
       height={god ? "content" : "viewport"}
       onClose={onClose}
       closeLabel="Close Build"
@@ -333,6 +339,11 @@ export function BuildSheet({
               );
             })}
           </div>
+          {nature && <div className="ui-nature-filters" role="group" aria-label="Nature items">
+            {(["All","Plants","Camping"] as const).map(shelf=><Button key={shelf} small label={shelf}
+              variant={natureShelf===shelf?"primary":undefined} aria-pressed={natureShelf===shelf} onClick={()=>setNatureShelf(shelf)}/>)}
+            {onBrush && <Button small label="Brush" aria-label="Paths and planting brush" icon={<Paintbrush size={16}/>} onClick={onBrush}/>}
+          </div>}
         </div>
       }
     >

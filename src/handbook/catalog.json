@@ -33113,5 +33113,4581 @@
     },
     "image": "/handbook/catalog/junkyard_crusher.webp",
     "thumbnail": "/handbook/catalog/thumbs/junkyard_crusher.webp"
+  },
+  {
+    "id": "weeping_willow",
+    "name": "Weeping Willow",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 36,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Drooping green curtains on a leaning waterside tree.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/weeping_willow.webp",
+    "thumbnail": "/handbook/catalog/thumbs/weeping_willow.webp"
+  },
+  {
+    "id": "silver_birch",
+    "name": "Silver Birch",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 15,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "White bark and a light crown of small leaves.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/silver_birch.webp",
+    "thumbnail": "/handbook/catalog/thumbs/silver_birch.webp"
+  },
+  {
+    "id": "sugar_maple",
+    "name": "Sugar Maple",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 24,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Broad, lobed canopy with spring and autumn colors.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/sugar_maple.webp",
+    "thumbnail": "/handbook/catalog/thumbs/sugar_maple.webp"
+  },
+  {
+    "id": "japanese_maple",
+    "name": "Japanese Maple",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 29,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "A low, spreading maple with finely cut foliage.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/japanese_maple.webp",
+    "thumbnail": "/handbook/catalog/thumbs/japanese_maple.webp"
+  },
+  {
+    "id": "coastal_palm",
+    "name": "Coastal Palm",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 37,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "A bent trunk topped with long, segmented fronds.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/coastal_palm.webp",
+    "thumbnail": "/handbook/catalog/thumbs/coastal_palm.webp"
+  },
+  {
+    "id": "cherry_blossom",
+    "name": "Cherry Blossom",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 30,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Pink and white blossoms on a forked trunk.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/cherry_blossom.webp",
+    "thumbnail": "/handbook/catalog/thumbs/cherry_blossom.webp"
+  },
+  {
+    "id": "blue_spruce",
+    "name": "Blue Spruce",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 33,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "A compact conifer with cool blue-green needles.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/blue_spruce.webp",
+    "thumbnail": "/handbook/catalog/thumbs/blue_spruce.webp"
+  },
+  {
+    "id": "golden_aspen",
+    "name": "Golden Aspen",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 34,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Slender white stems with upright gold crowns.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/golden_aspen.webp",
+    "thumbnail": "/handbook/catalog/thumbs/golden_aspen.webp"
+  },
+  {
+    "id": "joshua_tree",
+    "name": "Joshua Tree",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 39,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Forked desert branches tipped with spiky rosettes.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/joshua_tree.webp",
+    "thumbnail": "/handbook/catalog/thumbs/joshua_tree.webp"
+  },
+  {
+    "id": "bamboo_grove",
+    "name": "Bamboo",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 24,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Jointed green canes with sprays of narrow leaves.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/bamboo_grove.webp",
+    "thumbnail": "/handbook/catalog/thumbs/bamboo_grove.webp"
+  },
+  {
+    "id": "saguaro_cactus",
+    "name": "Saguaro",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 38,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Upright desert cactus with rounded side arms.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/saguaro_cactus.webp",
+    "thumbnail": "/handbook/catalog/thumbs/saguaro_cactus.webp"
+  },
+  {
+    "id": "prickly_pear",
+    "name": "Prickly Pear",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 34,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Overlapping cactus pads edged with bright fruit.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/prickly_pear.webp",
+    "thumbnail": "/handbook/catalog/thumbs/prickly_pear.webp"
+  },
+  {
+    "id": "agave_rosette",
+    "name": "Agave",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 30,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "A low, blue-green rosette of tapered leaves.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/agave_rosette.webp",
+    "thumbnail": "/handbook/catalog/thumbs/agave_rosette.webp"
+  },
+  {
+    "id": "sword_fern",
+    "name": "Sword Fern",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 16,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "An arching fan of six pointed green fronds.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/sword_fern.webp",
+    "thumbnail": "/handbook/catalog/thumbs/sword_fern.webp"
+  },
+  {
+    "id": "cattail_reeds",
+    "name": "Cattails",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 25,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Tall reeds with dark seed heads for the shallows.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/cattail_reeds.webp",
+    "thumbnail": "/handbook/catalog/thumbs/cattail_reeds.webp"
+  },
+  {
+    "id": "lavender",
+    "name": "Lavender",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 8,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Silvery bushes topped by lavender flower spikes.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/lavender.webp",
+    "thumbnail": "/handbook/catalog/thumbs/lavender.webp"
+  },
+  {
+    "id": "sunflowers",
+    "name": "Sunflowers",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 9,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Tall golden flowers on sturdy, leafy stems.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/sunflowers.webp",
+    "thumbnail": "/handbook/catalog/thumbs/sunflowers.webp"
+  },
+  {
+    "id": "lupines",
+    "name": "Lupines",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 16,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Tall purple and pink flower spires above palmate leaves.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/lupines.webp",
+    "thumbnail": "/handbook/catalog/thumbs/lupines.webp"
+  },
+  {
+    "id": "alpine_wildflowers",
+    "name": "Alpine Wildflowers",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 17,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Low blue, white, and gold blooms for mountain slopes.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/alpine_wildflowers.webp",
+    "thumbnail": "/handbook/catalog/thumbs/alpine_wildflowers.webp"
+  },
+  {
+    "id": "water_lilies",
+    "name": "Water Lilies",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 6,
+    "stage": 18,
+    "domain": "water",
+    "isStarter": false,
+    "stats": {
+      "recreation": 3
+    },
+    "description": "Floating green pads with open pink and white flowers.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Grows into a fuller specimen with more shoots, foliage, or blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "First Growth",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Mature",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Flourishing",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Specimen",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Garden"
+      },
+      {
+        "index": 1,
+        "name": "Sunny"
+      },
+      {
+        "index": 2,
+        "name": "Wild"
+      },
+      {
+        "index": 3,
+        "name": "Seasonal"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/water_lilies.webp",
+    "thumbnail": "/handbook/catalog/thumbs/water_lilies.webp"
+  },
+  {
+    "id": "mossy_boulder",
+    "name": "Mossy Boulder",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 14,
+    "stage": 10,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A rounded glacial boulder with a soft moss cap.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A rounded glacial boulder with a soft moss cap.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/mossy_boulder.webp",
+    "thumbnail": "/handbook/catalog/thumbs/mossy_boulder.webp"
+  },
+  {
+    "id": "granite_tor",
+    "name": "Granite Tor",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 26,
+    "stage": 26,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "Flat slabs of weathered granite stacked into a low outcrop.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Flat slabs of weathered granite stacked into a low outcrop.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/granite_tor.webp",
+    "thumbnail": "/handbook/catalog/thumbs/granite_tor.webp"
+  },
+  {
+    "id": "basalt_columns",
+    "name": "Basalt Columns",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 35,
+    "stage": 40,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A stepped cluster of dark, six-sided basalt pillars.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A stepped cluster of dark, six-sided basalt pillars.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/basalt_columns.webp",
+    "thumbnail": "/handbook/catalog/thumbs/basalt_columns.webp"
+  },
+  {
+    "id": "sea_stack",
+    "name": "Sea Stack",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 35,
+    "stage": 40,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A weathered rock spire for shoals and the open coast.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A weathered rock spire for shoals and the open coast.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/sea_stack.webp",
+    "thumbnail": "/handbook/catalog/thumbs/sea_stack.webp"
+  },
+  {
+    "id": "alpine_scree",
+    "name": "Alpine Scree",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 35,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A loose fan of angular stones and little alpine plants.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A loose fan of angular stones and little alpine plants.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/alpine_scree.webp",
+    "thumbnail": "/handbook/catalog/thumbs/alpine_scree.webp"
+  },
+  {
+    "id": "fallen_log",
+    "name": "Fallen Log",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 12,
+    "stage": 10,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A split woodland log with exposed rings and fungi.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A split woodland log with exposed rings and fungi.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/fallen_log.webp",
+    "thumbnail": "/handbook/catalog/thumbs/fallen_log.webp"
+  },
+  {
+    "id": "driftwood",
+    "name": "Driftwood",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 12,
+    "stage": 18,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "Bleached branching wood for a beach or river bank.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Bleached branching wood for a beach or river bank.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/driftwood.webp",
+    "thumbnail": "/handbook/catalog/thumbs/driftwood.webp"
+  },
+  {
+    "id": "mushroom_ring",
+    "name": "Mushroom Ring",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 16,
+    "stage": 19,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "Toadstools of several sizes in an open woodland ring.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Toadstools of several sizes in an open woodland ring.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/mushroom_ring.webp",
+    "thumbnail": "/handbook/catalog/thumbs/mushroom_ring.webp"
+  },
+  {
+    "id": "butterfly_meadow",
+    "name": "Butterfly Meadow",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 22,
+    "stage": 26,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A flowering patch with small butterflies over the blooms.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A flowering patch with small butterflies over the blooms.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/butterfly_meadow.webp",
+    "thumbnail": "/handbook/catalog/thumbs/butterfly_meadow.webp"
+  },
+  {
+    "id": "rock_cairn",
+    "name": "Rock Cairn",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 9,
+    "stage": 11,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A stack of hand-sized stones to mark a trail junction.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A stack of hand-sized stones to mark a trail junction.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/rock_cairn.webp",
+    "thumbnail": "/handbook/catalog/thumbs/rock_cairn.webp"
+  },
+  {
+    "id": "log_footbridge",
+    "name": "Log Footbridge",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 36,
+    "stage": 20,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "Two peeled logs with a rough timber tread.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Two peeled logs with a rough timber tread.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Weathered"
+      },
+      {
+        "index": 1,
+        "name": "Riverbank"
+      },
+      {
+        "index": 2,
+        "name": "Hill Country"
+      },
+      {
+        "index": 3,
+        "name": "Forest"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/log_footbridge.webp",
+    "thumbnail": "/handbook/catalog/thumbs/log_footbridge.webp"
+  },
+  {
+    "id": "stone_footbridge",
+    "name": "Stone Footbridge",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 65,
+    "stage": 36,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A low, tiled stone span with a rounded arch.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A low, tiled stone span with a rounded arch.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Weathered"
+      },
+      {
+        "index": 1,
+        "name": "Riverbank"
+      },
+      {
+        "index": 2,
+        "name": "Hill Country"
+      },
+      {
+        "index": 3,
+        "name": "Forest"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/stone_footbridge.webp",
+    "thumbnail": "/handbook/catalog/thumbs/stone_footbridge.webp"
+  },
+  {
+    "id": "rope_footbridge",
+    "name": "Rope Footbridge",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 54,
+    "stage": 31,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A suspended slat deck with rope handrails and timber posts.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A suspended slat deck with rope handrails and timber posts.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Weathered"
+      },
+      {
+        "index": 1,
+        "name": "Riverbank"
+      },
+      {
+        "index": 2,
+        "name": "Hill Country"
+      },
+      {
+        "index": 3,
+        "name": "Forest"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/rope_footbridge.webp",
+    "thumbnail": "/handbook/catalog/thumbs/rope_footbridge.webp"
+  },
+  {
+    "id": "plank_footbridge",
+    "name": "Plank Footbridge",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 42,
+    "stage": 20,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A narrow boardwalk crossing on driven timber piles.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A narrow boardwalk crossing on driven timber piles.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Weathered"
+      },
+      {
+        "index": 1,
+        "name": "Riverbank"
+      },
+      {
+        "index": 2,
+        "name": "Hill Country"
+      },
+      {
+        "index": 3,
+        "name": "Forest"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/plank_footbridge.webp",
+    "thumbnail": "/handbook/catalog/thumbs/plank_footbridge.webp"
+  },
+  {
+    "id": "stepping_stone_bridge",
+    "name": "Stepping Stones",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 24,
+    "stage": 12,
+    "domain": "any",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A chain of flat stones with small gaps between them.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A chain of flat stones with small gaps between them.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Weathered"
+      },
+      {
+        "index": 1,
+        "name": "Riverbank"
+      },
+      {
+        "index": 2,
+        "name": "Hill Country"
+      },
+      {
+        "index": 3,
+        "name": "Forest"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/stepping_stone_bridge.webp",
+    "thumbnail": "/handbook/catalog/thumbs/stepping_stone_bridge.webp"
+  },
+  {
+    "id": "log_cabin",
+    "name": "Log Cabin",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 155,
+    "stage": 28,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A notched-log cabin with a deep porch and chimney.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A notched-log cabin with a deep porch and chimney.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/log_cabin.webp",
+    "thumbnail": "/handbook/catalog/thumbs/log_cabin.webp"
+  },
+  {
+    "id": "a_frame_cabin",
+    "name": "A-Frame Cabin",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 175,
+    "stage": 32,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A steep timber A-frame with a tall glazed front.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A steep timber A-frame with a tall glazed front.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/a_frame_cabin.webp",
+    "thumbnail": "/handbook/catalog/thumbs/a_frame_cabin.webp"
+  },
+  {
+    "id": "stone_bothy",
+    "name": "Stone Bothy",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 165,
+    "stage": 32,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A low mountain refuge with dry stone walls and a slate roof.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A low mountain refuge with dry stone walls and a slate roof.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/stone_bothy.webp",
+    "thumbnail": "/handbook/catalog/thumbs/stone_bothy.webp"
+  },
+  {
+    "id": "garden_gazebo",
+    "name": "Gazebo",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 72,
+    "stage": 21,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "An open-sided pavilion with a shaded seat and a tiered roof.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "An open-sided pavilion with a shaded seat and a tiered roof.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/garden_gazebo.webp",
+    "thumbnail": "/handbook/catalog/thumbs/garden_gazebo.webp"
+  },
+  {
+    "id": "stargazing_deck",
+    "name": "Stargazing Deck",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 92,
+    "stage": 38,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A timber viewing platform with a telescope and bench.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A timber viewing platform with a telescope and bench.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/stargazing_deck.webp",
+    "thumbnail": "/handbook/catalog/thumbs/stargazing_deck.webp"
+  },
+  {
+    "id": "camp_tent",
+    "name": "Camping Tent",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 28,
+    "stage": 6,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A pitched tent with guy lines and a rolled-open entrance.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A pitched tent with guy lines and a rolled-open entrance.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/camp_tent.webp",
+    "thumbnail": "/handbook/catalog/thumbs/camp_tent.webp"
+  },
+  {
+    "id": "woodland_campsite",
+    "name": "Woodland Campsite",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 120,
+    "stage": 28,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "Tents, a picnic table, and a central fire ring beneath the trees.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Tents, a picnic table, and a central fire ring beneath the trees.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          2,
+          2
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/woodland_campsite.webp",
+    "thumbnail": "/handbook/catalog/thumbs/woodland_campsite.webp"
+  },
+  {
+    "id": "campfire",
+    "name": "Campfire",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 18,
+    "stage": 6,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A glowing hearth of split logs inside a stone ring.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A glowing hearth of split logs inside a stone ring.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/campfire.webp",
+    "thumbnail": "/handbook/catalog/thumbs/campfire.webp"
+  },
+  {
+    "id": "picnic_table",
+    "name": "Picnic Table",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 22,
+    "stage": 7,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A slatted timber table with two built-in benches.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A slatted timber table with two built-in benches.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/picnic_table.webp",
+    "thumbnail": "/handbook/catalog/thumbs/picnic_table.webp"
+  },
+  {
+    "id": "lean_to_shelter",
+    "name": "Lean-To Shelter",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 39,
+    "stage": 12,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "An open trail shelter with a single sloping roof.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "An open trail shelter with a single sloping roof.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/lean_to_shelter.webp",
+    "thumbnail": "/handbook/catalog/thumbs/lean_to_shelter.webp"
+  },
+  {
+    "id": "hammock",
+    "name": "Hammock",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 25,
+    "stage": 13,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A low fabric sling between a pair of timber posts.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A low fabric sling between a pair of timber posts.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/hammock.webp",
+    "thumbnail": "/handbook/catalog/thumbs/hammock.webp"
+  },
+  {
+    "id": "trailhead_kiosk",
+    "name": "Trailhead Kiosk",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 31,
+    "stage": 14,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A shingled noticeboard with a route map and waymarkers.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A shingled noticeboard with a route map and waymarkers.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/trailhead_kiosk.webp",
+    "thumbnail": "/handbook/catalog/thumbs/trailhead_kiosk.webp"
+  },
+  {
+    "id": "camp_cookstation",
+    "name": "Camp Cook Station",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 42,
+    "stage": 22,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A cast-iron grill and timber food preparation counter.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A cast-iron grill and timber food preparation counter.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/camp_cookstation.webp",
+    "thumbnail": "/handbook/catalog/thumbs/camp_cookstation.webp"
+  },
+  {
+    "id": "camp_water_pump",
+    "name": "Camp Water Pump",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 38,
+    "stage": 22,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A hand-operated pump on a small stone apron.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A hand-operated pump on a small stone apron.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/camp_water_pump.webp",
+    "thumbnail": "/handbook/catalog/thumbs/camp_water_pump.webp"
+  },
+  {
+    "id": "camp_outhouse",
+    "name": "Camp Outhouse",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 38,
+    "stage": 14,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A compact cedar washroom with a vent and ridge roof.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A compact cedar washroom with a vent and ridge roof.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/camp_outhouse.webp",
+    "thumbnail": "/handbook/catalog/thumbs/camp_outhouse.webp"
+  },
+  {
+    "id": "bear_box",
+    "name": "Bear Box",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 25,
+    "stage": 23,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "A steel food locker with latches, feet, and a timber shelf.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "A steel food locker with latches, feet, and a timber shelf.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/bear_box.webp",
+    "thumbnail": "/handbook/catalog/thumbs/bear_box.webp"
+  },
+  {
+    "id": "firewood_rack",
+    "name": "Firewood Rack",
+    "category": "nature_terrain",
+    "categoryName": "Nature & Land",
+    "cost": 21,
+    "stage": 8,
+    "domain": "land",
+    "isStarter": false,
+    "stats": {
+      "recreation": 6
+    },
+    "description": "Stacked split logs beneath a small weather roof.",
+    "usage": "Place a walking route or a public garden against an accessible edge to continue the pedestrian path.",
+    "growth": "Stacked split logs beneath a small weather roof.",
+    "maxLevel": 5,
+    "levels": [
+      {
+        "level": 1,
+        "name": "Small",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 2,
+        "name": "Established",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 3,
+        "name": "Detailed",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 4,
+        "name": "Expanded",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      },
+      {
+        "level": 5,
+        "name": "Landmark",
+        "dimensions": [
+          1,
+          1
+        ],
+        "legacy": false
+      }
+    ],
+    "styles": [
+      {
+        "index": 0,
+        "name": "Classic"
+      },
+      {
+        "index": 1,
+        "name": "Woodland"
+      },
+      {
+        "index": 2,
+        "name": "Coastal"
+      },
+      {
+        "index": 3,
+        "name": "Highland"
+      }
+    ],
+    "partner": {
+      "id": "paths",
+      "name": "Path"
+    },
+    "image": "/handbook/catalog/firewood_rack.webp",
+    "thumbnail": "/handbook/catalog/thumbs/firewood_rack.webp"
   }
 ]

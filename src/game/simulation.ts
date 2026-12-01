@@ -46,6 +46,8 @@ import { TILE_SIZE, VOXELS_PER_TILE } from "./voxelCore";
 import { refreshBeachTides, sampleVoxelColumn, voxelArchClearance } from "./voxelTerrain";
 import type { roadBounds } from "./roadCorridors";
 import { payEarnedGrants } from "./cityGrants";
+import { FOOTBRIDGE_IDS } from "./outdoorCatalog";
+import { chooseFootbridgeRotation } from "./footbridges";
 import {
   ACHIEVEMENTS,
   analyzeLayout,
@@ -941,7 +943,8 @@ export function planConstruction(state: GameState, selected: CivElementDef, gx: 
   const def = ELEMENT_BY_ID[network?.defId ?? selected.id];
   const level = Math.min(getMaxPlacementLevel(def, state.mode), Math.max(1, Math.trunc(brushLevel) || 1));
   const [sx, sz] = getStandardFootprintForLevel(def, level);
-  const rotation = faceManually && !def.isNetwork ? preferred : def.domain === "coast_or_water" && !def.isNetwork
+  const rotation = faceManually && !def.isNetwork ? preferred : FOOTBRIDGE_IDS.has(def.id) ?
+    chooseFootbridgeRotation(state,gx,gz,preferred) : def.domain === "coast_or_water" && !def.isNetwork
     ? shoreRotation(state, def, gx, gz, sx, sz, preferred, occupancy)
     : autoFrontageRotation(def, gx, gz, sx, sz, preferred, occupancy,
       (width,height)=>checkPlacementValid(state,def,gx,gz,width,height,undefined,occupancy).valid, state);

@@ -2175,5 +2175,317 @@
     "Tow Truck Yellow",
     "Faded Teal",
     "Chrome Junk"
+  ],
+  "weeping_willow": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "silver_birch": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "sugar_maple": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "japanese_maple": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "coastal_palm": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "cherry_blossom": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "blue_spruce": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "golden_aspen": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "joshua_tree": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "bamboo_grove": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "saguaro_cactus": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "prickly_pear": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "agave_rosette": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "sword_fern": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "cattail_reeds": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "lavender": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "sunflowers": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "lupines": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "alpine_wildflowers": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "water_lilies": [
+    "Garden",
+    "Sunny",
+    "Wild",
+    "Seasonal"
+  ],
+  "mossy_boulder": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "granite_tor": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "basalt_columns": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "sea_stack": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "alpine_scree": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "fallen_log": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "driftwood": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "mushroom_ring": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "butterfly_meadow": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "rock_cairn": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "log_footbridge": [
+    "Weathered",
+    "Riverbank",
+    "Hill Country",
+    "Forest"
+  ],
+  "stone_footbridge": [
+    "Weathered",
+    "Riverbank",
+    "Hill Country",
+    "Forest"
+  ],
+  "rope_footbridge": [
+    "Weathered",
+    "Riverbank",
+    "Hill Country",
+    "Forest"
+  ],
+  "plank_footbridge": [
+    "Weathered",
+    "Riverbank",
+    "Hill Country",
+    "Forest"
+  ],
+  "stepping_stone_bridge": [
+    "Weathered",
+    "Riverbank",
+    "Hill Country",
+    "Forest"
+  ],
+  "log_cabin": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "a_frame_cabin": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "stone_bothy": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "garden_gazebo": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "stargazing_deck": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "camp_tent": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "woodland_campsite": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "campfire": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "picnic_table": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "lean_to_shelter": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "hammock": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "trailhead_kiosk": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "camp_cookstation": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "camp_water_pump": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "camp_outhouse": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "bear_box": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
+  ],
+  "firewood_rack": [
+    "Classic",
+    "Woodland",
+    "Coastal",
+    "Highland"
   ]
 }

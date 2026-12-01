@@ -11,6 +11,7 @@ export function stem(v: PixelVox, from: number[], to: number[], col: string, rad
 }
 
 export function ground(c: Ctx, base: string, patch: string, naturalEdge = false): void {
+  if (c.worldSculpted) return;
   lot(c, base);
   for (let z = -c.hz + 1; z < c.hz; z += 2)
     for (let x = -c.hx + 1; x < c.hx; x += 3) {
