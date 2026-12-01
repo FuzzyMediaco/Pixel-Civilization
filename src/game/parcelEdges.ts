@@ -1,4 +1,4 @@
-import { newCropSites, newFaithSites, newHarborSites, newVessels } from "./islandExpansionCatalog";
+import { newCropSites, newFaithSites, newHarborLights, newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { estateTileClaimed } from "./villaEstate";
 import { SKYLINE_GOVERNMENT_IDS } from "./skylineCatalog";
@@ -46,7 +46,7 @@ export interface ParcelEdge {
   stairRise?: number;
 }
 const ids = (members: string) => new Set(members.split(" "));
-const farms = new Set([...FARM_ANCHOR_IDS,...FARM_MODULE_IDS,...ids("farm_houses farms fields orchards groves_of_olives plantations solar_canopy_orchard terraced_glasshouses")]);
+const farms = new Set([...FARM_ANCHOR_IDS,...FARM_MODULE_IDS,...newCropSites,...ids("farm_houses farms fields orchards groves_of_olives plantations solar_canopy_orchard terraced_glasshouses")]);
 const rows = new Set([...FARM_ANCHOR_IDS,...FARM_MODULE_IDS, ...newCropSites]);
 const greens = ids("supertree_grove park little_parks large_parks gardens italian_gardens floodplain_park shoreline_overlook");
 const foodOutlets = ids("grocery_store restaurants cheesesteak_restaurants growers_exchange bakery_coop");
@@ -126,6 +126,8 @@ function joint(a: CivElementDef, b: CivElementDef, sa: LocalSide, sb: LocalSide,
   if ((wetUtil.has(x) && fresh.has(y)) || (wetUtil.has(y) && fresh.has(x))) return "intake";
   if (supply.has(x) && supply.has(y)) return "service";
   if ((x === "water_places" && supply.has(y)) || (y === "water_places" && supply.has(x))) return "service";
+  if ((newHarborLights.has(x) && ports.has(y)) || (newHarborLights.has(y) && ports.has(x))) return "quay";
+  if ((newHarborSites.has(x) && vesselIds.has(y)) || (newHarborSites.has(y) && vesselIds.has(x))) return "dock";
   if ((ports.has(x) && vesselIds.has(y)) || (ports.has(y) && vesselIds.has(x))) return "dock";
   if ((ports.has(x) && (basins.has(y) || ports.has(y))) || (ports.has(y) && basins.has(x))) return "quay";
   if ((flora.has(x) && flora.has(y)) || ((x === "alligators" || y === "alligators") && (basins.has(x) || basins.has(y)))) return "habitat";

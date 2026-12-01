@@ -490,14 +490,14 @@ test("the canal district opens supplied and remains solvent through two live isl
     treasury = s.money;
   assert.equal(economyOf(s).holds.length, 0);
   assert.ok(s.elements.every((e) => e.connected));
-  assert.deepEqual(s.mobility!.lines.map((l) => l.mode).sort(), ["bus", "ferry", "gondola"]);
+  assert.deepEqual(s.mobility!.lines.filter(l => !l.automatic).map(l=>l.mode).sort(), ["bus", "ferry", "gondola"]);
   for (let i = 0; i < 240; i++) stepSimulation(s, 1, true);
   const report = economyOf(s).report;
   assert.ok(s.happiness >= 80 && s.population >= 1800);
   assert.ok(s.money >= treasury && cityWealth(s) > opening);
   assert.ok(report.consumed >= report.required * 0.95);
   assert.ok(s.metrics.waterSupply >= s.metrics.waterDemand && s.metrics.powerSupply >= s.metrics.powerDemand);
-  assert.ok(s.mobility!.lines.every((l) => l.delivered > 0));
+  assert.ok(s.mobility!.lines.filter(l=>!l.automatic).every(l=>l.delivered>0));
   assert.equal(economyOf(s).holds.length, 0);
 });
 

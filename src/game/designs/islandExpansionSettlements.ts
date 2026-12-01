@@ -218,12 +218,17 @@ export function namedTemple(c: Ctx) {
     position==="sides"?[[-off,-1],[off,-1]]:position==="corners"?[[-off,-d+4],[off,-d+4],[-off,d-4],[off,d-4],[0,-2],[0,-d+3]]:[];
   for(let i=0;i<count;i++){
     const [x,z]=anchors[i], r = id==="kirtland_temple"?1:Math.min(3,2+Number(lv>=4));
-    const top=H+5+lv*2+(i%3===2?2:0);
+    const top=H+5+lv*2+(i%3===2?2:0)+(silhouette==="split"?4:0);
     windowBlock(c,x-r,2,z-r,r*2+1,top-2,2*r+1,wall,light,3);
     if(tower==="drum")columnRing(c,x,z,top,top+3,r,wall,true);
     if(tower==="square")v.box(x-r-1,top,z-r-1,x+r+2,top+2,z+r+2,wall);
     if(tower==="point")for(let t=0;t<=r;t++)v.box(x-r+t,top+t*2,z-r+t,x+r+1-t,top+t*2+2,z+r+1-t,wall);
-    v.put(x,top+(tower==="point"?r*2+2:3),z,"gold");
+    if(silhouette==="split"){
+      const spire=top+r*2+1;
+      v.box(x,spire,z,x+1,spire+4+Math.floor(lv/2),z+1,wall);
+      for(const m of [-1,1])for(let h=0;h<5+lv;h++)v.put(x+m*(2+Math.floor((5+lv-h)/3)),top-5+h,z+2,wall);
+    }
+    v.put(x,top+(tower==="point"?r*2+2+Number(silhouette==="split")*4:3),z,"gold");
   }
   for(let k=1;k<=Math.min(lv,d-2);k++) {
     v.box(-2,0,d-k,3,1,d-k+1,"path");

@@ -1,8 +1,10 @@
+import { passengerPorts } from "./game/ferryFleet";
+import type { FerryDraft } from "./components/MobilityPanel";
 import { isLandformElement } from "./game/terrainInteraction";
 import { linearBuild } from "./game/greatWall";
 import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
-import { applyRoadRegrade, placeNetworkStroke, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
+import { applyRoadRegrade, convertLegacyWall, previewWallConversion, placeNetworkStroke, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
 import { isGradeRoad } from "./game/roadGrades";
 import { downloadWorld, importWorldIntoSlot, readLinkedWorld, type TransferWorld } from "./game/worldTransfer";
 import { creditIslandGift, giftIslandId, newIslandId } from "./game/islandGifts.mjs";
@@ -500,6 +502,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [followedService, setFollowedService] = useState<string>();
   const [returnLine,setReturnLine]=useState<string>();
   const [dispatchTarget,setDispatchTarget]=useState<string>();
+  const [ferryDraft,setFerryDraft]=useState<FerryDraft>();
+  const [pickLanding,setPickLanding]=useState<"departure"|"stop">();
+  const ferryPickRef=useRef({draft:ferryDraft,role:pickLanding});
+  ferryPickRef.current={draft:ferryDraft,role:pickLanding};
   const targetRef=useRef<string|undefined>(undefined);targetRef.current=dispatchTarget;
   const [inspectPoint,setInspectPoint]=useState<GridPoint>();
   const [aqueductReviewError, setAqueductReviewError] = useState<string>();
@@ -1495,6 +1501,20 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         },
         onInspectTile: (gx,gz)=>{
           setInspectPoint({gx,gz});
+          const {draft,role}=ferryPickRef.current;
+          if(draft&&role){
+            const harbor=stateRef.current.elements.find(e=>passengerPorts.has(e.defId)&&gx>=e.gx&&gx<e.gx+e.spanX&&gz>=e.gz&&gz<e.gz+e.spanZ);
+            if(!harbor){
+              showToast({id:"pick-ferry",title:"Tap a passenger landing"});
+              return true;
+            }
+            setFerryDraft(role==="departure"?{...draft,depot:harbor.id,stops:draft.stops.filter(id=>id!==harbor.id)}:
+              harbor.id===draft.depot?draft:{...draft,stops:[...new Set([...draft.stops,harbor.id])]});
+            setPickLanding(undefined);
+            rendererRef.current?.setHighlightTiles([]);
+            openTransit("harbor");
+            return true;
+          }
           const target=targetRef.current;
           if (target) {
             if (!submitShared({ kind: "vessel", id: target, action: "sail", destination: [gx, gz] })) commitState(s => dispatchVessel(s, target, "sail", [gx, gz]), "Dispatch vessel");
@@ -2396,6 +2416,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setSelectionUndo(prev => ({targetId:selected.id, steps:(prev?.targetId === selected.id ? prev.steps : 0) + 1}));
   } : undefined;
   const selectedDef=selected?ELEMENT_BY_ID[selected.defId]:undefined;
+  const [wallReview, setWallReview] = useState<NonNullable<ReturnType<typeof previewWallConversion>>>();
+  useEffect(() => {
+    if(!wallReview)return;
+    rendererRef.current?.setHighlightTiles(wallReview.plan.points.map(p=>p.gx+","+p.gz));
+    return ()=>rendererRef.current?.setHighlightTiles([]);
+  },[wallReview,graphicsAttempt]);
   const [landformReview, setLandformReview] = useState<{ id: string; fit: NonNullable<ReturnType<typeof previewLandformFit>> }>();
   useEffect(() => {
     const world = rendererRef.current;
@@ -3078,7 +3104,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         }
       : null;
 
-  const placing=!!(brushDef||movingEl||brush.movingGroupIds||worksTool||pendingWorks||dispatchTarget);
+  const placing=!!(brushDef||movingEl||brush.movingGroupIds||worksTool||pendingWorks||dispatchTarget||pickLanding);
   const showAqueductContext = Boolean(aqueductSelection && aqueductInfo && !sheet && !placing && !bulkSelectMode &&
     !aqueductPicker && !guideModal && !pixModal.open && !savesModalOpen && !examplesOpen && !railSite && !confirmResetOpen && !gameState.gameOver);
   const showAqueductRing = showAqueductContext && aqueductSelection?.view !== "details";
@@ -3762,6 +3788,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         <Button variant="primary" small label="Apply" disabled={!worksPreview.valid} onClick={()=>{const edit=pendingWorks;if(!submitShared({kind:"works",tool:edit.tool,points:edit.points}))editCity(st=>{const p=applyInfrastructureStroke(st,edit.tool,edit.points);if(!p.valid)pushToast(st,"alert","Public works",p.reason);});setPendingWorks(null);}}/>
         {worksPreview.valid&&passagePreview.length>0&&<small>{passagePreview.join(" ")}</small>}
       </div>}
+      {pickLanding && <PlacementBar label="Ferry plan" title={pickLanding==="departure"?"Choose a departure":"Choose a stop"}
+        subtitle="Tap a highlighted passenger landing.">
+        <Button label="Cancel" onClick={()=>{setPickLanding(undefined);rendererRef.current?.setHighlightTiles([]);openTransit("harbor");}} />
+      </PlacementBar>}
       {dispatchTarget&&<PlacementBar label="Send vessel" title="Choose a destination" subtitle="Tap the water where this vessel should sail">
         <Button label="Cancel" onClick={()=>{setDispatchTarget(undefined);openTransit("harbor");}}/>
       </PlacementBar>}
@@ -3987,6 +4017,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
             onMaintain={()=>handleMaintainSelected(selected.id)} onDemolish={()=>demolish([selected.id])}
             onRailOps={()=>setRailSite(selected.id)}
             onRegradeRoad={canManualEdit && !selected.roadGrade && isGradeRoad(gameState, selected) ? () => regradeRoad(selected.id) : undefined}
+            onConvertWall={canManualEdit && selected.defId==="great_wall"&&!selected.wallSegment ? ()=>{
+              const preview=previewWallConversion(stateRef.current,selected.id);
+              if(preview){
+                rendererRef.current?.focusGrid(selected.gx+(selected.spanX-1)/2,selected.gz+(selected.spanZ-1)/2,33);
+                setWallReview(preview);
+              }else showToast({id:"wall-fit",title:"A wall route cannot fit here",subtitle:"Leave room on the ridge for the wall sections."});
+            } : undefined}
             onFitTerrain={canManualEdit && !selected.landformGround && isLandformElement(selected.defId)
               ? () => reviewLandform(selected) : undefined}
             onFieldGuide={()=>setGuideModal({kind:"field_guide",elementId:selectedDef.id,level:selected.level,variant:catalogBridgeStyle(gameState, selected)+1})}
@@ -4014,6 +4051,15 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               sharedEdit={sharedMode ? submitShared : undefined} onBuild={canManualEdit ? handleSelectBrushDef : undefined}
               onFocus={id=>{openSheet(null);focusSite(id);}}
               onPickDestination={id=>{setDispatchTarget(id);setSheetState(null);}}
+              ferryDraft={transitTab==="harbor"?ferryDraft:undefined}
+              onCloseFerryPlan={()=>setFerryDraft(undefined)}
+              onPickLanding={(draft,role)=>{
+                setFerryDraft(draft);setPickLanding(role);setSheetState(null);
+                const sites=stateRef.current.elements.filter(e=>passengerPorts.has(e.defId));
+                requestAnimationFrame(()=>rendererRef.current?.setHighlightTiles(sites.flatMap(e=>
+                  Array.from({length:e.spanX*e.spanZ},(_,n)=>(e.gx+n%e.spanX)+","+(e.gz+Math.floor(n/e.spanX))))));
+              }}
+              onShowFerryRoute={(route,blocked)=>rendererRef.current?.setWaterRoutePreview(route,blocked)}
               onFollow={id=>{
                 if (rendererRef.current) rendererRef.current.followService(id);
                 else {
@@ -4162,6 +4208,25 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onFocusGrid={(gx, gz) => rendererRef.current?.focusGrid(gx, gz, 46)}
         />
       )}
+      {wallReview && <GameDialog label="Fit wall to ridge" onDismiss={()=>setWallReview(undefined)}
+        className="island-modal terrain-fit fixed inset-0 z-50 flex items-end justify-center">
+        <div className="ui-confirm">
+          <h3>Fit wall to ridge</h3>
+          <p>{wallReview.plan.points.length} linked sections follow the highlighted ground. The wall keeps its level and style.</p>
+          <div className="ui-actions">
+            <Button label="Cancel" onClick={()=>setWallReview(undefined)} data-dialog-focus />
+            <Button label="Fit wall" variant="primary" onClick={()=>{
+              const {site,expected}=wallReview;
+              setWallReview(undefined);
+              if (!submitShared({kind:"convert-wall",id:site.id,expected})) {
+                commitBuildingEdit("Fit wall to ridge",draft=>{
+                  if(!convertLegacyWall(draft,site.id,expected))showToast({id:"wall-fit",title:"The wall has changed",tone:"alert"});
+                });
+              }
+            }} />
+          </div>
+        </div>
+      </GameDialog>}
       {landformReview && <GameDialog label="Fit terrain to level" onDismiss={() => setLandformReview(undefined)}
         className="island-modal terrain-fit fixed inset-0 z-50 flex items-end justify-center">
         <div className="ui-confirm">

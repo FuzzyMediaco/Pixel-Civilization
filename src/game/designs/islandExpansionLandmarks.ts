@@ -329,9 +329,11 @@ export function ancientWonder(c: Ctx, form: string) {
     case "throne":
       v.box(-W,0,-D,W+1,2,D+1,shade);
       hall(2,W-1,D-1,7+lv);
+      if(variant!==1)v.clear(-W+2,9+lv,-2,W-1,11+lv,D+2);
       v.box(-5,2,-5,6,5,1,roof);
       v.box(-4,4,-4,5,9+lv,-2,shade);
       v.box(-3,5,-2,4,8+lv,2,"gold");
+      v.put(0,11+lv,1,"gold");
       v.box(-3,4,0,-1,8,5,wall);v.box(2,4,0,4,8,5,wall);
       columnRing(c,0,-1,8+lv,12+lv,2,wall,true);
       v.box(2,8+lv,3,5,9+lv,5,"gold");

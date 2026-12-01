@@ -13,8 +13,8 @@ export function newBoat(c: Ctx, data: Boat) {
   const z = Math.min(c.hz - 2, 6 + Math.round(c.spanZ * 2.4) + (L - 1));
   const y = L >= 4 && b >= 6 ? 3 : 2;
   const wood = ["#825a39", "#9f6545", "#ded4bd", "#ad805f"][s];
-  const trim = ["#cc6d4d", "#427879", "#e8c366", "#b5c1a7"][s];
-  const body = ["#2f464a", "#67453a", "#e4dbbd", "#325b61"][s];
+  const trim = data.model==="gondola" ? ["#4f585c","#565653","#c7a67e","#8a6956"][s] : ["#cc6d4d","#427879","#e8c366","#b5c1a7"][s];
+  const body = data.model==="gondola" ? ["#2b3436","#333638","#e4dbbd","#754d43"][s] : ["#2f464a","#67453a","#e4dbbd","#325b61"][s];
   const room = ["#eddcba", "#c38d5e", "#b8d4cf", "#d0a682"][s];
   const twin = data.model === "catamaran" || data.model === "pontoon" || data.model === "research" && s === 3;
   const slim = ["gondola", "longship", "outrigger", "narrowboat", "hydrofoil", "waterbus"].includes(data.model);
@@ -105,7 +105,11 @@ export function newBoat(c: Ctx, data: Boat) {
       break;
     }
     case "gondola":
-      for (const end of [-1, 1]) v.box(0, deck, end * (z - 1), 1, deck + (end > 0 ? 3 : 2), end * (z - 1) + 1, trim);
+      for (const end of [-1, 1]) for(let n=0;n<4;n++){
+        const at=end*(z-3+Math.floor(n/2));
+        v.box(0,deck+n-1,at,1,deck+n,at+1,end>0?"steelLight":body);
+      }
+      for(let n=0;n<3+Number(L>3);n++)v.put(0,deck+n,z-1+Number(n%2===0),"steelLight");
       v.box(1, deck, -6, 2, deck + 1, 0, "wood");
       v.box(-1, deck, -z + 2, 2, deck + 2 + Number(L >= 4), -z + 5, body);
       if (s === 1 || s === 2 || L >= 4) canopy(-3, s === 1 ? 6 : 4, s === 1 ? 3 : 2, true);

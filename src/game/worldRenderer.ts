@@ -1049,6 +1049,38 @@ export class PixelWorldRenderer {
     this.outdoors.endPreview();
   }
   /** Outline a set of tiles, such as a selected aqueduct run. */
+  private waterRoutePreview?: THREE.LineSegments<THREE.BufferGeometry,THREE.LineBasicMaterial>;
+  public setWaterRoutePreview(route: readonly [number,number][] | null, blocker?: [number,number]): void {
+    if(this.waterRoutePreview){
+      this.waterRoutePreview.removeFromParent();
+      this.waterRoutePreview.geometry.dispose();
+      this.waterRoutePreview.material.dispose();
+      this.waterRoutePreview=undefined;
+    }
+    if(!route?.length && !blocker)return;
+    const positions:number[]=[];
+    const point=([gx,gz]:readonly [number,number])=>[(gx+.5)*TILE_SIZE,
+      getTerrainCell(this.gameState,gx,gz).waterLevel+.30,(gz+.5)*TILE_SIZE];
+    for(let n=1;n<(route?.length??0);n++){
+      const a=point(route![n-1]),b=point(route![n]);
+      if(Math.hypot(a[0]-b[0],a[2]-b[2])>7)continue;
+      positions.push(...a,...b);
+      if(n%4===0){
+        const dx=(b[0]-a[0])*.22,dz=(b[2]-a[2])*.22;
+        positions.push(b[0]-dx+dz,b[1],b[2]-dz-dx,...b,b[0]-dx-dz,b[1],b[2]-dz+dx,...b);
+      }
+    }
+    if(blocker){
+      const [x,y,z]=point(blocker);
+      positions.push(x-1,y,z-1,x+1,y,z+1,x-1,y,z+1,x+1,y,z-1);
+    }
+    const lines=new THREE.BufferGeometry();
+    lines.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    this.waterRoutePreview=new THREE.LineSegments(lines,new THREE.LineBasicMaterial({color:blocker?0xee7956:0x8bfff0,depthTest:false}));
+    this.waterRoutePreview.renderOrder=25;
+    this.scene.add(this.waterRoutePreview);
+  }
+
   public setHighlightTiles(keys: string[]): void {
     this.highlightKeys = keys;
     this.updateHoverOverlay();

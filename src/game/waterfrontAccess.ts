@@ -9,7 +9,7 @@ import { sampleVoxelColumn } from "./voxelTerrain";
 const publicHull: Hull = { beam: 1.1, draft: .18, height: .72 };
 const dirs = [[0,1],[1,0],[0,-1],[-1,0]] as const;
 const key = (x: number, z: number) => x + "," + z;
-type Bank = { id: string; dry: Point; water: Point; region: string; sites: Set<string>; street: boolean };
+type Bank = { id: string; dry: Point; water: Point; region: string; sites: Set<string>; streets: Set<string> };
 export interface WaterfrontAccess {
   banks: Map<string, Bank>;
   sites: Map<string, string>;
@@ -40,7 +40,24 @@ export function buildWaterfrontAccess(s: GameState, nav: TravelNetwork): Waterfr
       queue.push(next);
     }
   }
-  const onLand = new Map<string, Bank[]>();
+  const mouths=new Map<string,Point>();
+  for(const [where,[x,z]] of channels){
+    const region=regions.get(where)!;
+    if(mouths.has(region))continue;
+    if(dirs.some(([dx,dz])=>{
+      const nx=x+dx,nz=z+dz;
+      return withinMap(nx,nz)&&!channels.has(key(nx,nz))&&nav.water.cell(nx,nz).salt&&nav.water.canStep(x,z,nx,nz,publicHull);
+    }))mouths.set(region,[x,z]);
+  }
+  const oceanLinks=new Map<string,string>();
+  for(const [group,from] of mouths){
+    for(const [other,to] of mouths){
+      if(group===other||!oceanLinks.has(other))continue;
+      if(nav.path([from],[to],"ferry",publicHull)){oceanLinks.set(group,oceanLinks.get(other)!);break;}
+    }
+    if(!oceanLinks.has(group))oceanLinks.set(group,group);
+  }
+  for(const [tile,group] of regions)regions.set(tile,oceanLinks.get(group)??group);
   const allBanks = new Map<string, Bank>();
   for (const [waterKey,[x,z]] of channels) {
     for (const [dx,dz] of dirs) {
@@ -57,11 +74,9 @@ export function buildWaterfrontAccess(s: GameState, nav: TravelNetwork): Waterfr
             !column.overhang) { accessible=true; break; }
       }
       if (!accessible) continue;
-      const id="bank:"+nextKey+">"+waterKey, bank:Bank={id,dry:[gx,gz],water:[x,z],region:regions.get(waterKey)!,sites:new Set(),street:false};
+      const id="bank:"+nextKey+">"+waterKey, bank:Bank={id,dry:[gx,gz],water:[x,z],region:regions.get(waterKey)!,sites:new Set(),streets:new Set()};
       allBanks.set(id,bank);
-      const edges=onLand.get(nextKey)??[];
-      edges.push(bank);
-      onLand.set(nextKey,edges);
+
     }
   }
   const buildingsByBank=new Map<string, Set<string>>();
@@ -77,7 +92,10 @@ export function buildWaterfrontAccess(s: GameState, nav: TravelNetwork): Waterfr
       const visited=new Set<string>([key(...bank.dry)]);
       for (let i=0;i<queue.length;i++) {
         const {point:[gx,gz],steps}=queue[i];
-        if (nav.canUse(gx,gz,"walk")) bank.street=true;
+        if (nav.canUse(gx,gz,"walk")) {
+          const crossing=s.infrastructure?.spans[key(gx,gz)];
+          if(!crossing||crossing.end)bank.streets.add(key(gx,gz));
+        }
         for(const [dx,dz] of dirs){
           const x=gx+dx,z=gz+dz, k=key(x,z);
           if (!withinMap(x,z) || visited.has(k)) continue;
@@ -98,12 +116,12 @@ export function buildWaterfrontAccess(s: GameState, nav: TravelNetwork): Waterfr
       for(const id of bank.sites)group.add(id);
       buildingsByBank.set(bank.region,group);
     }
-    if(bank.street)streetsByBank.add(bank.region);
+    if(bank.streets.size)streetsByBank.add(bank.region);
   }
   const sites = new Map<string, string>();
   const banks=new Map<string,Bank>();
   for (const bank of allBanks.values()) {
-    if (!bank.sites.size || ((buildingsByBank.get(bank.region)?.size??0)<2 && !streetsByBank.has(bank.region))) continue;
+    if ((!bank.sites.size && !bank.streets.size) || ((buildingsByBank.get(bank.region)?.size??0)<2 && !streetsByBank.has(bank.region))) continue;
     for(const id of bank.sites) if(!sites.has(id))sites.set(id,"water:"+bank.region);
     banks.set(bank.id,bank);
   }

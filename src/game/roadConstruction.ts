@@ -340,3 +340,34 @@ export function applyRoadRegrade(state: GameState, id: string, scope: RoadRegrad
   applyRoadEarthworks(state, changed, plan.grades);
   return plan;
 }
+
+/** A saved display parcel converts only when its entire proposed ridge line fits. */
+export function previewWallConversion(state: GameState, id: string) {
+  const site=state.elements.find(e=>e.id===id&&e.defId==="great_wall"&&!e.wallSegment);
+  if(!site) return;
+  const alongX=site.spanX>=site.spanZ;
+  const points=Array.from({length:alongX?site.spanX:site.spanZ},(_,i)=>({
+    gx:site.gx+(alongX?i:Math.floor(site.spanX/2)),
+    gz:site.gz+(alongX?Math.floor(site.spanZ/2):i),
+  }));
+  const draft={...state,mode:"god" as const,elements:state.elements.filter(e=>e.id!==id)};
+  const plan=planNetworkStroke(draft,site.defId,points,site.level,site.rotation);
+  if(!plan.valid || plan.pieces.length!==points.length)return;
+  const expected=JSON.stringify([id,site.level,site.variant,site.gx,site.gz,site.spanX,site.spanZ,site.rotation]);
+  return {plan,expected,draft,site};
+}
+export function convertLegacyWall(state: GameState, id: string, expected: string, makeId:()=>string=()=>crypto.randomUUID()) {
+  const review=previewWallConversion(state,id);
+  if(!review||review.expected!==expected)return false;
+  const {plan,draft,site}=review;
+  let first=true;
+  const built=placeNetworkStroke(draft,{...plan,cost:0},site.variant,()=> {
+    if(!first)return makeId();
+    first=false;
+    return id;
+  });
+  if(!built.length)return false;
+  for(const section of built) section.wallLegacyShare=1/built.length;
+  state.elements=draft.elements;
+  return true;
+}

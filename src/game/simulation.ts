@@ -179,7 +179,9 @@ export interface PlacedElement {
   estate?: import("./villaTerrain").EstateGround;
   /** Saved coastline grade for beach plots and their sandy facilities. */
   beachGrade?: 1 | 2;
+  waterfrontAccess?: "water" | "both";
   wallSegment?: boolean;
+  wallLegacyShare?: number;
   roadAxis?: RoadAxis;
   /** World-space heights of a graded surface road. */
   roadGrade?: RoadGrade;
@@ -953,7 +955,7 @@ export function migrateCenteredHighways(state: GameState): void {
 
 export function planConstruction(state: GameState, selected: CivElementDef, gx: number, gz: number, brushLevel: number, preferred: number, faceManually=false, strokeAxis?: RoadAxis, occupancy = buildOccupancyMap(state.elements), checkBudget = true) {
   const network = selected.isNetwork ? planNetworkPlacement(state, selected, gx, gz, occupancy) : undefined;
-  const def = ELEMENT_BY_ID[network?.defId ?? selected.id];
+  const def = selected.id === "great_wall" ? selected : ELEMENT_BY_ID[network?.defId ?? selected.id];
   const level = Math.min(getMaxPlacementLevel(def, state.mode), Math.max(1, Math.trunc(brushLevel) || 1));
   const [sx, sz] = getStandardFootprintForLevel(def, level);
   const rotation = faceManually && !def.isNetwork ? preferred : FOOTBRIDGE_IDS.has(def.id) ?
@@ -1599,8 +1601,24 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   let unportedVessels = 0;
   const freeAccess=state.mode==="god"&&effective(state,"access",0)>0;
   const service = transitReadout(state);
-  const waterfront = getTravelNetwork(state).waterfront.sites;
+  const shore=state.infrastructure?.cells ? getTravelNetwork(state).waterfront : undefined;
+  const waterfront=shore?.sites??new Map<string,string>();
   const { buildingsInRoadComp, elementRoadComps } = roads;
+  const streetsByWater=new Map<string,Set<number>>();
+  for(const bank of shore?.banks.values()??[]){
+    const group="water:"+bank.region;
+    const components=streetsByWater.get(group)??new Set<number>();
+    for(const coord of bank.streets){
+      const road=roads.roadCompsByCoord.get(coord);
+      if(road?.length===1)components.add(road[0]);
+    }
+    streetsByWater.set(group,components);
+  }
+  const cityRoads=new Map(elementRoadComps);
+  for(const [id,waterway] of waterfront){
+    const roads=streetsByWater.get(waterway);
+    if(roads?.size)cityRoads.set(id,new Set([...(elementRoadComps.get(id)??[]),...roads]));
+  }
 
   // An element is connected if:
   // - In God Mode: always active, or
@@ -1631,6 +1649,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
         }
       }
     }
+    el.waterfrontAccess=waterfront.has(el.id) ? linked?"both":"water" : undefined;
     el.connected = freeAccess || linked || waterfront.has(el.id) || service.reachable.has(el.id);
   }
 
@@ -1735,7 +1754,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
     const edgeEffect = { ...edgeRaw, recreation: edgeRaw.recreation * amenity, waste: edgeRaw.waste * amenity,
       education: edgeRaw.education * amenity, heat: edgeRaw.heat * amenity };
     // A missed service begins with reduced output before deeper disrepair.
-    const serviceHealth = maintenanceOutput(state,el) * synMult * (el.wallSegment ? .2 : 1);
+    const serviceHealth = maintenanceOutput(state,el) * synMult * (el.wallSegment ? el.wallLegacyShare ?? .2 : 1);
     upkeepSum += lv.upkeep;
 
     // Shared edible beds feed their household. Ceremonial walks and connected habitat are small
@@ -1856,7 +1875,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       if (parcelEdges.get(el.id)!.some(edge => edge.kind === "freight" && tracks.has(cellBeyondEdge(el,edge.side,edge.slot).join(",")))) freightRail.add(el.id);
     }
   }
-  evaluateEconomy(state, m, baseHousingPop, elementRoadComps, service.reachable, borderEffects, service.districts, congestedEls, freightRail, waterfront, powered => {
+  evaluateEconomy(state, m, baseHousingPop, cityRoads, service.reachable, borderEffects, service.districts, congestedEls, freightRail, waterfront, powered => {
     const water = hydraulics(state, powered);
     m.waterSupply = Math.round(water.potableDelivery);
     for (const { el, nominal } of waterProviders) {
