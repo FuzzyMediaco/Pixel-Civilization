@@ -6,14 +6,29 @@
   font-display: swap;
 }
 
-.game-dialog.pc-owner-dashboard {
+.game-dialog.ui-dialog.pc-owner-dashboard {
   --ui-font: "Pixelify Sans", "DM Sans", "Segoe UI", system-ui, sans-serif;
   --pc-operations-corner: 4px;
   --pc-operations-edge: url("../assets/operations-grass.png");
-  width: min(920px, calc(100vw - 24px));
+  --pc-workspace-gutter: clamp(16px, 4vw, 48px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
   font: 400 var(--ui-t-md)/1.4 var(--ui-font);
   color: var(--ui-ink);
   background: var(--ui-paper);
+}
+.game-dialog.pc-owner-dashboard[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 .pc-owner-dashboard.is-earth { --pc-operations-edge: url("../assets/operations-dirt.png"); }
 .pc-owner-dashboard.is-water { --pc-operations-edge: url("../assets/operations-water.png"); }
@@ -21,14 +36,18 @@
 .pc-owner-dashboard .ui-dialog-head {
   position: relative;
   border-bottom: 0;
-  background: linear-gradient(to bottom, var(--ui-leaf), var(--ui-paper));
+  background: var(--ui-paper);
+  padding-block-start: max(10px, env(safe-area-inset-top));
+  padding-block-end: 12px;
+  padding-inline-start: max(var(--pc-workspace-gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--pc-workspace-gutter), env(safe-area-inset-right));
 }
 .pc-owner-dashboard .ui-dialog-head::after {
   content: "";
   position: absolute;
-  inset: auto 0 -16px;
-  height: 24px;
-  background: var(--pc-operations-edge) left top / 156px 24px repeat-x;
+  inset: auto 0 -10px;
+  height: 16px;
+  background: var(--pc-operations-edge) left top / 104px 16px repeat-x;
   image-rendering: pixelated;
   pointer-events: none;
 }
@@ -44,21 +63,133 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
-.pc-owner-dashboard .pc-operations-body { padding-top: 24px; }
-.pc-owner-dashboard .pc-owner-tabs-grid {
+.pc-operations-layout {
   display: grid;
-  grid-template-columns: repeat(7,minmax(0,1fr));
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+.pc-operations-layout.has-sections { grid-template-columns: clamp(176px, 19vw, 232px) minmax(0, 1fr); }
+.pc-operations-nav {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 12px max(16px, env(safe-area-inset-bottom));
+  padding-inline-start: max(12px, env(safe-area-inset-left));
+  border-inline-end: 1px solid var(--ui-line);
+  background: var(--ui-leaf);
+}
+.pc-owner-dashboard .pc-owner-tabs-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  backdrop-filter: none;
 }
 .pc-owner-dashboard .pc-owner-tabs-grid > button {
-  min-width: 0;
-  padding-inline: 4px;
-  font-size: var(--ui-t-sm);
+  flex: none;
+  justify-content: flex-start;
+  gap: var(--ui-gap);
+  padding-inline: 12px;
+  text-align: start;
+  font-size: var(--ui-t-md);
 }
+.pc-owner-dashboard .pc-owner-tabs-grid > button:not([aria-selected="true"]):hover {
+  color: var(--ui-green);
+  background: var(--ui-paper);
+}
+.pc-owner-dashboard .pc-operations-picker { display: none; }
+.pc-operations-scroll {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 28px var(--pc-workspace-gutter) max(24px, env(safe-area-inset-bottom));
+  padding-inline-start: max(var(--pc-workspace-gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--pc-workspace-gutter), env(safe-area-inset-right));
+}
+.pc-operations-content {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  max-width: 940px;
+  margin-inline: auto;
+}
+.pc-operations-content :is(h3, h4, p) { margin-block: 0; }
+.pc-operations-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--ui-gap);
+  padding-block-end: 12px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.pc-operations-heading h3 { font-size: var(--ui-t-lg); font-weight: 700; }
+.pc-operations-heading p { margin-block-start: 4px; color: var(--ui-muted); }
+.pc-operations-heading.is-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  gap: var(--ui-gap);
+  min-height: 154px;
+  padding: 12px 20px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--pc-operations-corner);
+  background: var(--ui-leaf);
+}
+.pc-operations-heading img {
+  display: block;
+  width: 100%;
+  max-height: 170px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.pc-operations-destinations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+.pc-owner-dashboard .pc-operations-content .ui-row { min-height: var(--ui-tap-lg); }
+.pc-owner-dashboard .pc-operations-destinations .ui-row {
+  min-height: 76px;
+  padding: 12px;
+  background: var(--ui-card);
+  box-shadow: none;
+}
+.pc-owner-dashboard .pc-operations-destinations .ui-row:hover { background: var(--ui-leaf); }
+.pc-owner-dashboard .pc-operations-destinations .ui-row-body b { font-size: var(--ui-t-md); }
+.pc-owner-dashboard .pc-operations-destinations .ui-row-body small { font-size: var(--ui-t-sm); margin-block-start: 3px; }
+.pc-owner-dashboard .pc-operations-panel { gap: 12px; }
+.pc-operations-section {
+  display: grid;
+  gap: var(--ui-gap);
+  padding: 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--pc-operations-corner);
+  background: var(--ui-card);
+}
+.pc-operations-section .ui-btn { justify-self: start; }
+.pc-operations-invite {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.pc-operations-actions { display: flex; flex-wrap: wrap; gap: var(--ui-gap); }
+.pc-operations-notice, .pc-operations-empty {
+  padding: 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--pc-operations-corner);
+  background: var(--ui-card);
+}
+.pc-operations-notice { color: var(--ui-bad); }
+.pc-operations-status { color: var(--ui-muted); font-size: var(--ui-t-sm); }
 .pc-owner-dashboard [role="tabpanel"] { min-width: 0; }
 .pc-owner-dashboard [role="tabpanel"][hidden] { display: none; }
 .pc-owner-dashboard :is(.ui-row-body, .ui-row, .ui-field, p, a) { overflow-wrap: anywhere; }
 .pc-owner-dashboard :is(.ui-btn, .ui-row, .ui-tabs, .ui-tabs button, .ui-iconbtn) { border-radius: var(--pc-operations-corner); }
-.pc-owner-dashboard .ui-tabs button { min-height: var(--ui-tap); }
+.pc-owner-dashboard .ui-tabs button { min-height: var(--ui-tap) !important; height: auto; }
 .pc-owner-dashboard .ui-dialog-titles p { font-size: var(--ui-t-sm); }
 .pc-owner-dashboard button { position: relative; }
 .pc-owner-dashboard button:enabled:active {
@@ -130,13 +261,43 @@
 .pc-owner-dashboard .pc-studio-undo input[type=color] { width: var(--ui-tap-lg); min-height: var(--ui-tap); }
 .pc-owner-dashboard .ui-row-trail { gap: var(--ui-gap); flex-wrap: wrap; }
 @media (max-width: 740px) {
-  .pc-owner-dashboard .pc-owner-tabs-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .pc-owner-dashboard .pc-owner-tabs-grid > button { flex-direction: column; font-size: var(--ui-t-sm); }
+  .pc-operations-layout.has-sections {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .pc-operations-nav {
+    padding: 16px var(--pc-workspace-gutter) 8px;
+    padding-inline-start: max(var(--pc-workspace-gutter), env(safe-area-inset-left));
+    padding-inline-end: max(var(--pc-workspace-gutter), env(safe-area-inset-right));
+    overflow: visible;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--ui-line);
+    background: var(--ui-paper);
+  }
+  .pc-owner-dashboard .pc-owner-tabs-grid { display: none; }
+  .pc-owner-dashboard .pc-operations-picker {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--ui-gap);
+  }
+  .pc-owner-dashboard .pc-operations-picker select { width: 100%; font-size: var(--ui-t-lg); }
+  .pc-operations-scroll { padding-block-start: 20px; }
+  .pc-operations-invite { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .game-dialog.pc-owner-dashboard { width: 100%; }
+  .pc-owner-dashboard .ui-dialog-head { gap: var(--ui-gap); }
+  .pc-operations-destinations { grid-template-columns: minmax(0, 1fr); }
+  .pc-owner-dashboard .pc-operations-destinations .ui-row { min-height: 58px; }
+  .pc-operations-heading.is-overview { min-height: 112px; padding: 10px 12px; }
   .pc-owner-dashboard .ui-row:has(.ui-row-trail) { display: grid; grid-template-columns: auto minmax(0,1fr); }
   .pc-owner-dashboard .ui-row-trail { grid-column: 2; justify-content: flex-start; }
+  .pc-owner-dashboard .pc-operations-destinations .ui-row { display: flex; }
+  .pc-owner-dashboard .pc-studio-controls:not(.pc-studio-coordinates) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .pc-owner-dashboard .ui-dialog-back { width: var(--ui-tap-lg); padding-inline: 0; }
+  .pc-owner-dashboard .ui-dialog-back > span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pc-operations-progress i { animation: none; }
@@ -156,4 +317,21 @@
   border-radius: var(--pc-operations-corner);
   background: var(--ui-card);
   color: var(--ui-ink);
+}
+
+.pc-studio-header, .pc-studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+.pc-studio-header .ui-tabs { flex: 1 1 auto; }
+.pc-studio-footer {
+  position: sticky;
+  bottom: 0;
+  padding: var(--ui-gap);
+  border-block-start: 1px solid var(--ui-line);
+  background: var(--ui-paper);
+  z-index: 1;
 }

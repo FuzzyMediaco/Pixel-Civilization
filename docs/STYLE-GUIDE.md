@@ -135,7 +135,10 @@ and **Restore purchases** must stay exactly as they are and reachable.
 
 ## Owner and staff workspace
 
-Use the popup and controls above. Inside the workspace, `--ui-font` becomes the locally
+Use the native dialog full screen, with a persistent header, a desktop section rail or a
+mobile section picker, and one independently scrolling content area. Keep Back to game in
+the header and keep the Studio draft action visible while scrolling. Inside the workspace,
+`--ui-font` becomes the locally
 bundled Pixelify Sans with the standard stack as a fallback for additional characters.
 Controls use a four-pixel corner and keep the normal 44px minimum tap target. A narrow
 grass, dirt, or water strip marks the header. Loading uses the Modernist opening house.
