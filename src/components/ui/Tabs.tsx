@@ -16,6 +16,7 @@ export function Tabs<T extends string>({
   iconOnly = false,
   idPrefix,
   className,
+  orientation = "horizontal",
 }: {
   label: string;
   items: TabItem<T>[];
@@ -24,14 +25,15 @@ export function Tabs<T extends string>({
   iconOnly?: boolean;
   idPrefix?: string;
   className?: string;
+  orientation?: "horizontal" | "vertical";
 }) {
   return (
     <div className={["ui-tabs", iconOnly && "ui-icon-tabs", className].filter(Boolean).join(" ")}
-      role="tablist" aria-label={label} onKeyDown={event => {
+      role="tablist" aria-label={label} aria-orientation={orientation} onKeyDown={event => {
         const current = items.findIndex(item => item.id === value);
         const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
-          : event.key === "ArrowLeft" ? (current + items.length - 1) % items.length
-          : event.key === "ArrowRight" ? (current + 1) % items.length
+          : event.key === (orientation === "vertical" ? "ArrowUp" : "ArrowLeft") ? (current + items.length - 1) % items.length
+          : event.key === (orientation === "vertical" ? "ArrowDown" : "ArrowRight") ? (current + 1) % items.length
           : -1;
         if (next < 0 || !items[next]) return;
         event.preventDefault();

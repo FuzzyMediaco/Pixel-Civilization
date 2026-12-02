@@ -190,9 +190,11 @@ export function StudioWorkspace({account,openPix,onDirtyChange}: {account:string
     <Button label="Retry Studio" icon={<RefreshCw size={16}/>} onClick={()=>retry(value=>value+1)}/>
   </div> : <OperationsLoading label="Opening Studio…"/>;
   return <div className="ui-list">
-    <Button label="Open Pix" icon={<Boxes size={16}/>} onClick={openPix}/>
+    <div className="pc-studio-header">
     <Tabs label="Studio panels" items={[{id:"menus",label:"Menus",icon:<Layers size={16}/>},{id:"elements",label:"Elements",icon:<Boxes size={16}/>},{id:"release",label:"Release",icon:<Send size={16}/>}]}
       value={section} onChange={value=>{ if(!releasing) setSection(value); }}/>
+    <Button label="Open Pix" icon={<Boxes size={16}/>} onClick={openPix}/>
+    </div>
     {section==="menus" && <>
       <label className="ui-field">Label to edit<select value={label} onChange={e=>setLabel(e.target.value)}>{menus.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
       <label className="ui-field">Text<input value={working.labels[label]??menus.find(([key])=>key===label)?.[1]??""} maxLength={28}
@@ -216,7 +218,10 @@ export function StudioWorkspace({account,openPix,onDirtyChange}: {account:string
       {data.live.version>0 && [0,...data.history.filter(n=>n!==data.live.version)].slice(0,5).map(n=><Button key={n} icon={<Undo2 size={16}/>}
         label={n?"Restore edition "+n:"Restore bundled design"} disabled={!checked||dirty||busy} onClick={()=>void deploy(n,true)}/>)}
     </>}
-    {(section!=="release" || dirty) && <Button label={busy?"Saving":"Save draft"} icon={<Save size={16}/>} variant="primary" disabled={busy||!dirty} onClick={()=>void save()}/>}
-    {notice&&<p role="status">{notice}</p>}
+    <div className="pc-studio-footer">
+      <p role="status">{notice || (dirty?"Unsaved changes":data.draft.version?"Draft saved":"No draft yet")}</p>
+      {(section!=="release" || dirty) && <Button label={busy?"Saving":"Save draft"} icon={<Save size={16}/>}
+        variant="primary" disabled={busy||!dirty} onClick={()=>void save()}/>}
+    </div>
   </div>;
 }

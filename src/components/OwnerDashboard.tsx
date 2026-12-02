@@ -1,6 +1,6 @@
 import { StudioWorkspace } from "./StudioWorkspace";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, Briefcase, ClipboardList, Gamepad2, Link, LogOut, RefreshCw, ShieldOff, Users, Wrench } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Activity, Briefcase, ChevronRight, ClipboardList, Download, Gamepad2, Link, LogOut, RefreshCw, ShieldOff, Users, Wrench } from "lucide-react";
 import { operations, type StaffRole } from "../game/operationsClient";
 import { AccountControls } from "./AccountControls";
 import { GameDialog } from "./GameDialog";
@@ -18,14 +18,15 @@ type Rule = {id:string; scope:string; affiliate_basis_points:number; total_basis
 const err = (e: unknown) => e instanceof Error ? e.message : "Could not finish this action.";
 const ownerTabs = [
   {id:"overview",label:"Overview",icon:<Gamepad2 size={16}/>},
-  {id:"players",label:"Players",icon:<Users size={16}/>},
-  {id:"activity",label:"Activity",icon:<Activity size={16}/>},
-  {id:"team",label:"Team",icon:<Briefcase size={16}/>},
-  {id:"applications",label:"Applications",icon:<ClipboardList size={16}/>},
-  {id:"affiliates",label:"Affiliates",icon:<Link size={16}/>},
-  {id:"studio",label:"Studio",icon:<Wrench size={16}/>},
+  {id:"players",label:"Players",description:"Find accounts, islands, and gifts",icon:<Users size={16}/>},
+  {id:"activity",label:"Activity",description:"Read reports and recent changes",icon:<Activity size={16}/>},
+  {id:"team",label:"Team",description:"Invite staff and review access",icon:<Briefcase size={16}/>},
+  {id:"applications",label:"Applications",description:"Review developer applications",icon:<ClipboardList size={16}/>},
+  {id:"affiliates",label:"Affiliates",description:"Manage referral links and shares",icon:<Link size={16}/>},
+  {id:"studio",label:"Studio",description:"Edit game menus and voxel models",icon:<Wrench size={16}/>},
 ] as const;
 type Tab = typeof ownerTabs[number]["id"];
+type Exit = "dashboard" | "pix" | "downloads";
 
 function Field({label,children}: {label:string;children:ReactNode}) {
   return <label className="ui-field">{label}{children}</label>;
@@ -87,17 +88,28 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
   const [team,setTeam] = useState<TeamRow[]>([]), [applications,setApplications] = useState<AppRow[]>([]);
   const [audit,setAudit] = useState<Audit[]>([]), [referrals,setReferrals] = useState<Referral[]>([]), [rules,setRules] = useState<Rule[]>([]);
   const [view,setView] = useState<TeamRow>(), [invite,setInvite] = useState("");
+  const [revokeTarget,setRevokeTarget] = useState<TeamRow>();
+  const [reportsOnly,setReportsOnly] = useState(false);
   const [refresh,reload] = useState(0);
   const [request,setRequest] = useState<{tab:Tab;refresh:number;error?:string}>();
   const [studioOpened,setStudioOpened] = useState(false);
   const [studioDirty,setStudioDirty] = useState(false);
-  const [exitMode,setExitMode] = useState<"dashboard"|"pix">();
+  const [exitMode,setExitMode] = useState<Exit>();
   const previewTrigger=useRef<HTMLElement|null>(null);
   const lock=useRef(false);
   const tabId=useId();
+  const headingId=useId();
+  const scrollArea=useRef<HTMLDivElement>(null);
+  const heading=useRef<HTMLHeadingElement>(null);
+  const mobileSections=useRef<HTMLSelectElement>(null);
+  useLayoutEffect(()=>{
+    if(scrollArea.current) scrollArea.current.scrollTop=0;
+  },[tab,view]);
   const pending = ["activity","team","applications","affiliates"].includes(tab);
   const ready = request?.tab===tab && request.refresh===refresh;
   const sectionError = ready ? request.error : undefined;
+  const loading = pending && request?.tab!==tab;
+  const rows = reportsOnly ? audit.filter(row=>row.kind==="report") : audit;
   const owner=role==="owner";
   useEffect(()=>{
     if (!owner || !["activity","team","applications","affiliates"].includes(tab)) return;
@@ -137,64 +149,114 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
     if(next==="studio") setStudioOpened(true);
     setTab(next);
   }
-  function leave(mode:"dashboard"|"pix") {
+  function openSection(next:Tab) {
+    selectSection(next);
+    requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
+  }
+  function leave(mode:Exit) {
     if(studioDirty && mode!==exitMode) {
       setExitMode(mode);
       return;
     }
     close();
-    if(mode==="pix") window.dispatchEvent(new Event("pixel-open-pix"));
+    if(mode!=="dashboard") window.dispatchEvent(new Event("pixel-open-"+mode));
   }
   function exitPreview() {
     setView(undefined);
     requestAnimationFrame(()=>{
       if(previewTrigger.current?.isConnected) previewTrigger.current.focus({preventScroll:true});
+      else if(mobileSections.current?.getClientRects().length) mobileSections.current.focus({preventScroll:true});
       else document.getElementById(tabId+"-tab-team")?.focus({preventScroll:true});
     });
   }
 
   const title = owner ? "Owner Dashboard" : "Staff workspace";
-  const terrain = !owner || view || tab==="activity" || tab==="affiliates" ? "is-water"
+  const selected = ownerTabs.find(item=>item.id===tab)!;
+  const showSections = owner && !view;
+  const terrain = !showSections || tab==="activity" || tab==="affiliates" ? "is-water"
     : tab==="studio" || tab==="applications" ? "is-earth" : "";
   return <GameDialog label={title} className={"ui-dialog pc-owner-dashboard "+terrain} onDismiss={()=>leave("dashboard")}
     onClickCapture={playOperationsRipple}>
-    <DialogHeader icon={<OperationsHouse/>} title={title} closeLabel="Close dashboard" onClose={()=>leave("dashboard")}/>
-    <div className="ui-dialog-body ui-list pc-operations-body">
-      {view ? <>
-        <ListRow icon={<Users size={16}/>} title={"Viewing as " + view.email} subtitle="Role preview · Read-only"
-          trailing={<Button label="Exit view" icon={<LogOut size={16}/>} autoFocus onClick={exitPreview}/>}/>
-        <StaffView account={account} role={view.role} readOnly/>
-      </> : !owner ? <StaffView account={account} role={role}/> : <>
-        <Tabs className="pc-owner-tabs-grid" label="Dashboard sections" idPrefix={tabId}
+    <DialogHeader icon={<OperationsHouse/>} title={title} closeText="Back to game" closeLabel="Back to game"
+      onClose={()=>leave("dashboard")} focusClose/>
+    <div className={"pc-operations-layout"+(showSections?" has-sections":"")}>
+      {showSections && <div className="pc-operations-nav">
+        <Tabs className="pc-owner-tabs-grid" label="Dashboard sections" orientation="vertical" idPrefix={tabId}
           items={[...ownerTabs]} value={tab} onChange={selectSection}/>
-        {tab!=="studio" && <div className="ui-list" id={tabId+"-panel-"+tab} role="tabpanel"
-          aria-labelledby={tabId+"-tab-"+tab} aria-busy={pending&&!ready}>
-        {pending&&!ready ? <OperationsLoading label={"Loading "+ownerTabs.find(item=>item.id===tab)?.label.toLowerCase()+"…"}/>
-          : sectionError ? <><p role="alert">{sectionError}</p>
-            <Button icon={<RefreshCw size={16}/>} label="Retry section" onClick={()=>reload(value=>value+1)}/>
-          </> : <>
+        <label className="ui-field pc-operations-picker">Section
+          <select ref={mobileSections} value={tab} onChange={event=>selectSection(event.target.value as Tab)}>
+            {ownerTabs.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+      </div>}
+      <div className="pc-operations-scroll" ref={scrollArea}>
+        <div className="pc-operations-content">
+      {view ? <>
+        <div className="pc-operations-heading pc-operations-preview">
+          <div><h3 id={headingId}>Role preview</h3><p>{view.email}</p></div>
+          <Button label="Exit preview" icon={<LogOut size={16}/>} autoFocus onClick={exitPreview}/>
+        </div>
+        <StaffView account={account} role={view.role} readOnly/>
+      </> : !owner ? <>
+        <div className="pc-operations-heading"><h3>Referrals &amp; earnings</h3></div>
+        <StaffView account={account} role={role}/>
+      </> : <>
+        <div className={"pc-operations-heading"+(tab==="overview"?" is-overview":"")}>
+          <div>
+            <h3 id={headingId} ref={heading} tabIndex={-1}>{selected.label}</h3>
+            {tab==="overview" && <p>Manage players, staff access, and the game.</p>}
+          </div>
+          {tab==="overview" && <img src="/opening/island.webp" alt="" draggable={false}/>}
+        </div>
+        {notice && <p className="pc-operations-notice" role="alert">{notice}</p>}
+        {pending && !ready && !loading && <span className="pc-operations-status" role="status">Refreshing…</span>}
+        {tab!=="studio" && <div className="ui-list pc-operations-panel" id={tabId+"-panel-"+tab} role="tabpanel"
+          aria-labelledby={headingId} aria-busy={pending&&!ready}>
+        {loading ? <OperationsLoading label={"Loading "+selected.label.toLowerCase()+"…"}/>
+          : sectionError ? <div className="pc-operations-section">
+            <p role="alert">{sectionError}</p>
+            <Button icon={<RefreshCw size={16}/>} label="Retry section" onClick={()=>{setRequest(undefined);reload(value=>value+1);}}/>
+          </div> : <>
         {tab==="overview" && <>
-          <ListRow icon={<Gamepad2 size={16}/>} title="Windows pilot" subtitle="Download availability is shown under More → Downloads."/>
-          <ListRow icon={<ClipboardList size={16}/>} title="Developer applications" onClick={()=>selectSection("applications")}/>
-          <ListRow icon={<Activity size={16}/>} title="Support reports" onClick={()=>selectSection("activity")}/>
+          <div className="pc-operations-destinations">
+            {ownerTabs.filter(item=>item.id!=="overview").map(item=>
+              <ListRow key={item.id} icon={item.icon} title={item.label} subtitle={item.description}
+                trailing={<ChevronRight size={16} aria-hidden="true"/>} onClick={()=>openSection(item.id)}/>)}
+          </div>
+          <ListRow icon={<Download size={16}/>} title="Windows pilot" subtitle="Check installer availability"
+            onClick={()=>leave("downloads")}/>
         </>}
         {tab==="players" && <AccountControls issuer={account} canGiveFunds={canGiveFunds} embedded/>}
-        {tab==="activity" && (audit.length ? audit.map((row,index)=><ListRow key={row.created_at+"-"+index} icon={<Activity size={16}/>}
-          title={row.kind} subtitle={new Date(row.created_at).toLocaleString()+" · "+row.detail}/>) : <p>No activity yet.</p>)}
+        {tab==="activity" && <>
+          <div className="pc-operations-actions" role="group" aria-label="Activity filter">
+            <Button label="All activity" icon={<Activity size={16}/>} aria-pressed={!reportsOnly}
+              variant={!reportsOnly?"primary":"secondary"} onClick={()=>setReportsOnly(false)}/>
+            <Button label="Support reports" icon={<ClipboardList size={16}/>} aria-pressed={reportsOnly}
+              variant={reportsOnly?"primary":"secondary"} onClick={()=>setReportsOnly(true)}/>
+          </div>
+          {rows.length ? rows.map((row,index)=><ListRow key={row.created_at+"-"+index} icon={<Activity size={16}/>}
+            title={row.kind.charAt(0).toUpperCase()+row.kind.slice(1)} subtitle={new Date(row.created_at).toLocaleString()+" · "+row.detail}/>)
+            : <p className="pc-operations-empty">{reportsOnly?"No support reports yet.":"No activity yet."}</p>}
+        </>}
         {tab==="team" && <>
-          <form className="player-auth" onSubmit={e=>submit(e,f=>void action<{token:string}>("invite",{email:f.get("email"),role:f.get("role")},x=>setInvite(urlWith("staff-invite",x.token))))}>
+          <div className="pc-operations-section">
+          <h4>Invite staff</h4>
+          <form className="player-auth pc-operations-invite" onSubmit={e=>submit(e,f=>void action<{token:string}>("invite",{email:f.get("email"),role:f.get("role")},x=>setInvite(urlWith("staff-invite",x.token))))}>
             <Field label="Game account email"><input name="email" type="email" required maxLength={254}/></Field>
             <Field label="Role"><select name="role">{roleOptions}</select></Field>
             <Button label="Create invite" type="submit" disabled={busy} icon={<Link size={16}/>}/>
           </form>
           {invite && <Field label="Single-use invite link · 24 hours"><input readOnly value={invite} onFocus={event=>event.currentTarget.select()}/></Field>}
+          </div>
+          <h4>Staff access</h4>
+          {!team.length && <p className="pc-operations-empty">No staff accounts yet.</p>}
           {team.map(row=><ListRow key={row.id} icon={<Users size={16}/>} title={row.email}
             subtitle={roleName[row.role]+(row.active?"":" · Revoked")} trailing={!!row.active && <>
               <Button label="View as" icon={<Users size={16}/>} onClick={event=>{previewTrigger.current=event.currentTarget;setView(row);}}/>
-              <Button label="Revoke" icon={<ShieldOff size={16}/>} disabled={busy} onClick={()=>void action("revoke",{recipientId:row.id})}/>
+              <Button label="Revoke" icon={<ShieldOff size={16}/>} disabled={busy} onClick={()=>setRevokeTarget(row)}/>
             </>}/>)}
         </>}
-        {tab==="applications" && (applications.length ? applications.map(row=><form key={row.user_id} className="player-auth"
+        {tab==="applications" && (applications.length ? applications.map(row=><form key={row.user_id} className="player-auth pc-operations-section"
           onSubmit={e=>submit(e,f=>void action("review",{recipientId:row.user_id,status:f.get("status"),setup:f.get("setup")}))}>
           <ListRow icon={<ClipboardList size={16}/>} title={row.email} subtitle={row.statement}/>
           <a href={row.portfolio} target="_blank" rel="noreferrer">Open portfolio</a>
@@ -203,15 +265,16 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
           </select></Field>
           <Field label="Setup call link"><input name="setup" type="url" defaultValue={row.setup_url??""}/></Field>
           <Button label="Save review" type="submit" disabled={busy} icon={<ClipboardList size={16}/>}/>
-        </form>) : <p>No developer applications yet.</p>)}
+        </form>) : <p className="pc-operations-empty">No developer applications yet.</p>)}
         {tab==="affiliates" && <>
           <ListRow icon={<Link size={16}/>} title="Payout provider" subtitle="Setup pending"/>
           {referrals.map(row=><ListRow key={row.code} icon={<Link size={16}/>} title={row.email} subtitle={row.signups+" signups · "+row.code}
             trailing={<Button label={row.active?"Disable":"Enable"} disabled={busy} onClick={()=>void action("referral-active",{code:row.code,active:!row.active})}/>}/>)}
-          <form className="player-auth" onSubmit={e=>submit(e,f=>void action("share-rule",{
+          <form className="player-auth pc-operations-section" onSubmit={e=>submit(e,f=>void action("share-rule",{
             scope:f.get("scope"),affiliate:Math.round(Number(f.get("affiliate"))*100),total:Math.round(Number(f.get("total"))*100),
             capCents:f.get("cap")===""?null:Math.round(Number(f.get("cap"))*100),effectiveAt:f.get("date")?Date.parse(String(f.get("date"))):Date.now(),
           }))}>
+            <h4>New share rule</h4>
             <Field label="Applies to"><select name="scope">{roleOptions}{team.filter(member=>member.active).map(member=><option key={member.id} value={member.id}>{member.email}</option>)}</select></Field>
             <Field label="Affiliate share (%)"><input name="affiliate" type="number" min="0" max="100" step=".01" required/></Field>
             <Field label="Total share (%)"><input name="total" type="number" min="0" max="100" step=".01" required/></Field>
@@ -219,19 +282,25 @@ export function OwnerDashboard({account,role,canGiveFunds,close}: {
             <Field label="Effective date"><input name="date" type="date"/></Field>
             <Button label="Save rule" type="submit" disabled={busy} icon={<Link size={16}/>}/>
           </form>
+          <h4>Share rules</h4>
+          {!rules.length && <p className="pc-operations-empty">No share rules yet.</p>}
           {rules.map(row=><ListRow key={row.id} title={team.find(member=>member.id===row.scope)?.email ?? roleName[row.scope as StaffRole] ?? row.scope}
             icon={<Link size={16}/>} subtitle={row.affiliate_basis_points/100+"% affiliate · "+row.total_basis_points/100+"% total · "+new Date(row.effective_at).toLocaleDateString()}/>)}
         </>}
         </>}
         </div>}
       </>}
-        {studioOpened && <div id={tabId+"-panel-studio"} role="tabpanel" aria-labelledby={tabId+"-tab-studio"} hidden={tab!=="studio" || !!view}>
+        {studioOpened && <div id={tabId+"-panel-studio"} role="tabpanel" aria-labelledby={headingId} hidden={tab!=="studio" || !!view}>
           <StudioWorkspace account={account} onDirtyChange={setStudioDirty} openPix={()=>leave("pix")}/>
         </div>}
-      {notice && <p role="alert">{notice}</p>}
+        </div>
+      </div>
+    </div>
+      {revokeTarget && <ConfirmDialog title="Revoke staff access?" message={"Remove staff permissions for "+revokeTarget.email+"."}
+        confirmLabel="Revoke access" onCancel={()=>setRevokeTarget(undefined)}
+        onConfirm={()=>{void action("revoke",{recipientId:revokeTarget.id});setRevokeTarget(undefined);}}/>}
       {exitMode && <ConfirmDialog title="Discard Studio edits?" message="Your unsaved edits will be discarded."
         confirmLabel="Discard edits" onConfirm={()=>leave(exitMode)} onCancel={()=>setExitMode(undefined)}/>}
-    </div>
   </GameDialog>;
 }
 

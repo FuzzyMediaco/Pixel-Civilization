@@ -3315,6 +3315,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       onToolChange={t=>{setPendingWorks(null);setWorksTool(t);}} onClose={()=>openSheet(null)}/>
   </>;
 
+  useEffect(()=>{
+    const downloads=()=>openMore("downloads");
+    window.addEventListener("pixel-open-downloads",downloads);
+    return ()=>window.removeEventListener("pixel-open-downloads",downloads);
+  },[openMore]);
+
   const activeTutorialStep = tutorialState ? TUTORIAL_FLOWS[tutorialState.mode][tutorialState.stepIndex] ?? null : null;
   const showTutorialOverlay = Boolean(
     tutorialState &&
