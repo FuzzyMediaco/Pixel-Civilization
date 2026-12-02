@@ -14,6 +14,8 @@ export interface SaveRecord {
   rev: string;
   version: number;
   dirty: boolean;
+  /** A replacement island can be played locally while the original stays in Recovery copies. */
+  recoveryPending?: true;
 }
 export interface Recovery {
   profile: string;
@@ -21,6 +23,7 @@ export interface Recovery {
   label: string;
   data: string;
   saved: number;
+  kind?: "unreadable-island";
 }
 const GUEST = "guest";
 const LEGACY_SLOTS = "pixel_civ_saved_slots_v1";
@@ -37,6 +40,7 @@ let player: Player | null = null,
   usedAccount = false,
   issue = "";
 const cache = new Map<string, SaveRecord>();
+const unreadable = new Map<string, Recovery>();
 const pending = new Set<Promise<void>>();
 const blocked = new Set<string>();
 const listeners = new Set<() => void>();
@@ -52,7 +56,17 @@ export const hasUsedAccount = () => usedAccount;
 export const hasGuestData = () => !player && cache.size > 0;
 export const scope = () => player?.id ?? GUEST;
 export const deviceReady = () => !!db;
-export const deviceIssue = () => issue || [...errors.values()][0] || "";
+export const hasUnreadableIslands = () => unreadable.size > 0;
+export const deviceIssue = () => {
+  if (errors.size || (issue && (db || !hasUnreadableIslands()))) return [...errors.values()][0] || issue;
+  if (hasUnreadableIslands()) return db
+    ? "An island couldn't be opened. You can download the original in Account → Recovery copies."
+    : "An island couldn't be opened. Download the original in Account → Recovery copies. Save a new island in a named slot.";
+  if ([...cache.values()].some(row => row.recoveryPending)) return player
+    ? "The original island is in Account → Recovery copies. Open Account to review cloud sync for its replacement."
+    : "The original island is in Account → Recovery copies. Its replacement is saved on this device.";
+  return "";
+};
 export function onDeviceChange(fn: () => void) {
   listeners.add(fn);
   return () => {
@@ -212,12 +226,20 @@ export function cachedGiftDesigns() {
 export function readPlayerItem(key: string): string | null {
   return db ? (cache.get(key)?.data ?? null) : localStorage.getItem(key);
 }
+export function reportUnreadableIsland(key: string, data: string) {
+  const profile = scope();
+  const previous = unreadable.get(key);
+  if (previous?.profile === profile && previous.data === data) return;
+  unreadable.set(key, { profile, key, label: "Unreadable island", data, saved: Date.now(), kind: "unreadable-island" });
+  queueMicrotask(notify);
+}
 export function writePlayerItem(key: string, data: string) {
   writePlayerItems([[key, data]]);
 }
 export function writePlayerItems(items: [string, string][]) {
   if (frozen) return;
   if (!db) {
+    if (items.some(([key]) => unreadable.has(key))) throw Error("The original island stays in device storage.");
     for (const [key, data] of items) localStorage.setItem(key, data);
     return;
   }
@@ -226,12 +248,17 @@ export function writePlayerItems(items: [string, string][]) {
     return cache.get(key)?.data !== data || errors.has(key);
   });
   if (!changes.length) return;
+  const beforeIssue = deviceIssue();
   const tx = db.transaction(["saves", "backups"], "readwrite", isWindowsDesktop() ? { durability: "strict" } : undefined);
   const store = tx.objectStore("saves");
   const hadError = changes.some(([key]) => errors.has(key));
+  const archived: Recovery[] = [];
   for (const [key, data] of changes) {
     const old = cache.get(key);
     const row = { ...newRow(scope(), key, data), version: old?.version ?? 0 };
+    if (old?.recoveryPending) row.recoveryPending = true;
+    const rejected = unreadable.get(key);
+    const original = rejected?.profile === row.profile ? rejected : undefined;
     cache.set(key, row);
     const stored = store.get([row.profile, key]);
     stored.onsuccess = () => {
@@ -243,7 +270,8 @@ export function writePlayerItems(items: [string, string][]) {
         (blocked.has(key) ||
           (disk?.rev !== old?.rev &&
             disk?.data !== old?.data &&
-            !errors.has(key)))
+            !errors.has(key)) ||
+          (original && disk?.data !== original.data && !disk?.recoveryPending))
       ) {
         // Another tab got here first. Preserve both branches until the player chooses one.
         tx.objectStore("backups").put({
@@ -257,6 +285,12 @@ export function writePlayerItems(items: [string, string][]) {
         issue =
           "Another tab changed this save. Your version is kept in Account → Recovery copies. Reload to open the current version.";
       } else {
+        if (original && disk?.data === original.data) {
+          tx.objectStore("backups").put({ ...original, label: "Unreadable island " + disk.rev });
+          archived.push(original);
+          row.recoveryPending = true;
+        }
+        if (disk?.recoveryPending) row.recoveryPending = true;
         store.put({ ...row, version: disk?.version ?? 0 });
       }
     };
@@ -264,6 +298,7 @@ export function writePlayerItems(items: [string, string][]) {
   const job = complete(tx).then(
     () => {
       for (const [key] of changes) errors.delete(key);
+      for (const copy of archived) if (unreadable.get(copy.key) === copy) unreadable.delete(copy.key);
     },
     () => {
       for (const [key] of changes)
@@ -276,7 +311,7 @@ export function writePlayerItems(items: [string, string][]) {
   pending.add(job);
   void job.then(() => {
     pending.delete(job);
-    if (hadError || deviceIssue()) notify();
+    if (hadError || archived.length || beforeIssue !== deviceIssue()) notify();
   });
 }
 /** Install an imported slot and any new design definitions as one operation. */
@@ -353,7 +388,14 @@ export const freezeWrites = (value: boolean) => {
   frozen = value;
 };
 export const readRecords = (who: string) => collect<SaveRecord>("saves", who);
-export const listRecovery = () => collect<Recovery>("backups", scope());
+export async function listRecovery() {
+  const profile = scope();
+  const archived = db ? await collect<Recovery>("backups", profile) : [];
+  if (profile !== scope()) return [];
+  return [...archived, ...[...unreadable.values()].filter(copy =>
+    copy.profile === profile && !archived.some(row => row.key === copy.key && row.kind === copy.kind && row.data === copy.data),
+  )];
+}
 function clearIslandRoute() {
   const u = new URL(location.href);
   const hash = new URLSearchParams(u.hash.slice(1));
@@ -381,6 +423,7 @@ export async function activateEntryProfile(next: Player) {
   player = next;
   usedAccount = true;
   cache.clear();
+  unreadable.clear();
   for (const row of rows) cache.set(row.key, row);
   clearIslandRoute();
 }
@@ -483,12 +526,17 @@ export async function acknowledgeUpload(row: SaveRecord, version: number) {
   req.onsuccess = () => {
     const local = req.result as SaveRecord | undefined;
     if (!local || local.version > version) return;
-    store.put({ ...local, version, dirty: local.rev !== row.rev });
+    const changed = local.rev !== row.rev;
+    store.put({ ...local, version, dirty: changed, recoveryPending: changed ? local.recoveryPending : undefined });
     tx.addEventListener("complete", () => {
       const entry = cache.get(row.key);
       if (entry && row.profile === scope()) {
         entry.version = version;
-        if (entry.rev === row.rev) entry.dirty = false;
+        if (entry.rev === row.rev) {
+          entry.dirty = false;
+          delete entry.recoveryPending;
+          if (local.recoveryPending) notify();
+        }
       }
     });
   };
@@ -507,6 +555,7 @@ export async function backupCloudCopy(who: string, key: string, data: string) {
 }
 
 export async function restoreRecovery(copy: Recovery) {
+  if (copy.kind === "unreadable-island") throw Error("Download this original for recovery.");
   if (copy.profile !== scope())
     throw Error("This recovery copy belongs to another player.");
   await flushDevice();

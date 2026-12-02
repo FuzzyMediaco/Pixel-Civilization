@@ -8,7 +8,7 @@ import {chromium} from "./ui-lib.mjs";
 import {PRODUCTION_ERAS,PERIODS} from "../../src/game/periods.ts";
 
 const origin=process.env.PERIOD_TEST_ORIGIN || "http://127.0.0.1:5396";
-const out=path.resolve("docs/review/period-production/cities");
+const out=path.resolve(process.env.PERIOD_CITY_OUTPUT || "docs/review/period-production/cities");
 fs.mkdirSync(out,{recursive:true});
 const eras=["original",...PRODUCTION_ERAS];
 const views=[

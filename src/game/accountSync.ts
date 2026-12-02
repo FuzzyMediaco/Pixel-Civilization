@@ -70,6 +70,7 @@ type SyncState = {
   message: string;
   busy: boolean;
   conflicts: string[];
+  recoveryChoices: string[];
   updates: boolean;
   lastSync: number;
 };
@@ -77,6 +78,7 @@ let state: SyncState = {
   message: "",
   busy: false,
   conflicts: [],
+  recoveryChoices: [],
   updates: false,
   lastSync: 0,
 };
@@ -209,6 +211,7 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
     saves.filter((s) => isPlayerKey(s.key)).map((s) => [s.key, s]),
   );
   const conflicts: string[] = [];
+  const recoveryChoices: string[] = [];
   let updates = false;
   const keys = new Set([...cloud.keys(), ...local.keys()]);
   const resumeKey = "pixel_civ_last_mode";
@@ -216,6 +219,11 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
   for (const key of keys) {
     const r = local.get(key),
       c = cloud.get(key);
+    if (r?.recoveryPending && c && !c.deleted) {
+      conflicts.push(key);
+      recoveryChoices.push(key);
+      continue;
+    }
     if (c && c.version !== (r?.version ?? 0)) {
       if (r?.dirty) {
         // A response might have been lost after a successful commit. Identical contents need no conflict dialog.
@@ -252,9 +260,12 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
   }
   update({
     conflicts,
+    recoveryChoices,
     updates,
     lastSync: Date.now(),
-    message: conflicts.length
+    message: recoveryChoices.length
+      ? "Review replacement islands before syncing them."
+      : conflicts.length
       ? "Choose a version for the saves edited on two devices."
       : updates
         ? "Account updates are ready to open on this device."

@@ -2,7 +2,8 @@ import { migrateProgression } from "./cityEconomy";
 import { slimEstateSave } from "./villaTerrain";
 import { newIslandId } from "./islandGifts.mjs";
 import { restoreBeachGround } from "./terrainInteraction";
-import { readPlayerItem, slotKey, writePlayerItem, writePlayerItems, insertPlayerSlot } from "./deviceSaves";
+import { readPlayerItem, reportUnreadableIsland, slotKey, writePlayerItem, writePlayerItems, insertPlayerSlot } from "./deviceSaves";
+import { validSavedFootprints } from "./islandSnapshot";
 import { listCustomElements, type CustomElementSpec } from "./customElements";
 import { type GameMode, STAGES } from "./catalog";
 import { type GameState, migrateCenteredHighways, recomputeConnectivityAndMetrics } from "./simulation";
@@ -37,21 +38,25 @@ export function loadSaveSlots(): (CivilizationSaveSlot | null)[] {
     if (Array.isArray(legacy)) previous = legacy;
   } catch { /* Legacy data can be corrupt while individual slots are usable. */ }
   for (let i = 0; i < MAX_SAVE_SLOTS; i++) {
+    const key = slotKey(i);
+    let raw: string | null = null;
     try {
-      const raw = readPlayerItem(slotKey(i));
+      raw = readPlayerItem(key);
       if (i < INITIAL_SAVE_SLOTS || raw !== null || i < previous.length) {
         while (result.length <= i) result.push(null);
         const item: CivilizationSaveSlot | null = raw === null ? (previous[i] as CivilizationSaveSlot | undefined) ?? null : JSON.parse(raw);
-        if (item?.state && Array.isArray(item.state.elements)) {
+        if (item?.state && validSavedFootprints(item.state.elements)) {
           migrateProgression(item.state);
           const currentStage = item.state.currentStage;
           result[i] = {
             ...item, slotIndex: i, currentStage,
             stageName: item.mode === "god" ? "Sandbox" : STAGES[currentStage - 1].name,
           };
+          continue;
         }
       }
     } catch { /* Keep reading the other slots. */ }
+    if (raw !== null && raw !== "null") reportUnreadableIsland(key, raw);
   }
   return result;
 }

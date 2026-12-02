@@ -1409,7 +1409,9 @@ export class PixelWorldRenderer {
         this.beachSurfTexture.needsUpdate = true;
       }
     }
-    this.activeTravel = state.mobility || state.projectOps?.calls.length || state.crimeIncidents?.some(i=>i.policeOriginId) ? getTravelNetwork(state) : undefined;
+    const travelLayout = travelSignature(state);
+    this.activeTravel = state.mobility || state.projectOps?.calls.length || state.crimeIncidents?.some(i=>i.policeOriginId)
+      ? getTravelNetwork(state, travelLayout) : undefined;
 
     const activeSites = this.appearanceEra === "original" ? undefined : eraActiveSites(state);
     const stageStyle = eraStageTreatment(this.appearanceEra, state.currentStage);
@@ -1590,7 +1592,7 @@ export class PixelWorldRenderer {
       }
     }
 
-    this.refreshNetworkCache();
+    this.refreshNetworkCache(travelLayout);
     if(emittersChanged) this.nextShadowAt = 0;
     if(emittersChanged) this.rebuildSmokeOutlets();
     if(emittersChanged || movingBeacons || this.previouslyMovingBeacons) this.rebuildBeacons();
@@ -1598,7 +1600,7 @@ export class PixelWorldRenderer {
     this.farmActivity.syncHerds(state.elements, this.placedEntries);
     this.rebuildSelectionAndRadiusOverlays();
     this.updateHoverOverlay();
-    this.rebuildHeatmapOverlay();
+    this.rebuildHeatmapOverlay(travelLayout);
     this.syncCrimeVisuals();
     this.syncAttackVisuals();
   }
@@ -2464,8 +2466,8 @@ export class PixelWorldRenderer {
 
   // ===================== AUTONOMOUS CARS, TRAINS & PIXEL VILLAGERS =====================
 
-  private refreshNetworkCache(): void {
-    const trips = getRoadTripNetwork(this.gameState);
+  private refreshNetworkCache(signature?: string): void {
+    const trips = getRoadTripNetwork(this.gameState, signature);
     if (trips === this.roadTrips) return;
     if (!this.roadTrips?.routes.length || !trips.routes.length) {
       this.departureTimer = 0;
@@ -3007,9 +3009,11 @@ export class PixelWorldRenderer {
 
   private tuneDesktopResolution(dt: number): void {
     if (!this.desktopPointer.matches || !dt) return;
-    this.frameWindowSeconds += Math.min(.1, dt);
+    // Measure wall-clock frame time. Clamped animation time made slow scenes wait for 15 frames
+    // before applying the resolution budget, which can take tens of seconds on software graphics.
+    this.frameWindowSeconds += Math.min(1, dt);
     this.frameWindowCount++;
-    if (this.frameWindowSeconds < 1.5) return;
+    if (this.frameWindowSeconds < 1.5 || this.frameWindowCount < 4) return;
     const frameMs = 1000 * this.frameWindowSeconds / this.frameWindowCount;
     this.frameWindowSeconds = 0;
     this.frameWindowCount = 0;
@@ -3030,11 +3034,12 @@ export class PixelWorldRenderer {
   private tick(): void {
     if (this.disposed) return;
     const now = performance.now();
-    const dt = document.hidden ? 0 : Math.min(0.25, (now - this.frameAt) / 1000);
+    const frameSeconds = document.hidden ? 0 : (now - this.frameAt) / 1000;
+    const dt = Math.min(0.25, frameSeconds);
     this.frameAt = now;
     const elapsed = this.elapsed += dt;
     this.serviceClock += dt * (this.gameState.playSpeed ?? 1);
-    this.tuneDesktopResolution(dt);
+    this.tuneDesktopResolution(frameSeconds);
     if (isWindowsDesktop() && !this.isSoftwareGl && !this.recovery) {
       const enabled=desktopPreferences().shadows;
       if(this.renderer.shadowMap.enabled!==enabled) {
@@ -3404,13 +3409,13 @@ export class PixelWorldRenderer {
     void elapsed;
   }
 
-  private rebuildHeatmapOverlay(): void {
+  private rebuildHeatmapOverlay(signature?: string): void {
     const state=this.gameState,kind=this.activeHeatmap;
     // Channel dimensions, entrances and lanes do not change between city edits.
     // Live services refresh once a second even when the player holds the camera still.
     const staticLayer=kind==="clearance"||kind==="neighbors"||kind==="lanes";
     const trafficClock = kind === "traffic" ? "|" + Math.round(state.timeOfDay * 12) + "|" + state.metrics.trafficTrips : "";
-    const key=kind==="none"?"none":kind+"|"+travelSignature(state)+(staticLayer?"":"|"+Math.floor(state.activePlaySec))+trafficClock;
+    const key=kind==="none"?"none":kind+"|"+(signature ?? travelSignature(state))+(staticLayer?"":"|"+Math.floor(state.activePlaySec))+trafficClock;
     if(this.heatmapKey===key)return;
     this.heatmapKey=key;
     for (const ch of [...this.heatmapGroup.children]) {

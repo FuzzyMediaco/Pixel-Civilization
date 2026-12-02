@@ -4,7 +4,7 @@ import {
   ELEMENT_BY_ID,
   getStandardFootprintForLevel,
 } from "../src/game/catalog";
-import { addLine, stepMobility } from "../src/game/mobility";
+import { addLine, estimateCircuit, stepMobility } from "../src/game/mobility";
 import { siteOf, advanceEconomy } from "../src/game/cityEconomy";
 import { railBodies } from "../src/game/railMovement";
 import {
@@ -25,7 +25,7 @@ import {
   type GameState,
   type PlacedElement,
 } from "../src/game/simulation";
-import { getTravelNetwork } from "../src/game/travelNetwork";
+import { getTravelNetwork, travelSignature } from "../src/game/travelNetwork";
 import { visitPracticeRailway } from "../src/game/practiceRailway";
 import { buildRailModel } from "../src/game/railModels";
 
@@ -86,6 +86,19 @@ function step(s: GameState, seconds: number) {
     stepMobility(s, 0.25);
   }
 }
+test("estimated rail circuits respond to a track closure even when the signature length is unchanged", () => {
+  const { s, depot, a, b } = district();
+  const id = addLine(s, "rail", depot.id, [a.id, b.id]);
+  const run = s.mobility!.lines.find(line => line.id === id)!;
+  const signature = travelSignature(s);
+  const before = estimateCircuit(s, run);
+  const track = s.elements.find(e => e.defId === "train_tracks" && e.gx === 4 && e.gz === 0)!;
+  track.onFire = true;
+  assert.equal(travelSignature(s).length, signature.length);
+  assert.ok(estimateCircuit(s, run) < before);
+  track.onFire = false;
+  assert.equal(estimateCircuit(s, run), before);
+});
 test("a rotated platform, turnout and a closed section govern actual paths; formations retain a rail-centred tail across turns and reversals", () => {
   const { s, depot, a, b } = district();
   const net = getTravelNetwork(s);

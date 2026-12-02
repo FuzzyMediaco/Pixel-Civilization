@@ -51,6 +51,7 @@ test("render layout reuses ordinary ticks and refreshes parcel joins, corridors,
   for(const change of [()=>{el.rotation=(el.rotation+1)%4;},()=>{el.edgeOverrides={front:"closed"};},
     ()=>{el.edgeOverrides!.front="open";},()=>{el.autoDrive={side:"left",slot:1};},()=>{el.autoDrive!.slot=0;},()=>{el.spanX++;},
     ()=>{el.level++;},()=>{el.gx--;},()=>{el.sculptsTerrain=true;},()=>{el.roadAxis="x";},()=>{el.variant=(el.variant+1)%4;},
+    ()=>{el.wallSegment=true;},()=>{el.pedestrianDeck=true;},()=>{state.islandId="second-island";},
     ()=>{state.elements.reverse();},()=>{state.terrainVersion=(state.terrainVersion??1)+1;},()=>{state.infrastructure!.revision++;}]){
     change();assert.equal(cache.update(state,height),true);
     const fresh=new RenderLayout();fresh.update(state,height);

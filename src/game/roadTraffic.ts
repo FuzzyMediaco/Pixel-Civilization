@@ -184,10 +184,10 @@ function buildRoutes(s: GameState): RoadTripNetwork {
   return network;
 }
 let last: { key: string; value: RoadTripNetwork } | undefined;
-export function getRoadTripNetwork(s: GameState): RoadTripNetwork {
+export function getRoadTripNetwork(s: GameState, signature = travelSignature(s)): RoadTripNetwork {
   // travelSignature includes gate orientation, parcel overrides, geometry and infrastructure revision.
   const key =
-    travelSignature(s) +
+    signature +
     "|" +
     s.elements.map((e) => (e.connected ? "1" : "0") + (e.disrepair ? "1" : "0")).join("");
   if (last?.key !== key) last = { key, value: buildRoutes(s) };

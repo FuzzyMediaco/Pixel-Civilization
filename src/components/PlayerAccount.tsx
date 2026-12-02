@@ -21,7 +21,9 @@ import {
 import {
   currentPlayer,
   deviceIssue,
+  deviceReady,
   hasGuestData,
+  hasUnreadableIslands,
   hasUsedAccount,
   freezeWrites,
   listRecovery,
@@ -40,6 +42,15 @@ function watchConnection(update: () => void) {
     window.removeEventListener("online", update);
     window.removeEventListener("offline", update);
   };
+}
+
+function downloadOriginal(copy: Recovery) {
+  const url = URL.createObjectURL(new Blob([copy.data], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `pixel-civilization-${copy.key.slice("pixel_civ_".length)}-original.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
@@ -70,7 +81,7 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
       void listRecovery()
         .then(setBackups)
         .catch(() => setError("Recovery copies could not be opened."));
-  }, [showRecovery]);
+  }, [showRecovery, device]);
   async function act(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -253,10 +264,9 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
           {sync.conflicts.map((k) => (
             <div className="player-conflict" key={k}>
               <b>{saveLabel(k)}</b>
-              <p>
-                Both devices changed this save. The other version stays in
-                Recovery copies.
-              </p>
+              <p>{sync.recoveryChoices.includes(k)
+                ? "The original device save could not be opened. Choose which island to keep active."
+                : "Both devices changed this save. The other version stays in Recovery copies."}</p>
               <div className="player-buttons">
                 {isIslandSaveKey(k) && <button className="ui-btn is-primary" disabled={busy}
                   onClick={()=>void act(()=>resolveSave(k,"both"))}>Keep both</button>}
@@ -281,7 +291,7 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
       )}
       {form}
       {entry && <small>Your browser can remember your sign-in.</small>}
-      {!entry && cloudAvailable() && (
+      {!entry && (deviceReady() || hasUnreadableIslands()) && (
         <button
           className="ui-btn"
           aria-expanded={showRecovery}
@@ -296,14 +306,14 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
             <div className="player-conflict" key={b.key + b.label}>
               <b>{saveLabel(b.key)}</b>
               <small>
-                {b.label} · {new Date(b.saved).toLocaleString()}
+                {b.kind === "unreadable-island" ? "Unreadable original" : b.label} · {new Date(b.saved).toLocaleString()}
               </small>
               <button
                 className="ui-btn"
                 disabled={busy}
-                onClick={() => void act(() => recover(b))}
+                onClick={() => b.kind === "unreadable-island" ? downloadOriginal(b) : void act(() => recover(b))}
               >
-                Restore this copy
+                {b.kind === "unreadable-island" ? "Download original" : "Restore this copy"}
               </button>
             </div>
           ))

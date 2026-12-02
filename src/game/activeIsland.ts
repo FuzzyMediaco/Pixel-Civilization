@@ -1,7 +1,8 @@
 import { slimEstateSave } from "./villaTerrain";
 import { restoreBeachGround } from "./terrainInteraction";
 import { normalizeEra } from "./eraStyles";
-import { readPlayerItem, writePlayerItems } from "./deviceSaves";
+import { readPlayerItem, reportUnreadableIsland, writePlayerItems } from "./deviceSaves";
+import { validSavedFootprints } from "./islandSnapshot";
 import { cloneGameStateSnapshot, loadSaveSlots } from "./saveSlots";
 import { isSaveSlotIndex } from "./saveSlotLimits";
 import type { GameMode } from "./catalog";
@@ -15,11 +16,13 @@ const saveName = (mode: GameMode, exampleId?: ExampleWorldId) => exampleId
   : mode;
 
 export function loadModeState(mode: GameMode, exampleId?: ExampleWorldId): GameState {
+  const key = SAVE_PREFIX + saveName(mode, exampleId);
+  let raw: string | null = null;
   try {
-    const raw = readPlayerItem(SAVE_PREFIX + saveName(mode, exampleId));
+    raw = readPlayerItem(key);
     if (raw) {
       const parsed = JSON.parse(raw) as GameState;
-      if (parsed && Array.isArray(parsed.elements) && parsed.mode === mode && parsed.exampleWorldId === exampleId) {
+      if (parsed && validSavedFootprints(parsed.elements) && parsed.mode === mode && parsed.exampleWorldId === exampleId) {
         for (const el of parsed.elements) {
           el.animProgress = 0;
         }
@@ -49,8 +52,9 @@ export function loadModeState(mode: GameMode, exampleId?: ExampleWorldId): GameS
       }
     }
   } catch {
-    // Ignore storage read issues
+    // Keep the original if decoding or migration failed.
   }
+  if (raw !== null && raw !== "null") reportUnreadableIsland(key, raw);
   return exampleId ? createExampleWorld(exampleId, mode === "real" ? "real" : "god") : createInitialGameState(mode);
 }
 

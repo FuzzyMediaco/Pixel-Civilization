@@ -6,7 +6,7 @@ import { basePollution } from "./cityDynamics";
 import { cellFromIndex, cellIndex, GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 import {
   buildingLockReason, buildOccupancyMap, makeElementId,
-  getConnectedRoadCoordSet, maintainAllElements, placedUpgradeCost, planConstruction, recomputeConnectivityAndMetrics, upgradeElementDirect,
+  getConnectedRoadCoordSet, hasCoastalLotAccess, maintainAllElements, placedUpgradeCost, planConstruction, recomputeConnectivityAndMetrics, upgradeElementDirect,
   type GameState, type PlacedElement,
 } from "./simulation";
 import { cellBeyondEdge, getParcelEdges, parcelAccessSteps, PARCEL_SIDES } from "./parcelEdges";
@@ -467,10 +467,13 @@ function needs(state: GameState, site: Survey, turn: number): Need[] {
   const nextPopulation = nextStage ? stagePopulationThreshold(state,nextStage.minPop) : state.population;
   const lookingAhead = Math.min(nextPopulation, Math.ceil(residents*1.18));
   const shortage = economyOf(state).report.shortage;
-  const canGrowHousing = m.housingBase < Math.max(50, state.population*1.25) && urgency < .18 && shortage < .18;
+  const civicGap = Math.max(deficit(m.educationSupply,m.educationDemand), deficit(m.recreationSupply,m.recreationDemand),
+    deficit(m.govSupply,m.govDemand));
+  const catchUp = state.population >= 15_000 && state.happiness < 80 && Math.max(urgency, shortage, civicGap) >= .2;
+  const canGrowHousing = !catchUp && m.housingBase < Math.max(50, state.population*1.25) && urgency < .18 && shortage < .18;
   const preparedness = cityMilestoneTier(state) >= CITY_MILESTONE.defense;
   const rows: Need[] = [
-    {...housing, weight: !m.housingBase ? 35 : limiter === "housing" && growingAtCap && urgency < .25 ? 14
+    {...housing, weight: !m.housingBase ? 35 : !catchUp && limiter === "housing" && growingAtCap && urgency < .25 ? 14
       : canGrowHousing ? 7 : 0},
     {label:"Power grid", weight: 20*deficit(m.powerSupplySteady, m.powerDemand*1.18) + (missing(d=>(d.power??0)>0) ? 6 : 0), output:d=>d.power??0},
     {label:"Drinking water", weight: 21*deficit(m.waterSupply, m.waterDemand*1.18) + (missing(d=>dependableWater(d)>0) ? 6 : 0), output:dependableWater},
@@ -624,6 +627,10 @@ function placeLot(
   const lot = findLot(state,site,def,profile,turn,zone,near,accept);
   if (!lot) return;
   const {plan,x,z} = lot;
+  // A shoreline parcel can border an isolated street beside the water. The frontage test alone
+  // cannot tell whether residents can reach it from the rest of the city.
+  if ((def.domain === "coast_or_water" || def.id === "ocean_habitat_ring") && !def.passiveNature && !def.isNetwork &&
+      !hasCoastalLotAccess(state, plannedElement(plan, x, z, 0, `auto-site:${def.id}:${x},${z}:${plan.rotation}`))) return;
   const variant = noise(profile.seed,x,z) < .38 ? profile.preferredVariant : Math.floor(noise(profile.seed+turn,z,x)*4);
   return place(state,site,plan,x,z,variant);
 }
