@@ -2,7 +2,7 @@ import { slimEstateSave } from "./villaTerrain";
 import { restoreBeachGround } from "./terrainInteraction";
 import { normalizeEra } from "./eraStyles";
 import { readPlayerItem, reportUnreadableIsland, writePlayerItems } from "./deviceSaves";
-import { validSavedFootprints } from "./islandSnapshot";
+import { modeSaveName, validSavedFootprints } from "./islandSnapshot";
 import { cloneGameStateSnapshot, loadSaveSlots } from "./saveSlots";
 import { isSaveSlotIndex } from "./saveSlotLimits";
 import type { GameMode } from "./catalog";
@@ -11,12 +11,9 @@ import { EXAMPLE_WORLDS, createExampleWorld, type ExampleMode, type ExampleWorld
 const SAVE_PREFIX = "pixel_civ_save_v1_";
 
 const exampleById = (value: string) => EXAMPLE_WORLDS.find(w => w.id === value)?.id;
-const saveName = (mode: GameMode, exampleId?: ExampleWorldId) => exampleId
-  ? "example-" + (mode === "real" ? "real-" : "") + exampleId
-  : mode;
 
 export function loadModeState(mode: GameMode, exampleId?: ExampleWorldId): GameState {
-  const key = SAVE_PREFIX + saveName(mode, exampleId);
+  const key = SAVE_PREFIX + modeSaveName(mode, exampleId);
   let raw: string | null = null;
   try {
     raw = readPlayerItem(key);
@@ -79,7 +76,7 @@ export function lastActiveSlot(hash = ""): number | null {
   }
 }
 
-export const islandSaveKey = (state: GameState) => SAVE_PREFIX + saveName(state.mode, state.exampleWorldId);
+export const islandSaveKey = (state: GameState) => SAVE_PREFIX + modeSaveName(state.mode, state.exampleWorldId);
 
 export function resumeIsland(hash = ""): GameState {
   let last = "god";
@@ -115,7 +112,7 @@ export function resumeIsland(hash = ""): GameState {
 }
 
 export function modeSaveRecords(state: GameState) {
-  const key = saveName(state.mode, state.exampleWorldId);
+  const key = modeSaveName(state.mode, state.exampleWorldId);
   const pointers: [string, string][] = [];
   if (state.exampleWorldId) pointers.push(["pixel_civ_example_origin", state.exampleReturnMode ?? "god"]);
   pointers.push(["pixel_civ_last_mode", key]);
@@ -125,7 +122,7 @@ export function modeSaveRecords(state: GameState) {
 export function persistMode(state: GameState): boolean {
   try {
     const { key, value, pointers } = modeSaveRecords(state);
-    writePlayerItems([[key, JSON.stringify(value)], ...pointers]);
+    writePlayerItems([[key, JSON.stringify(value)], ...pointers], key);
     return true;
   } catch {
     return false;

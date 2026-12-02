@@ -82,7 +82,8 @@ async function benchmarkBrowser() {
   const dimensions = (process.env.ARCH_VIEWPORT || "1050x690").split("x").map(Number);
   try {
     for (const name of fixtures) {
-      const text = read(name), sites = JSON.parse(text).elements.length;
+      const text = read(name), elements = JSON.parse(text).elements, sites = elements.length;
+      const focus = ["gx", "gz"].map(axis => elements.map(site => site[axis]).sort((a, b) => a - b)[sites >> 1]);
       for (let run = 1; run <= samples; run++) {
         const ctx = await browser.newContext({ viewport: { width: dimensions[0], height: dimensions[1] },
           deviceScaleFactor: 1, serviceWorkers: "block", hasTouch: dimensions[0] < 560, isMobile: dimensions[0] < 560 });
@@ -120,11 +121,11 @@ async function benchmarkBrowser() {
           await page.waitForFunction(n => window.__pixelWorld?.firstFrameAnnounced &&
             window.__pixelWorld.gameState.elements.length === n, sites);
           const startupMs = await page.evaluate(() => performance.now());
-          const measure = async () => page.evaluate(async () => {
+          const measure = async () => page.evaluate(async focus => {
             const w = window.__pixelWorld;
             const gl = w.renderer.getContext(), debug = gl.getExtension("WEBGL_debug_renderer_info");
             const renderer = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
-            w.focusGrid(0, 0, 100);
+            w.focusGrid(...focus, 100);
             let last = performance.now(), rendered = w.renderer.info.render.frame;
             const frames = [], sync = [];
             const originalSync = w.syncState.bind(w);
@@ -150,13 +151,13 @@ async function benchmarkBrowser() {
               pixelRatio: w.renderer.getPixelRatio(),
               longTasks: window.archLongTasks.filter(([time]) => time >= start).map(([, duration]) => duration),
               webgpuExposed: typeof navigator.gpu !== "undefined" };
-          });
+          }, focus);
           await page.evaluate(async () => {
             await new Promise(resolve => setTimeout(resolve, 1000));
           });
           const measured = await measure();
           print({ engine, fixture: name, sites, run, viewport: dimensions, browser: browser.version(),
-            renderer: measured.renderer, webgpuExposed: measured.webgpuExposed, firstFrameObservedMs: Math.round(startupMs),
+            renderer: measured.renderer, webgpuExposed: measured.webgpuExposed, firstFrameObservedMs: Math.round(startupMs), focus,
             frames: summary(measured.frames), renderHz: Math.round(1000 * measured.frames.length / measured.frames.reduce((n, ms) => n + ms, 0) * 100) / 100,
             sync: summary(measured.sync), longTasks: summary(measured.longTasks),
             draws: pct(measured.draws, .5), triangles: pct(measured.triangles, .5), heapBytes: measured.heap,

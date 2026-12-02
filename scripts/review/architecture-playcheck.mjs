@@ -29,30 +29,53 @@ async function play(mode) {
   }, mode);
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(25000);
   const tile = (gx, gz) => page.evaluate(([x, z]) => window.__pixelWorld.projectSharedTile(x, z), [gx, gz]);
   const at = async (gx, gz) => {
     const pt = await tile(gx, gz);
     assert.ok(pt, "Expected a visible tile at " + gx + "," + gz);
     return pt;
   };
-  const openBuild = () => page.locator('[data-panel-toggle="build"]').click();
-  const stop = () => page.getByRole("button", { name: "Stop placing", exact: true }).click();
+  const openBuild = async () => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Build \(B\)$/ }).click();
+  };
+  const stop = async () => {
+    const exit = page.getByRole("button", { name: "Stop placing", exact: true });
+    if (await exit.isVisible()) await exit.click();
+  };
   const choose = async (name) => {
     await openBuild();
     await page.getByRole("button", { name: "Search elements", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search buildable items" }).fill(name);
     await page.getByRole("button", { name: new RegExp("^" + name + "(?:$|, )") }).click();
   };
-  const place = async (name, gx, gz) => {
+  const place = async (name, id, gx, gz) => {
     await choose(name);
+    await page.waitForFunction(id => window.__pixelWorld.brush?.defId === id, id);
     const pt = await at(gx, gz);
-    if (touch) await page.touchscreen.tap(pt.x, pt.y);
-    else await page.mouse.click(pt.x, pt.y);
+    let placed = false;
+    for (const dy of [0, 3, 6, -3, -6]) {
+      const x = Math.round(pt.x), y = Math.round(pt.y) + dy;
+      const cell = await page.evaluate(([x, y]) => window.__pixelWorld.computePointerGrid(x, y), [x, y]);
+      if (cell?.[0] !== gx || cell[1] !== gz) continue;
+      if (touch) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      try {
+        await page.waitForFunction(id => window.__pixelWorld.gameState.elements.some(site => site.defId === id), id, { timeout: 1400 });
+        placed = true;
+        break;
+      } catch (error) {
+        if (error.name !== "TimeoutError") throw error;
+      }
+    }
+    assert.ok(placed, name + " at " + gx + "," + gz + ". " + await page.locator("main").innerText());
     await stop();
+    await page.keyboard.press("Escape");
   };
   const road = async () => {
     await choose("Roads");
+    await page.waitForFunction(() => window.__pixelWorld.brush?.defId === "roads");
     const a = await at(-5, 0), b = await at(5, 0);
     if (touch) {
       const cdp = await ctx.newCDPSession(page);
@@ -69,9 +92,14 @@ async function play(mode) {
       await page.mouse.move(b.x, b.y, { steps: 12 });
       await page.mouse.up();
     }
-    await page.getByRole("button", { name: /^Build Roads · \d+ tiles$/ }).click();
-    const exit = page.getByRole("button", { name: "Stop placing", exact: true });
-    if (await exit.isVisible()) await exit.click();
+    try {
+      await page.getByRole("button", { name: /^Build Roads · \d+ tiles$/ }).click({ timeout: 5000 });
+    } catch (error) {
+      console.error("Road stroke", a, b, await summary(), await page.locator("main").innerText());
+      throw error;
+    }
+    await page.waitForFunction(() => window.__pixelWorld.gameState.elements.some(site => site.defId === "roads"));
+    await stop();
   };
   const summary = () => page.evaluate(() => {
     const s = window.__pixelWorld.gameState;
@@ -85,13 +113,15 @@ async function play(mode) {
     assert.equal((await summary()).mode, mode);
     await page.evaluate(touch => window.__pixelWorld.focusGrid(0, 1, touch ? 100 : 74), touch);
     await road();
-    await place("House", -3, 1);
-    await place("Grocery Store", 0, 1);
-    await place("Solar Panels", 3, 1);
-    await place("Well", 5, 1);
+    await place("House", "house", -3, 1);
+    await place("Grocery Store", "grocery_store", 0, 1);
+    await place("Solar Panels", "solar_panels", 3, 1);
+    await place("Water Plant", "water_treatment_plant", 5, 1);
+    await place("Landfill", "landfill", 4, -1);
+    console.log(JSON.stringify({ phase: "construction", ...await summary() }));
     await page.waitForFunction(() => window.__pixelWorld.gameState.population > 0, undefined, { timeout: 120000 });
     const built = await summary();
-    for (const id of ["house", "grocery_store", "solar_panels", "wells"])
+    for (const id of ["house", "grocery_store", "solar_panels", "water_treatment_plant", "landfill"])
       assert.ok(built.sites.some(([type, , , connected]) => type === id && connected), mode + " has a connected " + id);
     assert.ok(built.sites.filter(([type]) => type === "roads").length >= 8);
     await page.locator('[data-panel-toggle="works"]').click();

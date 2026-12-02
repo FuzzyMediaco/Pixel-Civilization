@@ -2,6 +2,7 @@ import { MAX_SAVE_SLOTS } from "./saveSlotLimits";
 import { newIslandId, isIslandSaveKey } from "./islandGifts.mjs";
 import { pendingReferral } from "./operationsClient";
 import { desktopPreferences, desktopSyncAllowed, isWindowsDesktop } from "./desktopPreferences";
+import { modeSaveName, validSavedFootprints } from "./islandSnapshot";
 import {
   acceptCloud,
   acknowledgeUpload,
@@ -12,7 +13,9 @@ import {
   flushDevice,
   freezeWrites,
   isPlayerKey,
+  isDeviceSlotEmpty,
   readRecords,
+  reportUnreadableIsland,
   slotKey,
   splitCloudConflict,
   rememberPlayer,
@@ -71,6 +74,7 @@ type SyncState = {
   busy: boolean;
   conflicts: string[];
   recoveryChoices: string[];
+  unreadableChoices: string[];
   updates: boolean;
   lastSync: number;
 };
@@ -79,6 +83,7 @@ let state: SyncState = {
   busy: false,
   conflicts: [],
   recoveryChoices: [],
+  unreadableChoices: [],
   updates: false,
   lastSync: 0,
 };
@@ -189,6 +194,22 @@ async function send(
   );
   await acknowledgeUpload(row, res.version);
 }
+
+function canUpload(row: SaveRecord) {
+  if (row.encodedIsland || row.data === "null" || !isIslandSaveKey(row.key)) return true;
+  try {
+    const saved = JSON.parse(row.data);
+    if (row.key.startsWith("pixel_civ_slot_")) return validSavedFootprints(saved?.state?.elements);
+    if (!validSavedFootprints(saved?.elements) ||
+        !["god", "real", "survival", "idle", "manager"].includes(saved.mode)) return false;
+    if (saved.exampleWorldId !== undefined &&
+        (typeof saved.exampleWorldId !== "string" || !saved.exampleWorldId || !["god", "real"].includes(saved.mode))) return false;
+    return row.key === "pixel_civ_save_v1_" + modeSaveName(saved.mode, saved.exampleWorldId);
+  } catch {
+    return false;
+  }
+}
+
 let inFlight: Promise<void> | undefined;
 let seenRewards: { account:string; version:string } | undefined;
 async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
@@ -212,6 +233,7 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
   );
   const conflicts: string[] = [];
   const recoveryChoices: string[] = [];
+  const unreadableChoices: string[] = [];
   let updates = false;
   const keys = new Set([...cloud.keys(), ...local.keys()]);
   const resumeKey = "pixel_civ_last_mode";
@@ -219,6 +241,17 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
   for (const key of keys) {
     const r = local.get(key),
       c = cloud.get(key);
+    // Startup can upload or replace an older device row before the island loader has seen it.
+    const replacing = download && c && c.version !== r?.version;
+    if (r && (r.dirty || replacing) && !canUpload(r)) {
+      if (currentPlayer()?.id === who) reportUnreadableIsland(key, r.data);
+      if (c && !c.deleted) {
+        conflicts.push(key);
+        recoveryChoices.push(key);
+        unreadableChoices.push(key);
+      }
+      continue;
+    }
     if (r?.recoveryPending && c && !c.deleted) {
       conflicts.push(key);
       recoveryChoices.push(key);
@@ -261,6 +294,7 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
   update({
     conflicts,
     recoveryChoices,
+    unreadableChoices,
     updates,
     lastSync: Date.now(),
     message: recoveryChoices.length
@@ -524,6 +558,7 @@ export async function resolveSave(key: string, choice: "device" | "account" | "b
     const latest = saves.find((s) => s.key === key);
     if (!row || !latest)
       throw Error("The save changed. Sync again to see its current version.");
+    if (choice !== "account" && !canUpload(row)) throw Error("This device copy cannot be opened. Download the original in Recovery copies.");
     const cloud = await remote(who, latest);
     if (choice === "both") {
       if (!isIslandSaveKey(key) || row.data === "null" || cloud.data === "null")
@@ -531,7 +566,7 @@ export async function resolveSave(key: string, choice: "device" | "account" | "b
       const { loadSaveSlots, makeSlot } = await import("./saveSlots");
       const occupiedSlots = loadSaveSlots();
       const slot = Array.from({ length: MAX_SAVE_SLOTS }, (_, index) => index).find(index =>
-        !occupiedSlots[index] && !saves.some(save => save.key === slotKey(index) && !save.deleted));
+        !occupiedSlots[index] && isDeviceSlotEmpty(index) && !saves.some(save => save.key === slotKey(index) && !save.deleted));
       if (slot === undefined) throw Error("Free a named island slot before keeping both versions.");
       const copyKey = slotKey(slot);
       const copyVersion = saves.find(save => save.key === copyKey)?.version ?? 0;

@@ -268,15 +268,15 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
                 ? "The original device save could not be opened. Choose which island to keep active."
                 : "Both devices changed this save. The other version stays in Recovery copies."}</p>
               <div className="player-buttons">
-                {isIslandSaveKey(k) && <button className="ui-btn is-primary" disabled={busy}
+                {isIslandSaveKey(k) && !sync.unreadableChoices.includes(k) && <button className="ui-btn is-primary" disabled={busy}
                   onClick={()=>void act(()=>resolveSave(k,"both"))}>Keep both</button>}
-                <button
+                {!sync.unreadableChoices.includes(k) && <button
                   className="ui-btn"
                   disabled={busy}
                   onClick={() => void act(() => resolveSave(k, "device"))}
                 >
                   Use this device
-                </button>
+                </button>}
                 <button
                   className="ui-btn"
                   disabled={busy}

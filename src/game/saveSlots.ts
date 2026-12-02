@@ -136,7 +136,7 @@ export function namedIslandSaveRecords(index: number, name: string, state: GameS
 export function persistNamedIsland(index: number, name: string, state: GameState) {
   const { key, value, pointers } = namedIslandSaveRecords(index, name, state);
   // The resume pointer and the world belong to the same device transaction.
-  writePlayerItems([[key, JSON.stringify(value)], ...pointers]);
+  writePlayerItems([[key, JSON.stringify(value)], ...pointers], key);
 }
 
 export async function saveImportedCivilization(slotIndex: number, name: string, state: GameState, additions: CustomElementSpec[]) {

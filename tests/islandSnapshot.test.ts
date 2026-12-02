@@ -13,4 +13,7 @@ test("save loading admits legacy footprints without newer runtime state", () => 
     { ...oldHouse, spanZ: 0 },
     { ...oldHouse, spanX: 2 ** 32 },
   ]) assert.equal(validSavedFootprints([site]), false);
+  const underlay = { id: "river", defId: "rivers", gx: -10, gz: 4, spanX: 1, spanZ: 1 };
+  assert.ok(validSavedFootprints([{ ...oldHouse, waterUnderlay: underlay }]));
+  assert.equal(validSavedFootprints([{ ...oldHouse, waterUnderlay: { ...underlay, spanX: Infinity } }]), false);
 });

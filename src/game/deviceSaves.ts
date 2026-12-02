@@ -14,6 +14,8 @@ export interface SaveRecord {
   rev: string;
   version: number;
   dirty: boolean;
+  /** Typed game snapshot produced after loading and migration. Older device rows are checked at upload. */
+  encodedIsland?: true;
   /** A replacement island can be played locally while the original stays in Recovery copies. */
   recoveryPending?: true;
 }
@@ -226,6 +228,14 @@ export function cachedGiftDesigns() {
 export function readPlayerItem(key: string): string | null {
   return db ? (cache.get(key)?.data ?? null) : localStorage.getItem(key);
 }
+export function isDeviceSlotEmpty(index: number): boolean {
+  try {
+    const value = readPlayerItem(slotKey(index));
+    return value === null || value === "null";
+  } catch {
+    return false;
+  }
+}
 export function reportUnreadableIsland(key: string, data: string) {
   const profile = scope();
   const previous = unreadable.get(key);
@@ -236,7 +246,7 @@ export function reportUnreadableIsland(key: string, data: string) {
 export function writePlayerItem(key: string, data: string) {
   writePlayerItems([[key, data]]);
 }
-export function writePlayerItems(items: [string, string][]) {
+export function writePlayerItems(items: [string, string][], encodedIslandKey?: string) {
   if (frozen) return;
   if (!db) {
     if (items.some(([key]) => unreadable.has(key))) throw Error("The original island stays in device storage.");
@@ -256,6 +266,7 @@ export function writePlayerItems(items: [string, string][]) {
   for (const [key, data] of changes) {
     const old = cache.get(key);
     const row = { ...newRow(scope(), key, data), version: old?.version ?? 0 };
+    if (key === encodedIslandKey) row.encodedIsland = true;
     if (old?.recoveryPending) row.recoveryPending = true;
     const rejected = unreadable.get(key);
     const original = rejected?.profile === row.profile ? rejected : undefined;
@@ -289,8 +300,11 @@ export function writePlayerItems(items: [string, string][]) {
           tx.objectStore("backups").put({ ...original, label: "Unreadable island " + disk.rev });
           archived.push(original);
           row.recoveryPending = true;
+        } else if (disk?.recoveryPending) {
+          row.recoveryPending = true;
+        } else {
+          delete row.recoveryPending;
         }
-        if (disk?.recoveryPending) row.recoveryPending = true;
         store.put({ ...row, version: disk?.version ?? 0 });
       }
     };
@@ -467,13 +481,16 @@ export async function acceptCloud(
   req.onsuccess = () => {
     const local = req.result as SaveRecord | undefined;
     if (local?.rev !== expectedRev) return;
+    const original = unreadable.get(key);
+    const rejected = local && original?.profile === who && original.data === local.data ? original : undefined;
     if (keepLocal && local && local.data !== data)
       tx.objectStore("backups").put({
         profile: who,
         key,
-        label: "Before cloud restore",
+        label: rejected ? "Unreadable island " + local.rev : "Before cloud restore",
         data: local.data,
         saved: Date.now(),
+        kind: rejected?.kind,
       });
     const row = { ...newRow(who, key, data), version, dirty: false };
     store.put(row);
@@ -481,7 +498,8 @@ export async function acceptCloud(
     tx.addEventListener("complete", () => {
       if (who === scope() && cache.get(key)?.rev === expectedRev) {
         cache.set(key, row);
-        if (key.startsWith("pixel_civ_slot_") || isGiftDesignKey(key)) notify();
+        if (rejected && unreadable.get(key) === rejected) unreadable.delete(key);
+        if (rejected || key.startsWith("pixel_civ_slot_") || isGiftDesignKey(key)) notify();
       }
     });
   };

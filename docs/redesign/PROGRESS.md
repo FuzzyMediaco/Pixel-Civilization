@@ -120,3 +120,5 @@
 - 2026-12-01 — Great Wall steps match along sculpted cliffs and gain a masonry arch over a straight, narrow road. Select the joined wall in its details to upgrade, restyle, or demolish the run with the usual bulk controls. [Road arch and whole-run selection](../review/great-wall/road-crossing.webp).
 
 - 2026-12-01 — Added Windows desktop preferences and save-on-quit handling to the existing WebView2 shell. The core Windows index keeps build thumbnails and defers large Handbook illustrations. Owner Dashboard consolidates existing grants, uploaded island support snapshots, audit activity, staff invitations, developer applications and signup attribution.
+
+- 2026-12-02 — Indexed neighborhood effects, corrected rail estimate and render cache invalidation, protected unreadable islands against automatic replacement, and checked three Idle strategies through stage 100. [Engineering review, verification and rollback](../architecture/2026-12-02-implementation-and-verification.md).

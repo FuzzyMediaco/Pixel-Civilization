@@ -537,6 +537,7 @@ function findLot(
   const candidates: Lot[] = [];
   const seen = new Set<string>();
   const waterfront = def.domain === "coast_or_water" || def.domain === "water";
+  const verifyShoreAccess = (def.domain === "coast_or_water" || def.id === "ocean_habitat_ring") && !def.passiveNature && !def.isNetwork;
   const score = (x:number,z:number) => {
     const dist = site.distance(x,z);
     const directional = zone && zone in directions ? directions[zone as Direction] : null;
@@ -615,6 +616,8 @@ function findLot(
     if (!plan.valid) continue;
     const el = plannedElement(plan,x,z,0,`auto-site:${def.id}:${x},${z}:${plan.rotation}`);
     if (accept && !accept(el) || !lotHasAccess(state,site.occupancy,el)) continue;
+    // Frontage may border an isolated street. Try the next lot when it does.
+    if (verifyShoreAccess && !hasCoastalLotAccess(state, el)) continue;
     if (def.id === "ferry_landings" && !getTravelNetwork(state).connectors(el,"ferry",waterHull.ferry).length) continue;
     return {plan,x,z};
   }
@@ -627,10 +630,6 @@ function placeLot(
   const lot = findLot(state,site,def,profile,turn,zone,near,accept);
   if (!lot) return;
   const {plan,x,z} = lot;
-  // A shoreline parcel can border an isolated street beside the water. The frontage test alone
-  // cannot tell whether residents can reach it from the rest of the city.
-  if ((def.domain === "coast_or_water" || def.id === "ocean_habitat_ring") && !def.passiveNature && !def.isNetwork &&
-      !hasCoastalLotAccess(state, plannedElement(plan, x, z, 0, `auto-site:${def.id}:${x},${z}:${plan.rotation}`))) return;
   const variant = noise(profile.seed,x,z) < .38 ? profile.preferredVariant : Math.floor(noise(profile.seed+turn,z,x)*4);
   return place(state,site,plan,x,z,variant);
 }

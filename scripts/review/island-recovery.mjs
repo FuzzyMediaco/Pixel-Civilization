@@ -12,6 +12,7 @@ const player = { id: "recovery-test-player", email: "island-recovery@example.tes
 const key = "pixel_civ_save_v1_real", lastMode = "pixel_civ_last_mode";
 const broken = '{"mode":"real","elements":[{"id":"unreadable-original"';
 const version = 7;
+const dirty = process.env.ARCH_RECOVERY_CASE !== "clean-outdated";
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/chromium",
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -39,7 +40,7 @@ try {
   page.setDefaultTimeout(60000);
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(new URL("/privacy.html", origin).href);
-  await page.evaluate(({ player, key, lastMode, broken, version }) => new Promise((resolve, reject) => {
+  await page.evaluate(({ player, key, lastMode, broken, version, dirty }) => new Promise((resolve, reject) => {
     const open = indexedDB.open("pixel-civilization-player-data", 1);
     open.onupgradeneeded = () => {
       open.result.createObjectStore("meta");
@@ -49,13 +50,13 @@ try {
     open.onsuccess = () => {
       const db = open.result, tx = db.transaction(["saves", "meta"], "readwrite");
       tx.objectStore("meta").put(player, "player");
-      tx.objectStore("saves").put({ profile: player.id, key, data: broken, rev: "original", version, dirty: false });
+      tx.objectStore("saves").put({ profile: player.id, key, data: broken, rev: "original", version: dirty ? version : version - 1, dirty });
       tx.objectStore("saves").put({ profile: player.id, key: lastMode, data: "real", rev: "pointer", version: 1, dirty: false });
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => reject(tx.error);
     };
     open.onerror = () => reject(open.error);
-  }), { player, key, lastMode, broken, version });
+  }), { player, key, lastMode, broken, version, dirty });
 
   await ctx.addInitScript(() => {
     window.blockArchiveCommit = !sessionStorage.getItem("archive-can-commit");
@@ -69,7 +70,7 @@ try {
       return put.call(this, row, ...args);
     };
   });
-  const readDisk = () => page.evaluate(({ player, key }) => new Promise((resolve, reject) => {
+  const readDisk = (saveKey = key) => page.evaluate(({ player, key }) => new Promise((resolve, reject) => {
     const open = indexedDB.open("pixel-civilization-player-data", 1);
     open.onsuccess = () => {
       const db = open.result, tx = db.transaction(["saves", "backups"]);
@@ -79,7 +80,7 @@ try {
       tx.onabort = () => reject(tx.error);
     };
     open.onerror = () => reject(open.error);
-  }), { player, key });
+  }), { player, key: saveKey });
   const account = async () => {
     await page.locator('[data-panel-toggle="more"]').click();
     await page.getByRole("button", { name: "Account", exact: true }).click();
@@ -126,8 +127,35 @@ try {
   assert.equal(disk.copies.find(copy => copy.kind === "unreadable-island")?.data, broken);
   assert.ok(disk.copies.some(copy => copy.label === "Before cloud restore"));
   assert.equal(writes, 0);
+  // An unreadable named slot still owns its bytes. Import the next island into another slot.
+  const namedKey = "pixel_civ_slot_0";
+  await page.evaluate(({ player, namedKey, broken }) => new Promise((resolve, reject) => {
+    const open = indexedDB.open("pixel-civilization-player-data", 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction("saves", "readwrite");
+      tx.objectStore("saves").put({ profile: player.id, key: namedKey, data: broken, rev: "named-original", version: 0, dirty: false });
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+    };
+  }), { player, namedKey, broken });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__pixelWorld?.firstFrameAnnounced);
+  await page.locator('[data-panel-toggle="more"]').click();
+  await page.getByRole("button", { name: /^Saves/ }).click();
+  await page.getByText("Island 1 needs recovery").waitFor();
+  await page.getByText("Import & export", { exact: true }).click();
+  await page.getByLabel("Import JSON backup").setInputFiles({
+    name: "test-town.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ format: "pixel_civ_world_v1", name: "Town import", state: world })),
+  });
+  await page.getByRole("button", { name: "Import island", exact: true }).click();
+  await page.getByRole("button", { name: "Open Town import", exact: true }).waitFor();
+  assert.equal((await readDisk(namedKey)).head.data, broken);
+  assert.equal(JSON.parse((await readDisk("pixel_civ_slot_1")).head.data).name, "Town import");
   assert.deepEqual(errors, []);
-  console.log("PASS: failed write, retry, reload, exact original download, and explicit account restore");
+  console.log("PASS:", dirty ? "dirty local version" : "clean older version",
+    "survived startup sync, interrupted recovery, retry, reload, exact download, account restore, and a separate named import");
 } finally {
   await browser.close();
 }
