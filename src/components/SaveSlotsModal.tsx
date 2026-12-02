@@ -4,7 +4,7 @@ import { ArrowRight, Cloud, Download, Ellipsis, HardDrive, Plus, Save, Upload, U
 import { GameDialog } from "./GameDialog";
 import { MODE_TUTORIAL_LABELS } from "../game/tutorialFlows";
 import { syncState, watchSync } from "../game/accountSync";
-import { currentPlayer, isCloudSavePending, readPlayerItem, slotKey } from "../game/deviceSaves";
+import { currentPlayer, isCloudSavePending, isDeviceSlotEmpty, readPlayerItem, slotKey } from "../game/deviceSaves";
 import { type CivilizationSaveSlot, MAX_SAVE_SLOTS } from "../game/saveSlots";
 import { islandProductAvailable } from "../game/islandLicenses";
 import { productForEra, productForMode, productById } from "../game/storeCatalog.mjs";
@@ -69,7 +69,7 @@ function SavedIslands({
   const [newMode, setNewMode] = useState<GameState["mode"]>("real");
   const worlds = fileWorlds.length ? fileWorlds : linkedWorlds;
   const selectedWorld = worlds[worldIndex];
-  const emptySlot = slots.findIndex(slot => slot === null);
+  const emptySlot = slots.findIndex((slot, index) => slot === null && isDeviceSlotEmpty(index));
   const canAdd = emptySlot >= 0 || slots.length < MAX_SAVE_SLOTS;
   const activeIsland = activeSlotIndex === null ? undefined : slots[activeSlotIndex];
   const key = activeSlotIndex === null ? saveKey : slotKey(activeSlotIndex);
@@ -202,7 +202,12 @@ function SavedIslands({
             <div className="save-library-heading"><h3>Your islands</h3><span>{slots.filter(Boolean).length} / {MAX_SAVE_SLOTS}</span></div>
             {!slots.some(Boolean) && <p className="save-detail">Name your current island to find it here.</p>}
             {slots.map((slot, index) => {
-              if (!slot) return null;
+              if (!slot) return isDeviceSlotEmpty(index) ? null : <article className="save-island" key={index}>
+                <div className="save-island-info">
+                  <h4>Island {index + 1} needs recovery</h4>
+                  <p className="save-detail">Open More → Account → Recovery copies to download the original.</p>
+                </div>
+              </article>;
               const active = index === activeSlotIndex;
               return <article className={"save-island" + (active ? " is-active" : "")} key={index}>
                 <div className="save-island-row">

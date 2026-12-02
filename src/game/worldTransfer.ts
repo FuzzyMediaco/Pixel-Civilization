@@ -8,6 +8,7 @@ import { validOutdoorTiles } from "./outdoorTiles";
 import { validLandformGround } from "./landformGround";
 import { isGradeRoad, roadMaxHalfRise, validRoadGrade } from "./roadGrades";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
+import { validSavedFootprints } from "./islandSnapshot";
 import type { GameState } from "./simulation";
 
 export const MAX_TRANSFER_BYTES = 16 * 1024 * 1024;
@@ -46,7 +47,7 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
         (progression.legacyUnlockTier !== undefined && (!Number.isInteger(progression.legacyUnlockTier) ||
           Number(progression.legacyUnlockTier) < 1 || Number(progression.legacyUnlockTier) > LEGACY_STAGE_COUNT)) ||
         (progression.legacyWealthPeak !== undefined && !Number.isFinite(progression.legacyWealthPeak)))) ||
-      !Array.isArray(state.elements) || state.elements.length > 40000 ||
+      !validSavedFootprints(state.elements) || state.elements.length > 40000 ||
       (state.terrainVersion !== undefined && state.terrainVersion !== 1 && state.terrainVersion !== 2)) {
     throw Error("This world has invalid or unsupported save data.");
   }

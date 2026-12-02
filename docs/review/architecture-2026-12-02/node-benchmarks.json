@@ -1,0 +1,310 @@
+{
+  "before": [
+    {
+      "engine": "node",
+      "fixture": "town",
+      "sites": 15,
+      "steps": {
+        "n": 120,
+        "p50Ms": 0.27,
+        "p95Ms": 0.47,
+        "p99Ms": 0.59
+      },
+      "stepsPerSec": 3071,
+      "edit": {
+        "n": 12,
+        "p50Ms": 1.84,
+        "p95Ms": 5.02,
+        "p99Ms": 5.02
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 0.08,
+        "p95Ms": 0.16,
+        "p99Ms": 0.16
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 1.67,
+        "p95Ms": 12.23,
+        "p99Ms": 12.23
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 0.82,
+        "p95Ms": 2.71,
+        "p99Ms": 2.71
+      },
+      "sourceBytes": 10800,
+      "compressedBytes": 4170
+    },
+    {
+      "engine": "node",
+      "fixture": "city",
+      "sites": 328,
+      "steps": {
+        "n": 120,
+        "p50Ms": 3.28,
+        "p95Ms": 16.23,
+        "p99Ms": 17.33
+      },
+      "stepsPerSec": 271,
+      "edit": {
+        "n": 12,
+        "p50Ms": 10.19,
+        "p95Ms": 17.53,
+        "p99Ms": 17.53
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 1.4,
+        "p95Ms": 1.69,
+        "p99Ms": 1.69
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 4.52,
+        "p95Ms": 10.5,
+        "p99Ms": 10.5
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 10.41,
+        "p95Ms": 10.65,
+        "p99Ms": 10.65
+      },
+      "sourceBytes": 260036,
+      "compressedBytes": 21626
+    },
+    {
+      "engine": "node",
+      "fixture": "developed",
+      "sites": 238,
+      "steps": {
+        "n": 120,
+        "p50Ms": 0.21,
+        "p95Ms": 3.04,
+        "p99Ms": 7.52
+      },
+      "stepsPerSec": 737,
+      "edit": {
+        "n": 12,
+        "p50Ms": 7.56,
+        "p95Ms": 17.18,
+        "p99Ms": 17.18
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 80.44,
+        "p95Ms": 91.53,
+        "p99Ms": 91.53
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 35.67,
+        "p95Ms": 48.04,
+        "p99Ms": 48.04
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 33.05,
+        "p95Ms": 50.6,
+        "p99Ms": 50.6
+      },
+      "sourceBytes": 5536423,
+      "compressedBytes": 170938
+    },
+    {
+      "engine": "node",
+      "fixture": "stress",
+      "sites": 5000,
+      "steps": {
+        "n": 120,
+        "p50Ms": 0.33,
+        "p95Ms": 36.11,
+        "p99Ms": 38.39
+      },
+      "stepsPerSec": 66,
+      "edit": {
+        "n": 12,
+        "p50Ms": 356.05,
+        "p95Ms": 403.77,
+        "p99Ms": 403.77
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 13.58,
+        "p95Ms": 15.77,
+        "p99Ms": 15.77
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 19.93,
+        "p95Ms": 22.15,
+        "p99Ms": 22.15
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 25.72,
+        "p95Ms": 38.84,
+        "p99Ms": 38.84
+      },
+      "sourceBytes": 2183622,
+      "compressedBytes": 158874
+    }
+  ],
+  "after": [
+    {
+      "engine": "node",
+      "fixture": "town",
+      "sites": 15,
+      "steps": {
+        "n": 120,
+        "p50Ms": 0.26,
+        "p95Ms": 0.43,
+        "p99Ms": 0.56
+      },
+      "stepsPerSec": 3177,
+      "edit": {
+        "n": 12,
+        "p50Ms": 1.98,
+        "p95Ms": 4.15,
+        "p99Ms": 4.15
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 0.08,
+        "p95Ms": 0.09,
+        "p99Ms": 0.09
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 1.68,
+        "p95Ms": 11.21,
+        "p99Ms": 11.21
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 0.96,
+        "p95Ms": 2.61,
+        "p99Ms": 2.61
+      },
+      "sourceBytes": 10800,
+      "compressedBytes": 4170
+    },
+    {
+      "engine": "node",
+      "fixture": "city",
+      "sites": 328,
+      "steps": {
+        "n": 120,
+        "p50Ms": 3.18,
+        "p95Ms": 15.98,
+        "p99Ms": 18.06
+      },
+      "stepsPerSec": 274,
+      "edit": {
+        "n": 12,
+        "p50Ms": 9.01,
+        "p95Ms": 14.63,
+        "p99Ms": 14.63
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 1.32,
+        "p95Ms": 1.33,
+        "p99Ms": 1.33
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 4.14,
+        "p95Ms": 9.66,
+        "p99Ms": 9.66
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 2.95,
+        "p95Ms": 9.59,
+        "p99Ms": 9.59
+      },
+      "sourceBytes": 260036,
+      "compressedBytes": 21626
+    },
+    {
+      "engine": "node",
+      "fixture": "developed",
+      "sites": 238,
+      "steps": {
+        "n": 120,
+        "p50Ms": 0.19,
+        "p95Ms": 2.99,
+        "p99Ms": 6.27
+      },
+      "stepsPerSec": 772,
+      "edit": {
+        "n": 12,
+        "p50Ms": 8.71,
+        "p95Ms": 13.59,
+        "p99Ms": 13.59
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 90.98,
+        "p95Ms": 91.82,
+        "p99Ms": 91.82
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 30.64,
+        "p95Ms": 42.39,
+        "p99Ms": 42.39
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 40.21,
+        "p95Ms": 57.32,
+        "p99Ms": 57.32
+      },
+      "sourceBytes": 5536423,
+      "compressedBytes": 170942
+    },
+    {
+      "engine": "node",
+      "fixture": "stress",
+      "sites": 5000,
+      "steps": {
+        "n": 120,
+        "p50Ms": 0.23,
+        "p95Ms": 33.88,
+        "p99Ms": 36.28
+      },
+      "stepsPerSec": 70,
+      "edit": {
+        "n": 12,
+        "p50Ms": 83.52,
+        "p95Ms": 117.39,
+        "p99Ms": 117.39
+      },
+      "localJSON": {
+        "n": 3,
+        "p50Ms": 8.74,
+        "p95Ms": 15.06,
+        "p99Ms": 15.06
+      },
+      "cloudEncode": {
+        "n": 3,
+        "p50Ms": 14.58,
+        "p95Ms": 33.04,
+        "p99Ms": 33.04
+      },
+      "cloudDecode": {
+        "n": 3,
+        "p50Ms": 11.06,
+        "p95Ms": 15.4,
+        "p99Ms": 15.4
+      },
+      "sourceBytes": 2183622,
+      "compressedBytes": 158870
+    }
+  ]
+}

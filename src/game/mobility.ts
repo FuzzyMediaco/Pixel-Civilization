@@ -361,13 +361,15 @@ export function circuitSeconds(s: GameState, key: string): number {
   if (measured.length) return measured.reduce((a, b) => a + b, 0) / measured.length;
   return estimateCircuit(s, lead);
 }
-const circuitCache = new Map<string, number>();
+const circuitEstimates = new WeakMap<TravelNetwork, Map<string, number>>();
 export function estimateCircuit(s: GameState, l: Run): number {
   const net = getTravelNetwork(s),
     r = trainFor(l),
     route = railRoute(l);
-  const k = travelSignature(s).length + "|" + route.join(",") + "|" + r.engine + "|" + r.cars.length + "|" + r.frequency;
-  const hit = circuitCache.get(k);
+  let cache = circuitEstimates.get(net);
+  if (!cache) circuitEstimates.set(net, cache = new Map());
+  const key = JSON.stringify([route, r.service, r.engine, r.cars.length, r.frequency]);
+  const hit = cache.get(key);
   if (hit !== undefined) return hit;
   let tiles = 0;
   for (let i = 0; i < route.length; i++) {
@@ -379,8 +381,8 @@ export function estimateCircuit(s: GameState, l: Run): number {
   const cruise = Math.min(LOCOMOTIVES[r.engine].speed, 1.8) * 0.72;
   const dwell = (r.service === "freight" ? 3.2 : 1.5) + r.cars.length * 0.3;
   const seconds = tiles / cruise + route.length * dwell + Math.min(r.frequency, 12);
-  if (circuitCache.size > 200) circuitCache.clear();
-  circuitCache.set(k, seconds);
+  if (cache.size >= 200) cache.clear();
+  cache.set(key, seconds);
   return seconds;
 }
 export function lineHeadway(s: GameState, key: string): number {

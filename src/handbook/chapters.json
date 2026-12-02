@@ -912,7 +912,7 @@
         "title": "Open the working town",
         "steps": [
           "Open More, choose God tools, then Explore the canal district. The game snapshots your previous sandbox before opening the district.",
-          "Choose Transit. Expand Passenger ferry and select Follow vehicle. The service lists stops in order, riders aboard, and trips it has completed."
+          "Open Works → Transit. Expand Passenger ferry and select Follow vehicle. The service lists stops in order, riders aboard, and trips it has completed."
         ],
         "examples": [
           {
@@ -928,7 +928,7 @@
         "id": "first-edit",
         "title": "Try a low bridge",
         "steps": [
-          "Open Works. Select the middle of the lift span at 0, 0. In the advanced tools, Inspector & coordinates lets you enter that tile directly.",
+          "Select the middle of the lift span at 0, 0 to inspect the crossing.",
           "Choose the stone arch and a low deck rise. Preview the change. Look for the headroom and the ferry warning before you apply it.",
           "Let the clock run. The route panel identifies an obstruction when a vehicle plans its blocked leg. Select Show obstruction to go to the crossing. Restore the lift or use Undo last works and watch for a completed trip."
         ],
@@ -946,9 +946,10 @@
         "id": "try-first-town",
         "title": "Start a Real or Survival island",
         "steps": [
-          "Choose More → Game mode. Put a home and a workplace on a short road and face their entrances toward it. Add power, drinking water, and a garden or food shop.",
-          "Tap Population, Happiness or City wealth to inspect conditions. Read the first unmet need and use a building that supplies it. Farms need water and consumers need a way to reach the food.",
-          "Real unlocks tools and buildings as the town grows. Survival also tracks accumulating shortages, maintenance and emergencies. More → Game mode can open a separate God-mode copy for an experiment."
+          "Open More and select the tile showing your current mode. Choose Real or Survival. Put a home and a workplace on a short road and face their entrances toward it. Add power, drinking water, and a garden or food shop.",
+          "Tap Population, Happiness or Treasury to inspect conditions. Read the first unmet need and use a building that supplies it. Farms need water and consumers need a way to reach the food.",
+          "Real unlocks tools and buildings as the town grows. Survival also tracks shortages, maintenance and emergencies. Open the mode picker to switch to a separate God-mode island.",
+          "Open More → Saves to export your island. If an island cannot open, go to More → Account → Recovery copies and choose Download original. If a cloud copy exists, review the two islands in Account before syncing the replacement."
         ],
         "examples": [
           {
@@ -1173,7 +1174,7 @@
         "title": "Buses and taxis",
         "steps": [
           "Build a bus depot beside a drivable road. Put two bus stops along it with their curb faces against the street. Use the placement rotation control when the map offers two possible frontages.",
-          "Open Transit and choose Plan a line. Select Bus, choose the depot and use Suggest reachable stops or select stops in visit order. Start service, then follow the vehicle.",
+          "Open Works → Transit and choose Plan a line. Select Bus, choose the depot and use Suggest reachable stops or select stops in visit order. Start service, then follow the vehicle.",
           "For a taxi, start at a Taxi Depot and choose ranks or street-facing homes and workplaces. A cab carries four riders. A bus can take 26. A bus stop keeps its one-tile footprint and finishes at level three."
         ],
         "examples": [

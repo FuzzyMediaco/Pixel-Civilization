@@ -6,7 +6,7 @@ import { basePollution } from "./cityDynamics";
 import { cellFromIndex, cellIndex, GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 import {
   buildingLockReason, buildOccupancyMap, makeElementId,
-  getConnectedRoadCoordSet, maintainAllElements, placedUpgradeCost, planConstruction, recomputeConnectivityAndMetrics, upgradeElementDirect,
+  getConnectedRoadCoordSet, hasCoastalLotAccess, maintainAllElements, placedUpgradeCost, planConstruction, recomputeConnectivityAndMetrics, upgradeElementDirect,
   type GameState, type PlacedElement,
 } from "./simulation";
 import { cellBeyondEdge, getParcelEdges, parcelAccessSteps, PARCEL_SIDES } from "./parcelEdges";
@@ -467,10 +467,13 @@ function needs(state: GameState, site: Survey, turn: number): Need[] {
   const nextPopulation = nextStage ? stagePopulationThreshold(state,nextStage.minPop) : state.population;
   const lookingAhead = Math.min(nextPopulation, Math.ceil(residents*1.18));
   const shortage = economyOf(state).report.shortage;
-  const canGrowHousing = m.housingBase < Math.max(50, state.population*1.25) && urgency < .18 && shortage < .18;
+  const civicGap = Math.max(deficit(m.educationSupply,m.educationDemand), deficit(m.recreationSupply,m.recreationDemand),
+    deficit(m.govSupply,m.govDemand));
+  const catchUp = state.population >= 15_000 && state.happiness < 80 && Math.max(urgency, shortage, civicGap) >= .2;
+  const canGrowHousing = !catchUp && m.housingBase < Math.max(50, state.population*1.25) && urgency < .18 && shortage < .18;
   const preparedness = cityMilestoneTier(state) >= CITY_MILESTONE.defense;
   const rows: Need[] = [
-    {...housing, weight: !m.housingBase ? 35 : limiter === "housing" && growingAtCap && urgency < .25 ? 14
+    {...housing, weight: !m.housingBase ? 35 : !catchUp && limiter === "housing" && growingAtCap && urgency < .25 ? 14
       : canGrowHousing ? 7 : 0},
     {label:"Power grid", weight: 20*deficit(m.powerSupplySteady, m.powerDemand*1.18) + (missing(d=>(d.power??0)>0) ? 6 : 0), output:d=>d.power??0},
     {label:"Drinking water", weight: 21*deficit(m.waterSupply, m.waterDemand*1.18) + (missing(d=>dependableWater(d)>0) ? 6 : 0), output:dependableWater},
@@ -534,6 +537,7 @@ function findLot(
   const candidates: Lot[] = [];
   const seen = new Set<string>();
   const waterfront = def.domain === "coast_or_water" || def.domain === "water";
+  const verifyShoreAccess = (def.domain === "coast_or_water" || def.id === "ocean_habitat_ring") && !def.passiveNature && !def.isNetwork;
   const score = (x:number,z:number) => {
     const dist = site.distance(x,z);
     const directional = zone && zone in directions ? directions[zone as Direction] : null;
@@ -612,6 +616,8 @@ function findLot(
     if (!plan.valid) continue;
     const el = plannedElement(plan,x,z,0,`auto-site:${def.id}:${x},${z}:${plan.rotation}`);
     if (accept && !accept(el) || !lotHasAccess(state,site.occupancy,el)) continue;
+    // Frontage may border an isolated street. Try the next lot when it does.
+    if (verifyShoreAccess && !hasCoastalLotAccess(state, el)) continue;
     if (def.id === "ferry_landings" && !getTravelNetwork(state).connectors(el,"ferry",waterHull.ferry).length) continue;
     return {plan,x,z};
   }

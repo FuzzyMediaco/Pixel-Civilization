@@ -1,0 +1,662 @@
+{
+  "before": [
+    {
+      "engine": "browser",
+      "fixture": "town",
+      "sites": 15,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 3711,
+      "focus": [
+        0,
+        0
+      ],
+      "frames": {
+        "n": 25,
+        "p50Ms": 200,
+        "p95Ms": 266.6,
+        "p99Ms": 300
+      },
+      "renderHz": 4.95,
+      "sync": {
+        "n": 21,
+        "p50Ms": 0.2,
+        "p95Ms": 0.2,
+        "p99Ms": 0.3
+      },
+      "longTasks": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null
+      },
+      "draws": 65,
+      "triangles": 438618,
+      "heapBytes": 60951093,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "town",
+      "sites": 15,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 2842,
+      "focus": [
+        0,
+        0
+      ],
+      "frames": {
+        "n": 26,
+        "p50Ms": 200,
+        "p95Ms": 233.3,
+        "p99Ms": 250
+      },
+      "renderHz": 5.09,
+      "sync": {
+        "n": 21,
+        "p50Ms": 0.2,
+        "p95Ms": 0.3,
+        "p99Ms": 0.3
+      },
+      "longTasks": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null
+      },
+      "draws": 65,
+      "triangles": 438618,
+      "heapBytes": 161769705,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "city",
+      "sites": 328,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 2775,
+      "focus": [
+        11,
+        62
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 583.3,
+        "p95Ms": 683.4,
+        "p99Ms": 799.9
+      },
+      "renderHz": 1.75,
+      "sync": {
+        "n": 46,
+        "p50Ms": 0.9,
+        "p95Ms": 5.6,
+        "p99Ms": 15.4
+      },
+      "longTasks": {
+        "n": 1,
+        "p50Ms": 100,
+        "p95Ms": 100,
+        "p99Ms": 100
+      },
+      "draws": 494,
+      "triangles": 678248,
+      "heapBytes": 124906324,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "city",
+      "sites": 328,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 3419,
+      "focus": [
+        11,
+        62
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 566.7,
+        "p95Ms": 666.7,
+        "p99Ms": 816.7
+      },
+      "renderHz": 1.78,
+      "sync": {
+        "n": 45,
+        "p50Ms": 1,
+        "p95Ms": 5.7,
+        "p99Ms": 23.7
+      },
+      "longTasks": {
+        "n": 2,
+        "p50Ms": 53,
+        "p95Ms": 139,
+        "p99Ms": 139
+      },
+      "draws": 488,
+      "triangles": 678230,
+      "heapBytes": 108648692,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "developed",
+      "sites": 238,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 4915,
+      "focus": [
+        -1,
+        -1
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 833.3,
+        "p95Ms": 900,
+        "p99Ms": 916.6
+      },
+      "renderHz": 1.29,
+      "sync": {
+        "n": 63,
+        "p50Ms": 0.7,
+        "p95Ms": 1.6,
+        "p99Ms": 5.8
+      },
+      "longTasks": {
+        "n": 2,
+        "p50Ms": 69,
+        "p95Ms": 78,
+        "p99Ms": 78
+      },
+      "draws": 387,
+      "triangles": 896768,
+      "heapBytes": 214449029,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "developed",
+      "sites": 238,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 4204,
+      "focus": [
+        -1,
+        -1
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 833.4,
+        "p95Ms": 916.6,
+        "p99Ms": 933.3
+      },
+      "renderHz": 1.25,
+      "sync": {
+        "n": 65,
+        "p50Ms": 0.8,
+        "p95Ms": 2,
+        "p99Ms": 5
+      },
+      "longTasks": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null
+      },
+      "draws": 380,
+      "triangles": 896626,
+      "heapBytes": 168634117,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "stress",
+      "sites": 5000,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 7927,
+      "focus": [
+        -7,
+        -4
+      ],
+      "frames": {
+        "n": 13,
+        "p50Ms": 1833.2,
+        "p95Ms": 2100,
+        "p99Ms": 2100
+      },
+      "renderHz": 0.58,
+      "sync": {
+        "n": 98,
+        "p50Ms": 7.2,
+        "p95Ms": 19.1,
+        "p99Ms": 37.1
+      },
+      "longTasks": {
+        "n": 8,
+        "p50Ms": 56,
+        "p95Ms": 195,
+        "p99Ms": 195
+      },
+      "draws": 1509,
+      "triangles": 1846874,
+      "heapBytes": 604117840,
+      "pixelRatio": 1
+    },
+    {
+      "engine": "browser",
+      "fixture": "stress",
+      "sites": 5000,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 7069,
+      "focus": [
+        -7,
+        -4
+      ],
+      "frames": {
+        "n": 15,
+        "p50Ms": 1799.9,
+        "p95Ms": 1883.3,
+        "p99Ms": 1883.3
+      },
+      "renderHz": 0.59,
+      "sync": {
+        "n": 101,
+        "p50Ms": 7.1,
+        "p95Ms": 17.3,
+        "p99Ms": 23.8
+      },
+      "longTasks": {
+        "n": 6,
+        "p50Ms": 52,
+        "p95Ms": 63,
+        "p99Ms": 63
+      },
+      "draws": 1530,
+      "triangles": 1847414,
+      "heapBytes": 618413245,
+      "pixelRatio": 0.85
+    }
+  ],
+  "after": [
+    {
+      "engine": "browser",
+      "fixture": "town",
+      "sites": 15,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 3194,
+      "focus": [
+        0,
+        0
+      ],
+      "frames": {
+        "n": 26,
+        "p50Ms": 200,
+        "p95Ms": 233.3,
+        "p99Ms": 416.6
+      },
+      "renderHz": 5.19,
+      "sync": {
+        "n": 21,
+        "p50Ms": 0.2,
+        "p95Ms": 0.3,
+        "p99Ms": 0.3
+      },
+      "longTasks": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null
+      },
+      "draws": 65,
+      "triangles": 438630,
+      "heapBytes": 64361419,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "town",
+      "sites": 15,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 2828,
+      "focus": [
+        0,
+        0
+      ],
+      "frames": {
+        "n": 27,
+        "p50Ms": 200,
+        "p95Ms": 216.7,
+        "p99Ms": 383.3
+      },
+      "renderHz": 5.24,
+      "sync": {
+        "n": 22,
+        "p50Ms": 0.2,
+        "p95Ms": 0.5,
+        "p99Ms": 0.6
+      },
+      "longTasks": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null
+      },
+      "draws": 65,
+      "triangles": 438630,
+      "heapBytes": 66718455,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "city",
+      "sites": 328,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 2953,
+      "focus": [
+        11,
+        62
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 566.7,
+        "p95Ms": 799.9,
+        "p99Ms": 1550
+      },
+      "renderHz": 1.65,
+      "sync": {
+        "n": 49,
+        "p50Ms": 0.8,
+        "p95Ms": 8.1,
+        "p99Ms": 21.5
+      },
+      "longTasks": {
+        "n": 1,
+        "p50Ms": 107,
+        "p95Ms": 107,
+        "p99Ms": 107
+      },
+      "draws": 494,
+      "triangles": 678290,
+      "heapBytes": 107553270,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "city",
+      "sites": 328,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 3339,
+      "focus": [
+        11,
+        62
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 550,
+        "p95Ms": 716.6,
+        "p99Ms": 716.7
+      },
+      "renderHz": 1.83,
+      "sync": {
+        "n": 44,
+        "p50Ms": 0.8,
+        "p95Ms": 3,
+        "p99Ms": 25.6
+      },
+      "longTasks": {
+        "n": 1,
+        "p50Ms": 100,
+        "p95Ms": 100,
+        "p99Ms": 100
+      },
+      "draws": 489,
+      "triangles": 678132,
+      "heapBytes": 100457502,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "developed",
+      "sites": 238,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 4232,
+      "focus": [
+        -1,
+        -1
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 750,
+        "p95Ms": 783.3,
+        "p99Ms": 799.9
+      },
+      "renderHz": 1.39,
+      "sync": {
+        "n": 58,
+        "p50Ms": 0.6,
+        "p95Ms": 21.6,
+        "p99Ms": 26.2
+      },
+      "longTasks": {
+        "n": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null
+      },
+      "draws": 395,
+      "triangles": 896934,
+      "heapBytes": 205007159,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "developed",
+      "sites": 238,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 3756,
+      "focus": [
+        -1,
+        -1
+      ],
+      "frames": {
+        "n": 20,
+        "p50Ms": 716.7,
+        "p95Ms": 750,
+        "p99Ms": 783.3
+      },
+      "renderHz": 1.46,
+      "sync": {
+        "n": 56,
+        "p50Ms": 0.7,
+        "p95Ms": 1.7,
+        "p99Ms": 5.5
+      },
+      "longTasks": {
+        "n": 2,
+        "p50Ms": 77,
+        "p95Ms": 147,
+        "p99Ms": 147
+      },
+      "draws": 407,
+      "triangles": 897042,
+      "heapBytes": 197010720,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "stress",
+      "sites": 5000,
+      "run": 1,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 7211,
+      "focus": [
+        -7,
+        -4
+      ],
+      "frames": {
+        "n": 16,
+        "p50Ms": 1633.2,
+        "p95Ms": 1949.9,
+        "p99Ms": 1949.9
+      },
+      "renderHz": 0.65,
+      "sync": {
+        "n": 100,
+        "p50Ms": 6.7,
+        "p95Ms": 14,
+        "p99Ms": 22.4
+      },
+      "longTasks": {
+        "n": 4,
+        "p50Ms": 62,
+        "p95Ms": 107,
+        "p99Ms": 107
+      },
+      "draws": 1509,
+      "triangles": 1847246,
+      "heapBytes": 613440731,
+      "pixelRatio": 0.85
+    },
+    {
+      "engine": "browser",
+      "fixture": "stress",
+      "sites": 5000,
+      "run": 2,
+      "viewport": [
+        1050,
+        690
+      ],
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "webgpuExposed": true,
+      "firstFrameObservedMs": 8274,
+      "focus": [
+        -7,
+        -4
+      ],
+      "frames": {
+        "n": 16,
+        "p50Ms": 1699.9,
+        "p95Ms": 1766.6,
+        "p99Ms": 1766.6
+      },
+      "renderHz": 0.62,
+      "sync": {
+        "n": 103,
+        "p50Ms": 7.1,
+        "p95Ms": 13.1,
+        "p99Ms": 15.8
+      },
+      "longTasks": {
+        "n": 2,
+        "p50Ms": 52,
+        "p95Ms": 54,
+        "p99Ms": 54
+      },
+      "draws": 1523,
+      "triangles": 1847786,
+      "heapBytes": 598695310,
+      "pixelRatio": 0.85
+    }
+  ]
+}

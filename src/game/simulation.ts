@@ -1486,6 +1486,21 @@ export function getConnectedRoadCoordSet(elements: PlacedElement[],state?:GameSt
   return validCoords;
 }
 
+function hasRoadDestination(roads: RoadNetworkAnalysis, id: string): boolean {
+  for (const component of roads.elementRoadComps.get(id) ?? []) {
+    if ((roads.buildingsInRoadComp.get(component)?.size ?? 0) >= 2) return true;
+  }
+  return false;
+}
+
+/** Test a proposed shoreline lot against the real street and waterfront graph before charging for it. */
+export function hasCoastalLotAccess(state: GameState, lot: PlacedElement): boolean {
+  const proposed = { ...state, elements: [...state.elements, lot] };
+  if (hasRoadDestination(analyzeRoadNetwork(proposed.elements, proposed), lot.id)) return true;
+  if (proposed.infrastructure?.cells && getTravelNetwork(proposed).waterfront.sites.has(lot.id)) return true;
+  return transitReadout(proposed).reachable.has(lot.id);
+}
+
 /**
  * Returns rail coordinates belonging to rail components touching a working train stop or depot.
  */
@@ -1605,7 +1620,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   const service = transitReadout(state);
   const shore=state.infrastructure?.cells ? getTravelNetwork(state).waterfront : undefined;
   const waterfront=shore?.sites??new Map<string,string>();
-  const { buildingsInRoadComp, elementRoadComps } = roads;
+  const { elementRoadComps } = roads;
   const streetsByWater=new Map<string,Set<number>>();
   for(const bank of shore?.banks.values()??[]){
     const group="water:"+bank.region;
@@ -1641,16 +1656,7 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       if (!el.connected) unportedVessels += 1;
       continue;
     }
-    const comps = elementRoadComps.get(el.id);
-    let linked = false;
-    if (comps) {
-      for (const cId of comps) {
-        if ((buildingsInRoadComp.get(cId)?.size ?? 0) >= 2) {
-          linked = true;
-          break;
-        }
-      }
-    }
+    const linked = hasRoadDestination(roads, el.id);
     el.waterfrontAccess=waterfront.has(el.id) ? linked?"both":"water" : undefined;
     el.connected = freeAccess || linked || waterfront.has(el.id) || service.reachable.has(el.id);
   }
@@ -2046,8 +2052,8 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
       id: "disconnected",
       severity: "warning",
       title: `${m.disconnectedBuildings} Unconnected Building${m.disconnectedBuildings > 1 ? "s" : ""}`,
-      detail: "Houses and services only operate when linked by road to at least one other building.",
-      fixHint: "Build Roads touching both your Houses and workplaces/utilities.",
+      detail: "These buildings have no usable route to the rest of the city.",
+      fixHint: "Check the entrance and connect it to a street, footpath, or navigable waterfront.",
     });
   }
 

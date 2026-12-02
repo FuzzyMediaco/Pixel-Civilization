@@ -160,7 +160,8 @@ const isRetail: Pred = ids("shops", "clothing_stores", "thrift_stores", "shoe_st
 const isFood: Pred = ids("restaurants", "cheesesteak_restaurants", "bars", "grocery_store");
 const isOffice: Pred = ids("businesses", "buildings", "banks", "data_centers", "city_offices", "government_buildings");
 const isTransit: Pred = (d) => d.archetype === "transit_stop" || d.archetype === "transit_depot";
-const isWater: Pred = (d) => Boolean(d.isWaterFeature) || ["ponds", "lakes", "wells", "water_towers", "aqueduct", "municipal_reservoir"].includes(d.id);
+const waterSites = ids("ponds", "lakes", "wells", "water_towers", "aqueduct", "municipal_reservoir");
+const isWater: Pred = (d) => Boolean(d.isWaterFeature) || waterSites(d);
 const isPark: Pred = (d) => (d.recreation ?? 0) > 0 && d.category === "civic_parks";
 const isRail: Pred = (d) => Boolean(d.isRailNetwork) || d.id === "train_stops" || d.id === "train_depots";
 const isPowerGen: Pred = (d) => (d.power ?? 0) > 0;
@@ -193,7 +194,7 @@ export const SYNERGY_RULES: SynergyRule[] = [
   { id: "transit_oriented", label: "Transit-Oriented", emoji: "🚉", who: (d) => isOffice(d) || isRetail(d) || isHome(d), near: isTransit, radius: 5 },
   { id: "rail_freight", label: "Rail Freight", emoji: "🚂", who: ids("factories", "coal_powerplants", "trash_compacting_plants", "plantations", "data_centers"), near: isRail, radius: 3 },
   { id: "grid_adjacent", label: "Grid-Adjacent", emoji: "⚡", who: ids("data_centers", "factories", "desalination_plant"), near: isPowerGen, radius: 6 },
-  { id: "tourist_magnet", label: "Tourist Magnet", emoji: "📸", who: (d) => isFood(d) || isRetail(d) || ids("bars", "the_london_eye")(d), near: isLandmark, radius: 8 },
+  { id: "tourist_magnet", label: "Tourist Magnet", emoji: "📸", who: (d) => isFood(d) || isRetail(d) || d.id === "the_london_eye", near: isLandmark, radius: 8 },
   { id: "parish", label: "Parish", emoji: "⛪", who: (d) => d.category === "faith" && d.id !== "graveyards", near: (d) => isHome(d) || d.id === "graveyards", radius: 5, min: 2 },
   { id: "harbor_cluster", label: "Harbor Cluster", emoji: "⚓", who: isNaval, near: isNaval, radius: 6 },
   { id: "beachfront", label: "Beachfront", emoji: "🏖️", who: ids("beach_houses", "villas", "restaurants", "bars", "beach_umbrellas"), near: isBeach, radius: 3, coastal: true },
@@ -231,6 +232,54 @@ function footprintGap(a: PlacedElement, b: PlacedElement): number {
   const dx = Math.max(0, Math.max(a.gx - (b.gx + b.spanX), b.gx - (a.gx + a.spanX)));
   const dz = Math.max(0, Math.max(a.gz - (b.gz + b.spanZ), b.gz - (a.gz + a.spanZ)));
   return Math.hypot(dx, dz);
+}
+
+type SynergySite = { site: PlacedElement; def: CivElementDef };
+const synergyBucket = (tile: number) => Math.floor(tile / 8);
+
+/** Index every bucket the footprint touches, including the far edge used by footprintGap. */
+class SynergyNeighbors {
+  private columns = new Map<number, Map<number, SynergySite[]>>();
+
+  constructor(sites: SynergySite[]) {
+    for (const candidate of sites) {
+      const { gx, gz, spanX, spanZ, onFire } = candidate.site;
+      if (onFire) continue;
+      const maxX = synergyBucket(gx + spanX), maxZ = synergyBucket(gz + spanZ);
+      for (let x = synergyBucket(gx); x <= maxX; x++) {
+        let column = this.columns.get(x);
+        if (!column) this.columns.set(x, column = new Map());
+        for (let z = synergyBucket(gz); z <= maxZ; z++) {
+          const bucket = column.get(z);
+          if (bucket) bucket.push(candidate);
+          else column.set(z, [candidate]);
+        }
+      }
+    }
+  }
+
+  meetsRule(site: PlacedElement, { near, radius, min = 1 }: SynergyRule): boolean {
+    const seen = min > 1 ? new Set<SynergySite>() : undefined;
+    const maxX = synergyBucket(site.gx + site.spanX + radius);
+    const minZ = synergyBucket(site.gz - radius), maxZ = synergyBucket(site.gz + site.spanZ + radius);
+    let matches = 0;
+    for (let x = synergyBucket(site.gx - radius); x <= maxX; x++) {
+      const column = this.columns.get(x);
+      if (!column) continue;
+      for (let z = minZ; z <= maxZ; z++) {
+        const bucket = column.get(z);
+        if (!bucket) continue;
+        for (const candidate of bucket) {
+          if (candidate.site === site || seen?.has(candidate) || !near(candidate.def)) continue;
+          if (footprintGap(site, candidate.site) <= radius) {
+            if (++matches === min) return true;
+            seen?.add(candidate);
+          }
+        }
+      }
+    }
+    return false;
+  }
 }
 
 export function analyzeLayout(
@@ -298,38 +347,24 @@ export function analyzeLayout(
     }
   }
 
-  // Synergies — O(n²) but cached per layout
   const synergies = new Map<string, string[]>();
-  const builds = elements.filter((e) => {
-    const d = ELEMENT_BY_ID[e.defId];
-    return d && !(d.isNetwork && !d.isRailNetwork && !d.isWaterFeature);
-  });
-  for (const e of builds) {
-    const def = ELEMENT_BY_ID[e.defId]!;
+  const builds: SynergySite[] = [];
+  for (const site of elements) {
+    const def = ELEMENT_BY_ID[site.defId];
+    if (def && (!def.isNetwork || def.isRailNetwork || def.isWaterFeature)) builds.push({ site, def });
+  }
+  const neighbors = new SynergyNeighbors(builds);
+  for (const { site, def } of builds) {
     if (def.isNetwork) continue;
     const active: string[] = [];
+    const [cx, cz] = centerOf(site);
     for (const rule of SYNERGY_RULES) {
       if (!rule.who(def)) continue;
-      let count = 0;
-      const need = rule.min ?? 1;
-      if (rule.coastal) {
-        const [cx, cz] = centerOf(e);
-        if (isCoastal(Math.floor(cx), Math.floor(cz))) count = need;
+      if ((rule.coastal && isCoastal(Math.floor(cx), Math.floor(cz))) || neighbors.meetsRule(site, rule)) {
+        active.push(rule.id);
       }
-      if (count < need) {
-        for (const o of builds) {
-          if (o === e || o.onFire) continue;
-          const od = ELEMENT_BY_ID[o.defId]!;
-          if (!rule.near(od)) continue;
-          if (footprintGap(e, o) <= rule.radius) {
-            count += 1;
-            if (count >= need) break;
-          }
-        }
-      }
-      if (count >= need) active.push(rule.id);
     }
-    if (active.length > 0) synergies.set(e.id, active);
+    if (active.length > 0) synergies.set(site.id, active);
   }
 
   cached = { key, pollution, landValue, synergies };

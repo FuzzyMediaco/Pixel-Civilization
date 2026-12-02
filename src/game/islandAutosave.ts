@@ -146,7 +146,7 @@ export class IslandAutosave {
     let ok = false;
     try {
       if (job && data !== undefined) {
-        writePlayerItems([[job.key, data], ...job.pointers]);
+        writePlayerItems([[job.key, data], ...job.pointers], job.key);
         ok = true;
       }
     } catch {
