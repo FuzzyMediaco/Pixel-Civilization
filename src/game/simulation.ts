@@ -5,6 +5,10 @@ import { CITY_MILESTONE, legacyPopulationThreshold, type SavedProgression } from
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { newIslandId } from "./islandGifts.mjs";
 import { ParcelLayoutRevision } from "./parcelLayoutRevision";
+import { forEachOccupiedTile, ParcelOccupancy, type ParcelLookup } from "./parcelOccupancy";
+import { ParcelLayoutDependencies } from "./parcelLayoutDependencies";
+import { islandMetricInfrastructure, withIslandMetricLayout } from "./islandEdit";
+import { PreviewOccupancy } from "./previewOccupancy";
 import { railFreightBonus, railServedSites } from "./railOperations";
 import {syncCatalogBridges} from "./catalogBridge";
 import {chooseRoadAxis,corridorConflict} from "./roadCorridors";
@@ -40,7 +44,7 @@ import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction, isLandformElement } from "./terrainInteraction";
 import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
 import { estateSite, levelRects, rotateVec } from "./villaEstate";
-import { fitLandformTerrain, markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, type Hydro, type Infrastructure } from "./terrain";
+import { fitLandformTerrain, markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, bindParcelRoadLookup, type Hydro, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -725,13 +729,7 @@ export function buildOccupancyMap(elements: PlacedElement[], ignoreIds?: Set<str
   const map = new Map<string, PlacedElement>();
   for (const el of elements) {
     if (ignoreIds?.has(el.id)) continue;
-    const estate = el.defId === COURTYARD_VILLA_ID;
-    for (let dx = 0; dx < el.spanX; dx++) {
-      for (let dz = 0; dz < el.spanZ; dz++) {
-        if (estate && !estateClaimsTile(el.spanX, el.spanZ, dx, dz)) continue;
-        map.set(`${el.gx + dx},${el.gz + dz}`, el);
-      }
-    }
+    forEachOccupiedTile(el, key => map.set(key, el));
   }
   return map;
 }
@@ -813,9 +811,9 @@ export function networkDeckClass(def: CivElementDef): "elevated" | "sunken" | "g
 }
 
 /** True when a tile is open water (ocean/coast terrain) or holds a placed water feature. */
-export function isWaterTile(elements: PlacedElement[] | Map<string, PlacedElement>, gx: number, gz: number, state?: GameState): boolean {
+export function isWaterTile(elements: PlacedElement[] | ReadonlyMap<string, PlacedElement>, gx: number, gz: number, state?: GameState): boolean {
   if (getTileTerrainKind(gx, gz, state) !== "land") return true;
-  const occ = elements instanceof Map ? elements : buildOccupancyMap(elements);
+  const occ = Array.isArray(elements) ? buildOccupancyMap(elements) : elements;
   const here = occ.get(`${gx},${gz}`);
   if (!here) return false;
   if (here.overWater) return true;
@@ -838,7 +836,8 @@ export interface NetworkPlacementPlan {
  * (steel truss, stone arch, or suspension span for highways), and bridges can be laid right
  * over rivers, canals & ponds — the water keeps flowing underneath.
  */
-export function planNetworkPlacement(state: GameState, def: CivElementDef, gx: number, gz: number, occupancy = buildOccupancyMap(state.elements)): NetworkPlacementPlan {
+export function planNetworkPlacement(state: GameState, def: CivElementDef, gx: number, gz: number,
+  occupancy: ReadonlyMap<string, PlacedElement> = buildOccupancyMap(state.elements)): NetworkPlacementPlan {
   const base = checkPlacementValid(state, def, gx, gz, 1, 1, undefined, occupancy);
   if (!isElementUnlocked(def, state)) return { ok: false, reason: base.reason, defId: def.id };
   if (base.valid) {
@@ -880,7 +879,7 @@ export function planNetworkPlacement(state: GameState, def: CivElementDef, gx: n
 }
 
 /** Choose a valid shoreline orientation. Facing is scored per edge tile so a wide side has no inherent advantage. */
-function shoreRotation(state: GameState, def: CivElementDef, gx: number, gz: number, sx: number, sz: number, preferred: number, occupancy: Map<string, PlacedElement>): number {
+function shoreRotation(state: GameState, def: CivElementDef, gx: number, gz: number, sx: number, sz: number, preferred: number, occupancy: ReadonlyMap<string, PlacedElement>): number {
   const rearIntake = ["water_pumping_station", "desalination_plant", "hydro_electric_power_plants"].includes(def.id);
   const directions = [[0, 1], [1, 0], [0, -1], [-1, 0]];
   let best = preferred;
@@ -953,7 +952,8 @@ export function migrateCenteredHighways(state: GameState): void {
   state.centeredHighways = true;
 }
 
-export function planConstruction(state: GameState, selected: CivElementDef, gx: number, gz: number, brushLevel: number, preferred: number, faceManually=false, strokeAxis?: RoadAxis, occupancy = buildOccupancyMap(state.elements), checkBudget = true) {
+export function planConstruction(state: GameState, selected: CivElementDef, gx: number, gz: number, brushLevel: number, preferred: number,
+  faceManually=false, strokeAxis?: RoadAxis, occupancy: ReadonlyMap<string, PlacedElement> = buildOccupancyMap(state.elements), checkBudget = true) {
   const network = selected.isNetwork ? planNetworkPlacement(state, selected, gx, gz, occupancy) : undefined;
   const def = selected.id === "great_wall" ? selected : ELEMENT_BY_ID[network?.defId ?? selected.id];
   const level = Math.min(getMaxPlacementLevel(def, state.mode), Math.max(1, Math.trunc(brushLevel) || 1));
@@ -980,7 +980,7 @@ export function planConstruction(state: GameState, selected: CivElementDef, gx: 
   return { ...check, cost, def, level, rotation, spanX, spanZ, roadAxis, overWater: Boolean(network?.overWater), replaceId: network?.replaceId, pedestrianDeck: !!network?.overWater && PEDESTRIAN_IDS.has(selected.id) };
 }
 
-export function planRelocation(state: GameState, el: PlacedElement, gx: number, gz: number): {
+export function planRelocation(state: GameState, el: PlacedElement, gx: number, gz: number, lookup?: ParcelLookup): {
   valid: boolean; reason?: string; underlay?: PlacedElement; roadGrade?: RoadGrade;
 } {
   if(state.infrastructure?.spans[`${el.gx},${el.gz}`])return {valid:false,reason:"Move the entire crossing by removing its deck in Public works and drawing a new run.",underlay:undefined};
@@ -988,18 +988,19 @@ export function planRelocation(state: GameState, el: PlacedElement, gx: number, 
   const ignore = new Set([el.id]);
   let underlay: PlacedElement | undefined;
   if (def.isRailNetwork || (def.isRoadNetwork && (networkDeckClass(def) === "elevated" || def.id === "boardwalks"))) {
-    const occupied = buildOccupancyMap(state.elements).get(`${gx},${gz}`);
+    const occupied = (lookup?.occupancy() ?? buildOccupancyMap(state.elements)).get(`${gx},${gz}`);
     const water = occupied && ELEMENT_BY_ID[occupied.defId];
     if (water?.isNetwork && water.isWaterFeature) {
       underlay = occupied;
       ignore.add(occupied!.id);
     }
   }
-  if(el.roadAxis){const reason=corridorConflict(gx,gz,1,1,el.defId,el.roadAxis,buildOccupancyMap(state.elements,ignore),(x,z,bounds)=>dryRoadSurface(state,x,z,bounds));if(reason)return {valid:false,reason,underlay};}
-  const check = checkPlacementValid(state, def, gx, gz, el.spanX, el.spanZ, ignore);
+  const occupancy = lookup?.occupancy(ignore) ?? buildOccupancyMap(state.elements, ignore);
+  if(el.roadAxis){const reason=corridorConflict(gx,gz,1,1,el.defId,el.roadAxis,occupancy,(x,z,bounds)=>dryRoadSurface(state,x,z,bounds));if(reason)return {valid:false,reason,underlay};}
+  const check = checkPlacementValid(state, def, gx, gz, el.spanX, el.spanZ, ignore, occupancy);
   const target = { ...el, gx, gz, overWater: Boolean(underlay) || getTileTerrainKind(gx, gz, state) !== "land" };
   if (!check.valid || !isGradeRoad(state, target)) return { ...check, underlay };
-  const grade = planRoadGrades(state, [target], buildOccupancyMap(state.elements, ignore));
+  const grade = planRoadGrades(state, [target], occupancy);
   return { valid: grade.valid, reason: grade.reason, underlay, roadGrade: grade.profiles[`${gx},${gz}`] };
 }
 
@@ -1029,10 +1030,11 @@ export function groupMoveRestriction(state: GameState, el: PlacedElement): strin
   if (state.mobility?.voyages[el.id]) return "Wait for the vessel to finish its voyage.";
 }
 
-export function planGroupRelocation(state: GameState, ids: readonly string[], gx: number, gz: number) {
-  const anchor = state.elements.find(el => el.id === ids[0]);
+export function planGroupRelocation(state: GameState, ids: readonly string[], gx: number, gz: number, lookup?: ParcelLookup) {
+  const anchor = lookup?.byId(ids[0]) ?? state.elements.find(el => el.id === ids[0]);
   const selected = new Set(ids);
-  const moving = state.elements.filter(el => selected.has(el.id));
+  const moving = lookup?.orderOf ? [...selected].sort((a, b) => lookup.orderOf!(a) - lookup.orderOf!(b))
+    .flatMap(id => { const site = lookup.byId(id); return site ? [site] : []; }) : state.elements.filter(el => selected.has(el.id));
   if (!anchor || moving.length !== selected.size) return { valid: false, reason: "Some selected items are no longer available.", targets: [] };
   const dx = gx - anchor.gx, dz = gz - anchor.gz;
   const targets = moving.map(el => ({ ...el, gx: el.gx + dx, gz: el.gz + dz }));
@@ -1040,7 +1042,7 @@ export function planGroupRelocation(state: GameState, ids: readonly string[], gx
   if (!Number.isInteger(dx) || !Number.isInteger(dz)) return invalid("Choose a tile on the island.");
   if (!dx && !dz) return invalid("Choose a different destination.");
 
-  const stationary = buildOccupancyMap(state.elements, selected);
+  const stationary = lookup?.occupancy(selected) ?? buildOccupancyMap(state.elements, selected);
   const sourceKeys = new Set(moving.map(el => `${el.gx},${el.gz}`));
   for (const target of targets) {
     const def = ELEMENT_BY_ID[target.defId];
@@ -1057,7 +1059,7 @@ export function planGroupRelocation(state: GameState, ids: readonly string[], gx
     target.overWater = Boolean(def.isRoadNetwork && getTileTerrainKind(target.gx, target.gz, state) !== "land");
   }
 
-  const footprint = new Map(stationary);
+  const footprint = new PreviewOccupancy(stationary);
   for (const target of targets) {
     for (let x = target.gx; x < target.gx + target.spanX; x++) {
       for (let z = target.gz; z < target.gz + target.spanZ; z++) {
@@ -1126,7 +1128,7 @@ export function removePlacedElements(state: GameState, ids: Set<string>): void {
 export function getNetworkConnMask(
   elements: PlacedElement[],
   el: Pick<PlacedElement, "defId" | "gx" | "gz" | "overWater" | "crossingAxis" | "edgeOverrides"> & Partial<Pick<PlacedElement,"wallSegment"|"rotation">>,
-  occIn?: Map<string, PlacedElement>,
+  occIn?: ReadonlyMap<string, PlacedElement>,
   state?: GameState,
   gradeAware = true,
 ): number {
@@ -1383,7 +1385,8 @@ interface RoadNetworkAnalysis {
   elementRoadComps: Map<string, Set<number>>;
 }
 
-function analyzeRoadNetwork(elements: PlacedElement[], state?:GameState, occ=buildOccupancyMap(elements), edges?:Map<string,ReturnType<typeof getParcelEdges>>): RoadNetworkAnalysis {
+function analyzeRoadNetwork(elements: PlacedElement[], state?: GameState,
+  occ: ReadonlyMap<string, PlacedElement> = buildOccupancyMap(elements), edges?: Map<string, ReturnType<typeof getParcelEdges>>): RoadNetworkAnalysis {
   // A bridge deck and the street passing underneath occupy one cell but cannot exchange traffic.
   const roadTiles = new Set<string>();
   const split = new Set<string>();
@@ -1586,24 +1589,88 @@ export function isUnconnectedBuilding(el: PlacedElement): boolean {
   return !el.connected && def?.domain === "land" && !def.isNetwork && !def.passiveNature;
 }
 
-const parcelLayoutRevision = new ParcelLayoutRevision();
+let metricIndexes: {revision: ParcelLayoutRevision; occupancy: ParcelOccupancy; dependencies: ParcelLayoutDependencies} | undefined;
+const cachedParcelEdges = new Map<string, ReturnType<typeof getParcelEdges>>();
+const cachedParcelEffects = new Map<string, ReturnType<typeof getParcelEffectSummary>>();
 let districtLayout: {
   edges: Map<string, ReturnType<typeof getParcelEdges>>;
   effects: Map<string, ReturnType<typeof getParcelEffectSummary>>;
   roads: RoadNetworkAnalysis;
 } | undefined;
 
-/** Cached results contain only IDs and spatial facts; mobile actors and current PlacedElement objects stay live. */
-function districtConnections(state:GameState,occupancy:Map<string,PlacedElement>){
-  if(parcelLayoutRevision.update(state) || !districtLayout){
-    const edges=new Map(state.elements.map(el=>[el.id,getParcelEdges(el,occupancy,state)]));
-    districtLayout={edges,effects:new Map(state.elements.map(el=>[el.id,getParcelEffectSummary(edges.get(el.id)!)])),
-      roads:analyzeRoadNetwork(state.elements,state,occupancy,edges)};
-  }
-  return districtLayout;
+function fullDistrictConnections(state: GameState) {
+  const occupancy = buildOccupancyMap(state.elements);
+  const edges = new Map(state.elements.map(site => [site.id, getParcelEdges(site, occupancy, state)]));
+  const effects = new Map(state.elements.map(site => [site.id, getParcelEffectSummary(edges.get(site.id)!)]));
+  return {occupancy, edges, effects, roads: analyzeRoadNetwork(state.elements, state, occupancy, edges)};
 }
 
-export function recomputeConnectivityAndMetrics(state: GameState): void {
+/** Recalculate frontage for the parcels that read the edited cells. Keep the full solver
+ * for road component splits, connections to distant parcels and global resource totals. */
+function districtConnections(state: GameState, forceFull = false) {
+  if (forceFull) return fullDistrictConnections(state);
+  if (!metricIndexes) {
+    const occupancy = new ParcelOccupancy();
+    metricIndexes = {revision: new ParcelLayoutRevision(), occupancy, dependencies: new ParcelLayoutDependencies(occupancy.occupancy())};
+  }
+  const {revision: parcelLayoutRevision, occupancy: metricOccupancy, dependencies: parcelDependencies} = metricIndexes;
+  const infrastructure = islandMetricInfrastructure(state);
+  const cacheInputs = infrastructure === state.infrastructure ? state : Object.create(state, {infrastructure: {value: infrastructure}}) as GameState;
+  const change = parcelLayoutRevision.collect(cacheInputs);
+  const affected = new Set<string>();
+  let spatial = change.full || !districtLayout;
+  if (spatial) {
+    metricOccupancy.reset(state.elements);
+    parcelDependencies.clear();
+    cachedParcelEdges.clear();
+    cachedParcelEffects.clear();
+    for (const site of state.elements) affected.add(site.id);
+  } else {
+    const mark = (tile: string) => parcelDependencies.addReaders(tile, affected);
+    for (const {id, before} of change.removed) {
+      forEachOccupiedTile(before, mark);
+      metricOccupancy.remove(id);
+      parcelDependencies.remove(id);
+      cachedParcelEdges.delete(id);
+      cachedParcelEffects.delete(id);
+    }
+    for (const site of change.added) {
+      forEachOccupiedTile(site, mark);
+      metricOccupancy.upsert(site);
+      affected.add(site.id);
+    }
+    for (const {site, before, layout} of change.changed) {
+      if (!layout) continue;
+      forEachOccupiedTile(before, mark);
+      forEachOccupiedTile(site, mark);
+      metricOccupancy.upsert(site);
+      affected.add(site.id);
+    }
+    for (const tile of change.tiles) mark(tile);
+    spatial ||= Boolean(change.removed.length || affected.size || change.networkChanged);
+  }
+  if (metricOccupancy.siteCount !== state.elements.length) {
+    // A malformed legacy save may have repeated IDs with different occupied cells.
+    districtLayout = undefined;
+    return fullDistrictConnections(state);
+  }
+  metricOccupancy.rebind(state.elements);
+  bindParcelRoadLookup(parcelDependencies, state.elements);
+  for (const id of affected) {
+    const site = metricOccupancy.byId(id);
+    if (!site) continue;
+    const edges = parcelDependencies.record(site, () => getParcelEdges(site, parcelDependencies, state));
+    cachedParcelEdges.set(id, edges);
+    cachedParcelEffects.set(id, getParcelEffectSummary(edges));
+  }
+  if (spatial || !districtLayout) {
+    districtLayout = {edges: cachedParcelEdges, effects: cachedParcelEffects,
+      roads: analyzeRoadNetwork(state.elements, state, parcelDependencies, cachedParcelEdges)};
+  }
+  return {occupancy: metricOccupancy.occupancy(), ...districtLayout};
+}
+
+export function recomputeConnectivityAndMetrics(state: GameState, options?: {forceFullLayout?: boolean}): void {
   migrateProgression(state);
   syncEstateGrounds(state);
   refreshBeachTides(state);
@@ -1611,10 +1678,13 @@ export function recomputeConnectivityAndMetrics(state: GameState): void {
   syncCatalogBridges(state);
   // Normalize old saves that predate protected sanctuaries.
   for (const site of state.elements) if (isSanctuary(site)) {site.onFire = false; site.disrepair = false;}
+  withIslandMetricLayout(state, () => recomputeCityReports(state, options?.forceFullLayout));
+}
+
+function recomputeCityReports(state: GameState, forceFullLayout = false): void {
   const elements = state.elements;
-  const parcelOccupancy = buildOccupancyMap(elements);
+  const {occupancy: parcelOccupancy, edges: parcelEdges, effects: borderEffects, roads} = districtConnections(state, forceFullLayout);
   const wallEffects = wallServiceShares(state,parcelOccupancy);
-  const {edges:parcelEdges,effects:borderEffects,roads} = districtConnections(state,parcelOccupancy);
   let unportedVessels = 0;
   const freeAccess=state.mode==="god"&&effective(state,"access",0)>0;
   const service = transitReadout(state);

@@ -255,6 +255,12 @@ export function estateTileClaimed(w: number, d: number, tx: number, tz: number) 
   return sdRoundRect(cx, cz, 0, 0, hx - 2, hz - 2, r) < 4;
 }
 
+/** Legacy rectangular parcels keep their original footprint. */
+export function estateClaimsTile(spanX: number, spanZ: number, dx: number, dz: number) {
+  if (!VILLA_FOOTPRINTS.some(([w, d]) => (w === spanX && d === spanZ) || (w === spanZ && d === spanX))) return true;
+  return estateTileClaimed(spanX, spanZ, dx, dz);
+}
+
 // ---------- registry ----------
 const STYLES: EstateStyle[] = [];
 export function registerEstateStyles(list: EstateStyle[]) {

@@ -39,6 +39,7 @@ export function ferryRoute(
       const legs: Point[][]=[];
       const remaining=potential.filter(dock=>dock!==start);
       let depart=first;
+      let home: Point[] | null = null;
       while (remaining.length) {
         const search = ordered ? remaining.slice(0,1) : nearby(depart,remaining);
         let add=false;
@@ -46,26 +47,26 @@ export function ferryRoute(
           const trip = nav.path([depart],berths.get(dock.id)??[],"ferry",hull);
           if (!trip || trip.length<2) continue;
           const arrival=trip.at(-1)!;
-          if (!nav.path([arrival],[first],"ferry",hull)) continue;
+          const returnLeg = nav.path([arrival],[first],"ferry",hull);
+          if (!returnLeg) continue;
           calls.push(dock.id);
           legs.push(trip);
           remaining.splice(remaining.indexOf(dock),1);
           depart=arrival;
+          home=returnLeg;
           add=true;
           break;
         }
         if (!add) break;
       }
-      if (calls.length<2 || ordered && remaining.length) continue;
-      const home=nav.path([depart],[first],"ferry",hull)!;
+      if (!home || calls.length<2 || ordered && remaining.length) continue;
       return { calls, approach, legs:[...legs,home], minutes:(legs.reduce((n,leg)=>n+leg.length-1,0)+home.length-1)/60 };
     }
   }
 }
 
 const lastPlan = new WeakMap<TravelNetwork, string>();
-type Itinerary = { calls: string[]; group: string; shore: boolean };
-const nextItinerary = new WeakMap<Run, Itinerary>();
+type Itinerary = NonNullable<Run["pendingFerryCircuit"]>;
 
 function setItinerary(run: Run, plan: Itinerary) {
   run.depot = plan.calls[0];
@@ -78,9 +79,9 @@ function setItinerary(run: Run, plan: Itinerary) {
 
 /** Change the circuit at the end of a leg, while the real boat is alongside a landing. */
 export function finishPassengerLeg(run: Run, landingId: string) {
-  const itinerary = nextItinerary.get(run);
+  const itinerary = run.pendingFerryCircuit;
   if (!itinerary) return;
-  nextItinerary.delete(run);
+  delete run.pendingFerryCircuit;
   setItinerary(run, itinerary);
   run.next = (run.stops.indexOf(landingId) + 1) % run.stops.length;
 }
@@ -95,7 +96,8 @@ export function assignPassengerFleet(s: GameState, nav: TravelNetwork, vessels: 
   const signature=JSON.stringify([ports.map(port=>port.id),available.map(boat=>[boat.id,boat.level]),[...manual]]);
   const needsRoute=available.some(boat => !m.lines.some(line=>line.vesselId===boat.id&&line.automatic));
   const stale=m.lines.some(line => line.automatic && !available.some(boat=>boat.id===line.vesselId));
-  if (!stale && lastPlan.get(nav)===signature && (!needsRoute || s.activePlaySec-(m.lastFerryPlan??0)<12)) return;
+  if (!stale && lastPlan.get(nav)===signature &&
+      (!needsRoute || m.lastFerryPlan !== undefined && s.activePlaySec - m.lastFerryPlan < 12)) return;
   lastPlan.set(nav,signature);
   m.lastFerryPlan=s.activePlaySec;
   const rows=new Map(m.lines.flatMap(line=>line.automatic&&line.vesselId?[[line.vesselId,line] as const]:[]));
@@ -114,7 +116,7 @@ export function assignPassengerFleet(s: GameState, nav: TravelNetwork, vessels: 
     const plan = (ports.length >= 2 ? ferryRoute(nav,boat,ports,voyage) : undefined) ??
       (banks.length >= 2 ? ferryRoute(nav,boat,banks,voyage) : undefined);
     if (!plan) {
-      if (existing) nextItinerary.delete(existing);
+      if (existing) delete existing.pendingFerryCircuit;
       // Keep a boat at its last position while a player repairs a temporarily blocked route.
       if (existing?.stops.every(id => nav.stop(id))) accepted.add(existing);
       continue;
@@ -124,15 +126,15 @@ export function assignPassengerFleet(s: GameState, nav: TravelNetwork, vessels: 
     if (existing) {
       accepted.add(existing);
       if (existing.group === group) {
-        nextItinerary.delete(existing);
+        delete existing.pendingFerryCircuit;
         continue;
       }
       const invalid = !existing.stops.every(id => nav.stop(id) && working(nav.stop(id)!));
       if (!invalid && !existing.blocked && existing.path.length) {
-        nextItinerary.set(existing, { calls: plan.calls, group, shore });
+        existing.pendingFerryCircuit = { calls: plan.calls, group, shore };
         continue;
       }
-      nextItinerary.delete(existing);
+      delete existing.pendingFerryCircuit;
       const next=existing.stops[existing.next % existing.stops.length];
       setItinerary(existing, { calls: plan.calls, group, shore });
       existing.next=Math.max(0,plan.calls.indexOf(next));

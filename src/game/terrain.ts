@@ -9,7 +9,7 @@ import {bridgeRunProfiles, railShape, railClearHeight, type BridgeRunProfile, ty
 import { stoneBridgeSections, stoneBridgeSoffit, type StoneBridgeSection } from "./stoneBridgeProfile";
 import { cellIndex, withinMap as inBounds } from "./mapBounds";
 import { buildingCharges, effective, stageForCityCapability, transfer } from "./cityEconomy";
-import { SculptSession, type SculptTile } from "./sculptEngine";
+import { SculptSession, type SculptReplay, type SculptTile } from "./sculptEngine";
 import type { OutdoorBrushKind } from "./outdoorBrush";
 import type { OutdoorTile, OutdoorTiles } from "./outdoorTiles";
 export { SculptSession } from "./sculptEngine";
@@ -1775,7 +1775,7 @@ export function beginSculpt(state: GameState, tool: InfrastructureTool, vx: numb
   return new SculptSession(state, tool, vx, vz, { locked: sculptTileLocks(state) });
 }
 
-function affordableSculptTiles(state: GameState, tool: InfrastructureTool): number {
+export function affordableSculptTiles(state: GameState, tool: InfrastructureTool): number {
   if (!buildingCharges(state)) return Infinity;
   return Math.max(0, Math.floor(Math.floor(state.money) / sculptTileCost(tool)));
 }
@@ -1844,6 +1844,21 @@ export function commitSculpt(state: GameState, session: SculptSession): number {
   }, "Sculpt terrain");
   changed(i, true);
   return cost;
+}
+
+/** Replay the exact accepted samples off the UI thread against a compatible committed surface. */
+export function commitSculptReplay(state: GameState, replay: SculptReplay): { ok: boolean; cost?: number; reason?: string } {
+  if (replay.islandId !== state.islandId || replay.terrainVersion !== state.terrainVersion || replay.mode !== state.mode ||
+      replay.terrainStamp !== SculptSession.terrainStamp(state)) {
+    return { ok: false, reason: "The ground changed while sculpting. Try again." };
+  }
+  const originalLocks = new Map(replay.locks);
+  const currentLock = sculptTileLocks(state);
+  const session = new SculptSession(state, replay.tool, replay.start.vx, replay.start.vz,
+    { locked: key => originalLocks.get(key) ?? currentLock(key) });
+  for (const { path, dt, limit } of replay.dabs) session.dab(path, dt, limit);
+  const cost = commitSculpt(state, session);
+  return cost >= 0 ? { ok: true, cost } : { ok: false, reason: session.commitError };
 }
 
 // ---------- Aqueduct runs ----------
@@ -2535,6 +2550,13 @@ export function roadTravelOpen(state: GameState, gx: number, gz: number, dx: num
   return dz !== 0 ? phase < plan.fraction - 0.04 : phase >= plan.fraction && phase < 0.96;
 }
 const roadProfiles = new Map<string, ReturnType<typeof networkRoadProfile>>();
+const committedRoadLookups = new WeakMap<ReadonlyMap<string, PlacedElement>, readonly PlacedElement[]>();
+
+/** Mark an index for the exact current arrangement. Draft road queries can supply a different map. */
+export function bindParcelRoadLookup(occupancy: ReadonlyMap<string, PlacedElement>, elements: readonly PlacedElement[]): void {
+  committedRoadLookups.set(occupancy, elements);
+}
+
 const streetOccupancy = new WeakMap<
   PlacedElement[],
   {
@@ -2559,17 +2581,18 @@ function streetSnapshot(state: GameState) {
   }
   return cached;
 }
-function builtStreet(state: GameState, x: number, z: number) {
-  const cached = streetSnapshot(state);
+function builtStreet(state: GameState, x: number, z: number, occupancy?: ReadonlyMap<string, PlacedElement>) {
+  const cached = occupancy ? undefined : streetSnapshot(state);
+  const occupied = occupancy ?? cached!.map;
   const key = tileKey(x, z);
-  if (cached.profiles.has(key)) return cached.profiles.get(key);
-  const e = cached.map.get(key);
+  if (cached?.profiles.has(key)) return cached.profiles.get(key);
+  const e = occupied.get(key);
   if (!e || !["bridges", "stone_bridges", "suspension_bridges", "over_passes", "underpasses"].includes(e.defId)) return;
-  const mask = getNetworkConnMask(state.elements, e, cached.map, state, false),
+  const mask = getNetworkConnMask(state.elements, e, occupied, state, false),
     variant = e.defId + ":" + mask;
   if (!roadProfiles.has(variant)) roadProfiles.set(variant, networkRoadProfile(e.defId, mask));
   const p = roadProfiles.get(variant);
-  cached.profiles.set(key, p);
+  cached?.profiles.set(key, p);
   return p;
 }
 function roadSurfaceAt(
@@ -2601,7 +2624,8 @@ function roadSurfaceAt(
     }
     if (nativePavedTop && road && isGradeRoad(state, road)) return roadNaturalPavementHeight(state, gx, gz);
   }
-  const cell = getTerrainCell(state, gx, gz), profile = builtStreet(state, gx, gz);
+  const committed = occupancy && committedRoadLookups.get(occupancy) === state.elements ? occupancy : undefined;
+  const cell = getTerrainCell(state, gx, gz), profile = builtStreet(state, gx, gz, committed);
   if (!profile) return cell.elevation;
   const x = clip(Math.floor(localX * 16), 0, 15), z = clip(Math.floor(localZ * 16), 0, 15);
   const offset = profile.elevatedAxis < 0 || profile.elevatedAxis === (axis === "x" ? 1 : 0)

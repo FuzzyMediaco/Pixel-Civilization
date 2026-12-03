@@ -1,3 +1,4 @@
+import { PreviewOccupancy } from "./previewOccupancy";
 import { desktopPreferences, isWindowsDesktop } from "./desktopPreferences";
 import { greatWallGateAt, greatWallGround, linearBuild, type WallGate } from "./greatWall";
 import { outdoorContact, outdoorGroundKey, sampleOutdoorGround } from "./outdoorGround";
@@ -15,7 +16,7 @@ import { beachSurfMask, editedCoastline } from "./coastline";
 import { createWaterSurfaceMaterial, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
-import { getTravelNetwork, travelSignature, type TravelNetwork } from "./travelNetwork";
+import { getTravelNetwork, sameTravelSite, travelSignature, travelWorldSignature, type TravelNetwork } from "./travelNetwork";
 import { advanceCarSegment, departureInterval, getRoadTripNetwork, roadTripPoints, roadVehicleContact, trafficFleetTarget, type RoadTrip, type RoadTripNetwork, type TripPoint } from "./roadTraffic";
 import { FarmActivityVisuals } from "./farmActivity";
 import { ChimneyPlumes, type ChimneyOutlet } from "./chimneyPlumes";
@@ -27,6 +28,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import {
   type CivElementDef,
   ELEMENT_BY_ID,
+  getMaxElementLevel,
   styleCount,
 } from "./catalog";
 import {
@@ -40,7 +42,6 @@ import {
   maintenanceStatus,
   planRelocation,
   planGroupRelocation,
-  buildOccupancyMap,
   computeHeatmapCells,
   getConnectedRoadCoordSet,
   getTrafficLoadMap,
@@ -55,7 +56,7 @@ import { EngineeringView } from "./engineeringView";
 import { OutdoorView } from "./outdoorView";
 import { footbridgeGrade } from "./footbridges";
 import type { OutdoorStroke } from "./outdoorBrush";
-import { buildNaturalTerrainGeometry } from "./naturalTerrainGeometry";
+import { buildNaturalTerrainChunks } from "./naturalTerrainGeometry";
 import { SEA, elevationFromMargin, getTerrainCell, planInfrastructureStroke, registerRoadDemand, roadConnectionOpen, roadTravelOpen, surfaceTravelHeight, tileKey, type Crossing, type InfrastructureTool, type GridPoint, type WorksPreview } from "./terrain";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool, sampleTerrainAt, sampleVoxelColumn, worldToVoxel, type VoxelCoord } from "./voxelTerrain";
 import { isFlowTool, type SculptSession, type SculptTile } from "./sculptEngine";
@@ -78,7 +79,10 @@ import { roadPointerPath } from "./roadPointerPath";
 import { planRoadEarthworks } from "./roadEarthworks";
 import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefenseDisplay, type DefenseDisplay } from "./defenseDisplay";
 import { hashStr } from "./designs/kit";
-import { buildPlacedGroupFromAsset, getOrBuildElementAsset, releaseParcelGeometry } from "./voxelArchitect";
+import { buildPlacedGroupFromAsset, peekElementAsset, releaseParcelGeometry, requestElementAsset, retainElementAsset, voxelMeshStats, type BuiltVoxelAsset } from "./voxelArchitect";
+import { islandEditDelta } from "./islandEdit";
+import { voxelAssetBytes } from "./voxelAssetBuffers";
+import { ParcelLayer } from "./parcelLayer";
 import {
   PixelVox,
   TILE_SIZE,
@@ -365,6 +369,8 @@ interface PlacedRenderEntry {
   displaySeed?: number;
   sampledProgress?: number;
   progressAt?: number;
+  cosmeticAt?: number;
+  smallOnScreen?: boolean;
   smokeActive?: boolean;
   key: string;
   group: THREE.Group;
@@ -381,18 +387,21 @@ interface PlacedRenderEntry {
   disconnectBadge?: THREE.Mesh;
 }
 
-// The parcel layer stays at the scene origin. Buildings share fixed world transforms between edits.
-class ParcelLayer extends THREE.Group {
-  readonly animated = new Map<string, { el: PlacedElement; entry: PlacedRenderEntry }>();
-
-  override updateMatrixWorld(force?: boolean): void {
-    if (force || this.matrixWorldNeedsUpdate) {
-      super.updateMatrixWorld(force);
-      return;
-    }
-    for (const { entry } of this.animated.values()) entry.group.updateMatrixWorld();
-  }
-}
+type RenderParcel = NonNullable<ReturnType<RenderLayout["parcels"]["get"]>>;
+type AssetReady = { asset: BuiltVoxelAsset; release: () => void };
+type PreparedPreview = {
+  key: string;
+  controller: AbortController;
+  apply: (asset: BuiltVoxelAsset) => void;
+  ready?: AssetReady;
+};
+type PreviewTile = { key: string; mask: number; ghost?: THREE.Group; outline: THREE.LineSegments };
+type ParcelAssetRequest = {
+  key: string;
+  controller: AbortController;
+  ready?: AssetReady & { gateAsset?: BuiltVoxelAsset };
+  marker: ReturnType<typeof eraStageTreatment> | undefined;
+};
 
 export class PixelWorldRenderer {
   private canvas: HTMLCanvasElement;
@@ -415,6 +424,33 @@ export class PixelWorldRenderer {
   private callbacks: WorldCallbacks;
   private gameState: GameState;
   private readonly renderLayout = new RenderLayout();
+  private readonly sceneSites = new Map<string, PlacedElement>();
+  private readonly dirtyParcelIds = new Set<string>();
+  private readonly urgentParcelIds = new Set<string>();
+  private readonly parcelRequests = new Map<string, ParcelAssetRequest>();
+  private readonly pendingParcelOutlines = new Map<string, THREE.LineSegments>();
+  private readonly smokeEntries = new Map<string, PlacedRenderEntry>();
+  private readonly beaconEntries = new Map<string, PlacedRenderEntry>();
+  private readonly farmSites = new Map<string, PlacedElement>();
+  private renderState?: GameState;
+  private renderEra?: EraKey;
+  private activeEraSites?: ReturnType<typeof eraActiveSites>;
+  private eraArrivalKey = "";
+  private travelKey = "";
+  private travelWorldKey = "";
+  private liftCount = 0;
+  private farmsDirty = false;
+  private smokeDirty = false;
+  private beaconsDirty = false;
+  private outlinesDirty = false;
+  private sceneSyncMs = 0;
+  private pendingUploadBytes = 0;
+  private graphicsFrameBytes = 0;
+  private readonly seenGpuAssets = new WeakSet<BuiltVoxelAsset>();
+  private readonly maxUploadBytes = 5 * 1024 * 1024;
+  private readonly uploadFrustum = new THREE.Frustum();
+  private readonly uploadMatrix = new THREE.Matrix4();
+  private readonly uploadBounds = new THREE.Sphere();
   private brush: BuildBrush = { kind: "none", level: 1, variantMode: -1, rotation: 0 };
   private selectedIds: string[] = [];
   private quickBuildTile: GridPoint | null = null;
@@ -460,7 +496,7 @@ export class PixelWorldRenderer {
   private brushRing: THREE.Group | null = null;
   private highlightKeys: string[] = [];
   private islandGroup = new THREE.Group();
-  private placedGroup = new ParcelLayer();
+  private placedGroup = new ParcelLayer<PlacedElement, PlacedRenderEntry>();
   private overlayGroup = new THREE.Group();
   private heatmapGroup = new THREE.Group();
   private trafficGroup = new THREE.Group();
@@ -554,6 +590,14 @@ export class PixelWorldRenderer {
   private hoverGrid: [number, number] | null = null;
   private ghostGroup: THREE.Group | null = null;
   private ghostKey = "";
+  private ghostPose?: { x: number; y: number; z: number; rotation: number };
+  private readonly previewAssets = new Map<string, PreparedPreview>();
+  private interactionFrameId = 0;
+  private pointerMoves: PointerEvent[] = [];
+  private idlePointerMove?: PointerEvent;
+  private hoverPreviewDirty = false;
+  private networkPreviewDirty = false;
+  private radiusGeometryKey = "";
   private curbPreviews = new Map<string,{key:string; original:THREE.Group; ghost:THREE.Group; wasVisible:boolean}>();
   private cursorOutline!: THREE.LineSegments;
   private flatCursorEdges?: THREE.BufferGeometry;
@@ -607,7 +651,6 @@ export class PixelWorldRenderer {
   private blinkMesh: THREE.InstancedMesh | null = null;
   private blinkPhases: number[] = [];
   private blinkStates = new Uint8Array();
-  private previouslyMovingBeacons = false;
   private blinkKey = "";
   private fireEmitAccum = 0;
 
@@ -622,7 +665,7 @@ export class PixelWorldRenderer {
   private pendingTouchStart: { gx: number; gz: number; clientX: number; clientY: number } | null = null;
   private networkStroke: GridPoint[] = [];
   private liveNetworkDraft: PendingNetworkStroke | null = null;
-  private readonly networkPreviewTiles = new Map<string, { key: string; mask: number; ghost: THREE.Group; outline: THREE.LineSegments }>();
+  private readonly networkPreviewTiles = new Map<string, PreviewTile>();
   private pendingNetworkStroke: PendingNetworkStroke | null = null;
   private hasPendingBridgeConfirm = false;
   private pendingBridgeStroke: { tool: InfrastructureTool; points: GridPoint[] } | null = null;
@@ -662,7 +705,8 @@ export class PixelWorldRenderer {
   private frameWindowSeconds = 0;
   private frameWindowCount = 0;
   private resolutionChangeAt = 0;
-  private desktopPointer = window.matchMedia("(pointer: fine)");
+  private lastShadowLight = new THREE.Vector3(Infinity, Infinity, Infinity);
+  private shadowRefreshes = 0;
 
   private firstFrameAnnounced = false;
   private openingFrameAnnounced = false;
@@ -807,7 +851,6 @@ export class PixelWorldRenderer {
     const size = GRID_SIZE * TILE_SIZE;
     const version = this.renderedGeography;
 
-    const geo = buildNaturalTerrainGeometry(version);
     const landMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.87,
@@ -816,9 +859,12 @@ export class PixelWorldRenderer {
     });
 
     this.engineering.patchLand(landMat, true);
-    const landMesh = new THREE.Mesh(geo, landMat);
-    landMesh.receiveShadow = !this.isSoftwareGl;
-    this.islandGroup.add(landMesh);
+    for (const geometry of buildNaturalTerrainChunks(version)) {
+      const tile = new THREE.Mesh(geometry, landMat);
+      tile.receiveShadow = !this.isSoftwareGl;
+      tile.matrixAutoUpdate = false;
+      this.islandGroup.add(tile);
+    }
 
     // Bilinear shoreline distance at one meter per texel.
     const coastRes = GRID_SIZE * 4;
@@ -1029,6 +1075,7 @@ export class PixelWorldRenderer {
       this.sculptNatureOffsets.set(element.id, offset);
       entry.group.position.y += offset - previous;
       entry.group.updateMatrix();
+      this.placedGroup.refreshParcel(entry.group);
     }
     this.refreshSculptPointer();
   }
@@ -1041,6 +1088,7 @@ export class PixelWorldRenderer {
       if (!entry) continue;
       entry.group.position.y -= offset;
       entry.group.updateMatrix();
+      this.placedGroup.refreshParcel(entry.group);
     }
     this.sculptNatureOffsets.clear();
     this.refreshSculptPointer();
@@ -1114,6 +1162,10 @@ export class PixelWorldRenderer {
       this.rebuildNetworkStrokePreview();
     }
     this.updateHoverOverlay();
+    if (brush.kind === "place" && brush.defId) {
+      const [spanX, spanZ] = ELEMENT_BY_ID[brush.defId]?.baseSpan ?? [1, 1];
+      this.prewarmArt(brush.defId, brush.level, Math.max(0, brush.variantMode), spanX, spanZ);
+    }
   }
 
   public setPendingNetworkStroke(stroke: PendingNetworkStroke | null): void {
@@ -1228,7 +1280,7 @@ export class PixelWorldRenderer {
       hasTarget = true;
     } else {
       for (const id of this.selectedIds) {
-        const el = this.gameState.elements.find((e) => e.id === id);
+        const el = this.sceneSites.get(id);
         if (!el) continue;
         const entry = this.placedEntries.get(id);
         const hull = this.gameState.mobility?.voyages[id] && entry?.group;
@@ -1356,14 +1408,18 @@ export class PixelWorldRenderer {
       this.placedGroup.animated.delete(el.id);
       if (group.matrixWorldNeedsUpdate) group.updateMatrixWorld();
     }
+    this.placedGroup.refreshParcel(group, Boolean(dynamic));
   }
 
   private clearGeography(){
+    const materials = new Set<THREE.Material>();
     this.islandGroup.traverse(o=>{
       if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){
-        o.geometry.dispose();for(const mat of Array.isArray(o.material)?o.material:[o.material])mat.dispose();
+        o.geometry.dispose();
+        for (const material of Array.isArray(o.material) ? o.material : [o.material]) materials.add(material);
       }
     });
+    for (const material of materials) material.dispose();
     this.islandGroup.clear();
     this.coastlineTexture?.dispose();
     this.beachSurfTexture?.dispose();
@@ -1381,236 +1437,507 @@ export class PixelWorldRenderer {
   }
   public syncState(state: GameState, selectedIds: string[]): void {
     if (this.disposed || this.graphicsFailed) return;
+    this.pendingSceneState = { state, selectedIds };
     if (this.contextLost || this.renderer.getContext().isContextLost()) {
-      this.pendingSceneState = { state, selectedIds };
       this.pauseForContextLoss();
       return;
     }
-    try {
-      this.syncScene(state, selectedIds);
-    } catch (error) {
-      this.handleGraphicsError("updating the scene", error);
+    this.scheduleInteractionFrame();
+  }
+
+  public setSelection(ids: string[]): void {
+    if (this.selectedIds === ids) return;
+    this.selectedIds = ids;
+    if (this.pendingSceneState) this.pendingSceneState.selectedIds = ids;
+    if (this.graphicsPaused) return;
+    this.rebuildSelectionAndRadiusOverlays();
+    this.projectSelectionRing();
+    const site = ids.length === 1 ? this.sceneSites.get(ids[0]) : undefined;
+    if (site) {
+      const rotated = site.rotation % 2 !== 0;
+      this.prewarmArt(site.defId, site.level, site.variant, rotated ? site.spanZ : site.spanX, rotated ? site.spanX : site.spanZ);
     }
   }
 
+  private warmArtGeneration = 0;
+
+  private prewarmArt(defId: string, level: number, variant: number, spanX: number, spanZ: number): void {
+    const generation = ++this.warmArtGeneration;
+    const era = this.appearanceEra;
+    const warm = () => {
+      if (this.disposed || this.warmArtGeneration !== generation || this.appearanceEra !== era ||
+          this.activePointers.size || this.parcelRequests.size >= 6) return;
+      const otherStyle = (variant + 1) % Math.max(1, styleCount(defId));
+      const builds = [[level, variant], [Math.min(getMaxElementLevel(defId), level + 1), variant], [level, otherStyle]];
+      for (const [lv, style] of builds) void requestElementAsset(defId, lv, style, spanX, spanZ, 0, { era },
+        { priority: "background" }).catch(() => undefined);
+    };
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(warm);
+    else window.setTimeout(warm, 75);
+  }
+
+  public isSceneSettled(): boolean {
+    const pendingIsland = this.pendingSceneState?.state.islandId;
+    return (!pendingIsland || pendingIsland === this.gameState.islandId) &&
+      !this.dirtyParcelIds.size && !this.urgentParcelIds.size && !this.parcelRequests.size &&
+      this.placedEntries.size === this.renderLayout.parcels.size && !this.farmsDirty;
+  }
+
+  public getPerformanceMetrics() {
+    return {
+      softwareGL: this.isSoftwareGl,
+      pixelRatio: this.renderer.getPixelRatio(),
+      render: { ...this.renderer.info.render },
+      memory: { ...this.renderer.info.memory },
+      sceneSyncMs: this.sceneSyncMs,
+      shadowRefreshes: this.shadowRefreshes,
+      shaderPrograms: this.renderer.info.programs?.length ?? 0,
+      newAssetBytesLastFrame: this.graphicsFrameBytes,
+      installedParcels: this.placedEntries.size,
+      layoutParcels: this.renderLayout.parcels.size,
+      pendingAssets: this.dirtyParcelIds.size + this.urgentParcelIds.size + this.parcelRequests.size,
+      assetCache: voxelMeshStats(),
+      parcels: this.placedGroup.getDiagnostics(),
+    };
+  }
+
   private syncScene(state: GameState, selectedIds: string[]): void {
-    if (state.islandId !== this.gameState.islandId) this.cancelSculptGesture();
-    this.gameState = state;
-    this.defenseClock.sync(state.activePlaySec, state.activeAttack, this.elapsed);
-    if(this.renderedGeography!==(state.terrainVersion??1)){this.clearGeography();this.buildIslandAndOcean();}
+    const before = this.renderState;
+    const reset = !before || state.islandId !== before.islandId;
+    const eraChanged = this.renderEra !== this.appearanceEra;
+    const selectionChanged = this.selectedIds !== selectedIds;
+    if (reset && before) {
+      this.cancelSculptGesture();
+      this.dirtyParcelIds.clear();
+      this.urgentParcelIds.clear();
+      for (const id of this.parcelRequests.keys()) this.cancelParcelRequest(id);
+      for (const id of this.placedEntries.keys()) this.removeParcel(id, false);
+      this.clearNetworkStrokePreview();
+      this.sceneSites.clear();
+      this.farmSites.clear();
+      this.discardPreviewAsset("hover");
+      this.ghostKey = "";
+      this.liftCount = 0;
+    }
+    this.gameState = this.renderState = state;
+    this.renderEra = this.appearanceEra;
     this.selectedIds = selectedIds;
-    this.engineering.sync(state, this.appearanceEra);
-    const coastalStamp=[state.islandId,state.terrainVersion??1,state.infrastructure?.coastlineStamp??state.infrastructure?.stamp??state.infrastructure?.revision??0].join("/");
-    if(coastalStamp!==this.coastalStamp && this.coastlineTexture && this.naturalCoastline){
-      this.coastalStamp=coastalStamp;
-      this.coastlineTexture.image.data=editedCoastline(state,this.naturalCoastline,this.naturalTide);
-      this.coastlineTexture.needsUpdate=true;
+    this.defenseClock.sync(state.activePlaySec, state.activeAttack, this.elapsed);
+    if (this.renderedGeography !== (state.terrainVersion ?? 1)) {
+      this.clearGeography();
+      this.buildIslandAndOcean();
+    }
+
+    const coastalStamp = [state.islandId, state.terrainVersion ?? 1,
+      state.infrastructure?.coastlineStamp ?? state.infrastructure?.stamp ?? state.infrastructure?.revision ?? 0].join("/");
+    const coastChanged = coastalStamp !== this.coastalStamp;
+    if (coastChanged && this.coastlineTexture && this.naturalCoastline) {
+      this.coastalStamp = coastalStamp;
+      this.coastlineTexture.image.data = editedCoastline(state, this.naturalCoastline, this.naturalTide);
+      this.coastlineTexture.needsUpdate = true;
       if (this.beachSurfTexture) {
         beachSurfMask(state, this.beachSurfTexture.image.data as Uint8Array);
         this.beachSurfTexture.needsUpdate = true;
       }
     }
-    const travelLayout = travelSignature(state);
-    this.activeTravel = state.mobility || state.projectOps?.calls.length || state.crimeIncidents?.some(i=>i.policeOriginId)
-      ? getTravelNetwork(state, travelLayout) : undefined;
 
-    const activeSites = this.appearanceEra === "original" ? undefined : eraActiveSites(state);
-    const stageStyle = eraStageTreatment(this.appearanceEra, state.currentStage);
-    const seenIds = new Set<string>();
-
-    let emittersChanged=this.renderLayout.update(state, (def, x, z) => this.getGroundElevationForElement(def, x, z));
-    this.outdoors.sync(state,this.renderLayout.occupancy,coastalStamp,this.appearanceEra);
-    let movingBeacons=false;
-    for (const el of state.elements) {
-      seenIds.add(el.id);
-      const def = ELEMENT_BY_ID[el.defId];
-      const parcel = this.renderLayout.parcels.get(el.id);
-      if (!def || !parcel) continue;
-      const {localSpanX,localSpanZ,connMask,worksSpan,terrainOverbuilt,worldSculpted,edges,soils,corridor,roadGrade,roadAprons,footbridge,contact,gate,wx,wz,baseY}=parcel;
-      const lighting = el.exteriorLighting ?? "auto";
-      const spec = eraElementSpec(el.defId, this.appearanceEra);
-      const eraActivity = spec && activeSites ? presentationActivity(state, el, spec.family, activeSites) : "idle";
-      const marker = spec && (spec.family === "market" || spec.family === "station") ? stageStyle : undefined;
-      const shoreProps = worldSculpted && isBeachParcel(el.defId);
-      const renderKey = [shoreProps || el.wallSegment || gate ? coastalStamp : "",this.appearanceEra,eraActivity,marker?.level??"",parcel.key,el.level,el.variant,el.christmasDecorated,lighting].join("|");
-      let entry = this.placedEntries.get(el.id);
-      if (!entry || entry.key !== renderKey) {
-        emittersChanged=true;
-        const wasAttackDowngrade = Boolean(
-          entry &&
-            this.gameState.activeAttack &&
-            el.level < entry.lastLevel,
-        );
-        const wasUpgradeOrMerge = !wasAttackDowngrade && (Boolean(entry) || el.animProgress > 0.5);
-        if (entry) {
-          if (wasAttackDowngrade) {
-            this.spawnDestructionVfx(entry, true);
-          }
-          this.placedGroup.remove(entry.group);
-          releaseParcelGeometry(entry.group);
-        }
-
-        const asset = getOrBuildElementAsset(
-          el.defId,
-          el.level,
-          el.variant,
-          localSpanX,
-          localSpanZ,
-          connMask,
-          { edges, soils, lighting, corridor, worldSculpted, footbridge, christmasDecorated: el.christmasDecorated, era: this.appearanceEra, eraActivity,
-            shoreSeaLevel: SEA - baseY,
-            shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY) : undefined,
-            outdoorGround: contact ? sampleOutdoorGround(state, wx, wz, el.rotation, baseY, contact) : undefined,
-            wallGround: el.wallSegment ? greatWallGround(state,wx,wz,baseY) : undefined,
-            ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, undefined, roadAprons) },
-        );
-        const group = buildPlacedGroupFromAsset(asset, false);
-        if (gate) group.add(this.wallGateModel(gate, wx, wz, baseY, roadGrade, false));
-        group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
-        group.rotation.y = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
-        const voyage = state.mobility?.voyages[el.id];
-        if (voyage) {
-          const position = voyagePlacement(state, voyage.position, voyage.status === "Submerged", this.activeTravel);
-          group.position.set(position.x, position.y, position.z);
-          group.rotation.y = voyage.heading;
-        }
-        const deck = worksSpan && !worksSpan.run.startsWith("junction-") ? deckPose(worksSpan) : undefined;
-        if (terrainOverbuilt || deck) group.traverse(o=>{if(o instanceof THREE.Mesh)o.visible=false;});
-        if (deck && worksSpan) {
-          const pick = new THREE.Mesh(this.unitCubeGeo, this.wrenchMat);
-          pick.position.y = deck.y - baseY - .04;
-          pick.scale.set(deck.width, .10, deck.depth);
-          pick.rotation.set(deck.rotationX, 0, deck.rotationZ);
-          pick.visible = false;
-          pick.userData.crossingDeckPick = true;
-          if (worksSpan.shape === "lift" && !worksSpan.end) {
-            pick.raycast = (ray, hits) => {
-              pick.position.y = surfaceTravelHeight(this.gameState, el.gx, el.gz, worksSpan.axis, .5) - baseY - .04;
-              pick.updateWorldMatrix(true, false);
-              THREE.Mesh.prototype.raycast.call(pick, ray, hits);
-            };
-          }
-          group.add(pick);
-        }
-        group.userData.elementId = el.id;
-        group.userData.baseY = baseY;
-        if (marker) drawStageMarker(group, marker, localSpanX, localSpanZ);
-
-        // Disrepair amber badge
-        const disrepairBadge = new THREE.Mesh(this.unitCubeGeo, this.wrenchMat);
-        disrepairBadge.scale.set(0.55, 0.55, 0.55);
-        disrepairBadge.position.set(0, (asset.topY || 2.5) + 1.1, 0);
-        disrepairBadge.visible = false;
-        group.add(disrepairBadge);
-
-        // Disconnected red road-needed badge
-        const disconnectBadge = new THREE.Mesh(this.unitCubeGeo, this.disconnectMat);
-        disconnectBadge.scale.set(0.42, 0.42, 0.42);
-        disconnectBadge.position.set(0, (asset.topY || 2.5) + 0.9, 0);
-        disconnectBadge.visible = false;
-        group.add(disconnectBadge);
-
-        // Voxel meshes stay fixed in their local frames, including meshes beneath animated rotor pivots.
-        group.traverse(child => {
-          if (child.userData.isVoxelMesh || child === disrepairBadge || child === disconnectBadge) {
-            child.updateMatrix();
-            child.matrixAutoUpdate = false;
-          }
-        });
-        group.updateMatrix();
-        group.matrixAutoUpdate = false;
-        this.placedGroup.add(group);
-        entry = {
-          key: renderKey,
-          group,
-          wx,
-          baseY,
-          wz,
-          spanX: el.spanX,
-          spanZ: el.spanZ,
-          topY: asset.topY || 2.5,
-          displaySeed: group.userData.defenseDisplay ? hashStr(el.id) : undefined,
-          accentHex: def.accentHex,
-          isBuilding: !def.isNetwork && !def.passiveNature,
-          lastLevel: el.level,
-          disrepairBadge,
-          disconnectBadge,
-        };
-        this.placedEntries.set(el.id, entry);
-
-        if (!entry && !wasUpgradeOrMerge && el.animKind === "place" && el.animProgress > 0.7 && !def.isNetwork) {
-          this.spawnCelebrationBurst(wx, baseY + 0.3, wz, 8 + el.spanX * el.spanZ * 3, 0xd8c6a1);
-        }
-        if (wasUpgradeOrMerge && el.animProgress > 0.7) {
-          this.spawnCelebrationBurst(
-            wx,
-            deck ? deck.y + .3 : baseY + Math.min(8, (asset.topY || 2.2) * 0.65),
-            wz,
-            el.animKind === "merge" ? 26 : 14,
-            el.animKind === "merge" ? 0xf4c44e : 0x64f5df,
-          );
-        }
-      } else {
-        if (!state.mobility?.voyages[el.id]) {
-          const angle = def.isNetwork ? 0 : (el.rotation * Math.PI) / 2;
-          if (entry.group.position.x!==wx || entry.group.position.z!==wz || entry.group.rotation.y!==angle || entry.baseY!==baseY){
-            entry.group.position.x=wx;
-            entry.group.position.z=wz;
-            entry.group.position.y+=baseY-entry.baseY;
-            entry.group.rotation.y=angle;
-            entry.group.updateMatrix();
-          }
-        }
-        entry.group.userData.baseY = baseY;
-        entry.wx = wx;
-        entry.baseY = baseY;
-        entry.wz = wz;
-      }
-
-      if (entry.sampledProgress !== el.animProgress) {
-        entry.sampledProgress = el.animProgress;
-        entry.progressAt = this.elapsed;
-      }
-      const metadata=entry.group.userData;
-      if(metadata.smokePoints?.length){
-        const active=el.connected && !el.disrepair;
-        if(active!==entry.smokeActive){entry.smokeActive=active;emittersChanged=true;}
-      }
-      if(metadata.blinkers?.length && (el.animProgress>0 || metadata.bobOnWater || state.mobility?.voyages[el.id]))movingBeacons=true;
-      this.applySelectionFilterToEntry(entry, el);
+    const delta = before && !reset ? islandEditDelta(state, before) : undefined;
+    this.renderLayout.update(state, this.parcelGround, delta);
+    const layout = this.renderLayout.changes;
+    if (reset || eraChanged || before?.infrastructure !== state.infrastructure || layout.terrainChanged) {
+      this.engineering.sync(state, this.appearanceEra);
+    }
+    if (reset || eraChanged || layout.full || layout.dirtyTiles.size || before?.infrastructure !== state.infrastructure || coastChanged) {
+      this.outdoors.sync(state, this.renderLayout.occupancy, coastalStamp, this.appearanceEra, {
+        full: layout.full,
+        dirtyTiles: layout.dirtyTiles,
+      });
     }
 
-    // Remove deleted elements (trigger dramatic collapse/explosion VFX when destroyed during attacks!)
-    for (const [id, entry] of this.placedEntries.entries()) {
-      if (!seenIds.has(id)) {
-        if (this.gameState.activeAttack && entry.isBuilding) {
-          this.spawnDestructionVfx(entry, false);
+    let travelChanged = reset || layout.full;
+    let trafficChanged = travelChanged;
+    const topology = new Set([...layout.layoutIds, ...layout.assetIds]);
+    const badgesChanged = before?.mode !== state.mode || before?.currentStage !== state.currentStage;
+    // Local edits carry explicit sites. Compare snapshots after a load or a skipped revision.
+    const changes = delta && !delta.global && !layout.full ? [...delta.added, ...delta.changed] : state.elements;
+    const removed = layout.removed;
+    for (const id of removed) {
+      travelChanged = trafficChanged = true;
+      if (this.sceneSites.get(id)?.defId === "canal_boat_lift") this.liftCount--;
+      this.sceneSites.delete(id);
+      this.removeParcel(id, !reset && Boolean(state.activeAttack));
+    }
+    const movedVoyages = before?.mobility?.voyages !== state.mobility?.voyages;
+    for (const el of changes) {
+      const prior = this.sceneSites.get(el.id);
+      this.sceneSites.set(el.id, el);
+      if (!prior) {
+        if (el.defId === "canal_boat_lift") this.liftCount++;
+        travelChanged = true;
+      } else if (prior.defId !== el.defId) {
+        if (prior.defId === "canal_boat_lift") this.liftCount--;
+        if (el.defId === "canal_boat_lift") this.liftCount++;
+      }
+      if (!travelChanged && prior !== el && prior && !sameTravelSite(prior, el)) travelChanged = true;
+      if (prior?.connected !== el.connected) trafficChanged = true;
+      const entry = this.placedEntries.get(el.id);
+      if (entry && (badgesChanged || prior?.animProgress !== el.animProgress || prior?.animKind !== el.animKind ||
+          prior?.onFire !== el.onFire || prior?.connected !== el.connected || prior?.disrepair !== el.disrepair ||
+          (prior?.maintTimerSec !== el.maintTimerSec && maintenanceStatus(before ?? state, prior ?? el) !== maintenanceStatus(state, el)))) {
+        this.updateParcelStatus(el, entry);
+        if (this.appearanceEra !== "original") topology.add(el.id);
+      }
+      if (!entry && !prior) topology.add(el.id);
+    }
+    if (movedVoyages) {
+      for (const id of new Set([...Object.keys(before?.mobility?.voyages ?? {}), ...Object.keys(state.mobility?.voyages ?? {})])) {
+        if (Boolean(before?.mobility?.voyages[id]) !== Boolean(state.mobility?.voyages[id])) topology.add(id);
+      }
+    }
+    const travelWorldKey = travelWorldSignature(state, this.liftCount > 0);
+    if (travelWorldKey !== this.travelWorldKey) travelChanged = true;
+    if (travelChanged) {
+      this.travelWorldKey = travelWorldKey;
+      this.travelKey = travelSignature(state);
+    }
+    const showTravel = Boolean(state.mobility || state.projectOps?.calls.length || state.crimeIncidents.some(i => i.policeOriginId));
+    if (showTravel && (travelChanged || !this.activeTravel)) this.activeTravel = getTravelNetwork(state, this.travelKey);
+    else if (!showTravel) this.activeTravel = undefined;
+    if (travelChanged || trafficChanged) this.refreshNetworkCache(this.travelKey);
+
+    const priorActivity = this.activeEraSites;
+    let eraActivityChanged = false;
+    if (this.appearanceEra !== "original") {
+      const arrivals = (state.mobility?.lines ?? []).filter(line => line.enabled && line.at && line.dwell > 0 && !line.blocked)
+        .map(line => [line.id, line.at, line.mode, line.rail?.service, line.rail?.contract?.sink,
+          line.rail?.contract?.drop, Boolean(line.rail?.contract?.unloadedHere)].join(":"))
+        .join("|");
+      eraActivityChanged = eraChanged || reset || layout.topologyChanged || layout.networkChanged || travelChanged ||
+        arrivals !== this.eraArrivalKey || before?.weather !== state.weather ||
+        before?.infrastructure?.storage !== state.infrastructure?.storage ||
+        Boolean(before?.metrics.powerSupply) !== Boolean(state.metrics.powerSupply);
+      if (eraActivityChanged) this.activeEraSites = eraActiveSites(state);
+      this.eraArrivalKey = arrivals;
+    }
+    const eraStageChanged = this.appearanceEra !== "original" && before?.currentStage !== state.currentStage;
+    if (eraChanged || layout.full || eraActivityChanged || eraStageChanged) {
+      for (const site of state.elements) {
+        if (layout.full || eraChanged) {
+          topology.add(site.id);
+          continue;
         }
-        this.placedGroup.remove(entry.group);
-        releaseParcelGeometry(entry.group);
-        this.placedEntries.delete(id);
-        this.placedGroup.animated.delete(id);
+        const spec = eraElementSpec(site.defId, this.appearanceEra);
+        if (!spec) continue;
+        if ((eraStageChanged && (spec.family === "market" || spec.family === "station")) ||
+            (eraActivityChanged && this.activeEraSites && (!priorActivity || !before ||
+              presentationActivity(before, site, spec.family, priorActivity) !==
+              presentationActivity(state, site, spec.family, this.activeEraSites)))) topology.add(site.id);
       }
     }
 
-    this.refreshNetworkCache(travelLayout);
-    if(emittersChanged) this.nextShadowAt = 0;
-    if(emittersChanged) this.rebuildSmokeOutlets();
-    if(emittersChanged || movingBeacons || this.previouslyMovingBeacons) this.rebuildBeacons();
-    this.previouslyMovingBeacons=movingBeacons;
-    this.farmActivity.syncHerds(state.elements, this.placedEntries);
-    this.rebuildSelectionAndRadiusOverlays();
-    this.updateHoverOverlay();
-    this.rebuildHeatmapOverlay(travelLayout);
-    this.syncCrimeVisuals();
-    this.syncAttackVisuals();
+    for (const id of topology) {
+      this.cancelParcelRequest(id);
+      if (layout.full || reset || eraChanged) this.dirtyParcelIds.add(id);
+      else this.urgentParcelIds.add(id);
+    }
+    if (!layout.full && !reset) {
+      for (const el of delta?.added ?? []) this.showPendingParcelOutline(el.id);
+    }
+    if (selectionChanged || reset || this.selectedIds.some(id => topology.has(id) || removed.has(id))) this.outlinesDirty = true;
+    if (layout.topologyChanged || layout.terrainChanged || layout.networkChanged || eraChanged ||
+        (this.hoverGrid && this.brush.kind !== "none" && Math.floor(before?.money ?? -1) !== Math.floor(state.money))) this.updateHoverOverlay();
+    if (this.activeHeatmap !== "none") this.rebuildHeatmapOverlay(this.travelKey);
+    if (state.crimeIncidents.length || before?.crimeIncidents.length) this.syncCrimeVisuals();
+    if (state.activeAttack || before?.activeAttack) this.syncAttackVisuals();
   }
 
-  private shorePropSurface(wx: number, wz: number, rotation: number, baseY: number) {
+  private readonly parcelGround = (def: CivElementDef, x: number, z: number) => this.getGroundElevationForElement(def, x, z);
+
+  private showPendingParcelOutline(id: string): void {
+    if (this.pendingParcelOutlines.has(id) || this.pendingParcelOutlines.size >= 48) return;
+    const el = this.sceneSites.get(id), parcel = this.renderLayout.parcels.get(id);
+    if (!el || !parcel) return;
+    const line = new THREE.LineSegments(this.flatCursorEdges, this.cursorOutline.material);
+    line.scale.set(el.spanX * TILE_SIZE, .25, el.spanZ * TILE_SIZE);
+    line.position.set(parcel.wx, parcel.baseY + VOXEL_SIZE + .06, parcel.wz);
+    this.overlayGroup.add(line);
+    this.pendingParcelOutlines.set(id, line);
+  }
+
+  private removePendingParcelOutline(id: string): void {
+    this.pendingParcelOutlines.get(id)?.removeFromParent();
+    this.pendingParcelOutlines.delete(id);
+  }
+
+  private cancelParcelRequest(id: string): void {
+    const request = this.parcelRequests.get(id);
+    if (!request) return;
+    this.parcelRequests.delete(id);
+    request.controller.abort();
+    request.ready?.release();
+  }
+
+  private removeParcel(id: string, destroyed: boolean): void {
+    this.cancelParcelRequest(id);
+    this.removePendingParcelOutline(id);
+    this.dirtyParcelIds.delete(id);
+    this.urgentParcelIds.delete(id);
+    const entry = this.placedEntries.get(id);
+    if (!entry) return;
+    if (destroyed && entry.isBuilding) this.spawnDestructionVfx(entry, false);
+    this.placedGroup.removeParcel(entry.group);
+    releaseParcelGeometry(entry.group);
+    this.placedEntries.delete(id);
+    this.placedGroup.animated.delete(id);
+    if (this.smokeEntries.delete(id)) this.smokeDirty = true;
+    if (this.beaconEntries.delete(id)) this.beaconsDirty = true;
+    if (this.farmSites.delete(id)) this.farmsDirty = true;
+    this.nextShadowAt = 0;
+  }
+
+  private updateParcelStatus(el: PlacedElement, entry: PlacedRenderEntry): void {
+    if (entry.sampledProgress !== el.animProgress) {
+      entry.sampledProgress = el.animProgress;
+      entry.progressAt = this.elapsed;
+    }
+    if (entry.group.userData.smokePoints?.length) {
+      const active = el.connected && !el.disrepair;
+      if (active !== entry.smokeActive) {
+        entry.smokeActive = active;
+        this.smokeDirty = true;
+      }
+    }
+    if (entry.group.userData.blinkers?.length && entry.sampledProgress) this.beaconsDirty = true;
+    this.applySelectionFilterToEntry(entry, el);
+  }
+
+  private prepareParcel(id: string, interactive: boolean): void {
+    const state = this.gameState, el = this.sceneSites.get(id), parcel = this.renderLayout.parcels.get(id);
+    const def = el && ELEMENT_BY_ID[el.defId];
+    if (!el || !def || !parcel) return;
+    const { localSpanX, localSpanZ, connMask, worldSculpted, edges, soils, corridor, roadGrade,
+      roadAprons, footbridge, contact, gate, wx, wz, baseY } = parcel;
+    const lighting = el.exteriorLighting ?? "auto";
+    const spec = eraElementSpec(el.defId, this.appearanceEra);
+    const eraActivity = spec && this.activeEraSites ? presentationActivity(state, el, spec.family, this.activeEraSites) : "idle";
+    const marker = spec && (spec.family === "market" || spec.family === "station")
+      ? eraStageTreatment(this.appearanceEra, state.currentStage) : undefined;
+    const shoreProps = worldSculpted && isBeachParcel(el.defId);
+    const key = [shoreProps || el.wallSegment || gate ? this.coastalStamp : "", this.appearanceEra, eraActivity,
+      marker?.level ?? "", parcel.key, el.level, el.variant, el.christmasDecorated, lighting].join("|");
+    const entry = this.placedEntries.get(id);
+    if (entry && !state.mobility?.voyages[id]) {
+      const group = entry.group;
+      const angle = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
+      const moved = group.position.x !== wx || group.position.z !== wz || group.rotation.y !== angle || entry.baseY !== baseY;
+      if (moved) {
+        group.position.set(wx, group.position.y + baseY - entry.baseY, wz);
+        group.rotation.y = angle;
+        group.updateMatrix();
+        entry.wx = wx;
+        entry.wz = wz;
+        entry.baseY = baseY;
+        group.userData.baseY = baseY;
+        this.nextShadowAt = 0;
+        if (this.beaconEntries.has(id)) this.beaconsDirty = true;
+        if (this.farmSites.has(id)) this.farmsDirty = true;
+      }
+      this.updateParcelStatus(el, entry);
+    }
+    if (entry?.key === key) return;
+    const appearance = { edges, soils, lighting, corridor, worldSculpted, footbridge, christmasDecorated: el.christmasDecorated,
+      era: this.appearanceEra, eraActivity, shoreSeaLevel: SEA - baseY,
+      shoreHeight: shoreProps ? this.shorePropSurface(wx, wz, el.rotation, baseY, state) : undefined,
+      outdoorGround: contact ? sampleOutdoorGround(state, wx, wz, el.rotation, baseY, contact) : undefined,
+      wallGround: el.wallSegment ? greatWallGround(state, wx, wz, baseY) : undefined,
+      ...roadGradeAppearance(state, wx, wz, roadGrade, undefined, roadAprons),
+    };
+    const controller = new AbortController();
+    const request: ParcelAssetRequest = { key, controller, marker };
+    const keep = (asset: BuiltVoxelAsset | undefined, gateAsset?: BuiltVoxelAsset) => {
+      if (controller.signal.aborted || this.disposed || this.parcelRequests.get(id) !== request) return;
+      if (!asset) this.parcelRequests.delete(id);
+      else {
+        const releaseBase = retainElementAsset(asset);
+        const releaseGate = gateAsset && retainElementAsset(gateAsset);
+        request.ready = { asset, gateAsset, release: () => { releaseBase(); releaseGate?.(); } };
+      }
+      this.scheduleInteractionFrame();
+    };
+    this.parcelRequests.set(id, request);
+    const args = [el.defId, el.level, el.variant, localSpanX, localSpanZ, connMask, appearance] satisfies Required<Parameters<typeof peekElementAsset>>;
+    const gateArgs = gate && this.wallGateArguments(gate, wx, wz, baseY, roadGrade);
+    const cached = peekElementAsset(...args);
+    const cachedGate = gateArgs && peekElementAsset(...gateArgs);
+    if (cached && (!gateArgs || cachedGate)) {
+      keep(cached, cachedGate);
+      return;
+    }
+    const options = { signal: controller.signal, priority: interactive ? "interactive" : "background" } as const;
+    const baseWork = cached ?? requestElementAsset(...args, options);
+    const gateWork = cachedGate ?? (gateArgs ? requestElementAsset(...gateArgs, options) : undefined);
+    void Promise.all([baseWork, gateWork]).then(([asset, gateAsset]) => keep(asset, gateAsset), (error: unknown) => {
+      if (controller.signal.aborted || this.disposed) return;
+      this.parcelRequests.delete(id);
+      this.handleGraphicsError("building an island parcel", error);
+    });
+  }
+
+  private processParcelWork(): void {
+    if (!this.parcelRequests.size && !this.dirtyParcelIds.size && !this.urgentParcelIds.size) return;
+    const deadline = performance.now() + 3;
+    this.uploadFrustum.setFromProjectionMatrix(this.uploadMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    let installed = 0;
+    for (const [id, request] of this.parcelRequests) {
+      if (!request.ready) continue;
+      const { asset, gateAsset } = request.ready;
+      const el = this.sceneSites.get(id), parcel = this.renderLayout.parcels.get(id);
+      if (el && parcel) {
+        // Offscreen groups keep CPU geometry until a draw can see them. They do not consume this frame's upload budget.
+        const radius = Math.hypot(el.spanX * TILE_SIZE, el.spanZ * TILE_SIZE, asset.topY) + TILE_SIZE;
+        this.uploadBounds.set(this.uploadBounds.center.set(parcel.wx, parcel.baseY, parcel.wz), radius);
+        if (this.uploadFrustum.intersectsSphere(this.uploadBounds) || this.gameState.mobility?.voyages[id]) {
+          const bytes = (this.seenGpuAssets.has(asset) ? 0 : voxelAssetBytes(asset)) +
+            (gateAsset && !this.seenGpuAssets.has(gateAsset) ? voxelAssetBytes(gateAsset) : 0);
+          if (this.pendingUploadBytes && this.pendingUploadBytes + bytes > this.maxUploadBytes) continue;
+          this.pendingUploadBytes += bytes;
+          this.seenGpuAssets.add(asset);
+          if (gateAsset) this.seenGpuAssets.add(gateAsset);
+        }
+      }
+      this.parcelRequests.delete(id);
+      try {
+        if (el && parcel) this.installParcel(el, parcel, request.key, request.marker, asset, gateAsset);
+      } finally {
+        request.ready.release();
+      }
+      if (++installed >= 6 || performance.now() >= deadline) break;
+    }
+    while (this.parcelRequests.size < 10 && performance.now() < deadline) {
+      const interactive = this.urgentParcelIds.size > 0;
+      const queue = interactive ? this.urgentParcelIds : this.dirtyParcelIds;
+      const id = queue.values().next().value;
+      if (id === undefined) break;
+      queue.delete(id);
+      this.dirtyParcelIds.delete(id);
+      this.prepareParcel(id, interactive);
+    }
+  }
+
+  private installParcel(el: PlacedElement, parcel: RenderParcel, renderKey: string,
+    marker: ReturnType<typeof eraStageTreatment> | undefined, asset: BuiltVoxelAsset, gateAsset?: BuiltVoxelAsset): void {
+    const state = this.gameState, def = ELEMENT_BY_ID[el.defId];
+    const { localSpanX, localSpanZ, worksSpan, terrainOverbuilt, wx, wz, baseY } = parcel;
+    const prior = this.placedEntries.get(el.id);
+    const wasAttackDowngrade = Boolean(prior && state.activeAttack && el.level < prior.lastLevel);
+    const wasUpgradeOrMerge = !wasAttackDowngrade && (Boolean(prior) || el.animProgress > .5);
+    if (prior) this.removeParcel(el.id, wasAttackDowngrade);
+    this.removePendingParcelOutline(el.id);
+    const group = buildPlacedGroupFromAsset(asset, false);
+    if (gateAsset) group.add(buildPlacedGroupFromAsset(gateAsset, false));
+    group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
+    group.rotation.y = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
+    const voyage = state.mobility?.voyages[el.id];
+    if (voyage) {
+      const position = voyagePlacement(state, voyage.position, voyage.status === "Submerged", this.activeTravel);
+      group.position.set(position.x, position.y, position.z);
+      group.rotation.y = voyage.heading;
+    }
+    const deck = worksSpan && !worksSpan.run.startsWith("junction-") ? deckPose(worksSpan) : undefined;
+    if (terrainOverbuilt || deck) group.traverse(o=>{if(o instanceof THREE.Mesh)o.visible=false;});
+    if (deck && worksSpan) {
+      const pick = new THREE.Mesh(this.unitCubeGeo, this.wrenchMat);
+      pick.position.y = deck.y - baseY - .04;
+      pick.scale.set(deck.width, .10, deck.depth);
+      pick.rotation.set(deck.rotationX, 0, deck.rotationZ);
+      pick.visible = false;
+      pick.userData.crossingDeckPick = true;
+      if (worksSpan.shape === "lift" && !worksSpan.end) {
+        pick.raycast = (ray, hits) => {
+          pick.position.y = surfaceTravelHeight(this.gameState, el.gx, el.gz, worksSpan.axis, .5) - baseY - .04;
+          pick.updateWorldMatrix(true, false);
+          THREE.Mesh.prototype.raycast.call(pick, ray, hits);
+        };
+      }
+      group.add(pick);
+    }
+    group.userData.elementId = el.id;
+    group.userData.baseY = baseY;
+    if (marker) drawStageMarker(group, marker, localSpanX, localSpanZ);
+
+    // Disrepair amber badge
+    const disrepairBadge = new THREE.Mesh(this.unitCubeGeo, this.wrenchMat);
+    disrepairBadge.scale.set(0.55, 0.55, 0.55);
+    disrepairBadge.position.set(0, (asset.topY || 2.5) + 1.1, 0);
+    disrepairBadge.visible = false;
+    group.add(disrepairBadge);
+
+    // Disconnected red road-needed badge
+    const disconnectBadge = new THREE.Mesh(this.unitCubeGeo, this.disconnectMat);
+    disconnectBadge.scale.set(0.42, 0.42, 0.42);
+    disconnectBadge.position.set(0, (asset.topY || 2.5) + 0.9, 0);
+    disconnectBadge.visible = false;
+    group.add(disconnectBadge);
+
+    // Voxel meshes stay fixed in their local frames, including meshes beneath animated rotor pivots.
+    group.traverse(child => {
+      if (child.userData.isVoxelMesh || child === disrepairBadge || child === disconnectBadge) {
+        child.updateMatrix();
+        child.matrixAutoUpdate = false;
+      }
+    });
+    group.updateMatrix();
+    group.matrixAutoUpdate = false;
+    this.placedGroup.addParcel(group, !def.isNetwork);
+    const installed: PlacedRenderEntry = {
+      key: renderKey,
+      group,
+      wx,
+      baseY,
+      wz,
+      spanX: el.spanX,
+      spanZ: el.spanZ,
+      topY: asset.topY || 2.5,
+      displaySeed: group.userData.defenseDisplay ? hashStr(el.id) : undefined,
+      accentHex: def.accentHex,
+      isBuilding: !def.isNetwork && !def.passiveNature,
+      lastLevel: el.level,
+      disrepairBadge,
+      disconnectBadge,
+    };
+    this.placedEntries.set(el.id, installed);
+
+    if (!prior && !wasUpgradeOrMerge && el.animKind === "place" && el.animProgress > 0.7 && !def.isNetwork) {
+      this.spawnCelebrationBurst(wx, baseY + 0.3, wz, 8 + el.spanX * el.spanZ * 3, 0xd8c6a1);
+    }
+    if (wasUpgradeOrMerge && el.animProgress > 0.7) {
+      this.spawnCelebrationBurst(
+        wx,
+        deck ? deck.y + .3 : baseY + Math.min(8, (asset.topY || 2.2) * 0.65),
+        wz,
+        el.animKind === "merge" ? 26 : 14,
+        el.animKind === "merge" ? 0xf4c44e : 0x64f5df,
+      );
+    }
+    if (group.userData.smokePoints?.length) this.smokeEntries.set(el.id, installed);
+    if (group.userData.blinkers?.length) {
+      this.beaconEntries.set(el.id, installed);
+      this.beaconsDirty = true;
+    }
+    if (group.userData.critters?.length) {
+      this.farmSites.set(el.id, el);
+      this.farmsDirty = true;
+    }
+    this.updateParcelStatus(el, installed);
+    this.nextShadowAt = 0;
+    if (this.selectedIds.includes(el.id)) this.outlinesDirty = true;
+  }
+
+  private shorePropSurface(wx: number, wz: number, rotation: number, baseY: number, state = this.gameState) {
     const quarter = ((rotation % 4) + 4) % 4;
     const cos = [1, 0, -1, 0][quarter], sin = [0, 1, 0, -1][quarter];
     return (x: number, z: number) => {
-      const s = sampleTerrainAt(this.gameState, wx + x * cos + z * sin, wz - x * sin + z * cos);
+      const s = sampleTerrainAt(state, wx + x * cos + z * sin, wz - x * sin + z * cos);
       return (s.depth > 0 ? s.waterLevel : s.elevation) - baseY;
     };
   }
@@ -1853,7 +2180,7 @@ export class PixelWorldRenderer {
     this.selectionOutlines = [];
 
     this.selectedIds.forEach((id) => {
-      const el = this.gameState.elements.find((e) => e.id === id);
+      const el = this.sceneSites.get(id);
       if (!el) return;
       const entry = this.placedEntries.get(id);
       const baseY = entry?.baseY ?? 0;
@@ -1899,13 +2226,6 @@ export class PixelWorldRenderer {
   }
 
   private updateRadiusRing(): void {
-    if (this.radiusRingMesh) {
-      this.overlayGroup.remove(this.radiusRingMesh);
-      this.radiusRingMesh.geometry.dispose();
-      (this.radiusRingMesh.material as THREE.Material).dispose();
-      this.radiusRingMesh = null;
-    }
-
     // Show radius ring either for active placement brush OR primary selected building
     let radTiles = 0;
     let ringHex = 0x4c82d4;
@@ -1914,8 +2234,9 @@ export class PixelWorldRenderer {
 
     if (this.brush.kind === "place" && this.brush.defId && this.hoverGrid) {
       const def = ELEMENT_BY_ID[this.brush.defId];
-      if (def) {
-        const { spanX, spanZ } = planConstruction(this.gameState, def, this.hoverGrid[0], this.hoverGrid[1], this.brush.level, this.brush.rotation, this.brush.faceManually);
+      if (def && (def.policeRadius || def.fireRadius || def.nuisanceRadius)) {
+        const { spanX, spanZ } = planConstruction(this.gameState, def, this.hoverGrid[0], this.hoverGrid[1], this.brush.level, this.brush.rotation,
+          this.brush.faceManually, undefined, this.renderLayout.occupancy);
         [wx, wz] = gridToWorldCenter(this.hoverGrid[0], this.hoverGrid[1], spanX, spanZ);
         if (def.policeRadius) {
           radTiles = def.policeRadius * (1 + (this.brush.level - 1) * 0.18);
@@ -1929,7 +2250,7 @@ export class PixelWorldRenderer {
         }
       }
     } else if (this.selectedIds.length >= 1) {
-      const el = this.gameState.elements.find((e) => e.id === this.selectedIds[0]);
+      const el = this.sceneSites.get(this.selectedIds[0]);
       if (el) {
         const def = ELEMENT_BY_ID[el.defId];
         [wx, wz] = gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
@@ -1946,7 +2267,18 @@ export class PixelWorldRenderer {
       }
     }
 
-    if (radTiles > 0) {
+    if (radTiles <= 0) {
+      if (this.radiusRingMesh) this.radiusRingMesh.visible = false;
+      return;
+    }
+    const geometryKey = `${radTiles}|${ringHex}`;
+    if (this.radiusRingMesh && this.radiusGeometryKey !== geometryKey) {
+      this.radiusRingMesh.removeFromParent();
+      this.radiusRingMesh.geometry.dispose();
+      (this.radiusRingMesh.material as THREE.Material).dispose();
+      this.radiusRingMesh = null;
+    }
+    if (!this.radiusRingMesh) {
       const outerR = radTiles * TILE_SIZE;
       const ringGeo = new THREE.RingGeometry(Math.max(0.5, outerR - 0.35), outerR, 56);
       ringGeo.rotateX(-Math.PI / 2);
@@ -1958,41 +2290,99 @@ export class PixelWorldRenderer {
         depthWrite: false,
       });
       this.radiusRingMesh = new THREE.Mesh(ringGeo, ringMat);
-      this.radiusRingMesh.position.set(wx, 0.09, wz);
       this.overlayGroup.add(this.radiusRingMesh);
+      this.radiusGeometryKey = geometryKey;
+    }
+    this.radiusRingMesh.visible = true;
+    this.radiusRingMesh.position.set(wx, 0.09, wz);
+  }
+
+  private previewAsset(id: string, key: string, args: Parameters<typeof peekElementAsset>,
+    apply: (asset: BuiltVoxelAsset) => void): void {
+    if (this.previewAssets.get(id)?.key === key) return;
+    this.discardPreviewAsset(id);
+    const cached = peekElementAsset(...args);
+    if (cached) {
+      apply(cached);
+      return;
+    }
+    const controller = new AbortController();
+    const request: PreparedPreview = { key, controller, apply };
+    this.previewAssets.set(id, request);
+    void requestElementAsset(...args as Required<typeof args>, { signal: controller.signal, priority: "interactive" })
+      .then(asset => {
+        if (this.disposed || this.previewAssets.get(id) !== request) return;
+        if (!asset) this.previewAssets.delete(id);
+        else request.ready = { asset, release: retainElementAsset(asset) };
+        this.scheduleInteractionFrame();
+      }, () => {
+        if (this.previewAssets.get(id) === request) this.previewAssets.delete(id);
+      });
+  }
+
+  private discardPreviewAsset(id: string): void {
+    const request = this.previewAssets.get(id);
+    if (!request) return;
+    this.previewAssets.delete(id);
+    request.controller.abort();
+    request.ready?.release();
+  }
+
+  private installReadyPreviews(): void {
+    const until = performance.now() + 2;
+    for (const [id, request] of this.previewAssets) {
+      if (!request.ready) continue;
+      this.previewAssets.delete(id);
+      try {
+        request.apply(request.ready.asset);
+      } finally {
+        request.ready.release();
+      }
+      if (performance.now() >= until) {
+        this.scheduleInteractionFrame();
+        break;
+      }
     }
   }
 
   private updateCurbPreviews(roads: {site:PlacedElement; mask:number}[] = []): void {
-    if (!roads.length && !this.curbPreviews.size) return;
-    const keep=new Set<string>();
-    for (const {site,mask} of roads) {
-      const entry=this.placedEntries.get(site.id);
+    const keep = new Set<string>();
+    for (const { site, mask } of roads) {
+      const entry = this.placedEntries.get(site.id);
       if (!entry) continue;
-      const key=entry.key+"|preview"+mask;
-      const prior=this.curbPreviews.get(site.id);
-      if (prior?.key===key && prior.original===entry.group) {keep.add(site.id);continue;}
-      if(prior) this.removeCurbPreview(site.id);
-      const soils=getParcelSoils(this.gameState,site);
-      const parcel = this.renderLayout.parcels.get(site.id);
-      const asset=getOrBuildElementAsset(site.defId,site.level,site.variant,site.spanX,site.spanZ,mask,{
-        soils, corridor:parcel?.corridor, worldSculpted:parcel?.worldSculpted, era:this.appearanceEra,
-        ...roadGradeAppearance(this.gameState, entry.wx, entry.wz, parcel?.roadGrade),
-      });
-      const ghost=buildPlacedGroupFromAsset(asset,true,true);
-      ghost.position.copy(entry.group.position);
-      this.curbPreviews.set(site.id,{key,original:entry.group,ghost,wasVisible:entry.group.visible});
-      this.overlayGroup.add(ghost);
-      entry.group.visible=false;
       keep.add(site.id);
+      const key = entry.key + "|preview" + mask;
+      const prior = this.curbPreviews.get(site.id);
+      if (prior?.key === key && prior.original === entry.group) continue;
+      if (this.previewAssets.get("curb/" + site.id)?.key === key) continue;
+      this.removeCurbPreview(site.id);
+      const soils = getParcelSoils(this.gameState, site);
+      const parcel = this.renderLayout.parcels.get(site.id);
+      this.previewAsset("curb/" + site.id, key, [site.defId, site.level, site.variant, site.spanX, site.spanZ, mask, {
+        soils, corridor: parcel?.corridor, worldSculpted: parcel?.worldSculpted, era: this.appearanceEra,
+        ...roadGradeAppearance(this.gameState, entry.wx, entry.wz, parcel?.roadGrade),
+      }], (asset) => {
+        if (this.placedEntries.get(site.id) !== entry) return;
+        const ghost = buildPlacedGroupFromAsset(asset, true, true);
+        ghost.position.copy(entry.group.position);
+        this.curbPreviews.set(site.id, { key, original: entry.group, ghost, wasVisible: entry.group.visible });
+        this.overlayGroup.add(ghost);
+        entry.group.visible = false;
+        this.placedGroup.refreshParcel(entry.group);
+      });
     }
-    for(const id of this.curbPreviews.keys())if(!keep.has(id))this.removeCurbPreview(id);
+    for (const id of this.curbPreviews.keys()) if (!keep.has(id)) this.removeCurbPreview(id);
+    for (const id of this.previewAssets.keys()) {
+      if (id.startsWith("curb/") && !keep.has(id.slice(5))) this.discardPreviewAsset(id);
+    }
   }
 
-  private removeCurbPreview(id:string):void {
-    const previous=this.curbPreviews.get(id);
-    if(!previous)return;
-    previous.original.visible=previous.wasVisible;
+  private removeCurbPreview(id: string): void {
+    this.discardPreviewAsset("curb/" + id);
+    const previous = this.curbPreviews.get(id);
+    if (!previous) return;
+    previous.original.visible = previous.wasVisible;
+    this.placedGroup.refreshParcel(previous.original);
     this.overlayGroup.remove(previous.ghost);
     releaseParcelGeometry(previous.ghost);
     this.curbPreviews.delete(id);
@@ -2016,23 +2406,18 @@ export class PixelWorldRenderer {
 
   private clearNetworkStrokePreview(): void {
     this.updateSkippedRoadMarks([]);
+    for (const [id, tile] of this.networkPreviewTiles) this.removeNetworkPreviewTile(id, tile);
     this.networkPreviewTiles.clear();
-    while (this.networkPreviewGroup.children.length > 0) {
-      const child = this.networkPreviewGroup.children[0];
-      this.networkPreviewGroup.remove(child);
-      if (child instanceof THREE.Group) {
-        releaseParcelGeometry(child);
-      } else if (child instanceof THREE.LineSegments || child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
-      }
-    }
   }
 
-  private removeNetworkPreviewTile(tile: { ghost: THREE.Group; outline: THREE.LineSegments }): void {
-    this.networkPreviewGroup.remove(tile.ghost, tile.outline);
-    releaseParcelGeometry(tile.ghost);
-    tile.outline.geometry.dispose();
+  private removeNetworkPreviewTile(id: string, tile: PreviewTile): void {
+    this.discardPreviewAsset("stroke/" + id);
+    if (tile.ghost) {
+      tile.ghost.removeFromParent();
+      releaseParcelGeometry(tile.ghost);
+    }
+    tile.outline.removeFromParent();
+    if (tile.outline.geometry !== this.flatCursorEdges) tile.outline.geometry.dispose();
     (tile.outline.material as THREE.Material).dispose();
   }
 
@@ -2040,10 +2425,17 @@ export class PixelWorldRenderer {
     rotation = this.brush.rotation): NetworkStrokePlan {
     return planNetworkStroke(this.gameState, defId, points, level, rotation, this.brush.faceManually, {
       elementLimit: this.callbacks.networkElementLimit?.(),
+      occupancy: this.renderLayout.occupancy,
     });
   }
 
   private rebuildNetworkStrokePreview(): void {
+    this.liveNetworkDraft = null;
+    this.networkPreviewDirty = true;
+    this.scheduleInteractionFrame();
+  }
+
+  private drawNetworkStrokePreview(): void {
     const drawing = this.networkStroke.length > 0;
     const activeDefId = drawing ? this.brush.defId : this.pendingNetworkStroke?.defId;
     const points = drawing ? this.networkStroke : (this.pendingNetworkStroke?.points ?? []);
@@ -2054,7 +2446,7 @@ export class PixelWorldRenderer {
     }
     const plan = (drawing ? undefined : this.pendingNetworkStroke?.plan) ?? this.planNetworkPreview(activeDefId, points);
     this.liveNetworkDraft = drawing ? {defId:activeDefId, points:[...points], plan} : null;
-    const occ = buildOccupancyMap(this.gameState.elements);
+    const occ = new PreviewOccupancy(this.renderLayout.occupancy);
     const hypothetical = plan.pieces.map(piece => {
       const key = tileKey(piece.gx, piece.gz);
       const variant = networkStrokeVariant(this.gameState.mode, piece, this.brush.variantMode, occ);
@@ -2062,7 +2454,6 @@ export class PixelWorldRenderer {
       occ.set(key, tile);
       return tile;
     });
-    const virtualElements = [...this.gameState.elements, ...hypothetical];
     const gates = new Map<string,WallGate>();
     for (const site of hypothetical) {
       const points=site.wallSegment
@@ -2086,7 +2477,7 @@ export class PixelWorldRenderer {
       const tile = tileKey(gx, gz);
       const def = ELEMENT_BY_ID[road.defId];
       const bounds = roadBounds(road);
-      const mask = getNetworkConnMask(virtualElements, road, occ, this.gameState);
+      const mask = getNetworkConnMask(this.gameState.elements, road, occ, this.gameState);
       const corridor = corridorArt(road, occ);
       const roadAprons = plan.valid ? roadDrivewayAprons(this.gameState, road, roadGrade, occ,
         (def, x, z) => this.getGroundElevationForElement(def, x, z)) : undefined;
@@ -2104,31 +2495,33 @@ export class PixelWorldRenderer {
       visible.add(tile);
       const previous = this.networkPreviewTiles.get(tile);
       if (previous?.key === key) continue;
-      if (previous) this.removeNetworkPreviewTile(previous);
-
-      const asset = getOrBuildElementAsset(def.id, road.level, road.variant, road.spanX, road.spanZ, mask, {
-        corridor, era: this.appearanceEra,
-        wallGround: road.wallSegment ? greatWallGround(this.gameState,wx,wz,baseY) : undefined,
-        ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
-      });
-      const ghost = buildPlacedGroupFromAsset(asset, true, plan.valid);
-      if (roadGrade && plan.valid && !beneathChannel) this.showRoadPreviewAboveGround(ghost);
-      ghost.position.set(wx, baseY + .04, wz);
-      let edges: THREE.BufferGeometry;
-      if (roadGrade) {
-        edges = this.gradedRoadOutline(roadGrade, corridor, roadAprons, asset.roadRim);
-      } else {
-        const box = new THREE.BoxGeometry((bounds.maxX - bounds.minX) * TILE_SIZE, .25, (bounds.maxZ - bounds.minZ) * TILE_SIZE);
-        edges = new THREE.EdgesGeometry(box);
-        box.dispose();
-      }
-      const outline = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+      if (previous) this.removeNetworkPreviewTile(tile, previous);
+      const outline = new THREE.LineSegments(this.flatCursorEdges, new THREE.LineBasicMaterial({
         color: plan.valid ? 0x64f5df : 0xff5a5f, transparent: true, opacity: .92, depthTest: !roadGrade || beneathChannel,
       }));
-      if (roadGrade) outline.renderOrder = 21;
-      outline.position.set(wx, roadGrade ? 0 : baseY + VOXEL_SIZE + .08, wz);
-      this.networkPreviewGroup.add(ghost, outline);
-      this.networkPreviewTiles.set(tile, {key, mask, ghost, outline});
+      outline.position.set(wx, baseY + VOXEL_SIZE + .08, wz);
+      outline.scale.set((bounds.maxX - bounds.minX) * TILE_SIZE, .25, (bounds.maxZ - bounds.minZ) * TILE_SIZE);
+      this.networkPreviewGroup.add(outline);
+      const preview: PreviewTile = { key, mask, outline };
+      this.networkPreviewTiles.set(tile, preview);
+      this.previewAsset("stroke/" + tile, key, [def.id, road.level, road.variant, road.spanX, road.spanZ, mask, {
+        corridor, era: this.appearanceEra,
+        wallGround: road.wallSegment ? greatWallGround(this.gameState, wx, wz, baseY) : undefined,
+        ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
+      }], asset => {
+        if (this.networkPreviewTiles.get(tile) !== preview) return;
+        const ghost = buildPlacedGroupFromAsset(asset, true, plan.valid);
+        if (roadGrade && plan.valid && !beneathChannel) this.showRoadPreviewAboveGround(ghost);
+        ghost.position.set(wx, baseY + .04, wz);
+        this.networkPreviewGroup.add(ghost);
+        preview.ghost = ghost;
+        if (roadGrade) {
+          outline.geometry = this.gradedRoadOutline(roadGrade, corridor, roadAprons, asset.roadRim);
+          outline.renderOrder = 21;
+          outline.position.y = 0;
+          outline.scale.set(1, 1, 1);
+        }
+      });
     }
     for (const [tile,gate] of gates) {
       const id="gate/"+tile;
@@ -2136,31 +2529,37 @@ export class PixelWorldRenderer {
       const key=[gate.axis, this.coastalStamp, ...gate.banks.flatMap(w=>[w.level,w.variant])].join("/");
       const previous=this.networkPreviewTiles.get(id);
       if (previous?.key===key) continue;
-      if (previous) this.removeNetworkPreviewTile(previous);
+      if (previous) this.removeNetworkPreviewTile(id, previous);
       const {road}=gate;
       const [x,z]=gridToWorldCenter(road.gx,road.gz,1,1);
       const grade=road.roadGrade ?? this.renderLayout.parcels.get(road.id)?.roadGrade;
       const base=grade ? grade.center-VOXEL_SIZE : this.getGroundElevationForElement(ELEMENT_BY_ID[road.defId],x,z);
-      const ghost=this.wallGateModel(gate,x,z,base,grade,true);
-      ghost.position.set(x,base+.025,z);
-      const outline = new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial());
-      this.networkPreviewGroup.add(ghost,outline);
-      this.networkPreviewTiles.set(id,{key,mask:0,ghost,outline});
+      const outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial());
+      this.networkPreviewGroup.add(outline);
+      const preview: PreviewTile = { key, mask: 0, outline };
+      this.networkPreviewTiles.set(id, preview);
+      this.previewAsset("stroke/" + id, key, this.wallGateArguments(gate, x, z, base, grade), asset => {
+        if (this.networkPreviewTiles.get(id) !== preview) return;
+        const ghost = buildPlacedGroupFromAsset(asset, true, true);
+        ghost.position.set(x, base + .025, z);
+        this.networkPreviewGroup.add(ghost);
+        preview.ghost = ghost;
+      });
     }
     for (const [tile, preview] of this.networkPreviewTiles) {
       if (visible.has(tile)) continue;
-      this.removeNetworkPreviewTile(preview);
+      this.removeNetworkPreviewTile(tile, preview);
       this.networkPreviewTiles.delete(tile);
     }
   }
 
-  private wallGateModel(gate: WallGate, x: number, z: number, base: number, grade: RoadGrade | undefined, preview: boolean) {
-    const level=Math.min(...gate.banks.map(wall=>wall.level));
-    const art=getOrBuildElementAsset("great_wall",level,gate.banks[0].variant,1,1,gate.axis==="x"?10:5,{
-      wallGround:greatWallGround(this.gameState,x,z,base),
-      wallGate:{axis:gate.axis,roadHeight:grade ? Math.max(grade.center,...grade.edges)-base : VOXEL_SIZE},
-    });
-    return buildPlacedGroupFromAsset(art,preview,true);
+  private wallGateArguments(gate: Pick<WallGate, "axis"> & { banks: readonly Pick<PlacedElement, "level" | "variant">[] },
+    x: number, z: number, base: number, grade: RoadGrade | undefined): Required<Parameters<typeof peekElementAsset>> {
+    const level = Math.min(...gate.banks.map(wall => wall.level));
+    return ["great_wall", level, gate.banks[0].variant, 1, 1, gate.axis === "x" ? 10 : 5, {
+      wallGround: greatWallGround(this.gameState, x, z, base),
+      wallGate: { axis: gate.axis, roadHeight: grade ? Math.max(grade.center, ...grade.edges) - base : VOXEL_SIZE },
+    }];
   }
 
   private showRoadPreviewAboveGround(ghost: THREE.Group): void {
@@ -2198,7 +2597,7 @@ export class PixelWorldRenderer {
   }
 
   private showGroupMovePreview(ids: readonly string[], gx: number, gz: number) {
-    const plan = planGroupRelocation(this.gameState, ids, gx, gz);
+    const plan = planGroupRelocation(this.gameState, ids, gx, gz, this.renderLayout.spatial);
     const vertices: number[] = [];
     for (const site of plan.targets) {
       const def = ELEMENT_BY_ID[site.defId];
@@ -2221,6 +2620,11 @@ export class PixelWorldRenderer {
   }
 
   private updateHoverOverlay(): void {
+    this.hoverPreviewDirty = true;
+    this.scheduleInteractionFrame();
+  }
+
+  private drawHoverOverlay(): void {
     this.groupOutline.visible = false;
     if (this.pendingNetworkStroke || this.networkStroke.length > 0 || this.bulkSelectMode) {
       this.updateCurbPreviews();
@@ -2318,19 +2722,16 @@ export class PixelWorldRenderer {
     let relocation: ReturnType<typeof planRelocation> | undefined;
     let placement: ReturnType<typeof planConstruction> | undefined;
     let singleNetworkPlan: NetworkStrokePlan | undefined;
-    const moving = this.brush.kind === "move" ? this.gameState.elements.find(e => e.id === this.brush.movingElementId) : undefined;
+    const moving = this.brush.kind === "move" ? this.renderLayout.byId(this.brush.movingElementId ?? "") : undefined;
 
-    if (this.brush.kind === "move" && this.brush.movingElementId) {
-      const moving = this.gameState.elements.find((e) => e.id === this.brush.movingElementId);
-      if (moving) {
-        def = ELEMENT_BY_ID[moving.defId];
-        spanX = moving.spanX;
-        spanZ = moving.spanZ;
-        level = moving.level;
-        variant = moving.variant;
-        rotation = moving.rotation;
-        relocation = planRelocation(this.gameState, moving, gx, gz);
-      }
+    if (moving) {
+      def = ELEMENT_BY_ID[moving.defId];
+      spanX = moving.spanX;
+      spanZ = moving.spanZ;
+      level = moving.level;
+      variant = moving.variant;
+      rotation = moving.rotation;
+      relocation = planRelocation(this.gameState, moving, gx, gz, this.renderLayout.spatial);
     } else if (this.brush.kind === "place" && this.brush.defId) {
       def = ELEMENT_BY_ID[this.brush.defId];
       if (def) {
@@ -2345,7 +2746,7 @@ export class PixelWorldRenderer {
           return;
         }
         placement = singleNetworkPlan?.pieces[0] ??
-          planConstruction(this.gameState, def, gx, gz, level, rotation, this.brush.faceManually);
+          planConstruction(this.gameState, def, gx, gz, level, rotation, this.brush.faceManually, undefined, this.renderLayout.occupancy);
         ({ def, level, spanX, spanZ, rotation } = placement);
         const profile = getTerrainInteractionProfile(def.id);
         if (profile?.orientToWater && !this.brush.faceManually) {
@@ -2362,7 +2763,7 @@ export class PixelWorldRenderer {
     }
 
     const chk = placement ?? relocation ?? { valid: false, reason: "Select an element" };
-    const occupancy = buildOccupancyMap(this.gameState.elements, moving ? new Set([moving.id]) : undefined);
+    const occupancy = new PreviewOccupancy(moving ? this.renderLayout.spatial.occupancy(new Set([moving.id])) : this.renderLayout.occupancy);
     const moveGrade = relocation?.roadGrade;
     const roadGrade = singleNetworkPlan?.grades[tileKey(gx, gz)] ?? moveGrade;
     const networkPiece = singleNetworkPlan?.pieces[0];
@@ -2433,36 +2834,51 @@ export class PixelWorldRenderer {
     const ghostGround = contact ? outdoorGroundKey(this.gameState, pose, baseY) : "";
     const footbridge = footbridgeGrade(this.gameState, { ...pose, variant }, baseY);
     const wantedGhostKey = `${geometryKey}|${beneathChannel}|${footbridge ?? ""}|${ghostGround}|${beachPreview ? gx + "," + gz + "," + rotation + "," + this.coastalStamp : ""}|${JSON.stringify(corridor)??""}|${def.id}|L${level}|V${variant}|${localSpanX}x${localSpanZ}|C${mask}|${getParcelEdgeKey(edges)}|${soils ?? ""}|${lighting}|${chk.valid ? "ok" : "bad"}`;
-    if (this.ghostKey !== wantedGhostKey) {
-      if (this.ghostGroup) {
-        this.overlayGroup.remove(this.ghostGroup);
-        releaseParcelGeometry(this.ghostGroup);
-      }
-      const previewRoads = previewSite ? [previewSite] : moving && moveGrade ? [{...moving, gx, gz, roadGrade:moveGrade}] : [];
+    this.ghostPose = { x: wx, y: baseY, z: wz, rotation: def.isNetwork ? 0 : (rotation * Math.PI) / 2 };
+    if (this.ghostKey !== wantedGhostKey || !this.ghostGroup && !this.previewAssets.has("hover")) {
+      this.ghostKey = wantedGhostKey;
+      if (this.ghostGroup) this.ghostGroup.visible = false;
+      this.setGradedCursor();
+      this.cursorOutline.position.y = baseY + VOXEL_SIZE + .06;
+      this.cursorOutline.scale.set(spanX * TILE_SIZE, .25, spanZ * TILE_SIZE);
+      const previewRoads = previewSite ? [previewSite] : moving && moveGrade ? [{ ...moving, gx, gz, roadGrade: moveGrade }] : [];
       const earthworks = roadGrade && chk.valid && previewRoads.length
-        ? roadPreviewGround(planRoadEarthworks(this.gameState, previewRoads, {[tileKey(gx, gz)]:roadGrade}))
+        ? roadPreviewGround(planRoadEarthworks(this.gameState, previewRoads, { [tileKey(gx, gz)]: roadGrade }))
         : undefined;
-      const asset = getOrBuildElementAsset(def.id, level, variant, localSpanX, localSpanZ, mask, { edges, soils, lighting, corridor, footbridge, era:this.appearanceEra,
-        worldSculpted: nativeNature,
+      this.previewAsset("hover", wantedGhostKey, [def.id, level, variant, localSpanX, localSpanZ, mask, {
+        edges, soils, lighting, corridor, footbridge, era: this.appearanceEra, worldSculpted: nativeNature,
         outdoorGround: contact ? sampleOutdoorGround(this.gameState, wx, wz, rotation, baseY, contact) : undefined,
         ...roadGradeAppearance(this.gameState, wx, wz, roadGrade, earthworks, roadAprons),
         shoreSeaLevel: SEA - baseY,
-        shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined });
-      this.ghostGroup = buildPlacedGroupFromAsset(asset, true, chk.valid);
-      if (roadGrade && chk.valid && !beneathChannel) this.showRoadPreviewAboveGround(this.ghostGroup);
-      this.setGradedCursor(roadGrade, corridor, roadAprons, asset.roadRim, beneathChannel);
-      this.overlayGroup.add(this.ghostGroup);
-      this.ghostKey = wantedGhostKey;
-    }
-
-    if (this.ghostGroup) {
-      this.ghostGroup.visible = true;
-      this.ghostGroup.position.set(wx, baseY, wz);
-      this.ghostGroup.rotation.y = def.isNetwork ? 0 : (rotation * Math.PI) / 2;
-    }
+        shoreHeight: beachPreview ? this.shorePropSurface(wx, wz, rotation, baseY) : undefined,
+      }], asset => {
+        if (this.ghostKey !== wantedGhostKey) return;
+        if (this.ghostGroup) {
+          this.ghostGroup.removeFromParent();
+          releaseParcelGeometry(this.ghostGroup);
+        }
+        this.ghostGroup = buildPlacedGroupFromAsset(asset, true, chk.valid);
+        if (roadGrade && chk.valid && !beneathChannel) this.showRoadPreviewAboveGround(this.ghostGroup);
+        this.setGradedCursor(roadGrade, corridor, roadAprons, asset.roadRim, beneathChannel);
+        if (roadGrade) {
+          this.cursorOutline.scale.set(1, 1, 1);
+          this.cursorOutline.position.y = 0;
+        }
+        this.moveGhost();
+        this.overlayGroup.add(this.ghostGroup);
+      });
+    } else if (!this.previewAssets.has("hover")) this.moveGhost();
 
     this.updateRadiusRing();
     this.callbacks.onHoverInfo?.({ gx, gz, valid: chk.valid, reason: chk.reason });
+  }
+
+  private moveGhost(): void {
+    if (!this.ghostGroup || !this.ghostPose) return;
+    const { x, y, z, rotation } = this.ghostPose;
+    this.ghostGroup.visible = this.cursorOutline.visible;
+    this.ghostGroup.position.set(x, y, z);
+    this.ghostGroup.rotation.y = rotation;
   }
 
   // ===================== AUTONOMOUS CARS, TRAINS & PIXEL VILLAGERS =====================
@@ -2483,7 +2899,7 @@ export class PixelWorldRenderer {
     });
     this.cachedRoadSet = getConnectedRoadCoordSet(this.gameState.elements, this.gameState);
     this.streets.clear();
-    const occ = buildOccupancyMap(this.gameState.elements);
+    const occ = this.renderLayout.occupancy;
     const profiles = new Map<string, ReturnType<typeof networkRoadProfile>>();
     for (const e of this.gameState.elements) {
       const d = ELEMENT_BY_ID[e.defId];
@@ -2528,7 +2944,6 @@ export class PixelWorldRenderer {
   }
 
   private syncAutonomousTrafficAndVillagers(): void {
-    this.refreshNetworkCache();
     const connectedRoadSet = this.cachedRoadSet;
     const roadTiles = this.gameState.elements.filter(el =>
       ELEMENT_BY_ID[el.defId]?.isRoadNetwork && connectedRoadSet.has(tileKey(el.gx, el.gz))
@@ -2883,6 +3298,10 @@ export class PixelWorldRenderer {
   private stopRenderLoop(): void {
     window.cancelAnimationFrame(this.frameId);
     this.frameId = 0;
+    window.cancelAnimationFrame(this.interactionFrameId);
+    this.interactionFrameId = 0;
+    this.pointerMoves.length = 0;
+    this.idlePointerMove = undefined;
     if (this.frameFence) {
       const gl = this.renderer.getContext() as WebGL2RenderingContext;
       if (!gl.isContextLost()) gl.deleteSync(this.frameFence);
@@ -2962,7 +3381,10 @@ export class PixelWorldRenderer {
       if (this.renderer.getContext().isContextLost()) this.pauseForContextLoss();
       else if (isWindowsDesktop() && performance.now() - this.frameAt < 1000 / (document.hidden ? 10 : desktopPreferences().frameCap) - 1)
         this.scheduleNextFrame();
-      else this.tick();
+      else {
+        this.flushInteractionFrame();
+        if (!this.graphicsPaused) this.tick();
+      }
     } catch (error) {
       this.handleGraphicsError("drawing a frame", error);
     }
@@ -3008,8 +3430,8 @@ export class PixelWorldRenderer {
     return isWindowsDesktop() && desktopPreferences().graphics === "low" ? Math.min(max, .8) : max;
   }
 
-  private tuneDesktopResolution(dt: number): void {
-    if (!this.desktopPointer.matches || !dt) return;
+  private tuneResolution(dt: number): void {
+    if (!dt || document.hidden) return;
     // Measure wall-clock frame time. Clamped animation time made slow scenes wait for 15 frames
     // before applying the resolution budget, which can take tens of seconds on software graphics.
     this.frameWindowSeconds += Math.min(1, dt);
@@ -3040,7 +3462,7 @@ export class PixelWorldRenderer {
     this.frameAt = now;
     const elapsed = this.elapsed += dt;
     this.serviceClock += dt * (this.gameState.playSpeed ?? 1);
-    this.tuneDesktopResolution(frameSeconds);
+    this.tuneResolution(frameSeconds);
     if (isWindowsDesktop() && !this.isSoftwareGl && !this.recovery) {
       const enabled=desktopPreferences().shadows;
       if(this.renderer.shadowMap.enabled!==enabled) {
@@ -3070,7 +3492,17 @@ export class PixelWorldRenderer {
     for (const {el, entry} of this.placedGroup.animated.values()) {
       const grp = entry.group;
       const display: DefenseDisplay | undefined = grp.userData.defenseDisplay;
-      if (display && entry.displaySeed !== undefined) {
+      const parts = grp.userData.rotorList as MovingPart[] | undefined;
+      const distanceSquared = this.camera.position.distanceToSquared(grp.position);
+      const pixelsPerWorldUnit = this.camera.projectionMatrix.elements[5] * this.canvas.height * .5 /
+        Math.sqrt(Math.max(1, distanceSquared));
+      const projectedHeight = Math.max(entry.topY, 1) * pixelsPerWorldUnit;
+      // Far decorative parts are evaluated less often while their full mesh stays visible.
+      entry.smallOnScreen = projectedHeight < (entry.smallOnScreen ? 24 : 16);
+      const cosmeticDt = elapsed - (entry.cosmeticAt ?? elapsed - dt);
+      const updateCosmetics = !entry.smallOnScreen || cosmeticDt >= .12;
+      if (updateCosmetics) entry.cosmeticAt = elapsed;
+      if (display && entry.displaySeed !== undefined && updateCosmetics) {
         const reduced = this.reduceMotion?.matches ?? false;
         if (el.onFire || el.disrepair || !el.connected) {
           poseDefenseDisplay(display, "idle", 0, reduced);
@@ -3089,14 +3521,13 @@ export class PixelWorldRenderer {
         }
       }
 
-      const rotorList = grp.userData.rotorList as MovingPart[] | undefined;
       const animateEraDetail = this.appearanceEra === "original" ||
-        (!this.reduceMotion?.matches && this.camera.position.distanceToSquared(grp.position) < 120 * 120);
-      if (rotorList && animateEraDetail) {
+        (!this.reduceMotion?.matches && distanceSquared < 120 * 120);
+      if (parts && updateCosmetics && animateEraDetail) {
         const windMul = 0.45 + (this.gameState.windSpeed ?? 1.0) * 0.75;
         const powered = el.connected && !el.disrepair && !el.onFire ? 1 : 0.15;
         // Keyframed parts run on the world clock, offset per parcel so neighbors don't move in lockstep.
-        stepParts(rotorList, dt, elapsed + ((el.gx * 7 + el.gz * 13) % 20), { windMul, power: powered, reduced: this.reduceMotion?.matches });
+        stepParts(parts, cosmeticDt, elapsed + ((el.gx * 7 + el.gz * 13) % 20), { windMul, power: powered, reduced: this.reduceMotion?.matches });
       }
 
       const previousY=grp.position.y, wasScaling=grp.scale.y!==1 || grp.scale.x!==1;
@@ -3235,11 +3666,18 @@ export class PixelWorldRenderer {
     }
 
     // This light is anchored to the island. Moving the camera does not change its shadow map.
-    if (this.renderer.shadowMap.enabled && elapsed >= this.nextShadowAt) {
+    if (this.renderer.shadowMap.enabled && elapsed >= this.nextShadowAt &&
+        (this.nextShadowAt === 0 || this.placedGroup.animated.size || this.trafficAgents.length ||
+          this.sunLight.position.distanceToSquared(this.lastShadowLight) > .25)) {
       this.renderer.shadowMap.needsUpdate = true;
-      this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? 0.15 : 0);
+      this.lastShadowLight.copy(this.sunLight.position);
+      this.shadowRefreshes++;
+      this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? .24 : .12);
     }
+    this.placedGroup.prepareFrame(this.camera, this.renderer.shadowMap.enabled);
     this.renderer.render(this.scene, this.camera);
+    this.graphicsFrameBytes = this.pendingUploadBytes;
+    this.pendingUploadBytes = 0;
     if (this.renderer.getContext().isContextLost()) {
       this.pauseForContextLoss();
       return;
@@ -3418,7 +3856,7 @@ export class PixelWorldRenderer {
     // Live services refresh once a second even when the player holds the camera still.
     const staticLayer=kind==="clearance"||kind==="neighbors"||kind==="lanes";
     const trafficClock = kind === "traffic" ? "|" + Math.round(state.timeOfDay * 12) + "|" + state.metrics.trafficTrips : "";
-    const key=kind==="none"?"none":kind+"|"+(signature ?? travelSignature(state))+(staticLayer?"":"|"+Math.floor(state.activePlaySec))+trafficClock;
+    const key=kind==="none"?"none":kind+"|"+(signature ?? this.travelKey)+(staticLayer?"":"|"+Math.floor(state.activePlaySec))+trafficClock;
     if(this.heatmapKey===key)return;
     this.heatmapKey=key;
     for (const ch of [...this.heatmapGroup.children]) {
@@ -3463,7 +3901,7 @@ export class PixelWorldRenderer {
 
   private rebuildSmokeOutlets(): void {
     const outlets: ChimneyOutlet[] = [];
-    for (const [id, entry] of this.placedEntries) {
+    for (const [id, entry] of this.smokeEntries) {
       if (!entry.smokeActive) continue;
       const points = entry.group.userData.smokePoints as [number, number, number, ChimneyOutlet["kind"]][];
       points.forEach(([x, y, z, kind], index) => {
@@ -3475,9 +3913,9 @@ export class PixelWorldRenderer {
 
   private rebuildBeacons(): void {
     const beacons: { pos: THREE.Vector3; col: string; steadyWhenReduced: boolean }[] = [];
-    for (const el of this.gameState.elements) {
-      const entry = this.placedEntries.get(el.id);
-      if (!entry) continue;
+    for (const [id, entry] of this.beaconEntries) {
+      const el = this.sceneSites.get(id);
+      if (!el) continue;
       const bl = (entry.group.userData.blinkers as [number, number, number, string][]) ?? [];
       if (bl.length) {
         const steadyWhenReduced = islandExpansionIds.has(el.defId);
@@ -4581,7 +5019,7 @@ export class PixelWorldRenderer {
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     // Prioritize placed roads and buildings FIRST so buses/taxis/transit trails riding over a road
     // NEVER hijack a road tap into opening the full-screen Transit sheet!
-    const placedHits = this.raycaster.intersectObjects(this.placedGroup.children, true);
+    const placedHits = this.placedGroup.intersectParcels(this.raycaster);
     for (const h of placedHits) {
       let cur: THREE.Object3D | null = h.object;
       while (cur) {
@@ -4589,7 +5027,7 @@ export class PixelWorldRenderer {
         if (cur.userData?.elementId) {
           const elId = cur.userData.elementId as string;
           if (this.selectionFilter !== "all") {
-            const el = this.gameState.elements.find((item) => item.id === elId);
+            const el = this.sceneSites.get(elId);
             const def = el ? ELEMENT_BY_ID[el.defId] : undefined;
             if (def && !matchesSelectionFilter(def, this.selectionFilter)) {
               break; // Skip dimmed layers so clicks hit underlying roads/pipes/utilities
@@ -4603,6 +5041,9 @@ export class PixelWorldRenderer {
     const grid = this.computePointerGrid(clientX, clientY);
     if (grid) {
       const [gx, gz] = grid;
+      const pending = this.renderLayout.occupancy.get(tileKey(gx, gz));
+      if (pending && this.pendingParcelOutlines.has(pending.id) &&
+          matchesSelectionFilter(ELEMENT_BY_ID[pending.defId], this.selectionFilter)) return pending.id;
       const landform = this.gameState.elements.find(e =>
         isLandformElement(e.defId) && gx >= e.gx && gx < e.gx + e.spanX && gz >= e.gz && gz < e.gz + e.spanZ &&
           (this.selectionFilter === "all" || matchesSelectionFilter(ELEMENT_BY_ID[e.defId], this.selectionFilter)));
@@ -4636,11 +5077,14 @@ export class PixelWorldRenderer {
     }
   };
   private onSculptPointerLeave = () => {
-    if (!this.isPointerDown) this.clearSculptPointer();
+    if (this.isPointerDown) return;
+    this.idlePointerMove = undefined;
+    this.clearSculptPointer();
   };
 
   private onPointerDown = (e: PointerEvent) => {
     if (this.graphicsPaused) return;
+    this.flushPointerMoves();
     // The primary touch may have started on the HUD, outside the canvas.
     if ((this.worksTool?.live || this.worksTool?.kind === "aqueduct") && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
     this.stopWatchingConstruction();
@@ -4783,6 +5227,75 @@ export class PixelWorldRenderer {
 
   private onPointerMove = (e: PointerEvent) => {
     if (this.graphicsPaused) return;
+    if (this.activePointers.has(e.pointerId)) this.pointerMoves.push(e);
+    else if (!this.activePointers.size) this.idlePointerMove = e;
+    this.scheduleInteractionFrame();
+  };
+
+  private scheduleInteractionFrame(): void {
+    if (this.graphicsPaused || this.interactionFrameId) return;
+    this.interactionFrameId = requestAnimationFrame(this.flushInteractionFrame);
+  }
+
+  private flushPointerMoves(): void {
+    const moves = this.pointerMoves;
+    const idle = this.idlePointerMove;
+    this.pointerMoves = [];
+    this.idlePointerMove = undefined;
+    for (const move of moves) this.applyPointerMove(move);
+    if (idle) this.applyPointerMove(idle);
+  }
+
+  private readonly flushInteractionFrame = () => {
+    if (this.interactionFrameId) cancelAnimationFrame(this.interactionFrameId);
+    this.interactionFrameId = 0;
+    if (this.graphicsPaused) return;
+    try {
+      if (this.pointerMoves.length || this.idlePointerMove) this.flushPointerMoves();
+      const pending = this.pendingSceneState;
+      this.pendingSceneState = undefined;
+      if (pending && (pending.state !== this.renderState || this.renderEra !== this.appearanceEra)) {
+        const now = performance.now();
+        this.syncScene(pending.state, pending.selectedIds);
+        this.sceneSyncMs = performance.now() - now;
+      } else if (pending) {
+        this.setSelection(pending.selectedIds);
+      }
+      this.processParcelWork();
+      if (this.outlinesDirty) {
+        this.outlinesDirty = false;
+        this.rebuildSelectionAndRadiusOverlays();
+      }
+      if (this.smokeDirty) {
+        this.smokeDirty = false;
+        this.rebuildSmokeOutlets();
+      }
+      if (this.beaconsDirty) {
+        this.beaconsDirty = false;
+        this.rebuildBeacons();
+      }
+      if (this.farmsDirty) {
+        this.farmsDirty = false;
+        const sites = this.gameState.elements.filter(site => this.farmSites.has(site.id));
+        this.farmActivity.syncHerds(sites, this.placedEntries);
+      }
+      if (this.parcelRequests.size < 10 && (this.urgentParcelIds.size || this.dirtyParcelIds.size) ||
+          [...this.parcelRequests.values()].some(request => request.ready)) this.scheduleInteractionFrame();
+      if (this.networkPreviewDirty) {
+        this.networkPreviewDirty = false;
+        this.drawNetworkStrokePreview();
+      }
+      if (this.hoverPreviewDirty) {
+        this.hoverPreviewDirty = false;
+        this.drawHoverOverlay();
+      }
+      this.installReadyPreviews();
+    } catch (error) {
+      this.handleGraphicsError("updating the map cursor", error);
+    }
+  };
+
+  private applyPointerMove(e: PointerEvent): void {
     if (this.activePointers.has(e.pointerId)) {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     } else if (this.activePointers.size) return;
@@ -5016,6 +5529,7 @@ export class PixelWorldRenderer {
 
   private onPointerUp = (e: PointerEvent) => {
     if (this.graphicsPaused) return;
+    if (this.activePointers.has(e.pointerId)) this.flushPointerMoves();
     if (!this.activePointers.delete(e.pointerId)) return;
     if (this.activePointers.size < 2) {
       this.lastPinchDist = null;
@@ -5192,7 +5706,10 @@ export class PixelWorldRenderer {
         if (duct && this.callbacks.onSelectAqueduct?.(duct[0], duct[1])) return;
         const hitId = this.raycastPlacedElement(e.clientX, e.clientY);
         if (hitId && this.gameState.mobility?.lines.some((l) => l.id === hitId)) this.callbacks.onSelectService?.(hitId);
-        else if (hitId) this.callbacks.onSelectElement(hitId, e.shiftKey);
+        else if (hitId) {
+          this.setSelection([hitId]);
+          this.callbacks.onSelectElement(hitId, e.shiftKey);
+        }
         else if (g && this.callbacks.onEmptyTileTap) this.callbacks.onEmptyTileTap(g[0], g[1]);
         else this.callbacks.onSelectElement(null, e.shiftKey);
       }
@@ -5201,6 +5718,7 @@ export class PixelWorldRenderer {
 
   private onPointerCancel = (e: PointerEvent) => {
     if (!this.activePointers.delete(e.pointerId)) return;
+    this.pointerMoves = this.pointerMoves.filter(move => move.pointerId !== e.pointerId);
     this.cancelSculptGesture();
     this.worksStroke = [];
     this.worksAnchor = null;
@@ -5228,6 +5746,7 @@ export class PixelWorldRenderer {
   private onWheel = (e: WheelEvent) => {
     if (this.graphicsPaused) return;
     e.preventDefault();
+    this.flushPointerMoves();
     const rawDelta = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
     const clamped = THREE.MathUtils.clamp(rawDelta, -180, 180);
     const factor = 1 + clamped * 0.0016;
@@ -5281,6 +5800,8 @@ export class PixelWorldRenderer {
   };
 
   private onWindowBlur = () => {
+    this.pointerMoves.length = 0;
+    this.idlePointerMove = undefined;
     if (this.worksTool?.live) {
       this.activePointers.clear();
       this.hadMultiTouch = false;
@@ -5335,7 +5856,10 @@ export class PixelWorldRenderer {
     this.cancelSculptGesture();
     for (const id of this.curbPreviews.keys()) this.removeCurbPreview(id);
     this.clearNetworkStrokePreview();
+    for (const id of this.previewAssets.keys()) this.discardPreviewAsset(id);
     if (this.ghostGroup) releaseParcelGeometry(this.ghostGroup);
+    for (const id of this.parcelRequests.keys()) this.cancelParcelRequest(id);
+    this.placedGroup.dispose();
     for (const entry of this.placedEntries.values()) releaseParcelGeometry(entry.group);
     this.setHeatmap("none");
     this.clearGeography();

@@ -2,6 +2,8 @@ import { ELEMENT_BY_ID } from "../src/game/catalog";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCanalDistrict } from "../src/game/canalDistrict";
+import { finishPassengerLeg } from "../src/game/ferryFleet";
+import { editIsland } from "../src/game/islandEdit";
 import {
   createInitialGameState,
   recomputeConnectivityAndMetrics,
@@ -19,9 +21,43 @@ import {
   previewWaterPassage,
   stepMobility,
   transitReadout,
+  type Run,
 } from "../src/game/mobility";
-import { getTravelNetwork, vesselHull, vesselIds } from "../src/game/travelNetwork";
-import { applyInfrastructureStroke } from "../src/game/terrain";
+import { getTravelNetwork, travelSignature, vesselHull, vesselIds } from "../src/game/travelNetwork";
+import { applyInfrastructureStroke, ensureInfrastructure, getTerrainCell } from "../src/game/terrain";
+
+test("marine routing retains its search cache across equivalent works drafts", () => {
+  const island = createInitialGameState("god");
+  ensureInfrastructure(island).cells["5,6"] = getTerrainCell(island, 5, 6);
+  const signature = travelSignature(island);
+  const network = getTravelNetwork(island);
+  const next = editIsland(island, draft => {
+    // Reading water storage opens a writable works branch during a normal tick.
+    draft.infrastructure!.storage.reservoir = 3;
+    draft.activePlaySec += .25;
+    assert.equal(travelSignature(draft), signature);
+    assert.equal(getTravelNetwork(draft), network);
+  }).state;
+  editIsland(next, draft => {
+    const cell = draft.infrastructure!.cells["5,6"];
+    draft.infrastructure!.cells["5,6"] = { ...cell, waterLevel: cell.waterLevel + 2 };
+    assert.notEqual(travelSignature(draft), signature);
+    assert.notEqual(getTravelNetwork(draft), network);
+  });
+});
+
+test("a pending ferry circuit survives an accepted snapshot until the landing", () => {
+  const run = {
+    mode: "ferry", depot: "old", stops: ["old", "landing"], riders: [],
+    pendingFerryCircuit: { calls: ["landing", "next"], group: "updated", shore: true },
+  } as Run;
+  const next = structuredClone(run);
+  finishPassengerLeg(next, "landing");
+  assert.deepEqual(next.stops, ["landing", "next"]);
+  assert.equal(next.next, 1);
+  assert.equal(next.mode, "gondola");
+  assert.equal(next.pendingFerryCircuit, undefined);
+});
 
 function site(s: GameState, defId: string, gx: number, gz: number, rotation = 0): PlacedElement {
   const e: PlacedElement = {

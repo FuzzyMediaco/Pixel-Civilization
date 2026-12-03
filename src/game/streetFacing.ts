@@ -1,3 +1,4 @@
+import { PreviewOccupancy } from "./previewOccupancy";
 import { ELEMENT_BY_ID } from "./catalog";
 import {PARCEL_SIDES, cellBeyondEdge, getParcelEdges, roadSiteAccess } from "./parcelEdges";
 import { buildOccupancyMap, type GameState, type PlacedElement } from "./simulation";
@@ -59,7 +60,7 @@ export function planFirstStreetFacing(
       }
     }
     if(!result.some(r=>r.site.id===site.id)){
-      const adjacent=new Map(occupancy);adjacent.set(road.gx+","+road.gz,{...road,id:"prospective-street",rotation:0,spanX:1,spanZ:1} as PlacedElement);
+      const adjacent=new PreviewOccupancy(occupancy);adjacent.set(road.gx+","+road.gz,{...road,id:"prospective-street",rotation:0,spanX:1,spanZ:1} as PlacedElement);
       const gate=firstCompatibleDrive(site,adjacent,state);
       if(gate)result.push({site,rotation:site.rotation,autoDrive:gate});
     }

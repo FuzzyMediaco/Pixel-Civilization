@@ -147,6 +147,17 @@ export interface SculptOptions {
   locked?: (tileKey: string) => boolean;
 }
 
+export interface SculptReplay {
+  tool: InfrastructureTool;
+  start: VoxelCoord;
+  islandId: GameState["islandId"];
+  terrainVersion: GameState["terrainVersion"];
+  mode: GameState["mode"];
+  terrainStamp: string;
+  locks: [string, boolean][];
+  dabs: readonly { path: readonly VoxelCoord[]; dt: number; limit: number }[];
+}
+
 export class SculptSession {
   readonly tool: InfrastructureTool;
   readonly kind: Kind;
@@ -258,7 +269,7 @@ export class SculptSession {
     return true;
   }
 
-  private static terrainStamp(state: GameState): string {
+  static terrainStamp(state: GameState): string {
     const i = state.infrastructure;
     return i?.coastlineStamp ?? i?.stamp ?? String(i?.revision ?? 0);
   }
@@ -267,6 +278,11 @@ export class SculptSession {
   canCommitTo(state: GameState): boolean {
     return this.islandId === state.islandId && this.terrainVersion === state.terrainVersion &&
       this.mode === state.mode && this.terrainStamp === SculptSession.terrainStamp(state);
+  }
+
+  replay(start: VoxelCoord, dabs: SculptReplay["dabs"]): SculptReplay {
+    return { tool: this.tool, start, islandId: this.islandId, terrainVersion: this.terrainVersion,
+      mode: this.mode, terrainStamp: this.terrainStamp, locks: [...this.tiles.values()].map(t => [t.key, t.locked]), dabs };
   }
 
   /** Number of tiles this gesture has changed so far (what the player pays for). */

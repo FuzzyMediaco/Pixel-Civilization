@@ -6,14 +6,18 @@ import { isLandformElement } from "./game/terrainInteraction";
 import { greatWallRun, linearBuild } from "./game/greatWall";
 import { IslandAutosave } from "./game/islandAutosave";
 import { canDecorateForChristmas, christmasActionLabel, toggleChristmasDecorations } from "./game/christmasDecorations";
-import { applyRoadRegrade, convertLegacyWall, previewWallConversion, placeNetworkStroke, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
+import { applyRoadRegrade, convertLegacyWall, previewWallConversion, planNetworkStroke, planRoadRegrade } from "./game/roadConstruction";
 import { isGradeRoad } from "./game/roadGrades";
 import { downloadWorld, importWorldIntoSlot, readLinkedWorld, type TransferWorld } from "./game/worldTransfer";
 import { creditIslandGift, giftIslandId, newIslandId } from "./game/islandGifts.mjs";
 import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/accountSync";
 import { currentPlayer, slotKey, readPlayerItem, writePlayerItem, deviceIssue, onDeviceChange, flushDevice } from "./game/deviceSaves";
 import { RailOperations } from "./components/RailOperations";
-import { cloneEditableGameState, rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
+import { rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
+import { editIsland, islandSpatialLookup } from "./game/islandEdit";
+import type { IslandPlayerCommand, IslandPlayerCommandResult } from "./game/islandPlayerCommand";
+import { SimulationWorkerClient } from "./game/simulationWorkerClient";
+import { runSimulationEdit, type SimulationStep } from "./game/simulationWorkerProtocol";
 import { latestIslandEdit, rememberCityEdit, rememberIslandEdit, undoIslandEdit, type IslandUndoScope } from "./game/islandHistory";
 import { catalogBridgeStyle, restyleCatalogBridge } from "./game/catalogBridge";
 import { bridgeTier } from "./game/bridgeWorks";
@@ -24,7 +28,8 @@ import "./islandDesk.css";
 import { Connections, GodControls } from "./components/IslandControls";
 import { InfrastructurePanel, defaultSculptTool, worksToolLabel } from "./components/InfrastructurePanel";
 import { CityEconomyPanel } from "./components/CityEconomyPanel";
-import { AQUEDUCT_OUTLETS, applyAqueductEdit, applyInfrastructureStroke, applyLandformFit, applyLandformPlacement, planAqueductEdit, previewLandformFit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, dabSculpt, commitSculpt, sculptCost, aqueductConnectionKey, aqueductConnectionOptions, aqueductConnectionPoint, aqueductConnectionSideLabel, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, validAqueductConnection, type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool, SculptSession, type WorksPreview } from "./game/terrain";
+import { AQUEDUCT_OUTLETS, applyAqueductEdit, applyInfrastructureStroke, applyLandformFit, applyLandformPlacement, planAqueductEdit, previewLandformFit, planInfrastructureStroke, undoInfrastructure, redoInfrastructure, canRedoInfrastructure, beginSculpt, affordableSculptTiles, dabSculpt, commitSculpt, sculptCost, aqueductConnectionKey, aqueductConnectionOptions, aqueductConnectionPoint, aqueductConnectionSideLabel, aqueductEndpoints, aqueductRunAt, aqueductRunInfo, aqueductSelectionFingerprint, ensureInfrastructure, getTerrainCell, hydraulics, setFacilityControl, toolStageAccess, validAqueductConnection, type AqueductConnectionRole, type AqueductConnectionSetting, type AqueductEdit, type AqueductScope, type Conduit, type GridPoint, type InfrastructureTool, SculptSession, type WorksPreview } from "./game/terrain";
+import type { SculptReplay } from "./game/sculptEngine";
 import { BRUSH_KEY, BRUSH_SIZES, isLandKind, landTool, landToolFor, loadBrush, worksToolFor, type BrushSettings, type LandKind } from "./game/sculptTools";
 import { SculptBar, sculptLockStage } from "./components/SculptBar";
 import { OutdoorBrushBar } from "./components/OutdoorBrushBar";
@@ -34,14 +39,14 @@ import { aqueductQuickMenu, type AqueductEditControls, type AqueductView } from 
 import { AqueductConnectionEditor, type AqueductConnectionChoice } from "./components/AqueductConnectionEditor";
 import { AqueductConfirmation, AqueductPlacement, aqueductTiles, type AqueductOptions } from "./components/AqueductPlacement";
 import { BulkBar } from "./components/BulkBar";
-import { restyleGroup, type StyleChoice } from "./game/bulkStyle";
+import { type StyleChoice } from "./game/bulkStyle";
 import { VOXELS_PER_TILE, VOXEL_PITCH, effectiveVoxelRadius, isVoxelSculptTool } from "./game/voxelTerrain";
 import { visitPracticeRailway } from "./game/practiceRailway";
 import { ExampleIslands, WorldGuide } from "./components/ExampleIslands";
 import { EXAMPLE_WORLDS, createExampleWorld, type ExampleMode, type ExampleWorldId } from "./game/exampleWorlds";
-import { loadModeState, modeSaveRecords, persistMode, readExampleRoute, resumeIsland, lastActiveSlot, islandSaveKey } from "./game/activeIsland";
+import { loadModeState, persistMode, readExampleRoute, resumeIsland, lastActiveSlot, islandSaveKey } from "./game/activeIsland";
 import { createCanalDistrict } from "./game/canalDistrict";
-import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Move, Plus, RotateCcw, RotateCw, ShieldAlert, Trash2, Undo2, Users, Waves, X } from "lucide-react";
 import { settleStreetFacing } from "./game/streetFacing";
 import { GameDialog } from "./components/GameDialog";
@@ -150,7 +155,6 @@ import {
   deleteCivilizationSlot,
   loadSaveSlots,
   renameCivilizationSlot,
-  namedIslandSaveRecords,
   persistNamedIsland,
 } from "./game/saveSlots";
 import {
@@ -163,7 +167,6 @@ import {
   checkPlacementValid,
   planConstruction,
   removePlacedElements,
-  relocatePlacedElement,
   planRelocation,
   createInitialGameState,
   isNightTime,
@@ -179,11 +182,8 @@ import {
   resizeCrossing,resizeElementForLevel,
   stepSimulation,
   triggerCrimeIncident,
-  upgradeElementDirect,
-  upgradeGroup,
   groupMoveRestriction,
   planGroupRelocation,
-  relocateGroup,
 } from "./game/simulation";
 import {
   type AqueductMapDraft,
@@ -267,17 +267,22 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const view = graphicsPhaseRef.current === "ready" ? rendererRef.current?.getCameraView() : undefined;
     if (view) state.cameraView = view;
   }, []);
+  const simulationWorkerRef = useRef<SimulationWorkerClient | null>(null);
+  const islandAfterEdits = useCallback(() => {
+    if (simulationWorkerRef.current?.hasPendingEdits()) simulationWorkerRef.current.flush();
+    return stateRef.current;
+  }, []);
   const [islandAutosave] = useState(() => new IslandAutosave(() => {
     const state = stateRef.current;
     captureView(state);
-    const named = activeSave.current;
-    return named ? namedIslandSaveRecords(named.index, named.name, state) : modeSaveRecords(state);
+    return { state, named: activeSave.current };
   }, (ok) => {
     setSaveError(!ok);
     if (ok) scheduleAccountSync();
   }));
   const saveActiveMode = useCallback((state: GameState) => {
     if (sharedRef.current) return false;
+    if (state === stateRef.current) state = islandAfterEdits();
     islandAutosave.cancel();
     captureView(state);
     const named = activeSave.current;
@@ -291,7 +296,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       setSaveError(true);
       return false;
     }
-  }, [captureView, islandAutosave, saveModeState]);
+  }, [captureView, islandAfterEdits, islandAutosave, saveModeState]);
 
   useEffect(() => {
     const route = new URLSearchParams(location.hash.slice(1));
@@ -525,7 +530,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [sculptKind,setSculptKind]=useState<LandKind>("raise");
   const [sculptDrag,setSculptDrag]=useState<{cost:number}|null>(null);
   const [sculptNotice,setSculptNotice]=useState<{text:string;bad?:boolean}|undefined>();
-  const liveSculpt=useRef<SculptSession|null>(null);
+  const liveSculpt = useRef<SculptSession | null>(null);
+  const localSculptSamples = useRef<{ start: SculptReplay["start"]; dabs: SculptReplay["dabs"][number][] } | null>(null);
   const liveOutdoors = useRef<OutdoorStroke|null>(null);
   const [outdoorPlant,setOutdoorPlant] = useState("trees");
   const liveRoomStroke = useRef<{ revision: number; tool: InfrastructureTool; dabs: SharedSculptDab[] } | null>(null);
@@ -827,19 +833,38 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     setWorksTool(tool);
   }, [openSheet, showToast]);
 
-  const commitState = useCallback((mutator: (draft: GameState) => void, undoLabel?: string) => {
+  const publishEdit = useCallback((next: GameState) => {
+    stateRef.current = next;
+    rendererRef.current?.syncState(next, selectedIdsRef.current);
+    setGameState(next);
+    islandAutosave.queue();
+  }, [islandAutosave]);
+
+  const commitPlayerCommand = useCallback((command: IslandPlayerCommand,
+    completed: (result: IslandPlayerCommandResult | undefined) => void) => {
+    if (sharedRef.current) return;
+    if (simulationWorkerRef.current?.enqueueEdit(command, completed)) return;
+    const { state, result } = runSimulationEdit(stateRef.current, command);
+    if (result.ok) publishEdit(state);
+    completed(result);
+  }, [publishEdit]);
+
+  const commitState = useCallback((mutator: (draft: GameState) => void, undoLabel?: string, buildingLabel?: string) => {
     if (sharedRef.current) {
       showToast({ id: "shared-edit", title: "This action is unavailable in Shared Islands" });
       return;
     }
-    const before = stateRef.current;
-    const next = cloneEditableGameState(before);
-    mutator(next);
-    if (undoLabel) rememberIslandEdit(before, next, undoLabel);
-    stateRef.current = next;
-    setGameState(next);
-    islandAutosave.queue();
-  }, [islandAutosave, showToast]);
+    const { state: next } = editIsland(stateRef.current, mutator, {
+      journal: (before, after) => {
+        if (undoLabel) rememberIslandEdit(before, after, undoLabel);
+        if (buildingLabel) {
+          rememberBuildingEdit(before, after, buildingLabel);
+          rememberCityEdit(before, after, buildingLabel);
+        }
+      },
+    });
+    publishEdit(next);
+  }, [publishEdit, showToast]);
 
   const dismissToast=useCallback((id:string)=>{
     setUiToasts(list=>list.filter(t=>t.id!==id));
@@ -853,27 +878,24 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
 
   const commitBuildingEdit = useCallback((label:string, mutate:(draft:GameState)=>void) => {
-    const before=stateRef.current;
-    commitState(draft=>{
-      mutate(draft);
-      rememberBuildingEdit(before,draft,label);
-      rememberCityEdit(before,draft,label);
-    });
+    commitState(mutate, undefined, label);
   },[commitState]);
 
   const handleUndo = (scope?: IslandUndoScope) => {
     if (submitShared({ kind: "undo", scope })) return;
-    setUiToasts(list=>list.filter(toast=>!toast.action));
-    commitState(draft=>{
-      const result=undoIslandEdit(draft, scope);
-      if(result.ok) {
-        simSpeedRef.current = draft.playSpeed ?? 1;
+    setUiToasts(list => list.filter(toast => !toast.action));
+    commitPlayerCommand({ kind: "undo", scope, label: "Undo edit" }, result => {
+      if (!result) return;
+      const toastId = scope === "aqueduct" ? "aqueduct-undo" : "undo";
+      if (result.ok) {
+        const state = stateRef.current, lookup = islandSpatialLookup(state);
+        simSpeedRef.current = state.playSpeed ?? 1;
         setSelectionUndo(null);
         setDeletedAnchor(null);
-        setSelectedIds(ids=>ids.filter(id=>draft.elements.some(e=>e.id===id)));
-        setAqueductSelection(current=>current && draft.infrastructure?.conduits[`${current.gx},${current.gz}`] ? current : null);
-        showToast({id:scope === "aqueduct" ? "aqueduct-undo" : "undo", title:"Edit undone", subtitle:result.label});
-      } else showToast({id:scope === "aqueduct" ? "aqueduct-undo" : "undo",title:"Nothing to undo",subtitle:result.reason??"",tone:"alert"});
+        setSelectedIds(ids => ids.filter(id => lookup.byId(id)));
+        setAqueductSelection(current => current && state.infrastructure?.conduits[current.gx + "," + current.gz] ? current : null);
+        showToast({ id: toastId, title: "Edit undone", subtitle: result.editLabel });
+      } else showToast({ id: toastId, title: "Nothing to undo", subtitle: result.reason ?? "", tone: "alert" });
     });
   };
 
@@ -896,40 +918,42 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   }, []);
 
   const buildNetworkStroke = useCallback((def: CivElementDef, points: GridPoint[], settings: Pick<BuildBrush, "level" | "rotation" | "faceManually">,
-    variant?: number, review?: PendingNetworkStroke, onSharedSave?: () => void) => {
+    variant: number | undefined,
+    complete: (placed: NonNullable<IslandPlayerCommandResult["placements"]>, cost: number) => void,
+    review?: PendingNetworkStroke, onSharedSave?: () => void) => {
     const { level, rotation, faceManually } = settings;
     const cur = stateRef.current;
     const connection = sharedRef.current;
-    const plan = planNetworkStroke(cur, def.id, points, level, rotation, faceManually, {
-      maxSpend: review?.plan.cost,
-      elementLimit: connection ? MAX_SHARED_ELEMENTS : undefined,
-    });
-    if (!plan.valid) return;
-
     if (connection) {
-      const command: SharedCommand = { kind:"place", defId:def.id, ...packNetworkStroke(points), level, rotation,
-        faceManually, variant, maxSpend:plan.cost };
+      const plan = planNetworkStroke(cur, def.id, points, level, rotation, faceManually, {
+        maxSpend: review?.plan.cost,
+        elementLimit: MAX_SHARED_ELEMENTS,
+        occupancy: islandSpatialLookup(cur).occupancy(),
+      });
+      if (!plan.valid) return false;
+      const command: SharedCommand = { kind: "place", defId: def.id, ...packNetworkStroke(points), level, rotation,
+        faceManually, variant, maxSpend: plan.cost };
       if (onSharedSave && connection.room?.role !== "visitor") {
         if (!connection.edit(command, connection.snapshot?.revision, error => {
           if (!error) onSharedSave();
         })) showToast({ id: "shared-edit", title: "Waiting for the shared island", tone: "alert" });
       } else submitShared(command, connection.snapshot?.revision);
-      return { placed: [], cost: 0, shared: true };
+      return true;
     }
 
-    let placed: PlacedElement[] = [];
-    commitBuildingEdit(points.length === 1 ? `Place ${displayName(def.id)}` : `Build ${displayName(def.id)} route`, draft => {
-      placed = placeNetworkStroke(draft, plan, variant, makeElementId);
-      const bridge = placed.find(el => el.defId !== def.id);
-      if (bridge && !draft.achievements?.includes("bridge_builder")) {
-        pushToast(draft, "merge", `Auto-Bridge: ${displayName(bridge.defId)}`, "Roads dragged across water become bridges automatically.");
-      }
-      recomputeConnectivityAndMetrics(draft);
+    commitPlayerCommand({
+      kind: "network", id: makeElementId(), defId: def.id, points, level, rotation, faceManually, variant,
+      maxSpend: review?.plan.cost,
+      label: points.length === 1 ? "Place " + displayName(def.id) : "Build " + displayName(def.id) + " route",
+      displayEra: cur.showOriginalNames ? "original" : displayedEraRef.current,
+    }, result => {
+      if (!result?.ok || !result.placements?.length) return;
+      recordPlacementHabit(def, result.placements[0].gx, result.placements[0].gz);
+      for (const event of placementEvents(def)) notifyTutorial(event);
+      complete(result.placements, result.cost ?? 0);
     });
-    recordPlacementHabit(def, placed[0].gx, placed[0].gz);
-    for (const event of placementEvents(def)) notifyTutorial(event);
-    return { placed, cost: plan.cost, shared: false };
-  }, [commitBuildingEdit, notifyTutorial, recordPlacementHabit, showToast, submitShared]);
+    return false;
+  }, [commitPlayerCommand, displayName, notifyTutorial, recordPlacementHabit, showToast, submitShared]);
 
   const trackNetworkPlacement = useCallback((defId: string, count: number, spent: number) => {
     if (!count) return;
@@ -972,113 +996,81 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
       if (linearBuild(brushDef)) {
         const variant = cur.mode === "god" && curBrush.variantMode >= 0 ? curBrush.variantMode : undefined;
-        const result = buildNetworkStroke(brushDef, [{ gx, gz }], curBrush, variant);
-        if (!result || result.shared) return;
-        trackNetworkPlacement(brushDef.id, result.placed.length, result.cost);
-        if (cursorBehaviorRef.current === "select") {
-          setBrush(idleBrush);
-          selectAfterPlacement(result.placed[0].id);
-        }
+        buildNetworkStroke(brushDef, [{ gx, gz }], curBrush, variant, (placed, cost) => {
+          trackNetworkPlacement(brushDef.id, placed.length, cost);
+          if (cursorBehaviorRef.current === "select") {
+            setBrush(current => current === curBrush ? idleBrush(current) : current);
+            selectAfterPlacement(placed[0].id);
+          }
+        });
         return;
       }
 
-      const plan = planConstruction(cur, brushDef, gx, gz, curBrush.level, curBrush.rotation, curBrush.faceManually);
-      if (!plan.valid) {
-        if (plan.cost > 0 && cur.money < plan.cost) {
-          showToast({id:"funds",title:"Not enough money",subtitle:`Need $${plan.cost.toLocaleString()} to build ${displayName(plan.def.id)}.`,tone:"alert"});
-        } else if (plan.reason) {
-          showToast({id:"placement-blocked",title:"Can't build here",subtitle:plan.reason,tone:"alert"});
+      const variant = cur.mode === "god" && curBrush.variantMode >= 0 ? curBrush.variantMode : undefined;
+      if (sharedRef.current) {
+        const plan = planConstruction(cur, brushDef, gx, gz, curBrush.level, curBrush.rotation, curBrush.faceManually,
+          undefined, islandSpatialLookup(cur).occupancy());
+        if (!plan.valid) {
+          showPlacementIssue(plan.reason, plan.cost, plan.def.name);
+          return;
         }
+        submitShared({ kind: "place", defId: brushDef.id, points: [{ gx, gz }], rotation: curBrush.rotation,
+          faceManually: curBrush.faceManually, level: plan.level, variant: variant ?? randomVariant(plan.def.id) });
         return;
       }
-      const { def, level: placeLevel, spanX, spanZ, rotation, overWater, replaceId } = plan;
-      const chosenVariant =
-        cur.mode === "god" && curBrush.variantMode >= 0
-          ? curBrush.variantMode
-          : randomVariant(def.id);
-      const charged = plan.cost;
-      if (submitShared({ kind: "place", defId: brushDef.id, points: [{ gx, gz }], rotation: curBrush.rotation,
-        faceManually: curBrush.faceManually, level: placeLevel, variant: chosenVariant })) return;
-
-      const placedId = makeElementId();
-      commitBuildingEdit("Place "+displayName(def.id),(draft) => {
-        if (charged) transfer(draft,"treasury","outside",charged,"Construction");
-        const placed: PlacedElement = {
-          id: placedId,
-          defId: def.id,
-          gx,
-          gz,
-          spanX,
-          spanZ,
-          rotation,
-          level: placeLevel,
-          variant: chosenVariant,
-          connected: false,
-          hasPoliceCover: false,
-          hasFireCover: false,
-          nuisancePenalty: 0,
-          maintTimerSec: 0,
-          disrepair: false,
-          onFire: false,
-          animProgress: 1.0,
-          animKind: "place",
-          ...(overWater ? { overWater: true } : {}),
-          ...(plan.roadAxis ? {roadAxis:plan.roadAxis} : {}),
-          ...(plan.pedestrianDeck ? { pedestrianDeck: true } : {}),
-        };
-        if (replaceId) {
-          placed.waterUnderlay = draft.elements.find(e => e.id === replaceId);
-          draft.elements = draft.elements.filter(e => e.id !== replaceId);
+      commitPlayerCommand({ kind: "place", id: makeElementId(), defId: brushDef.id, gx, gz, variant,
+        level: curBrush.level, rotation: curBrush.rotation, faceManually: curBrush.faceManually,
+        label: "Place " + displayName(brushDef.id), displayEra: cur.showOriginalNames ? "original" : displayedEraRef.current,
+      }, result => {
+        if (!result) return;
+        const placed = result.placements?.[0];
+        if (!result.ok || !placed) {
+          showPlacementIssue(result.reason, result.cost, displayName(brushDef.id));
+          return;
         }
-        draft.elements.push(placed);
-        applyLandformPlacement(draft,placed);
-        settleStreetFacing(draft, placed, curBrush.faceManually === true);
-        if (def.id !== brushDef.id && !draft.achievements?.includes("bridge_builder")) {
-          pushToast(draft, "merge", `Auto-Bridge: ${displayName(def.id)}`, "Roads dragged across water become bridges automatically.");
+        const def = ELEMENT_BY_ID[placed.defId];
+        const charged = result.cost ?? 0;
+        recordPlacementHabit(def, gx, gz);
+        setPlaceStats(prev => prev?.defId === brushDef.id
+          ? { defId: brushDef.id, count: prev.count + 1, spent: prev.spent + charged }
+          : { defId: brushDef.id, count: 1, spent: charged });
+        for (const ev of placementEvents(def)) notifyTutorial(ev);
+        const behavior = cursorBehaviorRef.current;
+        if (behavior === "select" || (behavior === "auto" && !def.isNetwork)) {
+          setBrush(current => current === curBrush ? idleBrush(current) : current);
+          selectAfterPlacement(placed.id);
         }
-        recomputeConnectivityAndMetrics(draft);
       });
-
-      recordPlacementHabit(def, gx, gz);
-      setPlaceStats(prev=>prev&&prev.defId===brushDef.id?{defId:brushDef.id,count:prev.count+1,spent:prev.spent+charged}:{defId:brushDef.id,count:1,spent:charged});
-      for (const ev of placementEvents(def)) notifyTutorial(ev);
-
-      const beh = cursorBehaviorRef.current;
-      if (beh === "select" || (beh === "auto" && !def.isNetwork)) {
-        setBrush(idleBrush);
-        selectAfterPlacement(placedId);
+      function showPlacementIssue(reason: string | undefined, cost: number | undefined, name: string) {
+        if (cost && stateRef.current.money < cost) {
+          showToast({ id: "funds", title: "Not enough money", subtitle: "Need $" + cost.toLocaleString() + " to build " + name + ".", tone: "alert" });
+        } else if (reason) {
+          showToast({ id: "placement-blocked", title: "Can't build here", subtitle: reason, tone: "alert" });
+        }
       }
     },
-    [armAqueduct,buildNetworkStroke,commitBuildingEdit,showToast,notifyTutorial,recordPlacementHabit,selectAfterPlacement,submitShared,trackNetworkPlacement],
+    [armAqueduct, buildNetworkStroke, commitPlayerCommand, displayName, showToast, notifyTutorial, recordPlacementHabit, selectAfterPlacement, submitShared, trackNetworkPlacement],
   );
 
   // Move commit callback
   const handleTileMoveCommit = useCallback(
     (elementId: string, gx: number, gz: number) => {
       const cur = stateRef.current;
-      const el = cur.elements.find((e) => e.id === elementId);
+      const lookup = islandSpatialLookup(cur);
+      const el = lookup.byId(elementId);
       if (!el) return;
-      if (!planRelocation(cur, el, gx, gz).valid) return;
-      if (submitShared({ kind: "move", id: elementId, gx, gz })) {
-        setBrush(idleBrush);
+      if (sharedRef.current) {
+        if (planRelocation(cur, el, gx, gz, lookup).valid && submitShared({ kind: "move", id: elementId, gx, gz })) setBrush(idleBrush);
         return;
       }
-
-      let moved = false;
-      commitBuildingEdit("Move "+ELEMENT_BY_ID[el.defId].name,(draft) => {
-        const target = draft.elements.find(e => e.id === elementId);
-        if (target && relocatePlacedElement(draft, target, gx, gz)) {
-          if (ELEMENT_BY_ID[target.defId].isRoadNetwork) settleStreetFacing(draft, target, false);
-          recomputeConnectivityAndMetrics(draft);
-          moved = true;
-        }
-      });
-      if (moved) {
+      const movingBrush = brushRef.current;
+      commitPlayerCommand({ kind: "move", id: elementId, gx, gz, label: "Move " + ELEMENT_BY_ID[el.defId].name }, result => {
+        if (!result?.ok) return;
         setSelectionUndo(prev => ({ targetId: elementId, steps: (prev?.targetId === elementId ? prev.steps : 0) + 1 }));
-      }
-      setBrush((b) => ({ ...b, kind: "none", movingElementId: undefined }));
+        setBrush(current => current === movingBrush ? idleBrush(current) : current);
+      });
     },
-    [commitBuildingEdit, submitShared],
+    [commitPlayerCommand, submitShared],
   );
 
   // Tapping an element shows the floating radial quick-menu around it and closes any screen-covering sheet.
@@ -1201,80 +1193,43 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
       const { gx, gz } = qb;
       if (linearBuild(brushDef)) {
-        const result = buildNetworkStroke(brushDef, [{ gx, gz }], { level: 1, rotation: 0, faceManually: false });
-        if (result && !result.shared) {
+        buildNetworkStroke(brushDef, [{ gx, gz }], { level: 1, rotation: 0, faceManually: false }, undefined, placed => {
           setQuickBuild(null);
-          selectAfterPlacement(result.placed[0].id);
-        }
+          selectAfterPlacement(placed[0].id);
+        });
         return;
       }
-      const plan = planConstruction(cur, brushDef, gx, gz, 1, 0, false);
-      if (!plan.valid) {
-        if (plan.cost > 0 && cur.money < plan.cost) {
-          showToast({
-            id: "funds",
-            title: "Not enough money",
-            subtitle: `Need $${plan.cost.toLocaleString()} to build ${displayName(plan.def.id)}.`,
-            tone: "alert",
-          });
-        } else {
-          showToast({
-            id: "qb-blocked",
-            title: "Can't build here",
-            subtitle: plan.reason || `${brushDef.name} doesn't fit on this tile.`,
-            tone: "alert",
-          });
+      if (sharedRef.current) {
+        const plan = planConstruction(cur, brushDef, gx, gz, 1, 0, false, undefined, islandSpatialLookup(cur).occupancy());
+        if (!plan.valid) {
+          showQuickBuildIssue(plan.reason, plan.cost);
+          return;
         }
+        submitShared({ kind: "place", defId, points: [{ gx, gz }], rotation: plan.rotation, level: plan.level, variant: randomVariant(plan.def.id) });
         return;
       }
-
-      const { def, level: placeLevel, spanX, spanZ, rotation, overWater, replaceId } = plan;
-      const chosenVariant = randomVariant(def.id);
-      const charged = plan.cost;
-      if (submitShared({ kind: "place", defId: brushDef.id, points: [{ gx, gz }], rotation, level: placeLevel, variant: chosenVariant })) return;
-      const placedId = makeElementId();
-
-      commitBuildingEdit("Place " + def.name, (draft) => {
-        if (charged) transfer(draft, "treasury", "outside", charged, "Construction");
-        const placed: PlacedElement = {
-          id: placedId,
-          defId: def.id,
-          gx,
-          gz,
-          spanX,
-          spanZ,
-          rotation,
-          level: placeLevel,
-          variant: chosenVariant,
-          connected: false,
-          hasPoliceCover: false,
-          hasFireCover: false,
-          nuisancePenalty: 0,
-          maintTimerSec: 0,
-          disrepair: false,
-          onFire: false,
-          animProgress: 1.0,
-          animKind: "place",
-          ...(overWater ? { overWater: true } : {}),
-          ...(plan.roadAxis ? { roadAxis: plan.roadAxis } : {}),
-          ...(plan.pedestrianDeck ? { pedestrianDeck: true } : {}),
-        };
-        if (replaceId) {
-          placed.waterUnderlay = draft.elements.find((e) => e.id === replaceId);
-          draft.elements = draft.elements.filter((e) => e.id !== replaceId);
+      commitPlayerCommand({ kind: "place", label: "Place " + brushDef.name, id: makeElementId(), defId, gx, gz, level: 1, rotation: 0 }, result => {
+        if (!result) return;
+        const placed = result.placements?.[0];
+        if (!result.ok || !placed) {
+          showQuickBuildIssue(result.reason, result.cost);
+          return;
         }
-        draft.elements.push(placed);
-        applyLandformPlacement(draft, placed);
-        settleStreetFacing(draft, placed, false);
-        recomputeConnectivityAndMetrics(draft);
+        const def = ELEMENT_BY_ID[placed.defId];
+        recordPlacementHabit(def, gx, gz);
+        for (const ev of placementEvents(def)) notifyTutorial(ev);
+        setQuickBuild(null);
+        selectAfterPlacement(placed.id);
       });
-
-      recordPlacementHabit(def, gx, gz);
-      for (const ev of placementEvents(def)) notifyTutorial(ev);
-      setQuickBuild(null);
-      selectAfterPlacement(placedId);
+      function showQuickBuildIssue(reason: string | undefined, cost: number | undefined) {
+        if (cost && stateRef.current.money < cost) {
+          showToast({ id: "funds", title: "Not enough money", subtitle: "Need $" + cost.toLocaleString() + " to build " + displayName(brushDef.id) + ".", tone: "alert" });
+        } else {
+          showToast({ id: "qb-blocked", title: "Can't build here", subtitle: reason || brushDef.name + " doesn't fit on this tile.", tone: "alert" });
+        }
+      }
     },
-    [armAqueduct, buildNetworkStroke, commitBuildingEdit, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
+    [armAqueduct, buildNetworkStroke, commitPlayerCommand, displayName, notifyTutorial, recordPlacementHabit, selectAfterPlacement, showToast, submitShared],
   );
 
   // A network drag is reviewed and placed as one edit.
@@ -1303,16 +1258,15 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     }
     const brush = brushRef.current;
     const variant = stateRef.current.mode === "god" && brush.variantMode >= 0 ? brush.variantMode : undefined;
-    const result = buildNetworkStroke(def, stroke.points, brush, variant, stroke, () => {
+    const shared = buildNetworkStroke(def, stroke.points, brush, variant, (placed, cost) => {
+      trackNetworkPlacement(def.id, placed.length, cost);
+      if (cursorBehaviorRef.current === "select") setBrush(current => current === brush ? idleBrush(current) : current);
+    }, stroke, () => {
       if (pendingNetworkStrokeRef.current !== stroke) return;
       setPendingNetworkStroke(null);
       if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
     });
-    if (result?.shared) return;
-    setPendingNetworkStroke(null);
-    if (!result) return;
-    trackNetworkPlacement(def.id, result.placed.length, result.cost);
-    if (cursorBehaviorRef.current === "select") setBrush(idleBrush);
+    if (!shared) setPendingNetworkStroke(null);
   }, [buildNetworkStroke, trackNetworkPlacement]);
   const confirmNetworkStrokeRef = useRef(handleConfirmNetworkStroke);
   confirmNetworkStrokeRef.current = handleConfirmNetworkStroke;
@@ -1575,7 +1529,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     openTransit,
   ]);
 
-  useEffect(() => {rendererRef.current?.syncState(gameState, selectedIds);}, [graphicsAttempt, gameState, selectedIds]);
+  useEffect(() => {rendererRef.current?.syncState(stateRef.current, selectedIdsRef.current);}, [graphicsAttempt, gameState]);
+  useEffect(() => {rendererRef.current?.setSelection(selectedIds);}, [graphicsAttempt, selectedIds]);
   useEffect(() => {rendererRef.current?.setQuickBuildTile(quickBuild ? { gx: quickBuild.gx, gz: quickBuild.gz } : null);}, [graphicsAttempt, quickBuild]);
   useEffect(() => {rendererRef.current?.setPendingNetworkStroke(pendingNetworkStroke);}, [graphicsAttempt, pendingNetworkStroke]);
   useEffect(() => {
@@ -1651,50 +1606,78 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   useEffect(() => {
     if (sharedRef.current) return;
     let lastMs = performance.now(), lastSave=lastMs;
+    let elapsedDebt = 0;
+    let timerIsland = stateRef.current;
+    const publishSimulation = (next: GameState, changed: boolean) => {
+      if (sharedRef.current) return;
+      stateRef.current = next;
+      // Render receives animation snapshots even between the HUD's published updates.
+      rendererRef.current?.syncState(next, selectedIdsRef.current);
+      if (changed || next.mode === "survival" || next.activeAttack !== null || next.crimeIncidents.length > 0 ||
+          next.elements.some(e => e.animProgress > 0)) {
+        startTransition(() => setGameState(next));
+        const now = performance.now();
+        if (now - lastSave >= 5000) {
+          islandAutosave.queue();
+          lastSave = now;
+        }
+      }
+    };
+    const runLocalSimulation = (steps: SimulationStep[]) => {
+      let changed = false;
+      const { state } = editIsland(stateRef.current, draft => {
+        for (const step of steps) changed = stepSimulation(draft, step.elapsed, step.visible) || changed;
+      });
+      publishSimulation(state, changed);
+    };
+    const simulation = new SimulationWorkerClient(() => stateRef.current, publishSimulation, runLocalSimulation, {
+      publishEdit,
+    });
+    simulationWorkerRef.current = simulation;
     const flush = (event?: Event) => {
       const saved = saveActiveMode(stateRef.current);
       if (!saved && event?.cancelable) event.preventDefault();
       return saved;
     };
     const closeSave = () => { if (flush()) void autosync(); };
-    const visibility=()=>{if(document.hidden)closeSave();};
+    const visibility = () => {
+      lastMs = performance.now();
+      if (document.hidden) closeSave();
+    };
     window.addEventListener("pagehide",closeSave);
     window.addEventListener("pixel-save-before-switch",flush);
     document.addEventListener("visibilitychange",visibility);
     const timer = window.setInterval(() => {
       const now = performance.now();
-      const rawDt = Math.min(1.0, (now - lastMs) / 1000);
+      const current = stateRef.current;
+      if (timerIsland.islandId !== current.islandId || timerIsland.mode !== current.mode ||
+          timerIsland.exampleWorldId !== current.exampleWorldId) {
+        elapsedDebt = 0;
+        lastMs = now;
+      }
+      timerIsland = current;
+      const rawDt = (now - lastMs) / 1000;
       lastMs = now;
 
       const spd = simSpeedRef.current;
-      if (spd <= 0 || document.hidden || graphicsPhaseRef.current !== "ready" ||
+      if (sharedRef.current || spd <= 0 || document.hidden || graphicsPhaseRef.current !== "ready" ||
         (stateRef.current.mode === "idle" && idlePausedRef.current)) return;
-
-      const visible = !document.hidden;
-      const next: GameState = {
-        ...stateRef.current,
-        elements: stateRef.current.elements.map((e) => ({ ...e })),
-        toasts: [...stateRef.current.toasts],
-      };
-
-      const changed = stepSimulation(next, rawDt * spd, visible);
-      stateRef.current = next;
-      if (
-        changed ||
-        next.mode === "survival" ||
-        next.activeAttack !== null ||
-        next.crimeIncidents.length > 0 ||
-        next.elements.some((e) => e.animProgress > 0)
-      ) {
-        setGameState(next);
-        if(now-lastSave>=5000){islandAutosave.queue();lastSave=now;}
-      } else {
-        rendererRef.current?.syncState(next, selectedIdsRef.current);
-      }
+      elapsedDebt += rawDt * spd;
+      const elapsed = Math.min(elapsedDebt, spd);
+      elapsedDebt -= elapsed;
+      if (!simulation.advance(elapsed)) runLocalSimulation([{ elapsed, visible: true }]);
     }, 250);
 
-    return () => {islandAutosave.dispose();window.clearInterval(timer);window.removeEventListener("pagehide",closeSave);window.removeEventListener("pixel-save-before-switch",flush);document.removeEventListener("visibilitychange",visibility);};
-  }, [islandAutosave, saveActiveMode]);
+    return () => {
+      if (simulationWorkerRef.current === simulation) simulationWorkerRef.current = null;
+      simulation.dispose();
+      islandAutosave.dispose();
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", closeSave);
+      window.removeEventListener("pixel-save-before-switch", flush);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [islandAutosave, publishEdit, saveActiveMode]);
 
   // Construction advances on active play time and shares the selected simulation speed.
   useEffect(() => {
@@ -1959,43 +1942,37 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
   const handleUpgradeSelected = (id: string) => {
     if (submitShared({ kind: "upgrade", id })) return;
-    let upgraded = false;
-    commitBuildingEdit("Upgrade building",(draft) => {
-      const res = upgradeElementDirect(draft, id);
-      if (!res.ok && res.reason) showToast({id:"upgrade",title:"Can't upgrade yet",subtitle:res.reason,tone:"alert"});
-      else if (res.ok) upgraded = true;
+    commitPlayerCommand({ kind: "upgrade", id, label: "Upgrade building" }, result => {
+      if (!result) return;
+      if (!result.ok && result.reason) showToast({ id: "upgrade", title: "Can't upgrade yet", subtitle: result.reason, tone: "alert" });
+      if (result.ok) setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
     });
-    if (upgraded) {
-      setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
-    }
   };
 
   const handleUpgradeGroup = () => {
     if (selectedIds.length && submitShared({ kind: "group-upgrade", ids: selectedIds })) return;
-    commitBuildingEdit("Bulk upgrade",(draft) => {
-      const result = upgradeGroup(draft, selectedIds);
-      const skippedCount = [...result.skipped.values()].reduce((sum, count) => sum + count, 0);
-      const reason = result.skipped.keys().next().value;
+    commitPlayerCommand({ kind: "group-upgrade", ids: selectedIds, label: "Bulk upgrade" }, result => {
+      if (!result) return;
+      const skipped = result.skipped ?? [];
+      const skippedCount = skipped.reduce((sum, [, count]) => sum + count, 0);
       const detail = [
-        result.spent ? `$${result.spent.toLocaleString()} spent` : "",
-        skippedCount ? `${skippedCount} skipped. ${reason}` : "",
+        result.cost ? "$" + result.cost.toLocaleString() + " spent" : "",
+        skippedCount ? skippedCount + " skipped. " + skipped[0][0] : "",
       ].filter(Boolean).join(" · ");
       showToast({
         id: "bulk-upgrade",
-        title: result.upgraded ? `Upgraded ${result.upgraded} ${result.upgraded === 1 ? "site" : "sites"}` : "No selected sites could upgrade",
+        title: result.count ? "Upgraded " + result.count + (result.count === 1 ? " site" : " sites") : "No selected sites could upgrade",
         subtitle: detail,
-        tone: result.upgraded ? undefined : "alert",
+        tone: result.ok ? undefined : "alert",
       });
     });
   };
 
   const handleRestyleGroup = (choice: StyleChoice) => {
     if (selectedIds.length && submitShared({ kind: "style", ids: selectedIds, choice })) return;
-    let changed = 0;
-    commitBuildingEdit("Bulk restyle", (draft) => {
-      changed = restyleGroup(draft, selectedIds, choice);
+    commitPlayerCommand({ kind: "restyle", ids: selectedIds, choice, label: "Bulk restyle" }, result => {
+      if (result && !result.ok) showToast({ id: "bulk-style", title: "Already that style", subtitle: "Nothing in the selection changed." });
     });
-    if (!changed) showToast({ id: "bulk-style", title: "Already that style", subtitle: "Nothing in the selection changed." });
   };
   /** Add every item of the kinds already selected (all houses, all cottages…), honouring the filter. */
   const handleSelectSameKind = () => {
@@ -2022,18 +1999,21 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const confirmGroupMove = () => {
     const { movingGroupIds, groupDestination } = brushRef.current;
     if (!movingGroupIds || !groupDestination) return;
-    const plan = planGroupRelocation(stateRef.current, movingGroupIds, ...groupDestination);
-    if (!plan.valid) {
-      showToast({id: "bulk-move", title: "Move blocked", subtitle: plan.reason, tone: "alert"});
+    const [gx, gz] = groupDestination;
+    if (sharedRef.current) {
+      const cur = stateRef.current;
+      const plan = planGroupRelocation(cur, movingGroupIds, gx, gz, islandSpatialLookup(cur));
+      if (!plan.valid) {
+        showToast({ id: "bulk-move", title: "Move blocked", subtitle: plan.reason, tone: "alert" });
+      } else if (submitShared({ kind: "group-move", ids: [...movingGroupIds], gx, gz })) setBrush(idleBrush);
       return;
     }
-    if (submitShared({ kind: "group-move", ids: [...movingGroupIds], gx: groupDestination[0], gz: groupDestination[1] })) {
-      setBrush(idleBrush);
-      return;
-    }
-    commitBuildingEdit("Bulk move", draft => { relocateGroup(draft, movingGroupIds, ...groupDestination); });
-    setBrush(idleBrush);
-    showToast({id: "bulk-move", title: `Moved ${plan.targets.length} ${plan.targets.length === 1 ? "item" : "items"}`});
+    commitPlayerCommand({ kind: "group-move", ids: movingGroupIds, gx, gz, label: "Bulk move" }, result => {
+      if (result?.ok) {
+        setBrush(idleBrush);
+        showToast({ id: "bulk-move", title: "Moved " + result.count + (result.count === 1 ? " item" : " items") });
+      } else if (result) showToast({ id: "bulk-move", title: "Move blocked", subtitle: result.reason, tone: "alert" });
+    });
   };
 
   const handleMaintainSelected = (id: string) => {
@@ -2063,29 +2043,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (patch.level !== undefined && submitShared({ kind: "level", id, level: patch.level })) return;
     if (patch.variant !== undefined && submitShared({ kind: "style", ids: [id],
       choice: patch.variant === "next" ? { kind: "next" } : { kind: "set", variant: patch.variant } })) return;
-    let mutated = false;
-    commitBuildingEdit("Change building",(draft) => {
-      const el = draft.elements.find((item) => item.id === id);
-      if (!el) return;
-      if (patch.level !== undefined) {
-        const crossing=draft.infrastructure?.spans[el.gx+","+el.gz];
-        const joined = crossing && !crossing.run.startsWith("junction-");
-        const level = joined ? bridgeTier(crossing) : el.level;
-        if (patch.level !== level && !(joined ? resizeCrossing(draft, el, patch.level) : resizeElementForLevel(draft, el, patch.level))) {
-          const [w, h] = getStandardFootprintForLevel(ELEMENT_BY_ID[el.defId], patch.level);
-          showToast({id:"upgrade",title:"More room needed",subtitle:`Clear a ${w}×${h} site for this level.`,tone:"alert"});
-          return;
-        }
-      }
-      if (patch.variant !== undefined) restyleCatalogBridge(draft, el, patch.variant === "next" ? undefined : patch.variant);
-      el.animProgress = 0.75;
-      el.animKind = "upgrade";
-      recomputeConnectivityAndMetrics(draft);
-      mutated = true;
+    commitPlayerCommand({ kind: "god-model", id, level: patch.level, variant: patch.variant, label: "Change building" }, result => {
+      if (result?.ok) setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
+      else if (result?.reason) showToast({ id: "upgrade", title: "More room needed", subtitle: result.reason, tone: "alert" });
     });
-    if (mutated) {
-      setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
-    }
   };
 
   const demolish = (ids: string[]) => {
@@ -2109,47 +2070,37 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (el.gz < minZ) minZ = el.gz;
       if (el.gz + el.spanZ > maxZ) maxZ = el.gz + el.spanZ;
     }
-    commitBuildingEdit(removed.length > 1 ? `Remove ${removed.length} items` : "Remove building", (draft) => {
-      removePlacedElements(draft, set);
-      recomputeConnectivityAndMetrics(draft);
+    commitPlayerCommand({ kind: "remove", ids, label: removed.length > 1 ? "Remove " + removed.length + " items" : "Remove building" }, result => {
+      if (!result?.ok) return;
+      setSelectedIds([]);
+      stopBulkSelect();
+      setInspectorDetailOpen(false);
+      setDeletedAnchor({
+        gx: minX,
+        gz: minZ,
+        spanX: Math.max(1, maxX - minX),
+        spanZ: Math.max(1, maxZ - minZ),
+        name: removed.length > 1 ? removed.length + " items" : (ELEMENT_BY_ID[primary.defId]?.name ?? "building"),
+        restoredId: primary.id,
+      });
+      setSelectionUndo(prev => ({
+        targetId: primary.id, steps: (prev?.targetId === primary.id ? prev.steps : 0) + 1,
+      }));
     });
-    setSelectedIds([]);
-    stopBulkSelect();
-    setInspectorDetailOpen(false);
-    setDeletedAnchor({
-      gx: minX,
-      gz: minZ,
-      spanX: Math.max(1, maxX - minX),
-      spanZ: Math.max(1, maxZ - minZ),
-      name: removed.length > 1 ? `${removed.length} items` : (ELEMENT_BY_ID[primary.defId]?.name ?? "building"),
-      restoredId: primary.id,
-    });
-    setSelectionUndo((prev) => ({
-      targetId: primary.id,
-      steps: (prev?.targetId === primary.id ? prev.steps : 0) + 1,
-    }));
   };
   demolishRef.current = demolish;
 
   const handleRingUndo = () => {
     if (submitShared({ kind: "undo", scope: "building" })) return;
     const anchor = deletedAnchor;
-    let restored = false;
-    commitState((draft) => {
-      const res = undoBuildingEdit(draft);
-      if (res.ok) {
-        restored = true;
-        if (anchor && draft.elements.some((e) => e.id === anchor.restoredId)) {
-          setSelectedIds([anchor.restoredId]);
-        } else {
-          setSelectedIds((ids) => ids.filter((id) => draft.elements.some((e) => e.id === id)));
-        }
-      }
-    });
-    if (restored) {
+    commitPlayerCommand({ kind: "undo", scope: "building", label: "Undo building edit" }, result => {
+      if (!result?.ok) return;
+      const lookup = islandSpatialLookup(stateRef.current);
+      if (anchor && lookup.byId(anchor.restoredId)) setSelectedIds([anchor.restoredId]);
+      else setSelectedIds(ids => ids.filter(id => lookup.byId(id)));
       if (anchor) setDeletedAnchor(null);
-      setSelectionUndo((prev) => (prev && prev.steps > 1 ? { ...prev, steps: prev.steps - 1 } : null));
-    }
+      setSelectionUndo(previous => previous && previous.steps > 1 ? { ...previous, steps: previous.steps - 1 } : null);
+    });
   };
 
   const handleResetCurrentIsland = () => {
@@ -2196,12 +2147,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
 
   const handleSaveToSlot = async (slotIndex: number, name: string) => {
-    const current = stateRef.current;
+    const current = islandAfterEdits();
     if (activeSave.current?.index !== slotIndex && !saveActiveMode(current)) return;
     const savedName = name.trim() || `Civilization ${slotIndex + 1}`;
     try {
       const next = activeSave.current?.index === slotIndex ? current : { ...current, islandId: newIslandId() };
       islandAutosave.cancel();
+      captureView(next);
       persistNamedIsland(slotIndex, savedName, next);
       stateRef.current = next;
       setGameState(next);
@@ -2221,8 +2173,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const slot = slotIndex === undefined ? undefined : loadSaveSlots()[slotIndex];
       if (slotIndex !== undefined && !slot) return;
       const current = !slot || activeSave.current?.index === slotIndex;
-      if (current) captureView(stateRef.current);
-      downloadWorld(slot?.name ?? activeSave.current?.name ?? "Current Civilization", current ? stateRef.current : slot.state);
+      const state = current ? islandAfterEdits() : slot.state;
+      if (current) captureView(state);
+      downloadWorld(slot?.name ?? activeSave.current?.name ?? "Current Civilization", state);
       setSlotError("");
     } catch (error) {
       setSlotError(error instanceof Error ? error.message : "This world could not be exported.");
@@ -2275,8 +2228,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     try {
       const trimmed = name.trim();
       if (trimmed && activeSave.current?.index === slotIndex) {
+        const current = islandAfterEdits();
         islandAutosave.cancel();
-        const current = stateRef.current;
         captureView(current);
         persistNamedIsland(slotIndex, trimmed, current);
         useNamedIsland(slotIndex, trimmed);
@@ -2291,7 +2244,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
   const handleDeleteSlot = (slotIndex: number) => {
     if (activeSave.current?.index === slotIndex) {
-      if (!saveModeState(stateRef.current)) return;
+      if (!saveModeState(islandAfterEdits())) return;
       islandAutosave.cancel();
     }
     try{setSaveSlots(deleteCivilizationSlot(slotIndex));setSlotError("");}catch{setSlotError("The slot could not be removed from browser storage.");return;}
@@ -2723,7 +2676,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       }
       const session=beginSculpt(cur,tool,vx,vz);
       if("reason" in session){setSculptNotice({text:session.reason,bad:true});return false;}
-      liveSculpt.current=session;
+      liveSculpt.current = session;
+      localSculptSamples.current = sharedRef.current ? null : { start: { vx, vz }, dabs: [] };
       liveRoomStroke.current = sharedRef.current ? { revision: sharedRef.current.snapshot?.revision ?? 0, tool, dabs: [] } : null;
       sculptCostShown.current=0;
       return true;
@@ -2742,8 +2696,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const session=liveSculpt.current;
       if(!session)return;
       const wasStopped=session.stopped;
-      if (!wasStopped) liveRoomStroke.current?.dabs.push({ path, dt });
-      const dirty=dabSculpt(cur,session,path,dt);
+      const limit = affordableSculptTiles(cur, session.tool);
+      if (!wasStopped) {
+        liveRoomStroke.current?.dabs.push({ path, dt });
+        localSculptSamples.current?.dabs.push({ path, dt, limit });
+      }
+      const dirty = session.dab(path, dt, limit);
       if(dirty.length)rendererRef.current?.previewSculpt(session,dirty);
       if(!wasStopped&&session.stopped)setSculptNotice({text:session.stopped,bad:true});
       // The bar only redraws when the price changes, never once per dab.
@@ -2754,6 +2712,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       const outdoor = liveOutdoors.current;
       const session=liveSculpt.current;
       const roomStroke = liveRoomStroke.current;
+      const localSamples = localSculptSamples.current;
+      localSculptSamples.current = null;
       liveSculpt.current=null;
       liveOutdoors.current=null;
       liveRoomStroke.current = null;
@@ -2772,20 +2732,27 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         else if (!outdoor.stopped || cancelled) setSculptNotice(undefined);
         return;
       }
-      world?.endSculptPreview();
-      if(!session)return;
-      if(cancelled){
-        if(session.stopped)setSculptNotice(undefined);
+      if (!session || cancelled || !session.changedTiles.size) {
+        world?.endSculptPreview();
+        if (cancelled && session?.stopped) setSculptNotice(undefined);
         return;
       }
-      if(!session.changedTiles.size)return;
       if (roomStroke) {
+        world?.endSculptPreview();
         submitShared({ kind: "live-sculpt", tool: roomStroke.tool, dabs: roomStroke.dabs }, roomStroke.revision);
         return;
       }
-      commitState(d=>{
-        if(commitSculpt(d,session)>=0)recomputeConnectivityAndMetrics(d);
+      if (localSamples && simulationWorkerRef.current?.enqueueEdit({
+        kind: "sculpt", label: "Sculpt terrain", replay: session.replay(localSamples.start, localSamples.dabs),
+      }, result => {
+        if (!liveSculpt.current) world?.endSculptPreview();
+        if (result?.reason) setSculptNotice({text:result.reason,bad:true});
+        else if (!session.stopped) setSculptNotice(undefined);
+      })) return;
+      commitState(draft => {
+        if (commitSculpt(draft, session) >= 0) recomputeConnectivityAndMetrics(draft);
       });
+      world?.endSculptPreview();
       // Draw the finished ground in the same frame the preview goes away.
       world?.syncState(stateRef.current,selectedIdsRef.current);
       if(session.commitError)setSculptNotice({text:session.commitError,bad:true});
@@ -2823,6 +2790,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
   const snapshot=(s:GameState)=>{
     if (sharedRef.current) return false;
+    if (s === stateRef.current) s = islandAfterEdits();
     try{writePlayerItem("pixel_civ_lab_snapshot",JSON.stringify({...s,toasts:[]}));setHasSnapshot(true);return true;}
     catch{showToast({id:"snap",title:"Snapshot could not be saved",subtitle:"Free a save slot or browser storage, then try again.",tone:"alert"});return false;}
   };
@@ -2836,7 +2804,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const activeExample = EXAMPLE_WORLDS.find(world => world.id === gameState.exampleWorldId);
   const openExamples = () => { if (!sharedRef.current) { setSheetState(null); setExamplesOpen(true); } };
   const visitExample = (id: ExampleWorldId, mode: ExampleMode, viewIndex?: number, linkedEra?: string | null) => {
-    const previous = stateRef.current;
+    const previous = islandAfterEdits();
     if (!saveActiveMode(previous)) return;
     const next = previous.exampleWorldId === id && previous.mode === mode ? { ...previous } : loadModeState(mode, id);
     if (viewIndex !== undefined) {
@@ -2866,7 +2834,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const openRailYard=()=>{
     if (sharedRef.current) return;
     try {
-      const {state:next,depot}=visitPracticeRailway(stateRef.current);
+      const {state:next,depot}=visitPracticeRailway(islandAfterEdits());
       stateRef.current=next;
       setGameState(next);saveActiveMode(next);
       const site=next.elements.find(e=>e.id===depot)!;
@@ -2883,7 +2851,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   };
   const copyIsland=()=>{
     if(!gate(productForMode("god")))return;
-    const current=stateRef.current;if(!saveActiveMode(current))return;
+    const current = islandAfterEdits();
+    if (!saveActiveMode(current)) return;
     if(!snapshot(loadModeState("god")))return;
     const sandbox = cloneGameStateSnapshot(current);
     delete sandbox.exampleWorldId;
@@ -4168,10 +4137,10 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
               onSetWindSpeed={handleSetWindSpeed} onTriggerLightning={handleTriggerLightning} onChangeAttackSeverity={setAttackSeverity}
               onLaunchAttack={handleLaunchAttack} onClearAttack={handleClearAttack} onToggleGodCrime={handleToggleGodCrime} onTriggerCrime={handleTriggerCrime}/>}
             godTools={gameState.mode==="god"&&<GodControls s={gameState} el={selected} change={editCity}
-              onStep={()=>{setSimSpeed(0);commitState(s=>{stepSimulation(s,1,true);recomputeConnectivityAndMetrics(s);});rendererRef.current?.advanceStreetTraffic(1);}}
+              onStep={()=>{simulationWorkerRef.current?.flush();setSimSpeed(0);commitState(s=>{stepSimulation(s,1,true);recomputeConnectivityAndMetrics(s);});rendererRef.current?.advanceStreetTraffic(1);}}
               onSave={()=>{if(snapshot(stateRef.current))showToast({id:"snap",title:"Snapshot saved",subtitle:"Restore it from God tools at any time."});}}
               canRestore={hasSnapshot} onRestore={()=>{try{const raw=readPlayerItem("pixel_civ_lab_snapshot");if(raw)activateSandbox(cloneGameStateSnapshot(JSON.parse(raw)));}catch{showToast({id:"snap",title:"Unable to restore snapshot",subtitle:"The saved data could not be opened.",tone:"alert"});}}}
-              onDistrict={()=>{const current=stateRef.current;const district=createCanalDistrict();if(saveActiveMode(current)&&snapshot(current.exampleWorldId?loadModeState("god"):current)){activateSandbox(district);openTransit();rendererRef.current?.focusGrid(0,-1,74);}}}/>}/>
+              onDistrict={()=>{const current=islandAfterEdits();const district=createCanalDistrict();if(saveActiveMode(current)&&snapshot(current.exampleWorldId?loadModeState("god"):current)){activateSandbox(district);openTransit();rendererRef.current?.focusGrid(0,-1,74);}}}/>}/>
         ) : null}
       </AnimatedSheetHost>
 

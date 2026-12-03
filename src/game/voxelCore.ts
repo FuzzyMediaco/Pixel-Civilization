@@ -214,6 +214,7 @@ export function packVoxKey(x: number, y: number, z: number): number {
 }
 
 const styleKeyToId = new Map<string, number>();
+const styleColors: string[] = ["#ffffff"];
 const styleRgbs: ([number, number, number] | null)[] = [null];
 const styleEmits: number[] = [0];
 
@@ -229,10 +230,43 @@ function internVoxStyle(colStr: string, emitVal: number): number {
   if (!id) {
     id = styleRgbs.length;
     styleKeyToId.set(k, id);
+    styleColors.push(colStr);
     styleRgbs.push(parseColorLinear(colStr));
     styleEmits.push(numEmit);
   }
   return id;
+}
+
+export interface PackedPixelVox {
+  cells: Int32Array;
+  seed: number;
+  styles: readonly [color: string, emission: number][];
+}
+
+/** A worker has its own style registry. Keep palette inputs and insertion order across the transfer. */
+export function packPixelVox(voxels: PixelVox): PackedPixelVox {
+  const cells = new Int32Array(voxels.size * 2);
+  const styles: [string, number][] = [];
+  const indices = new Map<number, number>();
+  let cursor = 0;
+  for (const [key, style] of voxels.v) {
+    let index = indices.get(style);
+    if (index === undefined) {
+      index = styles.length;
+      indices.set(style, index);
+      styles.push([styleColors[style], styleEmits[style]]);
+    }
+    cells[cursor++] = key;
+    cells[cursor++] = index;
+  }
+  return { cells, seed: voxels.seed, styles };
+}
+
+export function unpackPixelVox({ cells, seed, styles }: PackedPixelVox): PixelVox {
+  const voxels = new PixelVox(seed);
+  const ids = styles.map(([color, emission]) => internVoxStyle(color, emission));
+  for (let i = 0; i < cells.length; i += 2) voxels.v.set(cells[i], ids[cells[i + 1]]);
+  return voxels;
 }
 
 export class PixelVox {

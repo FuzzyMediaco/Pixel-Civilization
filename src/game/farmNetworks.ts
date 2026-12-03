@@ -107,7 +107,7 @@ export function collectFarms(
 export function setDistrictReport(
   s: GameState,
   farms: Map<string, FarmComplex>,
-  occupancy = buildOccupancyMap(s.elements),
+  occupancy: ReadonlyMap<string, PlacedElement> = buildOccupancyMap(s.elements),
   existing?: ReadonlyMap<string, ParcelEdge[]>,
 ) {
   const connections = new Map<string, Set<string>>();

@@ -44,7 +44,8 @@ export class OutdoorView {
 
   constructor() { this.group.name = "Paths and planting"; }
 
-  sync(state: GameState, occupancy: ReadonlyMap<string, PlacedElement>, coast: string, era: EraKey) {
+  sync(state: GameState, occupancy: ReadonlyMap<string, PlacedElement>, coast: string, era: EraKey,
+    change?: {full: boolean; dirtyTiles: ReadonlySet<string>}) {
     const tiles = state.infrastructure?.outdoors;
     const eraKey = era + "/" + eraArtRevision();
     const coastChanged = coast !== this.coast;
@@ -60,9 +61,13 @@ export class OutdoorView {
       this.backdrop.clear();
       this.previews = undefined;
     }
-    if (!reset && !coastChanged && oldOccupancy === occupancy && oldTiles === tiles) return;
+    if (!reset && change && !change.full) {
+      if (change.dirtyTiles.size) this.redraw([...change.dirtyTiles].filter(key => Boolean(oldTiles?.[key] || tiles?.[key])));
+      return;
+    }
+    if (!reset && !change?.full && !coastChanged && oldOccupancy === occupancy && oldTiles === tiles) return;
     const keys = new Set([...Object.keys(oldTiles ?? {}), ...Object.keys(tiles ?? {})]);
-    this.redraw([...keys].filter(key => reset || coastChanged || oldTiles?.[key] !== tiles?.[key] ||
+    this.redraw([...keys].filter(key => reset || change?.full || coastChanged || oldTiles?.[key] !== tiles?.[key] ||
       oldOccupancy?.get(key)?.id !== occupancy.get(key)?.id));
   }
 

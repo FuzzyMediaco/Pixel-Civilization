@@ -1,3 +1,4 @@
+import { PreviewOccupancy } from "./previewOccupancy";
 import { linearBuild } from "./greatWall";
 import { ELEMENT_BY_ID, styleCount, type CivElementDef } from "./catalog";
 import { transfer } from "./cityEconomy";
@@ -166,7 +167,7 @@ export function planNetworkStroke(state: GameState, defId: string, samples: read
   // If a rejected grade reserved a shoulder, budget or slot, try the later tiles again
   // using only the reservations that survived. Every retry eliminates at least one tile.
   for (;;) {
-    const planned = new Map(occupancy);
+    const planned = new PreviewOccupancy(occupancy);
     const candidates: NetworkStrokePiece[] = [];
     let remaining = Math.min(maxSpend, state.money);
     let slots = elementLimit - state.elements.length;

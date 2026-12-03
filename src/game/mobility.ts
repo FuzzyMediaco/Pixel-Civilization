@@ -61,6 +61,8 @@ export interface Run {
   vesselId?: string;
   automatic?: boolean;
   shore?: boolean;
+  /** A revised circuit takes effect after the boat finishes its current leg. */
+  pendingFerryCircuit?: { calls: string[]; group: string; shore: boolean };
   fareRevenue?: number;
   operatingCost?: number;
   id: string;

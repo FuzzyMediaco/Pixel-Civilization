@@ -5,8 +5,10 @@ import { islandMargin, elevationFromMargin } from "./terrain";
 import { TILE_SIZE } from "./voxelCore";
 import { VOXELS_PER_TILE, VOXEL_PITCH } from "./voxelTerrain";
 
+const tilesPerChunk = 16;
+
 /** Build the fixed island surface. Its axis-aligned normals fit exactly in signed bytes. */
-export function buildNaturalTerrainGeometry(version: number): THREE.BufferGeometry {
+function buildTerrainSection(version: number, minX: number, minZ: number, maxX: number, maxZ: number): THREE.BufferGeometry {
   const posArr: number[] = [];
   const normArr: number[] = [];
   const colArr: number[] = [];
@@ -53,11 +55,11 @@ export function buildNaturalTerrainGeometry(version: number): THREE.BufferGeomet
   const visited = new Uint8Array(VOXELS_PER_TILE * VOXELS_PER_TILE);
   const grassTop = topColors[1];
 
-  for (let gz = -GRID_HALF; gz < GRID_HALF; gz++) {
+  for (let gz = minZ; gz < maxZ; gz++) {
     const z0 = gz * TILE_SIZE;
     const z1 = z0 + TILE_SIZE;
     const zMid = z0 + TILE_SIZE * 0.5;
-    for (let gx = -GRID_HALF; gx < GRID_HALF; gx++) {
+    for (let gx = minX; gx < maxX; gx++) {
       const x0 = gx * TILE_SIZE;
       const x1 = x0 + TILE_SIZE;
       const xMid = x0 + TILE_SIZE * 0.5;
@@ -191,4 +193,20 @@ export function buildNaturalTerrainGeometry(version: number): THREE.BufferGeomet
   geo.computeBoundingSphere();
 
   return geo;
+}
+
+export function buildNaturalTerrainGeometry(version: number): THREE.BufferGeometry {
+  return buildTerrainSection(version, -GRID_HALF, -GRID_HALF, GRID_HALF, GRID_HALF);
+}
+
+/** Independent draw bounds limit submission to visible terrain while retaining the exact voxel surface. */
+export function buildNaturalTerrainChunks(version: number): THREE.BufferGeometry[] {
+  const chunks: THREE.BufferGeometry[] = [];
+  for (let z = -GRID_HALF; z < GRID_HALF; z += tilesPerChunk) {
+    for (let x = -GRID_HALF; x < GRID_HALF; x += tilesPerChunk) {
+      const geo = buildTerrainSection(version, x, z, Math.min(x + tilesPerChunk, GRID_HALF), Math.min(z + tilesPerChunk, GRID_HALF));
+      if (geo.getAttribute("position").count) chunks.push(geo);
+    }
+  }
+  return chunks;
 }

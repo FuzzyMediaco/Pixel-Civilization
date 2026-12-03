@@ -437,7 +437,7 @@ export class PatrolCraftManager {
     }
   }
 
-  public update(state: GameState, dt: number, elapsed: number, occupancy: Map<string, PlacedElement> | PlacedElement[] = state.elements): void {
+  public update(state: GameState, dt: number, elapsed: number, occupancy: ReadonlyMap<string, PlacedElement> | PlacedElement[] = state.elements): void {
     this.syncTimer += dt;
     if (this.syncTimer >= 1.5) {
       this.syncTimer = 0;

@@ -1,6 +1,8 @@
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { greatWallGateAt } from "./greatWall";
-import { ParcelLayoutRevision } from "./parcelLayoutRevision";
+import { ParcelLayoutRevision, type ParcelLayoutDelta } from "./parcelLayoutRevision";
+import { ParcelLayoutDependencies } from "./parcelLayoutDependencies";
+import { forEachOccupiedTile, ParcelOccupancy, type ParcelLookup } from "./parcelOccupancy";
 import { ELEMENT_BY_ID, type CivElementDef } from "./catalog";
 import { BuildingCollisionIndex } from "./buildingCollision";
 import { getParcelEdges, getParcelEdgeKey, roadSiteAccess } from "./parcelEdges";
@@ -8,8 +10,8 @@ import type { DrivewayApron } from "./gradedDriveway";
 import { getParcelSoils } from "./parcelGeometry";
 import { corridorArt, roadBounds } from "./roadCorridors";
 import { getRoadGrade, roadMaxHalfRise, ROAD_PAVEMENT_CLEARANCE, type RoadGrade } from "./roadGrades";
-import { buildOccupancyMap, getNetworkConnMask, gridToWorldCenter, type GameState, type PlacedElement } from "./simulation";
-import { getTerrainCell, tileKey } from "./terrain";
+import { getNetworkConnMask, gridToWorldCenter, type GameState, type PlacedElement } from "./simulation";
+import { bindParcelRoadLookup, getTerrainCell, tileKey } from "./terrain";
 import { isLandformElement, stripsFlatGroundSlabInWorld } from "./terrainInteraction";
 import { footbridgeGrade } from "./footbridges";
 import { outdoorContact, outdoorGroundKey } from "./outdoorGround";
@@ -35,7 +37,7 @@ export function roadBeneathConduit(state: GameState, road: RoadRenderSite): bool
 export function roadGradeRenderKey(state: GameState, road: RoadRenderSite, grade: RoadGrade): string {
   const bounds = roadBounds(road);
   const infrastructure = state.infrastructure;
-  const pieces = [state.islandId, String(state.terrainVersion ?? 1), tileKey(road.gx, road.gz), grade.terrain ? "terrain" : "", grade.center, ...grade.edges];
+  const pieces = [state.islandId, String(state.terrainVersion ?? 1), tileKey(road.gx, road.gz), grade.terrain ? "terrain" : grade.bench ? "bench" : "", grade.center, ...grade.edges];
   const skirtReach = VOXEL_SIZE / TILE_SIZE;
   for (let z = Math.floor(bounds.minZ - skirtReach); z <= bounds.maxZ + skirtReach; z++) {
     for (let x = Math.floor(bounds.minX - skirtReach); x <= bounds.maxX + skirtReach; x++) {
@@ -105,7 +107,7 @@ export function roadGradeAppearance(
   };
 }
 
-function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupancy:Map<string,PlacedElement>,
+function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupancy:ReadonlyMap<string,PlacedElement>,
   ground:(def:CivElementDef,x:number,z:number)=>number){
   const connMask=(def.isNetwork || el.wallSegment)?getNetworkConnMask(state.elements,el,occupancy,state):0;
   const swapped=!def.isNetwork && el.rotation%2===1;
@@ -134,7 +136,8 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
   const footbridge = footbridgeGrade(state,el,baseY);
   const contact = outdoorContact(def, worldSculpted);
   const groundKey = contact ? outdoorGroundKey(state, el, baseY) : "";
-  const gate = def.isRoadNetwork ? greatWallGateAt(occupancy,el,state) : undefined;
+  const join = def.isRoadNetwork ? greatWallGateAt(occupancy,el,state) : undefined;
+  const gate = join && { axis: join.axis, banks: join.banks.map(({id,level,variant})=>({id,level,variant})) };
   const gateKey = gate ? [gate.axis,...gate.banks.flatMap(wall=>[wall.id,wall.level,wall.variant])].join("/") : "";
   const deckKey = worksSpan ? [worksSpan.run, worksSpan.axis, worksSpan.startHeight, worksSpan.endHeight,
     worksSpan.direction, worksSpan.mode, worksSpan.shape, worksSpan.end, worksSpan.corridorWidth].join("/") : "";
@@ -142,20 +145,141 @@ function renderParcel(state:GameState,el:PlacedElement,def:CivElementDef,occupan
     el.wallSegment?"wall-section":"",el.defId,localSpanX+"x"+localSpanZ,"R"+el.rotation,"C"+connMask,getParcelEdgeKey(edges),soils??"",footbridge?.join(","),groundKey,gateKey].join("|");
   return {localSpanX,localSpanZ,connMask,edges,soils,corridor,worldSculpted,terrainOverbuilt,worksSpan,roadGrade,roadAprons,footbridge,contact,gate,wx,wz,baseY,key};
 }
-/** Render-only cache: simulation object identity may change on ticks or be edited in place. */
+export type RenderParcel = ReturnType<typeof renderParcel>;
+
+export interface RenderLayoutChanges {
+  readonly full: boolean;
+  readonly layoutIds: ReadonlySet<string>;
+  readonly assetIds: ReadonlySet<string>;
+  readonly removed: ReadonlySet<string>;
+  readonly occupancyTiles: ReadonlySet<string>;
+  readonly dirtyTiles: ReadonlySet<string>;
+  readonly topologyChanged: boolean;
+  readonly networkChanged: boolean;
+  readonly terrainChanged: boolean;
+}
+
+const noChanges = new Set<string>();
+const unchanged: RenderLayoutChanges = {
+  full: false, layoutIds: noChanges, assetIds: noChanges, removed: noChanges,
+  occupancyTiles: noChanges, dirtyTiles: noChanges, topologyChanged: false, networkChanged: false, terrainChanged: false,
+};
+const berths = new Set(["docks", "ferry_landings", "seafood_pier"]);
+
+function networkSite(site: Pick<PlacedElement, "defId" | "wallSegment">): boolean {
+  return Boolean(site.wallSegment || ELEMENT_BY_ID[site.defId]?.isNetwork);
+}
+
+/** Indexed layout facts. Site model keys and scene activity have a separate revision from parcel geometry. */
 export class RenderLayout {
-  private topology=new ParcelLayoutRevision();
-  parcels=new Map<string,ReturnType<typeof renderParcel>>();
-  blockers=new BuildingCollisionIndex([]);
-  occupancy=new Map<string,PlacedElement>();
-  update(state:GameState,ground:(def:CivElementDef,x:number,z:number)=>number):boolean{
-    if(!this.topology.update(state))return false;
-    const occupancy=this.occupancy=buildOccupancyMap(state.elements);
-    this.parcels.clear();
-    for(const el of state.elements){
-      const def=ELEMENT_BY_ID[el.defId];if(def)this.parcels.set(el.id,renderParcel(state,el,def,occupancy,ground));
+  private readonly topology = new ParcelLayoutRevision();
+  private readonly index = new ParcelOccupancy();
+  readonly spatial: ParcelLookup = this.index;
+  private readonly dependencies = new ParcelLayoutDependencies(this.index.occupancy());
+  readonly occupancy: ReadonlyMap<string, PlacedElement> = this.dependencies;
+  readonly parcels = new Map<string, RenderParcel>();
+  blockers = new BuildingCollisionIndex([]);
+  changes = unchanged;
+  revision = 0;
+  assetRevision = 0;
+
+  /** Latest site data observed by the layout. Mutable simulation status belongs to the scene state. */
+  byId(id: string): PlacedElement | undefined { return this.index.byId(id); }
+
+  update(state: GameState, ground: ParcelGround, delta?: ParcelLayoutDelta): boolean {
+    const changed = this.topology.collect(state, delta);
+    bindParcelRoadLookup(this.occupancy, state.elements);
+    if (changed.full) {
+      const removed = new Set(this.parcels.keys());
+      this.index.reset(state.elements);
+      this.dependencies.clear();
+      this.parcels.clear();
+      for (const site of state.elements) {
+        this.render(state, site, ground);
+        removed.delete(site.id);
+      }
+      this.blockers = new BuildingCollisionIndex(state.elements);
+      const layoutIds = new Set(this.parcels.keys());
+      this.changes = { ...unchanged, full: true, layoutIds, assetIds: layoutIds, removed,
+        topologyChanged: true, networkChanged: true, terrainChanged: changed.terrainChanged };
+      this.revision++;
+      this.assetRevision++;
+      return true;
     }
-    this.blockers=new BuildingCollisionIndex(state.elements);
+    if (!changed.added.length && !changed.changed.length && !changed.removed.length && !changed.tiles.length) {
+      this.changes = changed.networkChanged ? { ...unchanged, networkChanged: true } : unchanged;
+      return changed.networkChanged;
+    }
+
+    const layoutIds = new Set<string>(), assetIds = new Set<string>(), removed = new Set<string>();
+    const occupancyTiles = new Set<string>(), shorelineTiles = new Set<string>();
+    let networkChanged = changed.networkChanged;
+    const dirtySite = (site: Pick<PlacedElement, "defId" | "gx" | "gz" | "spanX" | "spanZ" | "wallSegment">) => {
+      forEachOccupiedTile(site, key => {
+        occupancyTiles.add(key);
+        if (berths.has(site.defId)) shorelineTiles.add(key);
+      });
+      networkChanged ||= networkSite(site);
+    };
+
+    for (const {id, before} of changed.removed) {
+      dirtySite(before);
+      this.index.remove(id);
+      this.blockers.remove(id);
+      this.dependencies.remove(id);
+      this.parcels.delete(id);
+      removed.add(id);
+    }
+    for (const site of changed.added) {
+      this.index.upsert(site);
+      this.blockers.upsert(site);
+      dirtySite(site);
+      layoutIds.add(site.id);
+      assetIds.add(site.id);
+    }
+    for (const {site, before, layout, asset} of changed.changed) {
+      this.index.upsert(site);
+      if (asset) assetIds.add(site.id);
+      if (layout) {
+        this.blockers.upsert(site);
+        dirtySite(before);
+        dirtySite(site);
+        layoutIds.add(site.id);
+      }
+    }
+    for (const key of occupancyTiles) this.dependencies.addReaders(key, layoutIds);
+    // Road shoulders can sample the next tile. Shore deposits sample adjacent columns and berth inlets.
+    // Revisit those local terrain readers even when their own occupancy is unchanged.
+    const terrainTiles = new Set([...changed.tiles, ...shorelineTiles]);
+    const dirtyTiles = new Set(occupancyTiles);
+    for (const key of terrainTiles) {
+      const comma = key.indexOf(","), x = Number(key.slice(0, comma)), z = Number(key.slice(comma + 1));
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const nearby = tileKey(x + dx, z + dz);
+        dirtyTiles.add(nearby);
+        this.dependencies.addReaders(nearby, layoutIds);
+      }
+    }
+    for (const id of layoutIds) {
+      const site = this.index.byId(id);
+      if (site) this.render(state, site, ground);
+    }
+
+    const topologyChanged = Boolean(layoutIds.size || removed.size || terrainTiles.size);
+    this.changes = { full: false, layoutIds, assetIds, removed, occupancyTiles, dirtyTiles, topologyChanged,
+      networkChanged, terrainChanged: changed.terrainChanged || shorelineTiles.size > 0 };
+    if (topologyChanged) this.revision++;
+    if (assetIds.size) this.assetRevision++;
     return true;
+  }
+
+  private render(state: GameState, site: PlacedElement, ground: ParcelGround): void {
+    const def = ELEMENT_BY_ID[site.defId];
+    if (!def) {
+      this.dependencies.remove(site.id);
+      this.parcels.delete(site.id);
+      return;
+    }
+    this.parcels.set(site.id, this.dependencies.record(site, () => renderParcel(state, site, def, this.dependencies, ground)));
   }
 }

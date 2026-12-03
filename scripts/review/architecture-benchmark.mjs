@@ -6,10 +6,43 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "./ui-lib.mjs";
 
 const [engine, fixtureDirectory, ...names] = process.argv.slice(2);
-const fixtures = names.length ? names : ["town", "city", "developed", "stress"];
-if (!fixtureDirectory || !["node", "browser"].includes(engine)) throw Error("Use node|browser FIXTURE_DIR [FIXTURE ...].");
+if (engine === "--help" || engine === "-h") {
+  console.log(`Usage: node --import tsx scripts/review/architecture-benchmark.mjs node|browser|interaction FIXTURE_DIR [FIXTURE ...]
+
+node         Simulation, connectivity edits, JSON and save encoding.
+browser      Existing steady-state WebGL and startup comparison.
+interaction  Trusted input with verified visible outcomes. Defaults to the redesign fixture.
+
+Interaction options via environment:
+  ARCH_ORIGINS        Named loopback builds, e.g. before=http://127.0.0.1:5462,after=http://127.0.0.1:5463
+  ARCH_SAMPLES        Repetitions per matched cell (default 3)
+  ARCH_DEVICES        desktop,phone (both by default)
+  ARCH_TEMPERATURES   cold,warm (default cold; warm primes an isolated browser context)
+  ARCH_SIMULATIONS     active,paused (default active)
+  ARCH_SHADOWS         default,off,on (default default; on can force software shadows)
+  ARCH_ACTIONS         idle,pan,orbit,pinch,place,select,upgrade,move,bulk,road,sculpt (default all)
+  ARCH_FULL_ACTIONS_ON  Add full workflows to camera cases (e.g. final/developed,final/stress)
+  ARCH_GRAPHICS        software,auto,hardware (default software; hardware rejects software fallback)
+  ARCH_DESKTOP        Desktop viewport (default 1050x690)
+  ARCH_PHONE          Touch-mobile viewport (default 390x844)
+  ARCH_DPR            Context device scale factor (default 1)
+  ARCH_TRACE          off,first,all (default off; separate traces from timing comparisons)
+  ARCH_GPU_TIMERS     Set to 1 for WebGL timer queries when the device supports them
+  ARCH_OUTPUT         Directory for raw samples and optional CDP trace/CPU profile files
+  ARCH_IDLE_MS        Idle interval (default 2200ms)
+  ARCH_TIMEOUT_MS     Startup or outcome timeout (default 180000ms)
+  ARCH_PROGRESS_MS    Optional interval for detailed startup progress on stderr
+  CHROME_PATH         Chromium executable (default /usr/bin/chromium)
+
+Camera and edit outcomes are checked in the app. Frame submission and matched compositor presentation
+are separate metrics. Software results from mobile emulation do not measure physical phone performance.`);
+  process.exit(0);
+}
+const fixtures = names.length ? names : engine === "interaction" ? ["redesign"] : ["town", "city", "developed", "stress"];
+if (!fixtureDirectory || !["node", "browser", "interaction"].includes(engine)) throw Error("Use --help for benchmark modes and options.");
 const read = name => readFileSync(resolve(fixtureDirectory, name + ".json"), "utf8");
 const samples = Number(process.env.ARCH_SAMPLES || 3);
+assert.ok(Number.isInteger(samples) && samples > 0, "ARCH_SAMPLES must be a positive integer.");
 const source = resolve(process.env.PROFILE_SOURCE || ".");
 const fromSource = name => import(pathToFileURL(resolve(source, "src/game", name + ".ts")));
 const pct = (times, p) => {
@@ -172,4 +205,8 @@ async function benchmarkBrowser() {
   }
 }
 if (engine === "node") await benchmarkSimulation();
-else await benchmarkBrowser();
+else if (engine === "browser") await benchmarkBrowser();
+else {
+  const { benchmarkInteractions } = await import("./architecture-interactions.mjs");
+  await benchmarkInteractions({ fixtures, read, samples });
+}

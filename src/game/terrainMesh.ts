@@ -24,6 +24,7 @@ export class QuadBuffer {
   private nor = new Float32Array(6 * 3 * 512);
   private n = 0;
   get empty() { return this.n === 0; }
+  get vertexCount() { return this.n / 3; }
   reset() { this.n = 0; }
 
   waterSurface(y: number, ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number) {

@@ -3,6 +3,7 @@ import { editedCoastline, sharesOceanSurface } from "../src/game/coastline";
 import { GRID_SIZE, GRID_MIN, GRID_MAX, cellIndex, cellFromIndex } from "../src/game/mapBounds";
 import { EngineeringView } from "../src/game/engineeringView";
 import { OCEAN_MASK_MIXED } from "../src/game/oceanColumnMask";
+import { SculptSession } from "../src/game/sculptEngine";
 import { sampleVoxelColumn, syncVoxelPatchWaterFromCell, writeVoxelEditsToState, VOXELS_PER_TILE, type VoxelColumn } from "../src/game/voxelTerrain";
 import { getTravelNetwork } from "../src/game/travelNetwork";
 import { setEconomicControl } from "../src/game/cityEconomy";
@@ -34,6 +35,7 @@ import {
   registerRoadDemand,
   hydroHead,
   roadPortOpen,
+  commitSculpt,
 } from "../src/game/terrain";
 const p = (gx: number, gz: number) => ({ gx, gz });
 test("a carved channel is navigable, persists below a bridge, and opens lift traffic in sequence", () => {
@@ -511,6 +513,63 @@ test("the ocean mask follows individual sculpted columns and restores with undo 
   assert.equal(mode(), OCEAN_MASK_MIXED);
   assert.deepEqual(packed().slice(0, 2), [0xc0, 0xcf]);
   view.dispose();
+});
+
+test("queued sculpt preview replaces saved ranges on its first frame and reconciles cancel and commit", () => {
+  const s = createInitialGameState("god"), infra = ensureInfrastructure(s);
+  s.elements = [];
+  for (let gz = 0; gz < 4; gz++) for (let gx = 0; gx < 4; gx++) {
+    infra.cells[tileKey(gx, gz)] = {...getTerrainCell(s, gx, gz), elevation:.25};
+  }
+  infra.voxels = {"1,1": {cols:{0:{y:-1.5, m:"sand", w:"salt", wl:SEA}}}};
+  const view = new EngineeringView(true);
+  try {
+    view.sync(s);
+    const seaStart = view.oceanColumns.readTile(1,1);
+    const maskStart = (view.mask.image.data as Uint8Array).slice();
+    const saved = view.group.getObjectByName("Edited terrain")!
+      .getObjectsByProperty("isMesh", true).filter((object): object is Mesh => object instanceof Mesh);
+    const preview = () => view.group.getObjectByName("Sculpt preview");
+    const previewStroke = () => {
+      const session = new SculptSession(s, {kind:"hill", live:true, voxelRadius:6}, 24, 24);
+      const dirty = session.dab([{vx:24,vz:24}], .06);
+      assert.ok(dirty.some(tile => tile.key === "1,1"));
+      view.previewSculpt(session, dirty);
+      assert.equal(preview()?.children.length, 0, "a dab queues only the visual work");
+      assert.deepEqual(view.mask.image.data, maskStart);
+      view.animate(s, 0);
+      assert.ok(preview()!.children.length > 0 && preview()!.children.length <= 6);
+      assert.equal(view.mask.image.data[cellIndex(1,1) * 4 + 3], 255);
+      const clipped = saved.filter(mesh => Array.isArray(mesh.material));
+      assert.ok(clipped.length > 0);
+      assert.ok(saved.some(mesh => mesh.visible && mesh.geometry.getAttribute("position").count > 0), "other ground stays visible");
+      return session;
+    };
+
+    previewStroke();
+    view.endSculptPreview();
+    view.animate(s, 0);
+    assert.equal(preview(), undefined);
+    assert.ok(saved.every(mesh => mesh.visible && !Array.isArray(mesh.material) && !mesh.geometry.groups.length));
+    assert.deepEqual(view.mask.image.data, maskStart);
+    assert.deepEqual(view.oceanColumns.readTile(1,1), seaStart);
+
+    const committed = previewStroke();
+    assert.ok(commitSculpt(s, committed) >= 0);
+    view.sync(s);
+    view.animate(s, 0);
+    assert.equal(preview(), undefined);
+    const fresh = new EngineeringView(true);
+    try {
+      fresh.sync(s);
+      assert.deepEqual(view.mask.image.data, fresh.mask.image.data);
+      assert.deepEqual(view.oceanColumns.readTile(1,1), fresh.oceanColumns.readTile(1,1));
+    } finally {
+      fresh.dispose();
+    }
+  } finally {
+    view.dispose();
+  }
 });
 
 test("a saved river mouth meets the sea plane even when the voxel grade dips below the tide", () => {

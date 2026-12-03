@@ -30,11 +30,7 @@ const sigOf = (el: PlacedElement) => [el.gx, el.gz, el.spanX, el.spanZ, el.rotat
 const localSpans = (el: Pick<PlacedElement, "spanX" | "spanZ" | "rotation">): [number, number] =>
   el.rotation % 2 ? [el.spanZ, el.spanX] : [el.spanX, el.spanZ];
 
-/** Tiles of a w×d world parcel an estate claims. Symmetric, so world spans are enough. */
-export function estateClaimsTile(spanX: number, spanZ: number, dx: number, dz: number) {
-  if (!VILLA_FOOTPRINTS.some(([w, d]) => (w === spanX && d === spanZ) || (w === spanZ && d === spanX))) return true;
-  return estateTileClaimed(spanX, spanZ, dx, dz);
-}
+export { estateClaimsTile } from "./villaEstate";
 
 /** Put back the island exactly as it was before this estate shaped it. */
 export function restoreEstateGround(state: GameState, el: PlacedElement): void {

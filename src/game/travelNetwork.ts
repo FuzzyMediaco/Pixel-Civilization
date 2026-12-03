@@ -1,3 +1,4 @@
+import { islandTravelCells } from "./islandEdit";
 import { buildWaterfrontAccess, type WaterfrontAccess } from "./waterfrontAccess";
 import { newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { switchAllows } from "./railOperations";
@@ -78,6 +79,13 @@ export const tileKey = cellIndex;
 const point = cellFromIndex;
 const inside = withinMap;
 type PathMode = TravelMode | "walk";
+
+interface HullRouteCells {
+  checked: Uint8Array;
+  open: Uint8Array;
+  turns: Uint8Array;
+}
+
 export class TravelNetwork {
   readonly occupancy;
   readonly byId;
@@ -92,6 +100,7 @@ export class TravelNetwork {
   private routeParents?: Int32Array;
   private routeVisits?: Uint32Array;
   private routeGeneration = 0;
+  private hullCells = new Map<string, HullRouteCells>();
   private crossings = new Map<number, number>();
   private walking = new Map<string, Set<string>>();
   private walkEdges = new Map<string, AccessStep[]>();
@@ -176,8 +185,23 @@ export class TravelNetwork {
       return true;
     });
   }
+  private hullRouteCells(hull: Hull): HullRouteCells {
+    const key = [hull.beam, hull.draft, hull.height, hull.turningWidth].join("/");
+    let cells = this.hullCells.get(key);
+    if (cells) this.hullCells.delete(key);
+    else {
+      const area = GRID_SIZE * GRID_SIZE;
+      cells = { checked: new Uint8Array(area), open: new Uint8Array(area), turns: new Uint8Array(area) };
+      const oldest = this.hullCells.keys().next().value;
+      if (oldest !== undefined && this.hullCells.size >= 32) this.hullCells.delete(oldest);
+    }
+    this.hullCells.set(key, cells);
+    return cells;
+  }
+
   path(starts: Point[], ends: Point[], mode: PathMode, hull?: Hull, entryAxis?: 0 | 1, avoid?: Set<string>): Point[] | null {
     if (!starts.length || !ends.length) return null;
+    const waterRoute = hull && this.hullRouteCells(hull);
     // Search from both ends. A blocked inland berth exhausts its small basin without
     // enumerating the entire ocean. Each frontier remembers the arrival axis at tight turns.
     const sideSize = GRID_SIZE * GRID_SIZE * 2;
@@ -213,7 +237,11 @@ export class TravelNetwork {
       for (const id of wave) {
         const cell = id % sideSize >> 1,
           [x, z] = point(cell);
-        const tight = hull ? Boolean(hull.turningWidth && !this.canTurn(x, z, hull)) : this.crossings.has(cell);
+        let tight = this.crossings.has(cell);
+        if (waterRoute && hull) {
+          if (hull.turningWidth && !waterRoute.turns[cell]) waterRoute.turns[cell] = this.canTurn(x, z, hull) ? 1 : 2;
+          tight = waterRoute.turns[cell] === 2;
+        }
         const opposite = (1 - side) * sideSize + cell * 2;
         for (let axis = 0; axis < 2; axis++) {
           const other = opposite + axis;
@@ -221,22 +249,27 @@ export class TravelNetwork {
           if (tight && parents[id] !== -1 && parents[other] !== -1 && (id & 1) !== axis) continue;
           return side === 0 ? stitch(id, other) : stitch(other, id);
         }
-        for (const [dx, dz] of sides) {
+        for (let direction = 0; direction < sides.length; direction++) {
+          const [dx, dz] = sides[direction];
           const axis = dx === 0 ? 0 : 1,
             nx = x + dx,
             nz = z + dz;
           if (tight && parents[id] !== -1 && (id & 1) !== axis) continue;
-          if (!this.canUse(nx, nz, mode, hull)) continue;
+          if (hull ? !inside(nx, nz) : !this.canUse(nx, nz, mode)) continue;
           if (avoid?.has(nx + "," + nz)) continue;
           if(mode==="rail" && (!switchAllows(this.state,x,z,dx,dz) || !switchAllows(this.state,nx,nz,-dx,-dz) || !railSpanAllows(this.state,x,z,dx,dz)))continue;
-          if (
-            hull ? !this.water.canStep(x, z, nx, nz, hull) : mode !== "rail" && !roadConnectionOpen(this.state, x, z, dx, dz, this.occupancy)
-          )
-            continue;
           const next = tileKey(nx, nz);
           const node =
             side * sideSize + next * 2 + (hull?.turningWidth || (!hull && this.crossings.has(next)) ? axis : 0);
           if (visits[node] === generation) continue;
+          if (waterRoute && hull) {
+            const bit = 1 << direction;
+            if (!(waterRoute.checked[cell] & bit)) {
+              waterRoute.checked[cell] |= bit;
+              if (this.water.canStep(x, z, nx, nz, hull)) waterRoute.open[cell] |= bit;
+            }
+            if (!(waterRoute.open[cell] & bit)) continue;
+          } else if (mode !== "rail" && !roadConnectionOpen(this.state, x, z, dx, dz, this.occupancy)) continue;
           visits[node] = generation;
           parents[node] = id;
           frontier[side].push(node);
@@ -475,43 +508,40 @@ export class TravelNetwork {
 let cached: { signature: string; network: TravelNetwork } | undefined;
 const terrainCopies = new WeakMap<object, number>();
 let nextTerrainCopy = 1;
-export function travelSignature(s: GameState): string {
-  const cells = s.infrastructure?.cells;
+export function travelWorldSignature(s: GameState, liftPresent = s.elements.some(e => e.defId === "canal_boat_lift")): string {
+  const cells = islandTravelCells(s);
   if (cells && !terrainCopies.has(cells)) terrainCopies.set(cells, nextTerrainCopy++);
-  const lifted =
-    s.elements.some((e) => e.defId === "canal_boat_lift") &&
-    (s.mode === "god" || (s.metrics.powerSupply > 0 && s.metrics.powerSupply >= s.metrics.powerDemand));
-  return (
-    [s.railYard?.revision??0,JSON.stringify(s.railYard?.turnouts??{}),s.terrainVersion ?? 1, cells ? terrainCopies.get(cells) : 0, s.infrastructure?.revision ?? 0, Number(lifted)].join(
-      ".",
-    ) +
-    "|" +
-    s.elements
-      .map((e) =>
-        [
-          e.id,
-          e.defId,
-          e.defId === "stone_bridges" ? e.variant : "",
-          e.roadAxis??"", e.autoDrive?.side??"",e.autoDrive?.slot??"",
-          e.roadGrade ? [e.roadGrade.center, ...e.roadGrade.edges].join(",") : "",
-          e.gx,
-          e.gz,
-          e.spanX,
-          e.spanZ,
-          e.rotation,
-          e.crossingAxis,
-          Number(!!e.overWater),
-          e.waterUnderlay?.defId,
-          e.waterUnderlay?.level,
-          e.level,
-          Number(!!e.onFire),
-          Number(e.disrepair),
-          Number(!!e.pedestrianDeck),
-          JSON.stringify(e.edgeOverrides ?? {}),
-        ].join(":"),
-      )
-      .join("/")
-  );
+  const powered = s.mode === "god" || (s.metrics.powerSupply > 0 && s.metrics.powerSupply >= s.metrics.powerDemand);
+  return [s.railYard?.revision ?? 0, JSON.stringify(s.railYard?.turnouts ?? {}), s.terrainVersion ?? 1,
+    cells ? terrainCopies.get(cells) : 0, s.infrastructure?.revision ?? 0, Number(liftPresent && powered)].join(".");
+}
+
+// Snapshot copies share the nested edit metadata. Compare it by value only when it has been replaced.
+export function sameTravelSite(a: PlacedElement, b: PlacedElement): boolean {
+  return a.defId === b.defId && a.gx === b.gx && a.gz === b.gz && a.spanX === b.spanX && a.spanZ === b.spanZ &&
+    a.rotation === b.rotation && a.crossingAxis === b.crossingAxis && a.overWater === b.overWater &&
+    a.waterUnderlay?.defId === b.waterUnderlay?.defId && a.waterUnderlay?.level === b.waterUnderlay?.level &&
+    a.roadAxis === b.roadAxis && a.autoDrive?.side === b.autoDrive?.side && a.autoDrive?.slot === b.autoDrive?.slot &&
+    a.level === b.level && a.onFire === b.onFire && a.disrepair === b.disrepair && a.pedestrianDeck === b.pedestrianDeck &&
+    (a.defId !== "stone_bridges" || a.variant === b.variant) &&
+    (a.roadGrade === b.roadGrade || (a.roadGrade?.center === b.roadGrade?.center &&
+      Boolean(a.roadGrade?.edges.every((value, index) => value === b.roadGrade?.edges[index])))) &&
+    (a.edgeOverrides === b.edgeOverrides || JSON.stringify(a.edgeOverrides ?? {}) === JSON.stringify(b.edgeOverrides ?? {}));
+}
+
+function travelSiteSignature(e: PlacedElement): string {
+  return [
+    e.id, e.defId, e.defId === "stone_bridges" ? e.variant : "",
+    e.roadAxis ?? "", e.autoDrive?.side ?? "", e.autoDrive?.slot ?? "",
+    e.roadGrade ? [e.roadGrade.center, ...e.roadGrade.edges].join(",") : "",
+    e.gx, e.gz, e.spanX, e.spanZ, e.rotation, e.crossingAxis,
+    Number(!!e.overWater), e.waterUnderlay?.defId, e.waterUnderlay?.level, e.level,
+    Number(!!e.onFire), Number(e.disrepair), Number(!!e.pedestrianDeck), JSON.stringify(e.edgeOverrides ?? {}),
+  ].join(":");
+}
+
+export function travelSignature(s: GameState): string {
+  return travelWorldSignature(s) + "|" + s.elements.map(travelSiteSignature).join("/");
 }
 export function getTravelNetwork(state: GameState, signature = travelSignature(state)): TravelNetwork {
   if (cached?.signature !== signature) cached = { signature, network: new TravelNetwork(state) };
