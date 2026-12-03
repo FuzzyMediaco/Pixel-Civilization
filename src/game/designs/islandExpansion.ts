@@ -1,18 +1,32 @@
+import artLevels from "./expansionArtLevels.json";
+import { harborLight } from "./harborLights";
 import { expansionSpans } from "../islandExpansionCatalog";
 import { boats, farms, faith, harbor, housing, lights, skyline, wonders } from "../islandExpansionData";
 import { defineDesigns, type DesignEntry } from "./registry";
 import type { Ctx } from "./kit";
-import { ancientWonder, realBuilding } from "./islandExpansionLandmarks";
-import { harborFacility, harborLight, newBoat } from "./islandExpansionMaritime";
+import { ancientWonder } from "./ancientWonders";
+import { realBuilding } from "./islandExpansionLandmarks";
+import { newBoat } from "./islandExpansionMaritime";
 import { namedTemple, newHome, sacredSite } from "./islandExpansionSettlements";
 import { newFarm } from "./islandExpansionFarms";
+
+import { channelMarkerBuoyPair, mooringBuoy, safeWaterBuoy, shoalMarkerBuoy } from "./navigationBuoys";
+import { sailLoft } from "./sailLoft";
+import {
+  floatingFingerDock, harborSalvageCrane, segmentedHarborBreakwater, tidalPontoonLanding, tideGaugeStation,
+} from "./smallHarborWorks";
+import { waterTaxiJetty } from "./waterTaxiJetty";
+import {
+  bargeLoadingRamp, communityBoathouse, coveredHarborTerminal, deepWaterFreightPier, fishAuctionHall,
+  fishermensWharf, floatingRepairDock, sailingMarina, shorePowerPier,
+} from "./workingHarbor";
 
 type Site = { id: string; name: string; description: string; baseSpan: readonly [number, number]; growth?: string };
 const catalog: Record<string, DesignEntry> = {};
 function register(site: Site, names: readonly string[], build: (c: Ctx) => void) {
   catalog[site.id] = {
     footprints: expansionSpans.get(site.id)!,
-    levels: names,
+    levels: artLevels[site.id as keyof typeof artLevels] ?? names,
     growth: site.growth ?? site.description,
     build,
   };
@@ -42,15 +56,38 @@ const boatLevels: Record<string, string> = {
 };
 for (const site of boats) register(site,stages(boatLevels[site.model]),c=>newBoat(c,site));
 for (const site of lights) register(site,stages("Working Lantern, Service Gallery, Approach Beacon, Mature Optics, Landmark Light"),c=>harborLight(c,site.model));
+const harborArt = {
+  floating_finger_dock: floatingFingerDock,
+  tidal_pontoon_landing: tidalPontoonLanding,
+  tide_gauge_station: tideGaugeStation,
+  harbor_salvage_crane: harborSalvageCrane,
+  covered_harbor_ferry_terminal: coveredHarborTerminal,
+  deep_water_freight_pier: deepWaterFreightPier,
+  barge_loading_ramp: bargeLoadingRamp,
+  community_boathouse: communityBoathouse,
+  water_taxi_jetty: waterTaxiJetty,
+  sailing_marina: sailingMarina,
+  fishermens_wharf: fishermensWharf,
+  fish_auction_hall: fishAuctionHall,
+  sail_loft: sailLoft,
+  floating_repair_dock: floatingRepairDock,
+  shore_power_pier: shorePowerPier,
+  segmented_harbor_breakwater: segmentedHarborBreakwater,
+  channel_marker_buoy_pair: channelMarkerBuoyPair,
+  safe_water_buoy: safeWaterBuoy,
+  shoal_marker_buoy: shoalMarkerBuoy,
+  mooring_buoy: mooringBuoy,
+} satisfies Record<(typeof harbor)[number]["id"], (c: Ctx) => void>;
 for (const site of harbor) {
   const marker = site.berths === 0 && site.jobs === 0;
-  register(site,stages(marker?"Fixed Marker, Marked Float, Day Sign, Night Signal, Harbor Station":"Working Site, Fitted Approach, Service Deck, Extended Facility, Harbor Works"),
-    c=>harborFacility(c,site.model));
+  const labels = marker ? "Floating Marker, Mooring Fittings, Day Sign, Night Signal, Harbor Station" :
+    "Working Site, Fitted Approach, Service Deck, Extended Facility, Harbor Works";
+  register(site, stages(labels), harborArt[site.id]);
 }
 for (const site of wonders) register(site,stages("First Court, Finished Approach, Main Monument, Public Grounds, Ancient Wonder"),c=>ancientWonder(c,site.model));
 for (const site of faith) register(site,stages(site.temple?"First Sanctuary, Main Hall, Completed Crown, Framed Gardens, Temple Grounds":"Quiet Site, Arrival Walk, Gathering Place, Pilgrimage Court, Sacred Grounds"),
   c=>site.temple?namedTemple(c):sacredSite(c,site.model));
-for (const site of skyline) register(site,stages("Street Level, Expanded Floors, Complete Facade, Crown and Public Space, Landmark Skyline"),c=>realBuilding(c,site.model));
+for (const site of skyline) register(site,stages("Street Level, Expanded Floors, Complete Facade, Crown and Public Space, Landmark Skyline"),realBuilding);
 for (const site of housing) register(site,stages("First Home, Lived-In House, Added Homes, Joined Grounds, Residential Community"),c=>newHome(c,site.model));
 for (const site of farms) register(site,stages("Starter Plot, Working Beds, Processing Shed, Expanded Growers, Market Producer"),c=>newFarm(c,site.model));
 defineDesigns(catalog);

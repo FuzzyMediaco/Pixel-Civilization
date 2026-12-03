@@ -48,11 +48,21 @@ export interface CritterSpec {
   coat?: number;
 }
 
+/** Attachment points for era-specific details on a deliberately modeled structure. */
+export interface EraFeature {
+  kind: "eave" | "gate" | "trellis" | "landing" | "pavilion";
+  x: number;
+  y: number;
+  z: number;
+  span: number;
+}
+
 export interface Ctx {
   parcelEdges?: readonly import("../parcelEdges").ParcelEdge[];
   /** True when rendered in-world atop real sculpted voxel terrain (false/undefined in Atlas previews). */
   worldSculpted?: boolean;
   beachClearance?: (vx: number, vz: number) => number;
+  eraFeatures?: EraFeature[];
   v: PixelVox;
   id: string;
   /** level 1..5 */

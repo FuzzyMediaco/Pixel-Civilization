@@ -1,0 +1,3326 @@
+{
+  "baselineCommit": "9e860441100eabc7db4c044228bdca47d9f8cd94",
+  "method": "Independent automated reviewers inspected the Original model matrices, including closer inspection of flagged pairs. Each element had four saved slots and five levels.",
+  "metrics": [
+    "Recognizable purpose or reference resemblance",
+    "Silhouette and massing",
+    "Structural variants",
+    "Visible progression",
+    "Ground or water fit",
+    "Materials, detail and motion",
+    "Voxel consistency and performance"
+  ],
+  "weights": [
+    20,
+    20,
+    15,
+    15,
+    15,
+    10,
+    5
+  ],
+  "reviewedElements": 194,
+  "reviewedOriginalCells": 3880,
+  "passingScore": 85,
+  "minimumPerMetricFraction": 0.6,
+  "elements": [
+    {
+      "id": "earth_berm_house",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Four distinct grass-covered sections have visible entries and windows at L1. Local ramp and stair, paired rooms, portal and planted roof improve the building without pad."
+    },
+    {
+      "id": "adobe_casita_row",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        12,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Open adobe rooms and shaded street edge lead to a true L5 lane. A/B keep low roofs but B opens a long porch and different stair arrangement."
+    },
+    {
+      "id": "shotgun_house",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Porch and long street-home form persist. L2 veranda is quiet from back, while paired units and roof changes show later upgrades."
+    },
+    {
+      "id": "river_stilt_house",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Updated D5 uses a different extended deck, side stairs and exposed braces, while A keeps a hip roof and C a broad butterfly roof. Checked in reflected views and grayscale."
+    },
+    {
+      "id": "stone_croft_cluster",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Stone cottage grouping is clear in blind and gray. Floor and dry wall boundaries show separate pathways and no terrain board."
+    },
+    {
+      "id": "timber_longhouse",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Broad hall and independent pitched, flat, stepped and arched roofs. L2 ridge vent is quieter from far away. Porch and annex make later upgrades legible."
+    },
+    {
+      "id": "side_court_walkups",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Street bar, corner court, staggered floor towers and modern perimeter carry different open approaches. Early stair fixtures register in close views and larger courts after L3."
+    },
+    {
+      "id": "siheyuan_compound",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "D2 now has a readable front gate and raised tiled hall at 96px, with identifiable enclosed courtyard through both perspectives. Actual side chambers and compound plans differ."
+    },
+    {
+      "id": "machiya_townhouse",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "After the update C5 is a visibly taller two-ridged merchant row with a linked passage. A retains an asymmetric low, late-developed court. Verified in four angles and grayscale."
+    },
+    {
+      "id": "riad_homes",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "High/low rooms and courts convey home; B overlooks the courtyard, C gives walled palm court, D visibly splits rear court at later stages. Early C looks more wall than house."
+    },
+    {
+      "id": "floating_home_cluster",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Four buoyant house architectures use separate hulls and clearly open water. Early mooring is quiet, with distinguishable joins and an inhabited floating network in later upgrades."
+    },
+    {
+      "id": "hillside_split_level_home",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Staggered full floor plates and stairs identify split levels. Gray shows varying elevation, exposed stilts and roofs. L2 detail is quieter but later linked volumes stand out."
+    },
+    {
+      "id": "cliff_side_terrace_homes",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Updated A1 has a full glazed ledge dwelling and pronounced roof, including at 135 degrees. Later linked homes, retaining stair, vegetation and varied stilt plans all read."
+    },
+    {
+      "id": "artist_live_work_lofts",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Sawtooth, clerestory, row-gabled and floating plate studios retain separate gray reads. Arts apron adds useful context at higher levels."
+    },
+    {
+      "id": "rail_warehouse_conversion",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Rail-facing adaptation reads by loading wings and roof structures. Repeated glass end addition is functional and does not erase the barrel, light well or water tower."
+    },
+    {
+      "id": "covered_gallery_tenement",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Front galleries and exterior stairs become prominent. A/B first two levels are low similar rectangles, with distinct flat rim versus terracotta cornice and different later plans."
+    },
+    {
+      "id": "stepped_garden_apartments",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "At 96px the diagonal/zigzag and stacked ledges retain distinct outlines. Later plants, entries and terraces complement actual floor progression."
+    },
+    {
+      "id": "micro_apartment_tower",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        12,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "At 96px stacked silhouettes are naturally close. Top shows A faceted diamond, B rectangular plan, C floor plate siding and side outriggers, D sloped alternating terraces."
+    },
+    {
+      "id": "coop_atrium_block",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Round central atrium, bar gap, sloped walk and offset courts differ strongly. The first extra storey is subtle but later bridge, mass and roof additions register."
+    },
+    {
+      "id": "skybridge_coop_towers",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        19,
+        19,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Strong linked tower silhouettes, different bridge positions and masses. Real mobile view confirms habitable piers, bridge openings and placement."
+    },
+    {
+      "id": "potato_ridge_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Contour ridges, elongated rows, checker mounds and harvesting strip have meaningful plan differences and soil remains visible."
+    },
+    {
+      "id": "bean_trellis_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        16,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Poles, arches, wall strings and broad pergola separate without color. Early teepee reads as generic stakes before vines climb, verified in linked L2 and L3 crops."
+    },
+    {
+      "id": "sunflower_seed_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Stem and oversize seed head read even in gray. Field strips, tall walls, scattered tall blooms and maze-like grouping remain distinct."
+    },
+    {
+      "id": "berry_patch_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Raised horizontal beds and trellises versus tall blueberry bushes and an arch court. Berry cues present at close range, functional canopies and processing follow later."
+    },
+    {
+      "id": "citrus_grove",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Reverse B2 reads as fruiting espalier after the continuous double-sided fans and attached citrus. Reviewed all four updated variants, irrigated orchard lanes and tiered varieties."
+    },
+    {
+      "id": "fig_pomegranate_court",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        16,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Fruiting trees in varied individual, grouped, orchard and espalier layouts. Architecture distinguishes agricultural court from generic grove as upgrades proceed."
+    },
+    {
+      "id": "cacao_agroforest",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "C has its own long tiered terrace and alternating cocoa crowns in all twenty updated WebGL cells. This contrasts with A layers formed by separate trees. Zoom shows pod/floor activity."
+    },
+    {
+      "id": "coffee_shade_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Separation of high shade trees and red crop shrubs visible. B/C or B/D near at first glance but orthographic shows staggered island versus branching house-like plan."
+    },
+    {
+      "id": "tea_terrace_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        16,
+        18,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Low early tea plants are close to generic gardens viewed at normalized height. Four true hillside bed plans emerge by L4, with channels and stair breaks rather than a slab."
+    },
+    {
+      "id": "spice_garden",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "High pepper cords, clustered planters and low crop beds use genuinely different arrangements and work surfaces. Different colored crops alone are not relied upon."
+    },
+    {
+      "id": "bamboo_nursery",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Distinct hollow pole and pruned coppice geometry, dense nursery bed and trellised stands. Bamboo visible in reverse silhouette, processing equipment follows growth."
+    },
+    {
+      "id": "mushroom_house",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Fresh A has separated stems and caps on visibly capped or cut wood, solving the livestock confusion. Tunnels, turf lodge and tall rack remain structurally distinct."
+    },
+    {
+      "id": "hydroponic_raft_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "B/D first appear similar in camera crop but T versus split U in overhead silhouette, separated front pontoons and plant islands are functional structure."
+    },
+    {
+      "id": "aquaponics_greenhouse",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Glazed greenhouse around growing trays and real blue vats. Arc, module, terraced racks and solid glasshouse remain different in gray."
+    },
+    {
+      "id": "kelp_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Actual water view distinguishes rope lines, buoy ring, open lattice square and crescent. Seaweed hangs below and water surrounds operating structure."
+    },
+    {
+      "id": "oyster_lease",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Distinct suspended rack, intertidal stakes, clustered small baskets and net-like raft configurations show open blue water. B/C separable on post height and tops."
+    },
+    {
+      "id": "trout_hatchery",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Clear tank forms in actual water, differing raceway, round tanks, staircase and sheltered chamber. D has some greenhouse resemblance but solid tanks distinguish."
+    },
+    {
+      "id": "sheep_fold",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Palisade, curved stone enclosure, terraced wall and open shed separate herds. Dark sheep L3 recognized as stock but can confuse with pigs from low rear angle."
+    },
+    {
+      "id": "goat_dairy",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Horns and processing containers legible in near views. Stone pens, open stock frame, long barn and stanchions distinguish livestock yards from sheep pens."
+    },
+    {
+      "id": "orchard_pig_paddock",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "B uses an irregular wood fold, central forked tree and different shelter profile. Re-rendered top and side confirm it stays distinct from A parallel mature paddock."
+    },
+    {
+      "id": "duck_goose_pond_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "White and darker waterfowl on integral purpose-built ponds. Edge and pond geometry differ across circular, elongated, side dock and wilder pool plans."
+    },
+    {
+      "id": "alpaca_fiber_ranch",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        16,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Fence and animals read as fiber livestock, with shelter profiles and working crates. Alpaca/small sheep close at normal zoom; neck profile becomes visible in zoom."
+    },
+    {
+      "id": "pollinator_seed_meadow",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Sunken flower strip, stem groups and broad meadow have different density and spacing. Bees and yellow or wooden hive show purposeful crop operation."
+    },
+    {
+      "id": "flood_recession_farm",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Raised/half-drowned paths, checkered maturing crop islands and crescent beds. Functional blue irrigation remains legible in grayscale as recessed lane edges."
+    },
+    {
+      "id": "dryland_basin_garden",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Real sunken or raised catchment beds separate from rough stone basins and radial oasis. Later channels and irrigation read from four rotations."
+    },
+    {
+      "id": "windbreak_market_garden",
+      "review": "Housing and farms",
+      "originalCells": 20,
+      "scores": [
+        16,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Different wind structures encompass useful land and crop rows. C L1 backside looks wooded before L2 ground plant and beds take precedence. No extraneous lot pad."
+    },
+    {
+      "id": "mississippi_riverboat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.4,
+        17.6,
+        13.65,
+        13.2,
+        14.55,
+        9.1,
+        4.4
+      ],
+      "total": 90.9,
+      "hardBlockers": [],
+      "observations": "Red sternwheel buckets, visible hub and light spokes separate from the pale deck at stage one in all four variants. Quarter and side captures demonstrate the wheel and aft opening. Its active rotor is kept on the axle."
+    },
+    {
+      "id": "bayou_airboat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.0,
+        16.6,
+        13.35,
+        11.85,
+        14.7,
+        8.8,
+        4.7
+      ],
+      "total": 88.0,
+      "hardBlockers": [],
+      "observations": "Shallow work and trip decks preserve distinctive open bench, survey shelter, and canopy programs. C1/C3 now show a high-contrast open yellow cage with its center plainly visible from both viewpoints."
+    },
+    {
+      "id": "venetian_gondola",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.2,
+        18.8,
+        13.65,
+        12.75,
+        14.55,
+        9.1,
+        4.7
+      ],
+      "total": 92.75,
+      "hardBlockers": [],
+      "observations": "Needle profile, iron bow figure, seating and lean deck edges remain immediately clear. Glazing and awning slots retain the historic silhouette."
+    },
+    {
+      "id": "pontoon_boat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.0,
+        18.6,
+        13.5,
+        12.9,
+        14.7,
+        8.9,
+        4.65
+      ],
+      "total": 92.25,
+      "hardBlockers": [],
+      "observations": "Separated aluminium floats and open seating deck are recognizable from below or above. Slot shapes offer distinct bench groups and open deck areas."
+    },
+    {
+      "id": "party_boat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.2,
+        17.0,
+        13.95,
+        13.2,
+        14.55,
+        9.0,
+        4.55
+      ],
+      "total": 89.45,
+      "hardBlockers": [],
+      "observations": "Open social deck carries dance strips, shade rings and different poolside layouts. Role relies partly on deck detail at L3, yet variant structures are plain."
+    },
+    {
+      "id": "egyptian_nile_barge",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        16.4,
+        16.8,
+        13.95,
+        13.65,
+        14.55,
+        8.9,
+        4.6
+      ],
+      "total": 88.85,
+      "hardBlockers": [],
+      "observations": "Carved end stems and cloth canopy trade sail for different service/cargo floor plans. Early heritage stems are confusable without surface materials."
+    },
+    {
+      "id": "viking_longship",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.2,
+        18.2,
+        13.65,
+        13.05,
+        14.55,
+        9.0,
+        4.5
+      ],
+      "total": 91.15,
+      "hardBlockers": [],
+      "observations": "Tall hooked carved B prow and A low open rowing bay remain clearly distinct from both angles. B’s sculpted tip stays separate at L1–4."
+    },
+    {
+      "id": "chinese_junk",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.2,
+        18.8,
+        13.05,
+        13.2,
+        14.55,
+        9.1,
+        4.5
+      ],
+      "total": 92.4,
+      "hardBlockers": [],
+      "observations": "Tiered fan sails and stern are unmistakable. Slot C's open work deck is visually further from early A/D cabin silhouettes."
+    },
+    {
+      "id": "venetian_waterbus",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        16.0,
+        16.4,
+        13.2,
+        11.85,
+        14.55,
+        8.8,
+        4.65
+      ],
+      "total": 85.45,
+      "hardBlockers": [],
+      "observations": "Boarding strips and doors read in color. D2–D3 progress is largely inside a long low sandwiched roof profile."
+    },
+    {
+      "id": "double_ended_island_ferry",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.0,
+        18.0,
+        13.5,
+        13.05,
+        14.55,
+        8.8,
+        4.55
+      ],
+      "total": 90.45,
+      "hardBlockers": [],
+      "observations": "Deck ramps terminate both ends. Center bridge and open loading deck adapt to four operations, with double termination still visible at first placement."
+    },
+    {
+      "id": "harbor_catamaran_ferry",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.8,
+        19.0,
+        13.5,
+        12.45,
+        14.55,
+        9.0,
+        4.4
+      ],
+      "total": 91.7,
+      "hardBlockers": [],
+      "observations": "Passenger bridge and twin separated deep hulls were identifiable in blind. Observation cabin, canopy and sheltered boarding profiles differ genuinely."
+    },
+    {
+      "id": "chesapeake_skipjack",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.8,
+        17.4,
+        12.9,
+        13.35,
+        14.55,
+        9.0,
+        4.7
+      ],
+      "total": 89.7,
+      "hardBlockers": [],
+      "observations": "L2–3 has a legible raked triangular sail in both quarter views. D has a longer sail and more lift above its separately sheltered excursion seating."
+    },
+    {
+      "id": "north_atlantic_trawler",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.6,
+        17.2,
+        13.5,
+        13.2,
+        14.55,
+        8.9,
+        4.4
+      ],
+      "total": 89.35,
+      "hardBlockers": [],
+      "observations": "Aft working deck with crane/gantry and plump bow distinguish it in color and side profile. A2/D2 different ramps and deck breaks avoid a trivial repaint."
+    },
+    {
+      "id": "canal_narrowboat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.4,
+        17.4,
+        13.35,
+        12.6,
+        14.7,
+        8.7,
+        4.65
+      ],
+      "total": 88.8,
+      "hardBlockers": [],
+      "observations": "Narrow length, tiller and aft well read at actual world scale. B has full long roof, C breaks the deck into reading well and roof sections, so B/C remained distinct after close check."
+    },
+    {
+      "id": "polynesian_outrigger_canoe",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.4,
+        13.8,
+        13.65,
+        14.55,
+        9.0,
+        4.7
+      ],
+      "total": 94.7,
+      "hardBlockers": [],
+      "observations": "A and B L1 have visibly different float length and early B exposes a furled diagonal spar. Slots C/D preserve a shaded single hull and full twin canoe."
+    },
+    {
+      "id": "harbor_pilot_boat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.2,
+        17.6,
+        13.5,
+        13.05,
+        14.55,
+        8.9,
+        4.55
+      ],
+      "total": 90.35,
+      "hardBlockers": [],
+      "observations": "Compact raised pilothouse, visible rescue lanes and trimmed bow deck. L3 exact blind recognition despite the standard hull."
+    },
+    {
+      "id": "glass_bottom_tour_boat",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.0,
+        16.6,
+        13.8,
+        12.15,
+        14.55,
+        9.1,
+        4.5
+      ],
+      "total": 87.7,
+      "hardBlockers": [],
+      "observations": "Color and overhead plan show inspection hatch and lounging decks. Autocontrast and small ground-only thumbnails hide the translucent lower floor, which relies on viewing above it."
+    },
+    {
+      "id": "canal_cargo_barge",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.4,
+        17.0,
+        13.65,
+        13.2,
+        14.7,
+        8.9,
+        4.5
+      ],
+      "total": 89.35,
+      "hardBlockers": [],
+      "observations": "Raised cargo covers and uninterrupted open industrial load deck. Bulk cargo, containers and equipment each supply a structurally visible variant."
+    },
+    {
+      "id": "hydrofoil_express",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.6,
+        16.8,
+        13.5,
+        13.2,
+        13.8,
+        9.0,
+        4.5
+      ],
+      "total": 88.4,
+      "hardBlockers": [],
+      "observations": "D1/D3 show a gap under the hull, separate wing tips and foils in front and side. D3 now shows the deeper forward foil and teal supports in opposing quarter views."
+    },
+    {
+      "id": "expedition_research_cutter",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        17.4,
+        17.6,
+        13.65,
+        13.5,
+        14.55,
+        9.1,
+        4.35
+      ],
+      "total": 90.15,
+      "hardBlockers": [],
+      "observations": "Rear crane, aft instrument bay and separate high stack/lab divide the four variants. Early A3 reads more like a general cargo patrol in solid silhouette."
+    },
+    {
+      "id": "river_bend_beacon",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        16,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 85,
+      "hardBlockers": [],
+      "observations": "Frames and lantern mounts vary across stone post, low bracket, founded angular iron and timber canopied stab. L2-L4 changes are compact but fittings and L5 landing provide real increments."
+    },
+    {
+      "id": "timber_pier_light",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Independent massing across enclosed octagon, steep-roof shed, pole perch and projecting fork. Actual water view shows structural legs and open water, with awning and entry joining later."
+    },
+    {
+      "id": "tidal_flats_screw_pile_light",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Tripod, larger spider cage, open diagonal framework and sloped timber-room shelter hold functional clearance. L3 stair/ladder and later lantern fittings do not obscure piles."
+    },
+    {
+      "id": "granite_cliff_lighthouse",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Four ground shapes and tower caps including separate retaining/granite cliff approaches, assembled light towers and long rear wing. Granite D confused with reef tower profile in randomized crop."
+    },
+    {
+      "id": "wave_washed_reef_tower",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Striated rock/ringage, tall striped cylinder, sheared hood and open cage retain distinct gray mass. L2/L3 fittings are subtle, but integrated roof/gallery change registers across each sequence."
+    },
+    {
+      "id": "twin_range_lights",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Pair of differing heights and offsets survives all stages. Spider, masonry column, lean timber frames and daymark-faced pair are recognizable grayscale designs."
+    },
+    {
+      "id": "floating_finger_dock",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        19,
+        19,
+        15,
+        13,
+        15,
+        8,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Straight, T, angled, and protected U profiles and visible buoyant edges. The rising number of clearly open slips reads in all four plans."
+    },
+    {
+      "id": "tidal_pontoon_landing",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        15,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Distinct float, supports, and bent or straight gangway schemes. Shore support and broad low landing read in front and top views."
+    },
+    {
+      "id": "tide_gauge_station",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Graduated post, round well, roofed instrument, and cantilever measurement profiles hold through all levels. The early well and roofed instrument are sparse from the main angle."
+    },
+    {
+      "id": "harbor_salvage_crane",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        15,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Four different lifting assemblies have readable support, boom, and hoist. The later work zone grows around the hook envelope."
+    },
+    {
+      "id": "covered_harbor_ferry_terminal",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Wave, sawtooth, vault, and pavilion profiles give passengers a clear approach. Queuing structure grows more subtly than the entrance and exits."
+    },
+    {
+      "id": "deep_water_freight_pier",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        16,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "The long quay carries distinct lifts, loader, or vehicle lane. Early bulk and vehicle variants have sparse working surfaces. Pallets, shelter, and route equipment build out the later deck."
+    },
+    {
+      "id": "barge_loading_ramp",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        16,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Slope and working approach are detectable at low levels. The front view distinguishes the bare roll-on route from the adjustable apron and its lifting towers."
+    },
+    {
+      "id": "community_boathouse",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Exposed boat and launch ramp make A distinct from the auction hall. C is steep and D shows tall racks. Covered secondary spaces and ramps change growing silhouettes. Several adjacent upgrades remain compact."
+    },
+    {
+      "id": "water_taxi_jetty",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        19,
+        15,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Nature review confirmed the distinct circular kiosk, offset canopy, open colonnade, and weather screen. The new covered seating is smallest among the five changes."
+    },
+    {
+      "id": "sailing_marina",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        13,
+        15,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Visible boats and masts distinguish the ribbed slips from the finger dock. The curved, comb, twin, and club plans preserve open channels."
+    },
+    {
+      "id": "fishermens_wharf",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Net stall, traps, striped shops, and cold storage with hoist read as a working waterfront. The net and crab variants converge at L4 as both begin material handling."
+    },
+    {
+      "id": "fish_auction_hall",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        14,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "The A barrel is visible front-on, B and D supply distinguishable sorting wings, and C’s radial stations are clear. The taller adjacent hall silhouettes dominate the relatively low buyer furniture."
+    },
+    {
+      "id": "sail_loft",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        17,
+        19,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Nature review confirmed the sawtooth workshop and gable, the tall hoist tower, and exposed fabric frames. The sails also benefit from a side view."
+    },
+    {
+      "id": "floating_repair_dock",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Cradle supports immediately clarify the B lift floats. The view into A's tall walls and through C's portals reads clearly. The service crane appears later above the open berth."
+    },
+    {
+      "id": "shore_power_pier",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        16,
+        16,
+        13,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Repeated small posts, cable gantry, solar strip, and battery housing read separately despite the common pier stance. L3 and L4 equipment changes add a reel and a cable management housing."
+    },
+    {
+      "id": "segmented_harbor_breakwater",
+      "review": "Harbor facilities",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Top and front views distinguish a rubble mound, angular tetrapods, tall caissons, and a stepped revetment. Several crest upgrades are modest at the small view."
+    },
+    {
+      "id": "channel_marker_buoy_pair",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        19,
+        16,
+        12,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Most similar A/D pairs separate by continued pillar height, collar, hull plan and background gap. A rounded stepped hulls and D heavier square drum appear different in mature top/side plates."
+    },
+    {
+      "id": "safe_water_buoy",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Pillar and spar are necessarily slender but base width/body and ring differ in grayscale and top silhouette. Larger station and cage variants have pronounced alternative mass."
+    },
+    {
+      "id": "shoal_marker_buoy",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Cone, thin spar, double top cone cardinal and cage silhouettes separate. Actual water view confirms hulls sit near water and all variants retain exposed attachments."
+    },
+    {
+      "id": "mooring_buoy",
+      "review": "Lights and navigation",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Round, drum, oblong and split pontoons retain lift frames and ropes. New growth stages add actual rope, gunwale protection and a second eye without standing on a board."
+    },
+    {
+      "id": "hanging_gardens_babylon",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Recognizable imaginative garden terraces with cascading irrigation. Crescent court, vaulted fronts and twin gardens add useful mass and plan differences. V1/V3 L1–2 rectangular profiles are superficially close, but V3 has a split water path and separated wing elevation, both visible as the garden matures."
+    },
+    {
+      "id": "temple_artemis_ephesus",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Elongated Ionic peristyle and raised architectural approach. Ruin, red-roof procession and V4 split forecourt are now visually distinct from the main peristyle. Open-ruin V2 L4–5 now gets grounded partial column bases on the stylobate. The colonnades retain the same defining long, stepped temple form."
+    },
+    {
+      "id": "statue_zeus_olympia",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Seated statue facing out from its throne with gold apparel and carved arms. Variants preserve visibility of the statue through different sanctuary arrangements. Early throne detailing changes at a finer scale than the later sanctuary enclosure. Grayscale keeps the seated human posture clear against the throne."
+    },
+    {
+      "id": "mausoleum_halicarnassus",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Raised tomb, stepped pyramid, column line and final crown retain the recognizable ancient wonder. V3 cutaway now shows the golden chamber distinctly. V1/V2 L1 still have outline IoU 0.947. Stair width, mass proportions and court treatment become clear from L2, giving the main vs terrace case a defendable distinction."
+    },
+    {
+      "id": "colossus_rhodes",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        19,
+        15,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 95,
+      "hardBlockers": [],
+      "observations": "Four historically conjectural but grounded bronze postures with open hands, raised torch, shield and drape. Easy upright human silhouette all the way through. Growth in the upper body, feet, and sculptural footing remains proportional. The stone bedding is plausibly integral to its focal sculpture."
+    },
+    {
+      "id": "lighthouse_alexandria",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        13,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Tiered square base, octagonal section and increasingly legible lantern/arcade. Broad harbor tower and slender shaft remain distinct silhouettes. V1/V4 L4–5 silhouette flags above 0.91 reflect the common tiers. Read the open lantern arcade and separate stepped entry in front and side views."
+    },
+    {
+      "id": "empire_state_building",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.0,
+        12.6,
+        13.5,
+        14.7,
+        9.0,
+        4.25
+      ],
+      "total": 92.65,
+      "hardBlockers": [],
+      "observations": "Limestone setback stack and observation mast read in every row. Podium treatment and shaft sides carry the variations."
+    },
+    {
+      "id": "chrysler_building",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.0,
+        12.45,
+        13.5,
+        14.7,
+        9.5,
+        4.5
+      ],
+      "total": 93.25,
+      "hardBlockers": [],
+      "observations": "Bright corner ornaments, low foreground cornice, scalloped metal crown and needle. Four crown facades differ within the same street silhouette."
+    },
+    {
+      "id": "original_wtc_twin_towers",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.4,
+        19.0,
+        13.05,
+        12.9,
+        14.4,
+        8.6,
+        4.25
+      ],
+      "total": 91.6,
+      "hardBlockers": [],
+      "observations": "The unequal antennae and window-rib slabs identify the original twins. Lobby, thin mullions, uninterrupted slab and segmented glazed treatments remain specific."
+    },
+    {
+      "id": "one_world_trade_center",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.2,
+        18.8,
+        12.3,
+        13.5,
+        14.55,
+        8.8,
+        4.4
+      ],
+      "total": 91.55,
+      "hardBlockers": [],
+      "observations": "Dark tapered glazing and bright triangular seams separate it from a pyramidal Shard. A/B crown treatment is subtle at low levels, the side geometry differs."
+    },
+    {
+      "id": "flatiron_building",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.2,
+        13.05,
+        13.2,
+        14.55,
+        9.2,
+        4.5
+      ],
+      "total": 93.3,
+      "hardBlockers": [],
+      "observations": "Triangular wedged plan and masonry bands match the reference. Wider sidewalk, recessed entries and roof enclosure have real plan effects."
+    },
+    {
+      "id": "rockefeller_plaza",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.6,
+        18.4,
+        12.45,
+        13.5,
+        14.4,
+        8.8,
+        4.25
+      ],
+      "total": 90.4,
+      "hardBlockers": [],
+      "observations": "Deep rectilinear stepped slab instead of a spired tower. Actual common-scale views preserve clear storey and forecourt growth."
+    },
+    {
+      "id": "hearst_tower",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.2,
+        18.6,
+        12.9,
+        13.5,
+        14.4,
+        9.1,
+        4.5
+      ],
+      "total": 92.2,
+      "hardBlockers": [],
+      "observations": "Clipped blue diagrid distinctly rises from a historic stone cornice. Variant base openings and stepbacks are visible along street edges."
+    },
+    {
+      "id": "seagram_building",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.0,
+        17.4,
+        11.85,
+        12.6,
+        14.25,
+        8.7,
+        4.5
+      ],
+      "total": 87.3,
+      "hardBlockers": [],
+      "observations": "Bronze gridded slab sits on a recessed plaza and pools. Some facade differences disappear in a black thumbnail. The transparent lobby and exterior mullion offsets improve separation at scale."
+    },
+    {
+      "id": "willis_tower",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.2,
+        19.0,
+        12.75,
+        13.5,
+        14.25,
+        8.5,
+        3.5
+      ],
+      "total": 90.7,
+      "hardBlockers": [],
+      "observations": "Stepped square structural tubes with paired antennae. Dark-on-dark modules are easiest at world zoom. Highest raw cell is 17,627 voxels."
+    },
+    {
+      "id": "tribune_tower",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.6,
+        18.0,
+        12.9,
+        13.2,
+        14.4,
+        9.0,
+        4.5
+      ],
+      "total": 90.6,
+      "hardBlockers": [],
+      "observations": "Gothic parapet, limestone buttresses and crown openings distinguish the shaft. A/D first tiers look restrained at card size."
+    },
+    {
+      "id": "wrigley_building",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.0,
+        18.4,
+        12.75,
+        13.35,
+        14.55,
+        9.3,
+        4.5
+      ],
+      "total": 91.85,
+      "hardBlockers": [],
+      "observations": "Paired wings and the clock form read quickly. Arcade depth, linked wing and crown gap supply structural treatments."
+    },
+    {
+      "id": "the_rookery",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        18.6,
+        18.0,
+        14.25,
+        14.25,
+        14.4,
+        9.1,
+        4.5
+      ],
+      "total": 93.1,
+      "hardBlockers": [],
+      "observations": "Deep lightwell, roof infill and cutaway variants change rentable perimeter geometry. Visible ironwork and stepped approaches make growth clear."
+    },
+    {
+      "id": "st_mary_axe",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.4,
+        13.05,
+        13.2,
+        14.55,
+        9.2,
+        4.4
+      ],
+      "total": 93.4,
+      "hardBlockers": [],
+      "observations": "Bulbous interrupted diagonal glazing and spiral ribs remain purposeful through rotated views. Grainy contour at 64 pixels is expected from the stepped glass cells."
+    },
+    {
+      "id": "the_shard",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.0,
+        18.6,
+        12.3,
+        13.2,
+        14.4,
+        8.9,
+        4.5
+      ],
+      "total": 90.9,
+      "hardBlockers": [],
+      "observations": "Blue facets and exposed crown taper strongly against its closest sibling. Frontage and gaps rather than a broad outline carry the small variant differences."
+    },
+    {
+      "id": "lloyds_building",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.2,
+        18.8,
+        13.2,
+        13.35,
+        14.55,
+        9.4,
+        4.4
+      ],
+      "total": 92.9,
+      "hardBlockers": [],
+      "observations": "External duct columns, service rails, roof gantries and atrium configurations. Raw sample includes the revised roof machinery and visible lift guides."
+    },
+    {
+      "id": "taipei_101",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.4,
+        12.6,
+        13.65,
+        14.4,
+        9.2,
+        4.4
+      ],
+      "total": 93.25,
+      "hardBlockers": [],
+      "observations": "Repeated flaring tier roofs and pointed cap read at thumbnail scale. Tier heights and lower forecourt differences remain visible."
+    },
+    {
+      "id": "petronas_twin_towers",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.8,
+        19.4,
+        13.5,
+        13.8,
+        14.4,
+        9.4,
+        4.5
+      ],
+      "total": 94.8,
+      "hardBlockers": [],
+      "observations": "Ringed spires, star shafts and elevated bridge with open gap. Bridge and pedestal details give useful architectural variation."
+    },
+    {
+      "id": "hsbc_hong_kong",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.4,
+        19.4,
+        13.5,
+        13.65,
+        14.7,
+        9.4,
+        4.5
+      ],
+      "total": 94.55,
+      "hardBlockers": [],
+      "observations": "Expressed masts and suspended floors over a passable ground plane. Span, entry slope and braces offer useful difference."
+    },
+    {
+      "id": "marina_bay_sands",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.8,
+        19.8,
+        13.65,
+        14.4,
+        14.55,
+        9.6,
+        4.5
+      ],
+      "total": 96.3,
+      "hardBlockers": [],
+      "observations": "Three bowed legs and strong cantilevered SkyPark. Plants, pool, bridge edges and height increases make the stage order unmistakable."
+    },
+    {
+      "id": "burj_khalifa",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.6,
+        13.05,
+        13.5,
+        14.25,
+        9.0,
+        4.5
+      ],
+      "total": 93.5,
+      "hardBlockers": [],
+      "observations": "Y-shaped stacked setbacks sit under a fine needle with an asymmetric silhouette. Sections and plate terraces carry changes."
+    },
+    {
+      "id": "sydney_opera_house",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.8,
+        19.6,
+        13.65,
+        14.4,
+        14.55,
+        9.7,
+        4.5
+      ],
+      "total": 96.2,
+      "hardBlockers": [],
+      "observations": "Tile shells, deep exposed gaps and distinct stair/channel edges. Waterfront base reads as a functional terrace for the halls."
+    },
+    {
+      "id": "centre_pompidou",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        18.8,
+        13.2,
+        13.65,
+        14.55,
+        9.7,
+        4.5
+      ],
+      "total": 94.0,
+      "hardBlockers": [],
+      "observations": "Color-coded pipes, exterior stairs and uninterrupted public frontage retain the reference identity. Stair run and roof spacing vary genuinely."
+    },
+    {
+      "id": "casa_batllo",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.0,
+        18.4,
+        12.0,
+        12.75,
+        14.4,
+        9.4,
+        4.7
+      ],
+      "total": 90.65,
+      "hardBlockers": [],
+      "observations": "Dragon-back roof, skeletal columns and organic balcony apertures. Some early facade treatments overlap as pure black contours, but slot-dependent depth is visible."
+    },
+    {
+      "id": "habitat_67",
+      "review": "Skyline and vessels",
+      "originalCells": 20,
+      "scores": [
+        19.6,
+        19.8,
+        14.25,
+        14.4,
+        14.55,
+        9.3,
+        4.6
+      ],
+      "total": 96.5,
+      "hardBlockers": [],
+      "observations": "Per-variant concrete cluster, alternating rooftop terraces and clear triple-height alley openings. Satisfying horizontal and vertical gains."
+    },
+    {
+      "id": "kirtland_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Corrected raised white belfry reads from L1. The three other named plans maintain separate entry towers and building plans."
+    },
+    {
+      "id": "nauvoo_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Corrected tiered cupola with dome. Brigham City and Kansas City have their own twin spires, vertical window patterns and proportions."
+    },
+    {
+      "id": "st_george_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        13,
+        14,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "White articulated tower and buttresses. Vernal’s brick nave and Provo’s Gothic plan are readily distinguishable."
+    },
+    {
+      "id": "cedar_city_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        12,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Pitch and tower order distinguish each variant. Narrow tower tips share some thumbnail overlap across modern entries."
+    },
+    {
+      "id": "san_diego_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        19,
+        19,
+        14,
+        13,
+        14,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Glazed central saddle and twin skyline preserve San Diego at every level. Other variants retain individual spire counts and hall profiles."
+    },
+    {
+      "id": "manti_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        13,
+        14,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Reinstated historic articulated crowns. Two unequal end towers read beyond the stone mass. Cardston’s square central crown and alternative wings are distinct."
+    },
+    {
+      "id": "logan_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Raised dark paired towers read against the nave. Boise’s multiple corner spires contrast with Ogden and Twin Falls."
+    },
+    {
+      "id": "oakland_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Oakland’s five towers and central stepped crown read early. Newport Beach’s warm stone and vaulted bell volume differ visibly from broad Los Angeles and Sacramento."
+    },
+    {
+      "id": "mesa_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Mesa’s low facade and Tucson’s dome are immediately distinct. Gilbert’s tall single spire and Phoenix’s layered approach remain discernible."
+    },
+    {
+      "id": "laie_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Laie’s stepped wings read clearly alongside Hamilton’s towering entrance, low Suva and broad Apia. Suva’s thin spire simplifies more strongly in far thumbnails."
+    },
+    {
+      "id": "mount_sinai",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Twin saddle, bands and single peaks are clear in preview. Summit details check against the terrain-dependent art rather than asking the preview mountain to serve as an in-game plinth."
+    },
+    {
+      "id": "wilderness_tabernacle",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        14,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Raked textiles, perimeter posts, court order and labeled teaching void read. Early cutaway remains quieter than expanded variants."
+    },
+    {
+      "id": "ark_of_the_covenant",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        14,
+        12,
+        14,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Cloth drape, supported setting, open chest and solid chest are now clear at L1–L2. Poles read strongest in the long angle, and the late winged lid grows at object scale."
+    },
+    {
+      "id": "solomons_temple",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Conjectural pillar hall reads with joining rooms and court structure. The teaching opening exposes a different roof/plan."
+    },
+    {
+      "id": "garden_of_gethsemane",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        13,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Low ancient branches, irregular olive trunks and local dry-wall paths allow actual ground to show. Plain small trees remain quietly rendered early."
+    },
+    {
+      "id": "rock_cut_tomb_garden",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "After fixes the door, split terrace, deep cut and open chamber appear from L1. Full extent carries local paths, plants and stones."
+    },
+    {
+      "id": "galilee_shore_gathering",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        16,
+        16,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 85,
+      "hardBlockers": [],
+      "observations": "C’s display slab was removed. Reeds, pebble shore and boat now give the variants different cues from L1. An isolated L1 silhouette still relies on its coast placement for a lakeside read."
+    },
+    {
+      "id": "sacred_grove",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        17,
+        18,
+        14,
+        14,
+        15,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Varied canopy height, species shapes and walkways preserve a clearing and ground coverage."
+    },
+    {
+      "id": "nephite_temple_bountiful",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        16,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "Broad stairs, enclosure wings and rubble hillside now differentiate A–C from the start. D’s open court reads as a distinct teaching plan."
+    },
+    {
+      "id": "nephite_temple_nephi",
+      "review": "Temples and sacred places",
+      "originalCells": 20,
+      "scores": [
+        17,
+        17,
+        13,
+        13,
+        14,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Steeper massing is clear against Bountiful. Retouched twin stairs and enclosed lower court are readable at L1."
+    },
+    {
+      "id": "weeping_willow",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        19,
+        14,
+        13,
+        15,
+        8,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Open weeping curtains, leaning trunk, tiered branch pair, domed center and open crossed boughs. Early B growth favors frond length."
+    },
+    {
+      "id": "silver_birch",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Airy crowns and bark markings. Upright and canted single trunks, twin stills and loose grove read across the angles."
+    },
+    {
+      "id": "sugar_maple",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Broad lobes and surface roots. A/C crowns are closest in the height field, with fan asymmetry, fork height and low branch reveal visible from the side."
+    },
+    {
+      "id": "japanese_maple",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Staggered leaf sheets separate upright, fan and twisted garden forms. Several early uplifts are fine branch growth."
+    },
+    {
+      "id": "coastal_palm",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Jointed stems and curved fronds. Windblown canopy reaches farther to one side and twin palms expose a trunk gap."
+    },
+    {
+      "id": "cherry_blossom",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Blossom branches, a hollow curtain, double uprights and a low crooked base. A/B share upper height at L3–L5 but differ in the spaces below."
+    },
+    {
+      "id": "blue_spruce",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        12,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Narrow, broad-skirt, offset tip and swept forms. C split is subdued at game size and readable via orthographic front and tops."
+    },
+    {
+      "id": "golden_aspen",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Pale stems and gold upright crowns. B follows an intentionally gentle solitary growth sequence. C separates its leaning trunks in side views."
+    },
+    {
+      "id": "joshua_tree",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        19,
+        14,
+        13,
+        15,
+        8,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Rosettes on structural forks and bent trunk, distinct from the palm. Forks have room and shade after growth."
+    },
+    {
+      "id": "bamboo_grove",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        13,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Segmented upright stalks, low bush, dark cluster and open tall clump. More shoots and thinner sprays mark growth."
+    },
+    {
+      "id": "saguaro_cactus",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Ribbed sections and upward limbs. Slender B, broad A, balanced C and grouped D distinguish even where early arms are still buds."
+    },
+    {
+      "id": "prickly_pear",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Pads form a low line, upright paddle, staggered round bush and heavy fruit cluster. First stages are low but pad branching reads."
+    },
+    {
+      "id": "agave_rosette",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        16,
+        12,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 86,
+      "hardBlockers": [],
+      "observations": "A/C mature radiating blade plans remain similar. C tips pitch up and break symmetry sideways, B has a shorter cupped core and offsets, D stalk is emphatic."
+    },
+    {
+      "id": "sword_fern",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Arch, cascade, split rosettes and flat outward skirt. B/D share some profiles while differing in overall width, depth and frond curvature."
+    },
+    {
+      "id": "cattail_reeds",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Water-margin seed heads and blade shapes. Separate plant islands and near/far head heights distinguish designs."
+    },
+    {
+      "id": "lavender",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Upright purple spikes and separate leaves. Single bush, open connected clumps, elongated line and low sprayed hedge."
+    },
+    {
+      "id": "sunflowers",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Faces and dark centers read even at small size. Different tall/short mass distributions with lower leaves and contrasting bloom heights."
+    },
+    {
+      "id": "lupines",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Cone-shaped blooms. A/D share a few profiles but a few tall individual stalks and dense center fan differ in density and plan."
+    },
+    {
+      "id": "alpine_wildflowers",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Broken stone with blooms, compact alpine flowers, fuller stems and scattered strips. Terrain remains visible across all."
+    },
+    {
+      "id": "water_lilies",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Pads span actual water. Revised B now has explicit pointed star petals. D large leaves and B pale bouquet retain different pad plans even in grayscale."
+    },
+    {
+      "id": "mossy_boulder",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Rounded profile, split loose stones, flat half-buried cluster, heavy moss ledge. Earthy growth is appropriately gradual."
+    },
+    {
+      "id": "granite_tor",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Weathered layered mass, offset upper slabs, split natural stacks and dark crevices. A/C/D low initial slabs have similar outlines but different layer/plan arrangements. A2 is the squarish natural fracture to watch."
+    },
+    {
+      "id": "basalt_columns",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        20,
+        20,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 95,
+      "hardBlockers": [],
+      "observations": "Irregular jointed polygonal pipes, ascending fan, deep rift and broad causeway. No terrain-spanning skirt."
+    },
+    {
+      "id": "sea_stack",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        20,
+        15,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 96,
+      "hardBlockers": [],
+      "observations": "Tall wave-worn wedge, paired stacks, wave arch and eroded ledge. Widely separated rock/water profile from granite."
+    },
+    {
+      "id": "alpine_scree",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        18,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Open scattered rubble fan, narrow runoff line, tilted talus wedge and multiple fragments. Separate gravel contacts remain visible on hills."
+    },
+    {
+      "id": "fallen_log",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        11,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Fresh snapped point, moss-coated mass, hollow core, broad branch. Side and top views reveal geometry hidden by the log angle."
+    },
+    {
+      "id": "driftwood",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        20,
+        19,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Bleached twisting dry branches, arc, strand and knotted fan. Very different negative space and end textures from forest log."
+    },
+    {
+      "id": "mushroom_ring",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        19,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Scattered rings of three-dimensional colored caps with genuinely different height and stem/cap plans."
+    },
+    {
+      "id": "butterfly_meadow",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        18,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Tiny wing silhouettes over natural untouched soil. Open, layered, ribbon and dense clump layouts make separate clear silhouettes."
+    },
+    {
+      "id": "rock_cairn",
+      "review": "Nature",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        10,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Human stacked flat, tapered, split paired and offset tall arrangements. A1/A2/B1 read as short marker piles and show most variation in block plan. Small new stones are visible at close zoom."
+    },
+    {
+      "id": "log_footbridge",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        12,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 87,
+      "hardBlockers": [],
+      "observations": "Rough timber crossing with continuous log spans, exposed ends and functional rail progression. Paired beams, shaped trunk, split section and forked form survive material removal. V3 L2→3 is understated, with much of its added support beneath the tread."
+    },
+    {
+      "id": "stone_footbridge",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Masonry crossing with real arch openings and distinctly stepped, rounded, humpback and low clapper profiles. V2 L1→2 and V4 L4→5 depend on small but visible side blocks and capstones."
+    },
+    {
+      "id": "rope_footbridge",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        13,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Open slatted span, suspension ropes and outward posts. Differences in support frame, handline count, crest and weave persist in grayscale. Recheck after bank-height and V2 line fixes. Endpoint mesh grades matched every dry and water port in the separate fixture."
+    },
+    {
+      "id": "plank_footbridge",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Timber boards, distinct low trestle/wide deck/arch height and a covered way. Easily distinguished from rope suspension and rough log shape. Revised exposed post blocks at L2 and framed bridge entries at L5 are visible in the primary view. Covered V4 adds a continuous exterior rail at L3, visible beneath the roof in color and side view despite outline overlap."
+    },
+    {
+      "id": "stepping_stone_bridge",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        17,
+        13,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Sparse rows of small solid stones, with a noticeable alternating zigzag slot and distinct hewn, pebble and island forms at early levels. Revised V2 preserves individually separated river stones and four connected-component groups at both L4 and L5. Additional dressed landing stones and the sharper spacing of the high-level chain are visible."
+    },
+    {
+      "id": "log_cabin",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        17,
+        12,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Notched wall courses, solid gable, chimney and front porch. Side wing and mono-pitch glazed lodge clearly separate V3/V4; V1/V2 retain different ends, eaves and chimney position. All L4→5 outlines are identical at 96px. The final seating and trim are interior to the porch silhouette, so enlargement of an existing final structure would help."
+    },
+    {
+      "id": "a_frame_cabin",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        10,
+        15,
+        9,
+        5
+      ],
+      "total": 91,
+      "hardBlockers": [],
+      "observations": "Distinct steep roof to the ground, twin A forms, prominent glazing, and tall lookout separated from regular log cabins. V1/V2/V4 L2→3 loft daylight and trim are strongest from the front. Each L5 porch ornament is physically seated after the geometry revision."
+    },
+    {
+      "id": "stone_bothy",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        14,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Low hard stone walls, rough compact shelter and meaningful differences between dry-stone, highland, coastal and mountain roofs. L4→5 threshold details are subtle in outline. V4 L5 entrance-side fittings now sit on actual stone."
+    },
+    {
+      "id": "garden_gazebo",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        11,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Airy open pavilion. Its octagonal, upturned, slatted and pointed roofs give the four slots distinct profiles without walls. L2 benches and L3 braces are intentionally under cover and visible at alternate angles. A visible stem now seats V4 finial in every level."
+    },
+    {
+      "id": "stargazing_deck",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        19,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 95,
+      "hardBlockers": [],
+      "observations": "Identifiable telescope, mount and orientation. V4 now has an unmistakable round deck and entry from L1, complementary to stone enclosure and light tracking mount. V1/V4 final instrument details can be stronger from the back, but the real deck, second station and additions are visible."
+    },
+    {
+      "id": "camp_tent",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        19,
+        15,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 95,
+      "hardBlockers": [],
+      "observations": "A-frame, dome, bell and segmented tunnel retain separate fabric masses, with visible entrances, stakes and shelter extensions. V1/V3/V4 L1→2 fabric work mostly follows existing ridges. The V3 early bell finial now touches the canvas crown."
+    },
+    {
+      "id": "woodland_campsite",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        19,
+        15,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 96,
+      "hardBlockers": [],
+      "observations": "Coherent small group of tents, open fires and shared amenities with actual terrain visible between props. Distinct family layouts are effective at normal zoom. V1 L4→5 adds small campsite fittings. Corrected the small ornaments in eleven cells without covering the terrain between tents."
+    },
+    {
+      "id": "campfire",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        19,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 95,
+      "hardBlockers": [],
+      "observations": "Layered flames, split fuel, fire pit, crossed logs and a raised fire bowl read as structurally distinct campfires. Scale and progression are coherent for a small prop. Initial shallow ring looks square from above in voxels, with later hearth and seating clearer."
+    },
+    {
+      "id": "picnic_table",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Slatted top and separate seats with substantial circular, accessible and slab variations. Umbrella and later seating materials read at low zoom. V2 and V4 L1→2 have an identical outline. Bracing is seen in partial view and remains visually subtle."
+    },
+    {
+      "id": "lean_to_shelter",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Sloping shelters with open useful interior. Steel asymmetry, high-sided timber and a stone-bordered low roof read separately after the revision. Rear profiles of V1/V4 are closer than the front, which shows the enlarged stone piers and eave details. L2 remains a restrained furnishing/brace stage."
+    },
+    {
+      "id": "hammock",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        17,
+        14,
+        12,
+        15,
+        9,
+        5
+      ],
+      "total": 92,
+      "hardBlockers": [],
+      "observations": "Recognizable deep sling with restrained cross-lashing. Live tree supports and low steel stand differentiate V3/V4. The open V2 net tapers into its lashing. A supported center cord seats the hanging frame and moving fabric together across all four slope directions. The final variants retain the side table, spreader bars, tree lantern or padded footed steel frame."
+    },
+    {
+      "id": "trailhead_kiosk",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        13,
+        15,
+        9,
+        5
+      ],
+      "total": 94,
+      "hardBlockers": [],
+      "observations": "Bright compact map and approach post, with roof/gable, stone marker, angled lean shelter and broad round canopy visible. Seat and signs provide logical upgrades. V2 L4→5 is a small finishing change but clearly signals an improved covered route point in close views."
+    },
+    {
+      "id": "camp_cookstation",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 90,
+      "hardBlockers": [],
+      "observations": "Now shows grate and coals from L1. Brick hearth, kettle, double burner and covered kitchen remain distinct. Secondary prep counter signals actual cooking site. The grate is visible from L1. V4 interior additions are sheltered, so they are clearest in side view. Kettle tool hanger is now joined by an iron bracket."
+    },
+    {
+      "id": "camp_water_pump",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        20,
+        18,
+        14,
+        13,
+        15,
+        8,
+        5
+      ],
+      "total": 93,
+      "hardBlockers": [],
+      "observations": "Clear outlet and leverage. V3 revision moves the operating foot pedal low and the catch basin to the opposite side, separating it from the upright hand pump. The water stream is deliberately modest. Some L2–3 basin fitting sits behind the existing stone surround."
+    },
+    {
+      "id": "camp_outhouse",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        18,
+        17,
+        14,
+        12,
+        15,
+        8,
+        5
+      ],
+      "total": 89,
+      "hardBlockers": [],
+      "observations": "Tiny enclosures, doors, vent openings and sensible privacy screens. Steep timber, stone and asymmetrical cap create discrete cabin-adjacent forms. V2–V4 L4→5 is an understated entry/cap detail. L1 could use a tiny function marker, but narrow dimensions and door/vent are sufficient in context."
+    },
+    {
+      "id": "bear_box",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        14,
+        10,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Clear latch, food box doors and cabinet-like scale. V4 elevated single body and skid support now differ from twin doors and squat chest. L1→2 is mainly latching hardware, and V4 early style padding reads more strongly in the side view."
+    },
+    {
+      "id": "firewood_rack",
+      "review": "Trails and ancient wonders",
+      "originalCells": 20,
+      "scores": [
+        19,
+        17,
+        13,
+        11,
+        15,
+        8,
+        5
+      ],
+      "total": 88,
+      "hardBlockers": [],
+      "observations": "Individual split ends can be seen above/beneath racks and in the round crib. Shelter roof variants and low-to-high stack growth distinguish it from lockers. Some L4→5 log additions remain small in the silhouette as intended for this prop. V4 divider is clearest in front view."
+    }
+  ]
+}

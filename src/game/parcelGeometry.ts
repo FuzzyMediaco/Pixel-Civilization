@@ -1,5 +1,6 @@
 import {roadPortalWidth} from "./roadTopology";
 import { ELEMENT_BY_ID } from "./catalog";
+import { newHarborLights, newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { OUTDOOR_IDS } from "./outdoorCatalog";
 import { type Ctx } from "./designs/kit";
 import { PixelVox, packVoxKey } from "./voxelCore";
@@ -83,11 +84,16 @@ const floraIds = new Set(["trees","pine_trees","redwood_trees","shrubs","plants"
 const waterIds = new Set(["canals","rivers","wide_rivers","water_tile","lakes","ponds","swamps"]);
 
 const coastalSlabIds = new Set(["beaches", "deserts", "beach_houses", "beach_umbrellas", "boardwalks", "sand"]);
+const sacredLandscapes = new Set([
+  "mount_sinai", "garden_of_gethsemane", "rock_cut_tomb_garden", "galilee_shore_gathering", "sacred_grove",
+]);
 
 /** Modify only the part of a lot that actually touches the neighboring parcel. */
 export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.spanX, siteZ=c.spanZ) {
   // Freestanding scenes leave the natural ground visible around the model.
-  if (c.id === "colossus_lighthouse" || OUTDOOR_IDS.has(c.id)) return;
+  if (c.id === "colossus_lighthouse" || OUTDOOR_IDS.has(c.id) || newVessels.has(c.id)) return;
+  const builtWaterfront = newHarborSites.has(c.id) || newHarborLights.has(c.id);
+  const sacredGround = sacredLandscapes.has(c.id);
   const v = c.v;
   // The complete current model is centered and scaled uniformly onto its saved plot.
   // Map painted cells and neighbor offsets through the same transform as its mesh.
@@ -117,6 +123,10 @@ export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.sp
   }
   for (const edge of opts.edges ?? []) {
     const { side, slot, kind } = edge;
+    // Authored quays have working decks and fittings at their berths. Empty parcel edges remain water.
+    if (builtWaterfront && (kind === "quay" || kind === "dock")) continue;
+    // Natural sites use their authored paths and terrain rather than a generic stone frontage.
+    if (sacredGround && (kind === "ceremonial" || kind === "cloister")) continue;
     if ((opts.worldSculpted && isBeachParcel(c.id)) ||
         (kind === "beach" && (opts.worldSculpted || edge.neighbor === "sea" || edge.neighbor === "freshwater"))) continue;
     if (kind==="rail" || kind==="road" || kind==="channel" || (kind==="walk" && ELEMENT_BY_ID[c.id]?.isNetwork && !edge.stairRise)) continue;

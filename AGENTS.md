@@ -3,6 +3,8 @@
 **Current work:** start at `docs/handoff/CODEX-HANDOFF-2026-11-27.md`. It holds the queue, the art
 pipeline, the quality bar and the UI rules.
 
+For element artwork, use the [element art standard](docs/redesign/element-art/standard.md).
+
 ## Commands
 - `npm run lint` (tsc), `npm test`, `npm run build`. All three must pass before any merge, and so must the
   GitHub "Game checks" run.
