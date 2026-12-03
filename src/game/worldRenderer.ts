@@ -3101,7 +3101,8 @@ export class PixelWorldRenderer {
 
       const previousY=grp.position.y, wasScaling=grp.scale.y!==1 || grp.scale.x!==1;
       const baseY = ((grp.userData.baseY as number) || 0) + (this.sculptNatureOffsets.get(el.id) ?? 0);
-      if (grp.userData.bobOnWater && !(reducedMotion && islandExpansionIds.has(el.defId))) {
+      const steadyWaterArt = reducedMotion && islandExpansionIds.has(el.defId);
+      if (grp.userData.bobOnWater && !steadyWaterArt) {
         grp.position.y = baseY + Math.sin(elapsed * 1.9 + el.gx * 0.7 + el.gz * 0.5) * 0.09;
       } else {
         grp.position.y = baseY;
@@ -3134,7 +3135,7 @@ export class PixelWorldRenderer {
         const blend = 1 - Math.exp(-dt*14);
         grp.position.x += (p.x - grp.position.x) * blend;
         grp.position.z += (p.z - grp.position.z) * blend;
-        grp.position.y = p.y + Math.sin(elapsed * 1.5) * .06;
+        grp.position.y = p.y + (steadyWaterArt ? 0 : Math.sin(elapsed * 1.5) * .06);
         const turn=voyage.heading-grp.rotation.y;
         grp.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*blend;
       }
@@ -3498,8 +3499,13 @@ export class PixelWorldRenderer {
     const mesh = new THREE.InstancedMesh(this.unitCubeGeo, new THREE.MeshBasicMaterial({ toneMapped: false }), beacons.length);
     const m4 = new THREE.Matrix4();
     const col = new THREE.Color();
+    const reducedMotion = this.reduceMotion?.matches ?? false;
+    this.blinkStates = new Uint8Array(beacons.length).fill(2);
     beacons.forEach((b, i) => {
-      m4.makeScale(0.22, 0.22, 0.22).setPosition(b.pos);
+      const steady = reducedMotion && b.steadyWhenReduced;
+      const scale = steady ? 0.26 : 0.22;
+      if (steady) this.blinkStates[i] = 1;
+      m4.makeScale(scale, scale, scale).setPosition(b.pos);
       mesh.setMatrixAt(i, m4);
       col.set(PALETTE[b.col] ?? b.col);
       col.multiplyScalar(1.6);
@@ -3509,7 +3515,6 @@ export class PixelWorldRenderer {
     mesh.userData.positions = beacons.map((b) => b.pos);
     mesh.userData.steadyWhenReduced = beacons.map((b) => b.steadyWhenReduced);
     this.blinkPhases = beacons.map(() => Math.random());
-    this.blinkStates = new Uint8Array(beacons.length).fill(2);
     this.fxGroup.add(mesh);
     this.blinkMesh = mesh;
   }
