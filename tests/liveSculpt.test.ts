@@ -480,6 +480,8 @@ test("stroke previews cover legacy coarse ground and reveal that ground again on
   const dirty = dabSculpt(s, session, [{ vx: -200, vz: 8 }], 0.3);
   assert.ok(dirty.length);
   view.previewSculpt(session, dirty);
+  assert.equal(oldGround.visible, true);
+  view.animate(s, 0);
   assert.equal(oldGround.visible, false);
   view.endSculptPreview();
   assert.equal(oldGround.visible, true);
@@ -565,6 +567,8 @@ test("cancelling a live coastal edit restores the saved mixed tide mask", () => 
   tile.w[1] = 0;
   session.changedTiles.add(tile);
   view.previewSculpt(session, [tile]);
+  assert.deepEqual(pixel(), before);
+  view.animate(s, 0);
   assert.equal(pixel()[3], 255);
   assert.notDeepEqual(view.oceanColumns.readTile(gx, gz), packed);
   view.endSculptPreview();

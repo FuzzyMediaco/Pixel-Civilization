@@ -4,7 +4,7 @@ export const actions = ["idle", "pan", "orbit", "pinch", "place", "select", "upg
 
 /** All edits go through trusted input on the canvas or real controls. The renderer probe positions
  * the camera outside timing windows and verifies each visible outcome. */
-export async function exerciseInteractions(page, cdp, { touch, sites, selectedActions, measure, idleMs }) {
+export async function exerciseInteractions(page, cdp, { touch, sites, selectedActions, measure, idleMs, sessionMs }) {
   const chosen = name => selectedActions.includes(name);
   const focus = (point, distance = 42) => page.evaluate(([x, z, distance]) => {
     window.__pixelWorld.focusGrid(x, z, distance);
@@ -230,5 +230,16 @@ export async function exerciseInteractions(page, cdp, { touch, sites, selectedAc
     await measure("sculpt", { kind: "terrain", tiles: sites.sculpt }, { ...tapCanvas, triggers: ["pointerdown"] },
       () => drag(line(start, end, 16)));
     await activate(btn("Done sculpting", bar));
+  }
+  if (sessionMs) {
+    const start = performance.now();
+    let cycle = 0;
+    do {
+      cycle++;
+      const direction = cycle % 2 ? 1 : -1;
+      await camera(`sustained-pan-${cycle}`, pointAt(center), amount => pointAt([
+        center[0] + direction * width * .16 * amount, center[1] + height * .065 * amount,
+      ]), [0, 1], "middle");
+    } while (cycle < 2 || performance.now() - start < sessionMs);
   }
 }

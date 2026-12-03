@@ -201,8 +201,10 @@ export async function benchmarkInteractions({ fixtures, read, samples }) {
   if (output) await mkdir(output, { recursive: true });
   const idleMs = Number(process.env.ARCH_IDLE_MS || 2200), timeout = Number(process.env.ARCH_TIMEOUT_MS || 180000);
   const progressMs = Number(process.env.ARCH_PROGRESS_MS || 0);
+  const sessionMs = Number(process.env.ARCH_SESSION_MS || 0);
   assert.ok(Number.isInteger(idleMs) && idleMs > 0 && Number.isInteger(timeout) && timeout > 0);
   assert.ok(Number.isInteger(progressMs) && progressMs >= 0);
+  assert.ok(Number.isInteger(sessionMs) && sessionMs >= 0);
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/chromium",
     args: [...(adapter === "software" ? ["--use-gl=angle", "--use-angle=swiftshader"] : []),
       "--enable-unsafe-swiftshader", "--enable-precise-memory-info"] });
@@ -330,7 +332,7 @@ export async function benchmarkInteractions({ fixtures, read, samples }) {
               };
               let error = null;
               const runActions = fullActionCases.has(`${build.name}/${fixture}`) ? actions : selectedActions;
-              try { await exerciseInteractions(page, cdp, { touch, sites, selectedActions: runActions, measure, idleMs }); }
+              try { await exerciseInteractions(page, cdp, { touch, sites, selectedActions: runActions, measure, idleMs, sessionMs }); }
               catch (failure) { error = failure; }
               const taskEnd = await processes(system);
               const timed = await endTrace();

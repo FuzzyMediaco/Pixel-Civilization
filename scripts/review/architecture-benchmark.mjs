@@ -32,6 +32,7 @@ Interaction options via environment:
   ARCH_IDLE_MS        Idle interval (default 2200ms)
   ARCH_TIMEOUT_MS     Startup or outcome timeout (default 180000ms)
   ARCH_PROGRESS_MS    Optional interval for detailed startup progress on stderr
+  ARCH_SESSION_MS    Minimum sustained session duration with repeated verified pans
   CHROME_PATH         Chromium executable (default /usr/bin/chromium)
 
 Camera and edit outcomes are checked in the app. Frame submission and matched compositor presentation

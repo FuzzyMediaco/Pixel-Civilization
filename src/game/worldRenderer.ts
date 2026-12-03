@@ -90,6 +90,7 @@ import {
   VOXEL_SIZE,
   buildVoxelGeometry,
   getDimmedVoxelMaterial,
+  getGhostPreviewMaterial,
   getPixelVoxelMaterial,
   voxelNightUniform,
 } from "./voxelCore";
@@ -586,6 +587,9 @@ export class PixelWorldRenderer {
   // Hover & Ghost
   private pointerNdc = new THREE.Vector2();
   private raycaster = new THREE.Raycaster();
+  private editMarker?: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+  private editMarkerFrame = 0;
+  private editMarkerUntil = 0;
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private hoverGrid: [number, number] | null = null;
   private ghostGroup: THREE.Group | null = null;
@@ -722,6 +726,8 @@ export class PixelWorldRenderer {
       antialias: !recovery,
       powerPreference: recovery ? "default" : "high-performance",
     });
+    // Three's development diagnostics synchronously read all shader logs on first draw.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
     try {
       this.initializeScene();
@@ -814,6 +820,11 @@ export class PixelWorldRenderer {
     );
     this.cursorOutline.visible = false;
     this.overlayGroup.add(this.cursorOutline);
+    this.editMarker = new THREE.LineSegments(this.flatCursorEdges, new THREE.LineBasicMaterial({
+      color: 0x64f5df, transparent: true, opacity: .7,
+    }));
+    this.editMarker.visible = false;
+    this.overlayGroup.add(this.editMarker);
     this.groupOutline.visible = false;
     this.overlayGroup.add(this.groupOutline);
     this.overlayGroup.add(this.networkPreviewGroup);
@@ -828,7 +839,35 @@ export class PixelWorldRenderer {
 
     this.bindEvents();
     this.syncScene(this.gameState, []);
+    this.scheduleShaderWarmup();
     this.scheduleNextFrame();
+  }
+
+  private scheduleShaderWarmup(): void {
+    if (!this.renderer.extensions.has("KHR_parallel_shader_compile")) return;
+    const warm = () => {
+      if (this.graphicsPaused) return;
+      const probes = new THREE.Group();
+      const solid = new THREE.Mesh(this.unitCubeGeo, getPixelVoxelMaterial());
+      const repeated = new THREE.InstancedMesh(this.unitCubeGeo, getPixelVoxelMaterial(), 1);
+      solid.receiveShadow = repeated.receiveShadow = true;
+      probes.add(solid, repeated, new THREE.Mesh(this.unitCubeGeo, getDimmedVoxelMaterial()),
+        new THREE.Mesh(this.unitCubeGeo, getGhostPreviewMaterial()),
+        new THREE.LineSegments(this.flatCursorEdges, this.cursorOutline.material));
+      const previous = new Set(this.renderer.info.programs);
+      void this.renderer.compileAsync(probes, this.camera, this.scene).then(() => {
+        if (this.graphicsPaused) return;
+        const gl = this.renderer.getContext();
+        for (const shader of this.renderer.info.programs ?? []) {
+          const program = shader.program;
+          if (!previous.has(shader) && program instanceof WebGLProgram && !gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            throw new Error(gl.getProgramInfoLog(program) || "A map shader failed to link.");
+          }
+        }
+      }).catch(error => this.handleGraphicsError("compiling the map materials", error)).finally(() => repeated.dispose());
+    };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(warm);
+    else window.setTimeout(warm, 80);
   }
 
   private buildEnvironment(): void {
@@ -1446,10 +1485,10 @@ export class PixelWorldRenderer {
   }
 
   public setSelection(ids: string[]): void {
-    if (this.selectedIds === ids) return;
+    const changed = ids.length !== this.selectedIds.length || ids.some((id, index) => id !== this.selectedIds[index]);
     this.selectedIds = ids;
     if (this.pendingSceneState) this.pendingSceneState.selectedIds = ids;
-    if (this.graphicsPaused) return;
+    if (this.graphicsPaused || !changed) return;
     this.rebuildSelectionAndRadiusOverlays();
     this.projectSelectionRing();
     const site = ids.length === 1 ? this.sceneSites.get(ids[0]) : undefined;
@@ -3367,6 +3406,7 @@ export class PixelWorldRenderer {
       if (pending) this.syncScene(pending.state, pending.selectedIds);
       this.clearNetworkStrokePreview();
       this.updateHoverOverlay();
+      this.scheduleShaderWarmup();
       this.frameAt = performance.now();
       this.scheduleNextFrame();
     } catch (error) {
@@ -3442,7 +3482,7 @@ export class PixelWorldRenderer {
     this.frameWindowCount = 0;
     const w = window.innerWidth, h = window.innerHeight;
     const native = this.pixelRatioLimit();
-    const floor = Math.min(native, Math.max(.6, Math.min(.85, Math.sqrt(950_000 / (w * h)))));
+    const floor = Math.min(native, this.isSoftwareGl ? .68 : Math.max(.6, Math.min(.85, Math.sqrt(950_000 / (w * h)))));
     const current = this.renderer.getPixelRatio();
     let next = current;
     if (current > native) next = native;
@@ -3457,6 +3497,9 @@ export class PixelWorldRenderer {
   private tick(): void {
     if (this.disposed) return;
     const now = performance.now();
+    if (this.editMarker?.visible && now > this.editMarkerUntil && this.renderer.info.render.frame > this.editMarkerFrame) {
+      this.editMarker.visible = false;
+    }
     const frameSeconds = document.hidden ? 0 : (now - this.frameAt) / 1000;
     const dt = Math.min(0.25, frameSeconds);
     this.frameAt = now;
@@ -5633,6 +5676,7 @@ export class PixelWorldRenderer {
       if (points.length === 1) {
         this.rebuildNetworkStrokePreview();
         this.updateHoverOverlay();
+        this.showEditMarker(points[0].gx, points[0].gz);
         this.callbacks.onTilePlace(points[0].gx, points[0].gz);
         return;
       }
@@ -5694,10 +5738,12 @@ export class PixelWorldRenderer {
       if (this.brush.kind === "move" && this.brush.movingGroupIds?.length && g) {
         this.callbacks.onGroupMoveTarget?.(g[0], g[1]);
       } else if (this.brush.kind === "move" && this.brush.movingElementId && g) {
+        this.showEditMarker(g[0], g[1]);
         this.callbacks.onTileMoveCommit(this.brush.movingElementId, g[0], g[1]);
       } else if (this.brush.kind === "place" && this.brush.defId && g) {
         const def = ELEMENT_BY_ID[this.brush.defId];
         if (!linearBuild(def)) {
+          this.showEditMarker(g[0], g[1]);
           this.callbacks.onTilePlace(g[0], g[1]);
         }
       } else {
@@ -5715,6 +5761,17 @@ export class PixelWorldRenderer {
       }
     }
   };
+
+  private showEditMarker(gx: number, gz: number): void {
+    if (!this.editMarker) return;
+    const [x, z] = gridToWorldCenter(gx, gz);
+    const surface = getTerrainCell(this.gameState, gx, gz);
+    this.editMarker.position.set(x, Math.max(surface.elevation, surface.waterLevel) + .15, z);
+    this.editMarker.scale.set(TILE_SIZE, .18, TILE_SIZE);
+    this.editMarker.visible = true;
+    this.editMarkerUntil = performance.now() + 450;
+    this.editMarkerFrame = this.renderer.info.render.frame;
+  }
 
   private onPointerCancel = (e: PointerEvent) => {
     if (!this.activePointers.delete(e.pointerId)) return;
@@ -5906,6 +5963,7 @@ export class PixelWorldRenderer {
       (this.cursorOutline.material as THREE.Material).dispose();
     }
     this.flatCursorEdges?.dispose();
+    this.editMarker?.material.dispose();
     this.roadPreviewMaterial?.dispose();
     this.skippedRoadMarks.geometry.dispose();
     this.skippedRoadMarks.material.dispose();

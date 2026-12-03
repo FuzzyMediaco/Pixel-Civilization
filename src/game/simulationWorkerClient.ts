@@ -42,15 +42,12 @@ function stockCatalog(state: GameState): boolean {
 
 /** Custom definitions live in the page's runtime catalog. Built-in large islands can run in the worker. */
 export function canBackgroundSimulate(state: GameState): boolean {
-  return typeof Worker !== "undefined" && state.elements.length >= 400 && stockCatalog(state);
+  return typeof Worker !== "undefined" && stockCatalog(state) &&
+    (state.elements.length >= 128 || Object.keys(state.infrastructure?.voxels ?? {}).length > 64 || Boolean(state.mobility));
 }
 
-function canBackgroundEdit(state: GameState, command: IslandPlayerCommand): boolean {
-  return typeof Worker !== "undefined" && stockCatalog(state) && (
-    state.elements.length >= 400 || Object.keys(state.infrastructure?.voxels ?? {}).length > 64 ||
-    command.kind === "network" && command.points.length >= 32 ||
-    command.kind === "sculpt" && (command.replay.locks.length >= 8 || command.replay.dabs.length >= 8)
-  );
+function canBackgroundEdit(state: GameState): boolean {
+  return typeof Worker !== "undefined" && stockCatalog(state);
 }
 
 function takeWork(queue: Operation[], maxTicks = 4): { operations: Operation[]; work: SimulationWork } | undefined {
@@ -114,7 +111,7 @@ export class SimulationWorkerClient {
 
   private eligible(state: GameState, edit?: IslandPlayerCommand) {
     return this.options.eligible ? this.options.eligible(state) :
-      edit ? canBackgroundEdit(state, edit) : canBackgroundSimulate(state);
+      edit ? canBackgroundEdit(state) : canBackgroundSimulate(state);
   }
 
   private admit(edit?: IslandPlayerCommand) {
