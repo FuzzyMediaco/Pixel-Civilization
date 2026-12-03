@@ -3,6 +3,7 @@ import { greatWallGateAt, greatWallGround, linearBuild, type WallGate } from "./
 import { outdoorContact, outdoorGroundKey, sampleOutdoorGround } from "./outdoorGround";
 import { stepParts, type MovingPart } from "./partMotion";
 import { IslandFirstFrame } from "./firstFrame";
+import { islandExpansionIds } from "./islandExpansionCatalog";
 import { RenderLayout, roadBeneathConduit, roadApronRenderKey, roadDrivewayAprons, roadGradeAppearance, roadGradeRenderKey, roadPreviewGround } from "./renderLayout";
 import { bridgeDeckWidth } from "./bridgeWorks";
 import { periodCar } from "./periodTransit";
@@ -3051,7 +3052,8 @@ export class PixelWorldRenderer {
     this.updateBuildingPulse(performance.now());
     this.stepLiveGesture();
 
-    const waterTime = this.reduceMotion?.matches ? 0 : elapsed;
+    const reducedMotion = this.reduceMotion?.matches ?? false;
+    const waterTime = reducedMotion ? 0 : elapsed;
     this.engineering.animate(this.gameState, waterTime);
     this.templeLights.update(this.gameState, this.placedEntries, elapsed);
     this.handleKeyboardNavigation(dt);
@@ -3099,7 +3101,7 @@ export class PixelWorldRenderer {
 
       const previousY=grp.position.y, wasScaling=grp.scale.y!==1 || grp.scale.x!==1;
       const baseY = ((grp.userData.baseY as number) || 0) + (this.sculptNatureOffsets.get(el.id) ?? 0);
-      if (grp.userData.bobOnWater) {
+      if (grp.userData.bobOnWater && !(reducedMotion && islandExpansionIds.has(el.defId))) {
         grp.position.y = baseY + Math.sin(elapsed * 1.9 + el.gx * 0.7 + el.gz * 0.5) * 0.09;
       } else {
         grp.position.y = baseY;
@@ -3183,7 +3185,7 @@ export class PixelWorldRenderer {
 
     // Smoke plumes, steam & blinking beacons
     this.plumes.update(elapsed, (this.gameState.windSpeed ?? 1) * 0.9, this.isSoftwareGl);
-    this.stepBeacons(elapsed);
+    this.stepBeacons(elapsed, reducedMotion);
     this.farmActivity.animateHerds(elapsed);
     this.patrolCraft.update(this.gameState, dt, elapsed, this.renderLayout.occupancy);
 
@@ -3471,18 +3473,19 @@ export class PixelWorldRenderer {
   }
 
   private rebuildBeacons(): void {
-    const beacons: { pos: THREE.Vector3; col: string }[] = [];
+    const beacons: { pos: THREE.Vector3; col: string; steadyWhenReduced: boolean }[] = [];
     for (const el of this.gameState.elements) {
       const entry = this.placedEntries.get(el.id);
       if (!entry) continue;
       const bl = (entry.group.userData.blinkers as [number, number, number, string][]) ?? [];
       if (bl.length) {
+        const steadyWhenReduced = islandExpansionIds.has(el.defId);
         for (const [x, y, z, c] of bl) {
-          beacons.push({ pos: entry.group.localToWorld(new THREE.Vector3(x, y, z)), col: c });
+          beacons.push({ pos: entry.group.localToWorld(new THREE.Vector3(x, y, z)), col: c, steadyWhenReduced });
         }
       }
     }
-    const bKey = beacons.map((b) => `${b.pos.x.toFixed(1)},${b.pos.y.toFixed(1)},${b.pos.z.toFixed(1)}${b.col}`).join("|");
+    const bKey = beacons.map((b) => `${b.pos.x.toFixed(1)},${b.pos.y.toFixed(1)},${b.pos.z.toFixed(1)}${b.col}${Number(b.steadyWhenReduced)}`).join("|");
     if (bKey === this.blinkKey) return;
     this.blinkKey = bKey;
     if (this.blinkMesh) {
@@ -3504,20 +3507,22 @@ export class PixelWorldRenderer {
     });
     mesh.frustumCulled = false;
     mesh.userData.positions = beacons.map((b) => b.pos);
+    mesh.userData.steadyWhenReduced = beacons.map((b) => b.steadyWhenReduced);
     this.blinkPhases = beacons.map(() => Math.random());
     this.blinkStates = new Uint8Array(beacons.length).fill(2);
     this.fxGroup.add(mesh);
     this.blinkMesh = mesh;
   }
 
-  private stepBeacons(elapsed: number): void {
+  private stepBeacons(elapsed: number, reducedMotion: boolean): void {
     // Beacons: crisp on/off blink, a little desynchronised
     if (this.blinkMesh) {
       const positions = this.blinkMesh.userData.positions as THREE.Vector3[];
+      const steadyWhenReduced = this.blinkMesh.userData.steadyWhenReduced as boolean[];
       const m4 = new THREE.Matrix4();
       let changed = false;
       for (let i = 0; i < positions.length; i++) {
-        const on = (elapsed * 0.9 + this.blinkPhases[i]) % 1 < 0.42;
+        const on = (reducedMotion && steadyWhenReduced[i]) || (elapsed * 0.9 + this.blinkPhases[i]) % 1 < 0.42;
         if (this.blinkStates[i] === Number(on)) continue;
         this.blinkStates[i] = Number(on);
         changed = true;

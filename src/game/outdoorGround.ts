@@ -11,7 +11,13 @@ type Contact = "bed" | "surface";
 type Site = Pick<PlacedElement, "gx" | "gz" | "spanX" | "spanZ">;
 export type OutdoorGround = (x: number, z: number) => { ground: number; water: number };
 
+const groundedSacredSites = new Set([
+  "garden_of_gethsemane", "mount_sinai", "rock_cut_tomb_garden", "sacred_grove",
+]);
+
 export function outdoorContact(def: CivElementDef, nativeTerrain: boolean): Contact | undefined {
+  if (def.id === "galilee_shore_gathering") return "surface";
+  if (groundedSacredSites.has(def.id)) return "bed";
   if (def.category !== "nature_terrain" || !nativeTerrain || FOOTBRIDGE_IDS.has(def.id)) return;
   if (def.id === "beaches" || def.id === "beach_umbrellas") return;
   if (["water_lilies", "ponds", "lakes", "swamps", "alligators"].includes(def.id)) return "surface";
@@ -52,9 +58,12 @@ export function seatOutdoorProps(c: Ctx, unit: number, groundShift: number, samp
   const index = (x: number, z: number) => (z + c.hz) * width + x + c.hx;
   const xyz = (k: number) => [(k >> 20) - 512, ((k >> 10) & 1023) - 512, (k & 1023) - 512] as const;
   const lowest = new Int16Array(count).fill(32767);
+  const relief = c.id === "mount_sinai" ? new Uint8Array(count) : undefined;
+  const hasFloatingProps = c.id === "water_lilies" || c.id === "galilee_shore_gathering";
   for (const key of c.v.v.keys()) {
     const [x, y, z] = xyz(key), i = index(x, z);
     lowest[i] = Math.min(lowest[i], y);
+    if (relief && y > 0) relief[i] = 1;
   }
 
   const seen = new Uint8Array(count), shifts = new Int16Array(count);
@@ -70,7 +79,7 @@ export function seatOutdoorProps(c: Ctx, unit: number, groundShift: number, samp
       if (lowest[i] <= 1) {
         const h = sampleAt(i);
         // Keep pads and basin details on the surface. Let genuine rooted feet touch the bed.
-        const foot = h.water - h.ground < unit * 5 && c.id !== "water_lilies" ? h.ground : h.water;
+        const foot = h.water - h.ground < unit * 5 && !hasFloatingProps ? h.ground : h.water;
         contacts.push({i, shift:voxelHeight(h.water) - Math.max(0, lowest[i]), foot:voxelHeight(foot)});
       }
       const visit = (j: number) => {
@@ -82,6 +91,11 @@ export function seatOutdoorProps(c: Ctx, unit: number, groundShift: number, samp
       if (i + width < count) visit(i + width);
     }
     if (!contacts.length) continue;
+    // The painted switchback follows the saved slope one tread at a time.
+    if (relief && group.every(i => relief[i] === 0)) {
+      for (const {i, shift} of contacts) shifts[i] = shift;
+      continue;
+    }
     const rises = contacts.map(contact => contact.shift).sort((a,b) => a-b);
     const shift = rises[Math.floor((rises.length - 1) * 0.55)];
     for (const i of group) shifts[i] = shift;

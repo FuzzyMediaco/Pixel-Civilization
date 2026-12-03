@@ -1,10 +1,11 @@
+import { finishElementEra } from "./elementEraCraft";
 import { safetyArchitectureIds } from "./defenseArchitecture";
 import { islandExpansionIds } from "../islandExpansionCatalog";
 import { aqueductModel } from "./aqueductModel";
 import { INVENTION_STYLES } from "../inventionsCatalog";
 import { SKYLINE_STYLES } from "../skylineCatalog";
 import type { CivElementDef } from "../catalog";
-import { FOOTBRIDGE_IDS, OUTDOOR_IDS } from "../outdoorCatalog";
+import { OUTDOOR_IDS } from "../outdoorCatalog";
 import { PixelVox, packVoxKey } from "../voxelCore";
 import { type Ctx, hashStr, stairs } from "./kit";
 import { type ArtFamily, type Ink, productionArtFamily } from "./periodArtCatalog";
@@ -344,33 +345,17 @@ function aqueduct(c:Ctx,p:Ink,wet:boolean) {
   aqueductModel(c,p.era,wet);
 }
 
-const outdoorEaves: Record<string, readonly [x: number, z: number, width: number]> = {
-  log_cabin: [0, 4, 4], a_frame_cabin: [0, 4, 4], stone_bothy: [0, 4, 4],
-  garden_gazebo: [0, 3, 3], lean_to_shelter: [0, 3, 4], camp_tent: [0, 2, 3],
-  camp_outhouse: [0, 2, 2], firewood_rack: [0, 2, 4], trailhead_kiosk: [0, 1, 3],
-  camp_cookstation: [0, 1, 3], stargazing_deck: [-3, 2, 1], woodland_campsite: [-7, -3, 3],
-};
-const expansionEaves: Record<string, readonly [x: number, z: number, width: number]> = {
-  earth_berm_house: [0, 0, 3], side_court_walkups: [0, 5, 5],
-  sail_loft: [0, -2, 4], water_taxi_jetty: [0, -3, 2],
-};
-
 export function buildProduction(c:Ctx,p:Ink,def:CivElementDef,active:boolean,original:()=>void) {
-  if (def.id === "sydney_opera_house" || def.id === "san_diego_temple") {
+  if (OUTDOOR_IDS.has(def.id) || islandExpansionIds.has(def.id)) {
     original();
+    finishElementEra(c, p, def);
     return;
   }
-  if (def.id === "colossus_lighthouse" || OUTDOOR_IDS.has(def.id) || islandExpansionIds.has(def.id) || safetyArchitectureIds.has(def.id)) {
+  if (def.id === "colossus_lighthouse" || safetyArchitectureIds.has(def.id)) {
     original();
     periodFinish(c.v, p);
     for (const rotor of c.rotors) periodFinish(rotor.vox, p);
-    const eaves = outdoorEaves[def.id] ?? expansionEaves[def.id];
-    if(eaves) {
-      const [x,z,width] = eaves;
-      periodJoinery(c, p, def.id==="woodland_campsite" && c.variant%2===1 ? -x : x, z, width);
-    } else if(FOOTBRIDGE_IDS.has(def.id) && def.id!=="stepping_stone_bridge") {
-      periodJoinery(c,p,0,c.hz-4,2);
-    } else if(safetyArchitectureIds.has(def.id)) {
+    if (safetyArchitectureIds.has(def.id)) {
       periodJoinery(c,p,0,c.hz-3,Math.min(6,c.hx-2));
       periodJoinery(c,p,0,-c.hz+4,Math.min(6,c.hx-2));
     }

@@ -7,6 +7,7 @@ export const newHarborLights = new Map<string, typeof lights[number]>(lights.map
 export const newFaithSites = new Map<string, typeof faith[number]>(faith.map(site => [site.id, site]));
 export const newCropSites: ReadonlySet<string> = new Set(farms.map(site => site.id));
 export const newRealBuildings: ReadonlySet<string> = new Set(skyline.map(site => site.id));
+export const newWonders: ReadonlySet<string> = new Set(wonders.map(site => site.id));
 
 const colors = {
   passenger: "#497f7e", shore: "#8c7655", lighthouse: "#dfa270", worship: "#c7b68c",

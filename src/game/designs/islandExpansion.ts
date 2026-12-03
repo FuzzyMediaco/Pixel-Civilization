@@ -1,9 +1,11 @@
+import artLevels from "./expansionArtLevels.json";
 import { harborLight } from "./harborLights";
 import { expansionSpans } from "../islandExpansionCatalog";
 import { boats, farms, faith, harbor, housing, lights, skyline, wonders } from "../islandExpansionData";
 import { defineDesigns, type DesignEntry } from "./registry";
 import type { Ctx } from "./kit";
-import { ancientWonder, realBuilding } from "./islandExpansionLandmarks";
+import { ancientWonder } from "./ancientWonders";
+import { realBuilding } from "./islandExpansionLandmarks";
 import { newBoat } from "./islandExpansionMaritime";
 import { namedTemple, newHome, sacredSite } from "./islandExpansionSettlements";
 import { newFarm } from "./islandExpansionFarms";
@@ -21,19 +23,10 @@ import {
 
 type Site = { id: string; name: string; description: string; baseSpan: readonly [number, number]; growth?: string };
 const catalog: Record<string, DesignEntry> = {};
-const newArtLevels: Readonly<Record<string, readonly string[]>> = {
-  earth_berm_house: ["Daylight Burrow", "Retaining Court", "Glazed Walkout", "Terraced Wing", "Green Roof Estate"],
-  side_court_walkups: ["First Walk-Ups", "Court Stair", "Second Wing", "Linked Gallery", "Terraced Court"],
-  sail_loft: ["Sail Bench", "Hanging Canvas", "Drying Gantry", "Upper Loft", "Sailmaker Works"],
-  water_taxi_jetty: ["Landing and Stop", "Covered Seat", "Twin Boarding", "Lit Approach", "Harbor Taxi Stop"],
-  sydney_opera_house: ["Paired Halls", "Layered Shells", "Glazed End Halls", "Waterside Stairs", "Opera Complex"],
-  san_diego_temple: ["Sanctuary", "Entry Canopy", "Crowned Halls", "Entry Garden", "Temple Grounds"],
-  tea_terrace_farm: ["First Contours", "Picker Steps", "Drying Alcove", "Terraced Ribbons", "Tea Hillside"],
-};
 function register(site: Site, names: readonly string[], build: (c: Ctx) => void) {
   catalog[site.id] = {
     footprints: expansionSpans.get(site.id)!,
-    levels: newArtLevels[site.id] ?? names,
+    levels: artLevels[site.id as keyof typeof artLevels] ?? names,
     growth: site.growth ?? site.description,
     build,
   };
@@ -94,7 +87,7 @@ for (const site of harbor) {
 for (const site of wonders) register(site,stages("First Court, Finished Approach, Main Monument, Public Grounds, Ancient Wonder"),c=>ancientWonder(c,site.model));
 for (const site of faith) register(site,stages(site.temple?"First Sanctuary, Main Hall, Completed Crown, Framed Gardens, Temple Grounds":"Quiet Site, Arrival Walk, Gathering Place, Pilgrimage Court, Sacred Grounds"),
   c=>site.temple?namedTemple(c):sacredSite(c,site.model));
-for (const site of skyline) register(site,stages("Street Level, Expanded Floors, Complete Facade, Crown and Public Space, Landmark Skyline"),c=>realBuilding(c,site.model));
+for (const site of skyline) register(site,stages("Street Level, Expanded Floors, Complete Facade, Crown and Public Space, Landmark Skyline"),realBuilding);
 for (const site of housing) register(site,stages("First Home, Lived-In House, Added Homes, Joined Grounds, Residential Community"),c=>newHome(c,site.model));
 for (const site of farms) register(site,stages("Starter Plot, Working Beds, Processing Shed, Expanded Growers, Market Producer"),c=>newFarm(c,site.model));
 defineDesigns(catalog);

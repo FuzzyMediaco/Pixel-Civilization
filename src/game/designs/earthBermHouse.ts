@@ -64,8 +64,9 @@ export function earthBermHouse(c: Ctx) {
         v.box(-width, 2, front + 3, -3, 3, front + 5, turf);
       }
       if (lv === 5) {
-        v.box(-4, 4, -5, 5, 5, -3, "path");
-        v.box(-2, 5, -5, 3, 6, -4, window);
+        const roof = height - 1;
+        v.box(-4, roof, -5, 5, roof + 1, -3, "path");
+        v.box(-2, roof + 1, -5, 3, roof + 2, -4, window);
       }
       break;
     }

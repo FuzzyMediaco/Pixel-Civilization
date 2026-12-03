@@ -16,9 +16,13 @@ export function sydneyOperaHouse(c: Ctx) {
       for (let dx = -reach; dx <= reach; dx++) {
         const y = hallTop + shellH(dx, t);
         const previous = hallTop + shellH(dx, n / depth);
+        const outward = dx + (dx < 0 ? -1 : 1);
+        const ribEdge = variant === 1 && Math.abs(outward) <= reach
+          ? hallTop + shellH(outward, t) : y;
         const rib = n % 3 === 0 && variant === 1 || Math.abs(dx) === reach;
         const tile = rib ? "marbleShade" : (dx - n) % 5 === 0 ? "#f0e2bc" : "cream";
-        v.box(cx + dx, Math.min(y, previous), z, cx + dx + 1, y + 1, z + 1, tile);
+        // Back the ribbed tiles to the next tile across the curved roof.
+        v.box(cx + dx, Math.min(y, previous, ribEdge), z, cx + dx + 1, y + 1, z + 1, tile);
         if (n === depth - 1) {
           if (variant !== 1 || dx % 3 === 0) {
             v.box(cx + dx, hallTop - 1, z, cx + dx + 1, y, z + 1,
@@ -52,7 +56,15 @@ export function sydneyOperaHouse(c: Ctx) {
     const y = stairs - n;
     v.box(-approach, 0, z, approach + 1, y, z + 1, n % 2 ? "#c4a37e" : "limestone");
   }
-  if (variant === 3) for (let x = -approach; x <= approach; x += 3) {
-    v.put(x, 2, front - 2, "warmGlow", .65);
+  if (variant === 3) {
+    // Recess the evening foyer behind a stepped glass prow below the main shells.
+    for (let y = 1; y <= hallTop - 1; y++) {
+      const inset = Math.floor(y / 2);
+      const foyer = Math.max(2, group - inset);
+      v.box(-foyer, y, front - 1, foyer + 1, y + 1, front + 1 - inset, glazed, .45);
+      for (const x of [-foyer, foyer]) v.put(x, y, front - 1, "#c4a37e");
+    }
+    v.box(-group + 1, hallTop, front - 3, group, hallTop + 1, front, "limestone");
+    for (let x = -approach; x <= approach; x += 3) v.put(x, 2, front - 2, "warmGlow", .65);
   }
 }

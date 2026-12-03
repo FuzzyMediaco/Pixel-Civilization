@@ -1,41 +1,32 @@
-# Element art overhaul
+# Pixel Civilization element art overhaul
 
-The catalog brief covers the 142 island expansion elements and the 52 outdoor elements. The runtime inventory verifies 194 IDs, four saved variant slots and five levels per ID. That gives 3,880 Original combinations and 38,800 combinations in the ten production eras. An era may intentionally retain a named landmark’s historical geometry.
+The redesign covers 142 island expansion elements and 52 outdoor elements. Every element keeps its original ID, footprint progression and four saved variant slots. The 194 elements make up 3,880 Original models and 38,800 appearances across the ten production eras. The period resolver retains the architecture of named landmarks, ancient reconstructions and named temples. Where the site has suitable structures, period craft attaches to existing roofs, decks and working parts.
 
 - [Element art standard](standard.md)
 - [Creative brief and indexed design cards](design-briefs.json)
-- [Implementation status](status.json)
+- [Before and after comparisons](comparisons/index.md)
+- [Independent acceptance scores](acceptance.json)
+- [Release verification](verification.md)
+- [Coverage and status](status.json)
 
-## Current branch
+## Artwork
 
-This branch contains 32 remodeled elements. It covers the eight pilots and every harbor facility, light and navigation marker in the brief. The other 162 elements have baseline coverage and still need implementation. Independent art scoring, physical-device checks and full placement review remain open. The branch is a draft for review. Production stays pinned to the existing release until the complete set passes review and release gates.
+Each comparison contains both versions of all five levels and four saved variant slots. Baseline and redesign share one camera and scale per variant row. The Original review export also includes three thumbnail sizes, four rotations, grayscale, silhouettes, and front, side and top views. The model geometry comes from the same builders that render in the game.
 
-Model builders use the original catalog IDs, saved variant indices and footprints. Named temples keep their names and positions in the variant list, including in era views. The San Diego, Portland, Washington D.C. and Las Vegas builders use four distinct architectural plans. The Sydney Opera House retains its shells and integral performance podium in every era. For the housing and working waterfront pilots, the production packs use the rebuilt models with period finishes and joinery where suitable.
+Land sites use their actual terrain. Waterborne sites use their construction domain, with functional piles, floating docks, shoreline seating and narrow approaches where the design calls for them. The ancient monuments keep their structural podiums and steps. The Handbook and Design Atlas data and art are regenerated from the new models, and the Build menu uses the regenerated thumbnails.
 
-## Comparisons
+The ten named temple entries have four individually modeled real buildings each. Their variant names keep their associations with the same four saved slots. The ancient wonders and uncertain sacred sites have interpretive copy in the catalog. The faith references identify the actual buildings and the sources used for these interpretations. [Named temples and sacred sites](faith/source-references.md)
 
-Each board compares the same element and saved slots at all five levels. The illustrations use the canonical voxel model path and a common scale within each variant row. The source models also render in the WebGL gallery. For placement review, the synthetic island fixture uses the game’s construction planner and contains 128 parcels with multiple levels and rotations.
-
-| Board | Elements |
-| --- | --- |
-| [01](comparisons/01.webp) | Earth-Berm House, Side-Court Walk-Ups, Sail Loft, Water Taxi Jetty |
-| [02](comparisons/02.webp) | Sydney Opera House, named temple variants, Tea Terrace Farm, A-Frame Cabin |
-| [03](comparisons/03.webp) | River Bend Beacon, Timber Pier Light, Tidal Flats Screw-Pile Light, Granite Cliff Lighthouse |
-| [04](comparisons/04.webp) | Wave-Washed Reef Tower, Twin Range Lights, Channel Marker Buoy Pair, Safe-Water Buoy |
-| [05](comparisons/05.webp) | Shoal Marker Buoy, Mooring Buoy, Floating Finger Dock, Tidal Pontoon Landing |
-| [06](comparisons/06.webp) | Tide Gauge Station, Harbor Salvage Crane, Segmented Harbor Breakwater, Covered Harbor Ferry Terminal |
-| [07](comparisons/07.webp) | Community Boathouse, Sailing Marina, Floating Repair Dock, Shore Power Pier |
-| [08](comparisons/08.webp) | Barge Loading Ramp, Deep-Water Freight Pier, Fishermen’s Wharf, Fish Auction Hall |
-
-The automated height-field comparison made 39,680 cross-element comparisons. Close variant flags fell from 926 to 453. Cross-element lookalike flags fell from 363 to 359. Adjacent-level flags increased from 233 to 253. These flags identify cells for image review, including small working parts that the height field cannot resolve. Before release, compare flagged upgrades on the same island at game zoom and revise the ones that read as repeats.
+The architectural landmark review used primary architect and owner sources where available. [Skyline references](skyline/references.md)
 
 ## Reproduce
 
-With the repository’s documented Canvas and Playwright tools installed, run from the checkout.
+Run from a current checkout with the Canvas and Playwright tools listed in the repository's art instructions. The baseline is `9e860441100eabc7db4c044228bdca47d9f8cd94`.
 
 ```sh
 node --import tsx scripts/review/element-art-inventory.mjs /tmp/element-art-inventory.json
 node --import tsx scripts/review/element-art-fixture.ts /tmp/review-island.json
+node --import tsx scripts/review/element-art-review.mjs /tmp/element-art-board
 ids=$(jq -r '.modeled|join(",")' docs/redesign/element-art/status.json)
 node --import tsx scripts/review/near-silhouette.mjs ids="$ids" eras=original slots=all parts=parked json=/tmp/element-art-flags.json
 ERA_ART_OUTPUT=/tmp/element-art-eras node --import tsx scripts/review/production-art.mjs '' "$ids"
@@ -45,12 +36,15 @@ npm test
 npm run build
 ```
 
-For individual visual boards, run `node --import tsx scripts/review/redesign-board.mjs matrix /tmp/element.webp id=earth_berm_house cell=110`. Request grayscale or silhouettes with `look=gray` or `look=silhouette`. Run the gallery using `scripts/gallery-server.sh` and capture identical camera angles with `scripts/shoot-gallery.mjs`.
+Set `ELEMENT_ART_BASELINE` to a checkout of the baseline with its dependencies installed and `ELEMENT_ART_COMPARISONS` to an output directory to also render the paired boards. The comparison script accepts an optional source checkout and comma-separated IDs after its output directory.
 
-## Landmark references
+Run `scripts/gallery-server.sh` to inspect the WebGL gallery. For example, after the gallery is listening, capture the same saved styles at three-quarter view with `node scripts/shoot-gallery.mjs 'cat=all&ids=earth_berm_house,weeping_willow&mode=full&angle=45&cell=96' /tmp/gallery.webp`.
 
-- Sydney Opera House’s spherical shell construction and podium. [Sydney Opera House](https://www.sydneyoperahouse.com/our-story/the-spherical-solution)
-- Main and satellite spires, glazed connector, white angled masses. [San Diego California Temple](https://www.churchofjesuschrist.org/temples/details/san-diego-california-temple?lang=eng)
-- Multiple slender spires around a low mass and arcaded front. [Portland Oregon Temple](https://www.churchofjesuschrist.org/temples/details/portland-oregon-temple?lang=eng)
-- Six spires with gold needles and a tall main block. [Washington D.C. Temple](https://www.churchofjesuschrist.org/temples/details/washington-d.c.-temple?lang=eng)
-- Lower pitched roof and distinct white spire line. [Las Vegas Nevada Temple](https://www.churchofjesuschrist.org/temples/details/las-vegas-nevada-temple?lang=eng)
+## Ancient wonder references
+
+- The garden terraces and waterworks interpret ancient accounts of a location and layout still debated. [Encyclopaedia Britannica](https://www.britannica.com/place/Hanging-Gardens-of-Babylon)
+- The Temple of Artemis draws on the Ionic temple and its archaeological context at Ephesus. [UNESCO](https://whc.unesco.org/en/list/1018/)
+- Zeus at Olympia is depicted seated within his sanctuary, with a throne and gold and ivory details described in historical accounts. [UNESCO](https://whc.unesco.org/en/list/517/)
+- The Mausoleum retains the tomb, colonnade and stepped crown with a chariot. [British Museum](https://www.britishmuseum.org/collection/galleries/mausoleum-halikarnassos)
+- The Colossus is an imagined shore-side Helios. [Encyclopaedia Britannica](https://www.britannica.com/topic/Colossus-of-Rhodes)
+- The square, octagonal and round masses distinguish the Pharos. [Encyclopaedia Britannica](https://www.britannica.com/topic/lighthouse-of-Alexandria)

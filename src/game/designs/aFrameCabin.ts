@@ -73,6 +73,9 @@ export function aFrameCabin(c: Ctx) {
   if (lv === 5) {
     v.box(-4, 0, 5, 5, 1, 7, "woodLight");
     v.box(2, 1, 6, 5, 2, 7, timber);
-    for (const x of [-4, 4]) v.put(x, 2, 6, "warmGlow", .6);
+    for (const x of [-4, 4]) {
+      v.put(x, 1, 6, timber);
+      v.put(x, 2, 6, "warmGlow", .6);
+    }
   }
 }

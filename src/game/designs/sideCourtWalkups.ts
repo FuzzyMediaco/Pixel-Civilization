@@ -91,6 +91,6 @@ export function sideCourtWalkups(c: Ctx) {
       break;
   }
   v.box(-1, 0, front, 1, 1, hz - 1, "path");
-  if (lv >= 4) outdoorTree(c, 2, front - 2, 0, 4, 1, "leaf", "leafLight");
+  if (lv >= 4) outdoorTree(c, 2, 0, front - 2, 4, 1, "leaf", "leafLight");
   if (lv === 5) v.box(-2, 0, front + 1, -1, 1, front + 4, "woodLight");
 }
