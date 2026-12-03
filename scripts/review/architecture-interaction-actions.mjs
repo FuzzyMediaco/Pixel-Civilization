@@ -238,7 +238,7 @@ export async function exerciseInteractions(page, cdp, { touch, sites, selectedAc
       cycle++;
       const direction = cycle % 2 ? 1 : -1;
       await camera(`sustained-pan-${cycle}`, pointAt(center), amount => pointAt([
-        center[0] + direction * width * .16 * amount, center[1] + height * .065 * amount,
+        center[0] + direction * width * .16 * amount, center[1] + direction * height * .065 * amount,
       ]), [0, 1], "middle");
     } while (cycle < 2 || performance.now() - start < sessionMs);
   }

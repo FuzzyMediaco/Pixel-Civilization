@@ -305,4 +305,3 @@ function clampVoxToFootprint(v: PixelVox, halfX: number, halfZ: number): void {
     v.v.delete(k);
   }
 }
-

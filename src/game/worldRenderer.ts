@@ -609,6 +609,10 @@ export class PixelWorldRenderer {
   private groupOutline = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ transparent: true, opacity: 0.92 }));
   private selectionOutlines: THREE.LineSegments[] = [];
+  private readonly selectionOutlineMaterial = new THREE.LineBasicMaterial({ color: 0xf4c44e });
+  private readonly bulkOutlineMaterial = new THREE.LineBasicMaterial({ color: 0xff5a5f });
+  private readonly quickOutlineMaterial = new THREE.LineBasicMaterial({ color: 0x2fb996 });
+  private interactionShadersPending = false;
   private radiusRingMesh: THREE.Mesh | null = null;
   private buildingPulseTarget?: { id: string; startedAt: number };
   private buildingPulse = new THREE.Mesh(
@@ -839,35 +843,48 @@ export class PixelWorldRenderer {
 
     this.bindEvents();
     this.syncScene(this.gameState, []);
-    this.scheduleShaderWarmup();
+    this.prepareInteractionShaders();
     this.scheduleNextFrame();
   }
 
-  private scheduleShaderWarmup(): void {
-    if (!this.renderer.extensions.has("KHR_parallel_shader_compile")) return;
-    const warm = () => {
+  private prepareInteractionShaders(): void {
+    const probes = new THREE.Group();
+    const solid = new THREE.Mesh(this.unitCubeGeo, getPixelVoxelMaterial());
+    const repeated = new THREE.InstancedMesh(this.unitCubeGeo, getPixelVoxelMaterial(), 1);
+    solid.receiveShadow = repeated.receiveShadow = true;
+    probes.add(solid, repeated, new THREE.Mesh(this.unitCubeGeo, getDimmedVoxelMaterial()),
+      new THREE.Mesh(this.unitCubeGeo, getGhostPreviewMaterial()),
+      new THREE.LineSegments(this.flatCursorEdges, this.cursorOutline.material),
+      new THREE.LineSegments(this.flatCursorEdges, this.selectionOutlineMaterial));
+    const previous = new Set(this.renderer.info.programs);
+    const reflectPrograms = () => {
       if (this.graphicsPaused) return;
-      const probes = new THREE.Group();
-      const solid = new THREE.Mesh(this.unitCubeGeo, getPixelVoxelMaterial());
-      const repeated = new THREE.InstancedMesh(this.unitCubeGeo, getPixelVoxelMaterial(), 1);
-      solid.receiveShadow = repeated.receiveShadow = true;
-      probes.add(solid, repeated, new THREE.Mesh(this.unitCubeGeo, getDimmedVoxelMaterial()),
-        new THREE.Mesh(this.unitCubeGeo, getGhostPreviewMaterial()),
-        new THREE.LineSegments(this.flatCursorEdges, this.cursorOutline.material));
-      const previous = new Set(this.renderer.info.programs);
-      void this.renderer.compileAsync(probes, this.camera, this.scene).then(() => {
-        if (this.graphicsPaused) return;
-        const gl = this.renderer.getContext();
-        for (const shader of this.renderer.info.programs ?? []) {
-          const program = shader.program;
-          if (!previous.has(shader) && program instanceof WebGLProgram && !gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            throw new Error(gl.getProgramInfoLog(program) || "A map shader failed to link.");
-          }
+      const gl = this.renderer.getContext();
+      for (const shader of this.renderer.info.programs ?? []) {
+        if (previous.has(shader)) continue;
+        const program = shader.program;
+        if (program instanceof WebGLProgram && !gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(program) || "A map shader failed to link.");
         }
-      }).catch(error => this.handleGraphicsError("compiling the map materials", error)).finally(() => repeated.dispose());
+        // Cache native uniform and attribute lookups while the opening overlay still owns the canvas.
+        shader.getUniforms();
+      }
     };
-    if (typeof requestIdleCallback === "function") requestIdleCallback(warm);
-    else window.setTimeout(warm, 80);
+    if (this.renderer.extensions.has("KHR_parallel_shader_compile")) {
+      this.interactionShadersPending = true;
+      void this.renderer.compileAsync(probes, this.camera, this.scene).then(reflectPrograms)
+        .catch(error => this.handleGraphicsError("compiling the map materials", error)).finally(() => {
+          this.interactionShadersPending = false;
+          repeated.dispose();
+        });
+    } else {
+      try {
+        this.renderer.compile(probes, this.camera, this.scene);
+        reflectPrograms();
+      } finally {
+        repeated.dispose();
+      }
+    }
   }
 
   private buildEnvironment(): void {
@@ -2214,7 +2231,6 @@ export class PixelWorldRenderer {
     for (const line of this.selectionOutlines) {
       line.removeFromParent();
       line.geometry.dispose();
-      (line.material as THREE.Material).dispose();
     }
     this.selectionOutlines = [];
 
@@ -2235,8 +2251,8 @@ export class PixelWorldRenderer {
       const box = new THREE.BoxGeometry((swapped ? depth : width) + 0.16, h, (swapped ? width : depth) + 0.16);
       const edges = new THREE.EdgesGeometry(box);
       box.dispose();
-      const col = this.bulkSelectMode || this.selectedIds.length > 1 ? 0xff5a5f : 0xf4c44e;
-      const seg = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: col }));
+      const material = this.bulkSelectMode || this.selectedIds.length > 1 ? this.bulkOutlineMaterial : this.selectionOutlineMaterial;
+      const seg = new THREE.LineSegments(edges, material);
       if (hull) {
         seg.position.y = h * .5;
         seg.raycast = () => {}; // The selection decoration must not intercept taps beside the hull.
@@ -2255,7 +2271,7 @@ export class PixelWorldRenderer {
       const box = new THREE.BoxGeometry(TILE_SIZE + 0.14, 0.36, TILE_SIZE + 0.14);
       const edges = new THREE.EdgesGeometry(box);
       box.dispose();
-      const seg = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x2fb996 }));
+      const seg = new THREE.LineSegments(edges, this.quickOutlineMaterial);
       seg.position.set(wx, 0.24, wz);
       this.overlayGroup.add(seg);
       this.selectionOutlines.push(seg);
@@ -3406,7 +3422,7 @@ export class PixelWorldRenderer {
       if (pending) this.syncScene(pending.state, pending.selectedIds);
       this.clearNetworkStrokePreview();
       this.updateHoverOverlay();
-      this.scheduleShaderWarmup();
+      this.prepareInteractionShaders();
       this.frameAt = performance.now();
       this.scheduleNextFrame();
     } catch (error) {
@@ -3726,6 +3742,10 @@ export class PixelWorldRenderer {
       return;
     }
     this.projectSelectionRing();
+    if (this.interactionShadersPending) {
+      this.scheduleNextFrame();
+      return;
+    }
     if (!this.firstFrameAnnounced) {
       this.firstFrameAnnounced = true;
       this.callbacks.onFirstFrame?.();
@@ -5964,6 +5984,9 @@ export class PixelWorldRenderer {
     }
     this.flatCursorEdges?.dispose();
     this.editMarker?.material.dispose();
+    this.selectionOutlineMaterial.dispose();
+    this.bulkOutlineMaterial.dispose();
+    this.quickOutlineMaterial.dispose();
     this.roadPreviewMaterial?.dispose();
     this.skippedRoadMarks.geometry.dispose();
     this.skippedRoadMarks.material.dispose();
