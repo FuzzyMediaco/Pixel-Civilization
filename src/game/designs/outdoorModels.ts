@@ -1,3 +1,4 @@
+import { aFrameCabin } from "./aFrameCabin";
 import { OUTDOOR_ELEMENTS, plantSpacing, FOOTBRIDGE_IDS, CAMPING_IDS } from "../outdoorCatalog";
 import { defineDesigns, type DesignEntry } from "./registry";
 import { bench, cyl, door, gable, hip, tree, type Ctx } from "./kit";
@@ -424,49 +425,35 @@ function picnic(c: Ctx, x=0, z=0) {
 
 function cabin(c: Ctx) {
   const {v,id,lv,variant:s} = c;
-  const aFrame=id==="a_frame_cabin", stone=id==="stone_bothy";
-  const top=aFrame?2:4+lv, roof=palettes.roof[s], wall=stone?palettes.stone[s]:palettes.bark[s];
+  const stone=id==="stone_bothy";
+  const top=4+lv, roof=palettes.roof[s], wall=stone?palettes.stone[s]:palettes.bark[s];
   for(const x of [-5,4])for(const z of [-4,3])v.box(x,0,z,x+2,2,z+2,stone?"granite":"oak");
-  const loft=s===2?2:0;
-  if (!aFrame) {
-    v.box(-5,1,-4,6,top,5,wall);
-    v.clear(-4,1,-3,5,top,4);
-    if (!stone) for(let y=1;y<top;y++) {
-      v.box(-5,y,y%2?-4:-3,-4,y+1,5, y%2 ? "wood" : wall);
-      v.box(5,y,-4,6,y+1,y%2?5:4,y%2 ? "wood" : wall);
-    }
-    if(s===1)hip(v,-6,top-1,-5,6,5,roof);
-    else gable(v,-6,top-1,-5,6,5,s===2?"z":"x",roof,wall);
-    if(s===3)for(let x=-4;x<5;x+=2)v.box(x,top,4,x+1,top+2,6,wall);
-    door(v,-1,1,4,"woodDark",2,3,true);
-    v.box(-4,2,4,-2,4,5,"glass",.15);
-    v.box(2,2,4,4,4,5,"glass",.15);
-  } else {
-    const ridge=6+lv+loft;
-    for(let y=1;y<=ridge;y++){
-      const x=Math.max(0,5-Math.floor(y*5/ridge));
-      for(const side of [-x,x])v.box(side,y,-4,side+1,y+1,5,roof);
-      v.box(-x+1,y,-4,x,y+1,-3,wall);
-      v.box(-x+1,y,4,x,y+1,5,y<3?"woodDark":"glass",y<3?0:.14);
-    }
-    door(v,-1,1,4,"woodDark",2,3,true);
+  v.box(-5,1,-4,6,top,5,wall);
+  v.clear(-4,1,-3,5,top,4);
+  if (!stone) for(let y=1;y<top;y++) {
+    v.box(-5,y,y%2?-4:-3,-4,y+1,5, y%2 ? "wood" : wall);
+    v.box(5,y,-4,6,y+1,y%2?5:4,y%2 ? "wood" : wall);
   }
+  if(s===1)hip(v,-6,top-1,-5,6,5,roof);
+  else gable(v,-6,top-1,-5,6,5,s===2?"z":"x",roof,wall);
+  if(s===3)for(let x=-4;x<5;x+=2)v.box(x,top,4,x+1,top+2,6,wall);
+  door(v,-1,1,4,"woodDark",2,3,true);
+  v.box(-4,2,4,-2,4,5,"glass",.15);
+  v.box(2,2,4,4,4,5,"glass",.15);
   if(lv>=2) {
     v.box(-4,1,5,5,2,7,"oak");
     v.box(-3,0,6,4,1,7,"woodDark");
     v.box(3,1,5,4,lv>=3?4:2,7,wall);
   }
-  if(!aFrame) {
-    v.box(3,top-2,-3,5,top+5,-1,stone?"granite":"brick");
-    if(lv>=2)c.smoke(4,top+5,-2,"smoke");
-  }
+  v.box(3,top-2,-3,5,top+5,-1,stone?"granite":"brick");
+  if(lv>=2)c.smoke(4,top+5,-2,"smoke");
   if(lv>=3) {
     if(stone) v.box(-6,0,2,-4,3,6,wall);
     else if(s===2) v.box(-6,2,0,-4,3,5,"woodLight");
     else v.box(-4,4,4,4,5,lv+3,roof);
   }
   if(lv>=4) {
-    const loftBase=aFrame?lv+2:top-1;
+    const loftBase=top-1;
     v.box(-3,loftBase,3,0,loftBase+3,5,wall);
     v.put(-2,loftBase+1,5,"glass",.18);
     gable(v,-4,loftBase+2,3,1,6,"x",roof,wall);
@@ -647,11 +634,11 @@ const designs: Record<string, DesignEntry> = {};
 for (const def of OUTDOOR_ELEMENTS) {
   const span = def.baseSpan ?? [1,1];
   const plant = plantSpacing(def.id) !== undefined;
-  const build = plant ? (canopySpecies.has(def.id) ? leafyTree : lowPlant) :
+  const build = def.id === "a_frame_cabin" ? aFrameCabin : plant ? (canopySpecies.has(def.id) ? leafyTree : lowPlant) :
     FOOTBRIDGE_IDS.has(def.id) ? footbridge : CAMPING_IDS.has(def.id) ? camping : scenery;
   designs[def.id] = {
     footprints: [span,span,span,span,span],
-    levels: plant ? ["First Growth","Established","Mature","Flourishing","Specimen"] :
+    levels: def.id === "a_frame_cabin" ? ["Timber Frame", "Glazed Front", "Daylit Loft", "Trail Annex", "Mountain Retreat"] : plant ? ["First Growth","Established","Mature","Flourishing","Specimen"] :
       ["Small","Established","Detailed","Expanded","Landmark"],
     growth: plant ? "Grows into a fuller specimen with more shoots, foliage, or blooms." : def.description,
     build,

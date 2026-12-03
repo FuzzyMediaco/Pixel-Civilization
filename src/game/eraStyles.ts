@@ -5,6 +5,9 @@ import { ELEMENT_BY_ID, getElementLevelName, getMaxElementLevel } from "./catalo
 import { FEATURED_TYPES, PERIODS, productionPeriod, type ProductionEra } from "./periods";
 import { ART_VARIANTS, productionArtFamily } from "./designs/periodArtCatalog";
 import { ERA_SIGNATURE_NAMES } from "./eraNames";
+import { islandExpansionIds, newFaithSites, newRealBuildings } from "./islandExpansionCatalog";
+import { OUTDOOR_IDS } from "./outdoorCatalog";
+import styleNames from "./designStyles.json";
 
 export type RomeDirection = "rome-forum" | "rome-aqueduct";
 export type EraKey = "original" | "rome-forum" | ProductionEra;
@@ -115,7 +118,10 @@ export function eraElementSpec(id:string, era:unknown):RomeElementSpec | undefin
   const family=productionArtFamily(id);
   let hash=0;
   for(const char of id) hash=(hash*31+char.charCodeAt(0))>>>0;
-  const name=featured>=0 ? period.names[featured] : period.districts[hash%period.districts.length]+" "+def.name;
+  const namedPlace = newRealBuildings.has(id) || newFaithSites.get(id)?.temple;
+  const name = namedPlace ? def.name : featured >= 0 ? period.names[featured] : period.districts[hash % period.districts.length] + " " + def.name;
+  const retainedVariantNames = islandExpansionIds.has(id) || OUTDOOR_IDS.has(id) ?
+    styleNames[id as keyof typeof styleNames] : undefined;
   const levels=Array.from({length:getMaxElementLevel(id)},(_,i)=>name+" · "+getElementLevelName(def,i+1));
   const activity=family==="market" ? families.market.activity : family==="station" ? families.station.activity :
     family==="aqueduct" ? families.aqueduct.activity : family==="water" || family==="farm" ? families.water.activity :
@@ -124,7 +130,7 @@ export function eraElementSpec(id:string, era:unknown):RomeElementSpec | undefin
     name:signature.name,family,levels:signature.levels,variants:signature.variants,
     description:signature.description ?? period.description,activity,
     aliases:[signature.name,def.name,id.replaceAll("_"," "),...(signature.aliases ?? [])],
-  } : {name,family,levels,variants:SKYLINE_STYLES.get(id) ?? INVENTION_STYLES.get(id) ?? ART_VARIANTS[key],description:period.description,activity,aliases:[name,def.name,id.replaceAll("_"," ")]};
+  } : {name,family,levels,variants:retainedVariantNames ?? SKYLINE_STYLES.get(id) ?? INVENTION_STYLES.get(id) ?? ART_VARIANTS[key],description:period.description,activity,aliases:[name,def.name,id.replaceAll("_"," ")]};
   productionSpecs.set(cacheKey,result);return result;
 }
 export function eraElementName(id:string, era:unknown): string {

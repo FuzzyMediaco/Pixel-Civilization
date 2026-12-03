@@ -1,18 +1,39 @@
+import { harborLight } from "./harborLights";
 import { expansionSpans } from "../islandExpansionCatalog";
 import { boats, farms, faith, harbor, housing, lights, skyline, wonders } from "../islandExpansionData";
 import { defineDesigns, type DesignEntry } from "./registry";
 import type { Ctx } from "./kit";
 import { ancientWonder, realBuilding } from "./islandExpansionLandmarks";
-import { harborFacility, harborLight, newBoat } from "./islandExpansionMaritime";
+import { newBoat } from "./islandExpansionMaritime";
 import { namedTemple, newHome, sacredSite } from "./islandExpansionSettlements";
 import { newFarm } from "./islandExpansionFarms";
 
+import { channelMarkerBuoyPair, mooringBuoy, safeWaterBuoy, shoalMarkerBuoy } from "./navigationBuoys";
+import { sailLoft } from "./sailLoft";
+import {
+  floatingFingerDock, harborSalvageCrane, segmentedHarborBreakwater, tidalPontoonLanding, tideGaugeStation,
+} from "./smallHarborWorks";
+import { waterTaxiJetty } from "./waterTaxiJetty";
+import {
+  bargeLoadingRamp, communityBoathouse, coveredHarborTerminal, deepWaterFreightPier, fishAuctionHall,
+  fishermensWharf, floatingRepairDock, sailingMarina, shorePowerPier,
+} from "./workingHarbor";
+
 type Site = { id: string; name: string; description: string; baseSpan: readonly [number, number]; growth?: string };
 const catalog: Record<string, DesignEntry> = {};
+const newArtLevels: Readonly<Record<string, readonly string[]>> = {
+  earth_berm_house: ["Daylight Burrow", "Retaining Court", "Glazed Walkout", "Terraced Wing", "Green Roof Estate"],
+  side_court_walkups: ["First Walk-Ups", "Court Stair", "Second Wing", "Linked Gallery", "Terraced Court"],
+  sail_loft: ["Sail Bench", "Hanging Canvas", "Drying Gantry", "Upper Loft", "Sailmaker Works"],
+  water_taxi_jetty: ["Landing and Stop", "Covered Seat", "Twin Boarding", "Lit Approach", "Harbor Taxi Stop"],
+  sydney_opera_house: ["Paired Halls", "Layered Shells", "Glazed End Halls", "Waterside Stairs", "Opera Complex"],
+  san_diego_temple: ["Sanctuary", "Entry Canopy", "Crowned Halls", "Entry Garden", "Temple Grounds"],
+  tea_terrace_farm: ["First Contours", "Picker Steps", "Drying Alcove", "Terraced Ribbons", "Tea Hillside"],
+};
 function register(site: Site, names: readonly string[], build: (c: Ctx) => void) {
   catalog[site.id] = {
     footprints: expansionSpans.get(site.id)!,
-    levels: names,
+    levels: newArtLevels[site.id] ?? names,
     growth: site.growth ?? site.description,
     build,
   };
@@ -42,10 +63,33 @@ const boatLevels: Record<string, string> = {
 };
 for (const site of boats) register(site,stages(boatLevels[site.model]),c=>newBoat(c,site));
 for (const site of lights) register(site,stages("Working Lantern, Service Gallery, Approach Beacon, Mature Optics, Landmark Light"),c=>harborLight(c,site.model));
+const harborArt = {
+  floating_finger_dock: floatingFingerDock,
+  tidal_pontoon_landing: tidalPontoonLanding,
+  tide_gauge_station: tideGaugeStation,
+  harbor_salvage_crane: harborSalvageCrane,
+  covered_harbor_ferry_terminal: coveredHarborTerminal,
+  deep_water_freight_pier: deepWaterFreightPier,
+  barge_loading_ramp: bargeLoadingRamp,
+  community_boathouse: communityBoathouse,
+  water_taxi_jetty: waterTaxiJetty,
+  sailing_marina: sailingMarina,
+  fishermens_wharf: fishermensWharf,
+  fish_auction_hall: fishAuctionHall,
+  sail_loft: sailLoft,
+  floating_repair_dock: floatingRepairDock,
+  shore_power_pier: shorePowerPier,
+  segmented_harbor_breakwater: segmentedHarborBreakwater,
+  channel_marker_buoy_pair: channelMarkerBuoyPair,
+  safe_water_buoy: safeWaterBuoy,
+  shoal_marker_buoy: shoalMarkerBuoy,
+  mooring_buoy: mooringBuoy,
+} satisfies Record<(typeof harbor)[number]["id"], (c: Ctx) => void>;
 for (const site of harbor) {
   const marker = site.berths === 0 && site.jobs === 0;
-  register(site,stages(marker?"Fixed Marker, Marked Float, Day Sign, Night Signal, Harbor Station":"Working Site, Fitted Approach, Service Deck, Extended Facility, Harbor Works"),
-    c=>harborFacility(c,site.model));
+  const labels = marker ? "Floating Marker, Mooring Fittings, Day Sign, Night Signal, Harbor Station" :
+    "Working Site, Fitted Approach, Service Deck, Extended Facility, Harbor Works";
+  register(site, stages(labels), harborArt[site.id]);
 }
 for (const site of wonders) register(site,stages("First Court, Finished Approach, Main Monument, Public Grounds, Ancient Wonder"),c=>ancientWonder(c,site.model));
 for (const site of faith) register(site,stages(site.temple?"First Sanctuary, Main Hall, Completed Crown, Framed Gardens, Temple Grounds":"Quiet Site, Arrival Walk, Gathering Place, Pilgrimage Court, Sacred Grounds"),

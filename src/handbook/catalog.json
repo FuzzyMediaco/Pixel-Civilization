@@ -36301,7 +36301,7 @@
     "levels": [
       {
         "level": 1,
-        "name": "Small",
+        "name": "Timber Frame",
         "dimensions": [
           1,
           1
@@ -36310,7 +36310,7 @@
       },
       {
         "level": 2,
-        "name": "Established",
+        "name": "Glazed Front",
         "dimensions": [
           1,
           1
@@ -36319,7 +36319,7 @@
       },
       {
         "level": 3,
-        "name": "Detailed",
+        "name": "Daylit Loft",
         "dimensions": [
           1,
           1
@@ -36328,7 +36328,7 @@
       },
       {
         "level": 4,
-        "name": "Expanded",
+        "name": "Trail Annex",
         "dimensions": [
           1,
           1
@@ -36337,7 +36337,7 @@
       },
       {
         "level": 5,
-        "name": "Landmark",
+        "name": "Mountain Retreat",
         "dimensions": [
           1,
           1
@@ -36348,19 +36348,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Classic"
+        "name": "Classic Triangle"
       },
       {
         "index": 1,
-        "name": "Woodland"
+        "name": "Double A"
       },
       {
         "index": 2,
-        "name": "Coastal"
+        "name": "Scandinavian Black"
       },
       {
         "index": 3,
-        "name": "Highland"
+        "name": "Mountain Lookout"
       }
     ],
     "partner": {
@@ -39486,7 +39486,7 @@
       "recreation": 4
     },
     "description": "Low shuttered lantern on a grounded stone post with a visible beam over the bend. Makes a nearby river bend easier to read and improves night reliability for small passenger routes there.",
-    "usage": "Low shuttered lantern on a grounded stone post with a visible beam over the bend. Makes a nearby river bend easier to read and improves night reliability for small passenger routes there.",
+    "usage": "Place the shoreline facility beside navigable water and provide access from land.",
     "growth": "Low shuttered lantern on a grounded stone post with a visible beam over the bend. Makes a nearby river bend easier to read and improves night reliability for small passenger routes there.",
     "maxLevel": 5,
     "levels": [
@@ -39539,19 +39539,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Limestone Lantern"
+        "name": "Stone Bank Lantern"
       },
       {
         "index": 1,
-        "name": "Iron Gallery"
+        "name": "Cantilever Arm"
       },
       {
         "index": 2,
-        "name": "Weathered Optics"
+        "name": "Tripod Marker"
       },
       {
         "index": 3,
-        "name": "Painted Tower"
+        "name": "Covered River Marker"
       }
     ],
     "partner": {
@@ -39576,7 +39576,7 @@
       "recreation": 4
     },
     "description": "Small octagonal timber lantern tower cantilevered on its own pier supports. Marks a ferry landing or dock approach and improves boarding reliability during poor visibility.",
-    "usage": "Small octagonal timber lantern tower cantilevered on its own pier supports. Marks a ferry landing or dock approach and improves boarding reliability during poor visibility.",
+    "usage": "Place the shoreline facility beside navigable water and provide access from land.",
     "growth": "Small octagonal timber lantern tower cantilevered on its own pier supports. Marks a ferry landing or dock approach and improves boarding reliability during poor visibility.",
     "maxLevel": 5,
     "levels": [
@@ -39629,19 +39629,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Limestone Lantern"
+        "name": "Four-Post Frame"
       },
       {
         "index": 1,
-        "name": "Iron Gallery"
+        "name": "Pier Light Hut"
       },
       {
         "index": 2,
-        "name": "Weathered Optics"
+        "name": "A-Frame Mast"
       },
       {
         "index": 3,
-        "name": "Painted Tower"
+        "name": "Cantilever Pier Light"
       }
     ],
     "partner": {
@@ -39666,7 +39666,7 @@
       "recreation": 4
     },
     "description": "Low hexagonal light cabin on exposed spider-like legs. Marks shallow approach edges and guides suitable small hulls toward the passable entrance.",
-    "usage": "Low hexagonal light cabin on exposed spider-like legs. Marks shallow approach edges and guides suitable small hulls toward the passable entrance.",
+    "usage": "Place the shoreline facility beside navigable water and provide access from land.",
     "growth": "Low hexagonal light cabin on exposed spider-like legs. Marks shallow approach edges and guides suitable small hulls toward the passable entrance.",
     "maxLevel": 5,
     "levels": [
@@ -39719,19 +39719,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Limestone Lantern"
+        "name": "Radial Pile House"
       },
       {
         "index": 1,
-        "name": "Iron Gallery"
+        "name": "Octagonal Gallery"
       },
       {
         "index": 2,
-        "name": "Weathered Optics"
+        "name": "Iron Spider"
       },
       {
         "index": 3,
-        "name": "Painted Tower"
+        "name": "Pile Cottage"
       }
     ],
     "partner": {
@@ -39756,7 +39756,7 @@
       "recreation": 4
     },
     "description": "Tall tapered masonry tower with contrasting gallery perched on a headland. Broad fog and storm visibility benefit along exposed approaches, plus a coastal viewpoint where walk access exists.",
-    "usage": "Tall tapered masonry tower with contrasting gallery perched on a headland. Broad fog and storm visibility benefit along exposed approaches, plus a coastal viewpoint where walk access exists.",
+    "usage": "Place the shoreline facility beside navigable water and provide access from land.",
     "growth": "Tall tapered masonry tower with contrasting gallery perched on a headland. Broad fog and storm visibility benefit along exposed approaches, plus a coastal viewpoint where walk access exists.",
     "maxLevel": 5,
     "levels": [
@@ -39809,19 +39809,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Limestone Lantern"
+        "name": "Round Taper"
       },
       {
         "index": 1,
-        "name": "Iron Gallery"
+        "name": "Square Keep"
       },
       {
         "index": 2,
-        "name": "Weathered Optics"
+        "name": "Keeper's Wing"
       },
       {
         "index": 3,
-        "name": "Painted Tower"
+        "name": "Cliff Ledge"
       }
     ],
     "partner": {
@@ -39846,7 +39846,7 @@
       "recreation": 4
     },
     "description": "Offshore tapered iron or granite cylinder anchored in shoal rock. Marks local hazards before route confirmation and improves reliability around the navigable side of reefs.",
-    "usage": "Offshore tapered iron or granite cylinder anchored in shoal rock. Marks local hazards before route confirmation and improves reliability around the navigable side of reefs.",
+    "usage": "Place the shoreline facility beside navigable water and provide access from land.",
     "growth": "Offshore tapered iron or granite cylinder anchored in shoal rock. Marks local hazards before route confirmation and improves reliability around the navigable side of reefs.",
     "maxLevel": 5,
     "levels": [
@@ -39899,19 +39899,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Limestone Lantern"
+        "name": "Curved Taper"
       },
       {
         "index": 1,
-        "name": "Iron Gallery"
+        "name": "Iron Caisson"
       },
       {
         "index": 2,
-        "name": "Weathered Optics"
+        "name": "Buttressed Stone"
       },
       {
         "index": 3,
-        "name": "Painted Tower"
+        "name": "Storm Capsule"
       }
     ],
     "partner": {
@@ -39936,7 +39936,7 @@
       "recreation": 4
     },
     "description": "Two different-height narrow lantern towers placed in line on opposite sides of one site. Shows one channel alignment to terminals with an otherwise clear approach and helps large compatible ferries and freight routes find the entrance.",
-    "usage": "Two different-height narrow lantern towers placed in line on opposite sides of one site. Shows one channel alignment to terminals with an otherwise clear approach and helps large compatible ferries and freight routes find the entrance.",
+    "usage": "Place the shoreline facility beside navigable water and provide access from land.",
     "growth": "Two different-height narrow lantern towers placed in line on opposite sides of one site. Shows one channel alignment to terminals with an otherwise clear approach and helps large compatible ferries and freight routes find the entrance.",
     "maxLevel": 5,
     "levels": [
@@ -39989,19 +39989,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Limestone Lantern"
+        "name": "Lattice Pair"
       },
       {
         "index": 1,
-        "name": "Iron Gallery"
+        "name": "Stone Posts"
       },
       {
         "index": 2,
-        "name": "Weathered Optics"
+        "name": "Timber Daymarks"
       },
       {
         "index": 3,
-        "name": "Painted Tower"
+        "name": "Target Boards"
       }
     ],
     "partner": {
@@ -40078,19 +40078,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Comb Fingers"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "T-Head"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Herringbone"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "U-Dock"
       }
     ],
     "partner": {
@@ -40167,19 +40167,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Long Gangway"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Switchback"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Covered Float"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Wide Landing"
       }
     ],
     "partner": {
@@ -40204,7 +40204,7 @@
       "recreation": 1
     },
     "description": "A slim marked tide staff and small gauge house. Show the observed water level and help preview how much a local berth or channel can accommodate.",
-    "usage": "A slim marked tide staff and small gauge house. Show the observed water level and help preview how much a local berth or channel can accommodate.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "A slim marked tide staff and small gauge house. Show the observed water level and help preview how much a local berth or channel can accommodate.",
     "maxLevel": 5,
     "levels": [
@@ -40257,19 +40257,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Staff Gauge"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Stilling Well"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Instrument Tower"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Cantilever Gauge"
       }
     ],
     "partner": {
@@ -40347,19 +40347,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "A-Frame Hoist"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Luffing Jib"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Gantry Crane"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Sheerlegs"
       }
     ],
     "partner": {
@@ -40437,19 +40437,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Wave Roof"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Sawtooth Hall"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Vault Terminal"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Glass Pavilion"
       }
     ],
     "partner": {
@@ -40527,19 +40527,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Container Gantry"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Bulk Loader"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "General Cargo"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Ro-Ro Quay"
       }
     ],
     "partner": {
@@ -40616,19 +40616,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Roll-On Ramp"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Conveyor Ramp"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Timber Slip"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Adjustable Apron"
       }
     ],
     "partner": {
@@ -40705,19 +40705,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Gabled Barn"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Sawtooth Workshop"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "A-Frame Canoe Hall"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Rack Pavilion"
       }
     ],
     "partner": {
@@ -40747,7 +40747,7 @@
     "levels": [
       {
         "level": 1,
-        "name": "Working Site",
+        "name": "Landing and Stop",
         "dimensions": [
           1,
           1
@@ -40756,7 +40756,7 @@
       },
       {
         "level": 2,
-        "name": "Fitted Approach",
+        "name": "Covered Seat",
         "dimensions": [
           1,
           1
@@ -40765,7 +40765,7 @@
       },
       {
         "level": 3,
-        "name": "Service Deck",
+        "name": "Twin Boarding",
         "dimensions": [
           1,
           2
@@ -40774,7 +40774,7 @@
       },
       {
         "level": 4,
-        "name": "Extended Facility",
+        "name": "Lit Approach",
         "dimensions": [
           2,
           2
@@ -40783,7 +40783,7 @@
       },
       {
         "level": 5,
-        "name": "Harbor Works",
+        "name": "Harbor Taxi Stop",
         "dimensions": [
           2,
           2
@@ -40794,19 +40794,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Cantilever Shelter"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Round Canopy"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Open Colonnade"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Glass Stop"
       }
     ],
     "partner": {
@@ -40884,19 +40884,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Comb Marina"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Curved Spine"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Twin Basin"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Club Marina"
       }
     ],
     "partner": {
@@ -40975,19 +40975,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Net Wharf"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Crab Wharf"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Fish Market Pier"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Cold-Storage Wharf"
       }
     ],
     "partner": {
@@ -41012,7 +41012,7 @@
       "recreation": 2
     },
     "description": "Covered working hall with auction floor, visible crate loading and shore-facing entrance.",
-    "usage": "Covered working hall with auction floor, visible crate loading and shore-facing entrance.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "Covered working hall with auction floor, visible crate loading and shore-facing entrance.",
     "maxLevel": 5,
     "levels": [
@@ -41065,19 +41065,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Barrel Vault"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Sawtooth Market"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Round Auction"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Twin Sheds"
       }
     ],
     "partner": {
@@ -41102,13 +41102,13 @@
       "recreation": 5
     },
     "description": "Tall loft with stretched sails and turnbuckle shapes over a repair slip, supporting sailing maintenance.",
-    "usage": "Tall loft with stretched sails and turnbuckle shapes over a repair slip, supporting sailing maintenance.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "Tall loft with stretched sails and turnbuckle shapes over a repair slip, supporting sailing maintenance.",
     "maxLevel": 5,
     "levels": [
       {
         "level": 1,
-        "name": "Working Site",
+        "name": "Sail Bench",
         "dimensions": [
           1,
           1
@@ -41117,7 +41117,7 @@
       },
       {
         "level": 2,
-        "name": "Fitted Approach",
+        "name": "Hanging Canvas",
         "dimensions": [
           1,
           1
@@ -41126,7 +41126,7 @@
       },
       {
         "level": 3,
-        "name": "Service Deck",
+        "name": "Drying Gantry",
         "dimensions": [
           1,
           2
@@ -41135,7 +41135,7 @@
       },
       {
         "level": 4,
-        "name": "Extended Facility",
+        "name": "Upper Loft",
         "dimensions": [
           2,
           2
@@ -41144,7 +41144,7 @@
       },
       {
         "level": 5,
-        "name": "Harbor Works",
+        "name": "Sailmaker Works",
         "dimensions": [
           2,
           2
@@ -41155,19 +41155,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Canvas Gable"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Hoist Tower"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Sail Pavilion"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "North-Light Workshop"
       }
     ],
     "partner": {
@@ -41245,19 +41245,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "U-Dock"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Twin Pontoons"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Travel Lift"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Covered Repair Dock"
       }
     ],
     "partner": {
@@ -41335,19 +41335,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Pedestal Row"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Cable Gantry"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Solar Shelter"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Battery Pier"
       }
     ],
     "partner": {
@@ -41371,7 +41371,7 @@
       "recreation": 2
     },
     "description": "Grounded rock armor and outer markers that shelter water approaches and visibly occupy their own space.",
-    "usage": "Grounded rock armor and outer markers that shelter water approaches and visibly occupy their own space.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "Grounded rock armor and outer markers that shelter water approaches and visibly occupy their own space.",
     "maxLevel": 5,
     "levels": [
@@ -41424,19 +41424,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Rubble Mound"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Interlocked Blocks"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Caisson Wall"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Stepped Revetment"
       }
     ],
     "partner": {
@@ -41460,13 +41460,13 @@
       "recreation": 0
     },
     "description": "Tall and squat shapes with distinct light patterns framing the selected fairway.",
-    "usage": "Tall and squat shapes with distinct light patterns framing the selected fairway.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "Tall and squat shapes with distinct light patterns framing the selected fairway.",
     "maxLevel": 5,
     "levels": [
       {
         "level": 1,
-        "name": "Fixed Marker",
+        "name": "Floating Marker",
         "dimensions": [
           1,
           1
@@ -41475,7 +41475,7 @@
       },
       {
         "level": 2,
-        "name": "Marked Float",
+        "name": "Mooring Fittings",
         "dimensions": [
           1,
           1
@@ -41513,19 +41513,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Can and Cone"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Spar Pair"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Cage Pair"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Pillar Pair"
       }
     ],
     "partner": {
@@ -41549,13 +41549,13 @@
       "recreation": 0
     },
     "description": "Round light and striped tower indicating a usable channel center or seaward approach.",
-    "usage": "Round light and striped tower indicating a usable channel center or seaward approach.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "Round light and striped tower indicating a usable channel center or seaward approach.",
     "maxLevel": 5,
     "levels": [
       {
         "level": 1,
-        "name": "Fixed Marker",
+        "name": "Floating Marker",
         "dimensions": [
           1,
           1
@@ -41564,7 +41564,7 @@
       },
       {
         "level": 2,
-        "name": "Marked Float",
+        "name": "Mooring Fittings",
         "dimensions": [
           1,
           1
@@ -41602,19 +41602,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Spherical Float"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Pillar"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Spar"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Lantern Cage"
       }
     ],
     "partner": {
@@ -41638,13 +41638,13 @@
       "recreation": 0
     },
     "description": "Tall plainly marked tower that points players to the shallow obstruction in the route preview.",
-    "usage": "Tall plainly marked tower that points players to the shallow obstruction in the route preview.",
+    "usage": "Put a berth beside a vessel and check the approach is deep and clear enough for its draft.",
     "growth": "Tall plainly marked tower that points players to the shallow obstruction in the route preview.",
     "maxLevel": 5,
     "levels": [
       {
         "level": 1,
-        "name": "Fixed Marker",
+        "name": "Floating Marker",
         "dimensions": [
           1,
           1
@@ -41653,7 +41653,7 @@
       },
       {
         "level": 2,
-        "name": "Marked Float",
+        "name": "Mooring Fittings",
         "dimensions": [
           1,
           1
@@ -41691,19 +41691,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Conical Float"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Spar Marker"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Cardinal Topmark"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Cage Marker"
       }
     ],
     "partner": {
@@ -41780,19 +41780,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Timber and Canvas"
+        "name": "Ball Mooring"
       },
       {
         "index": 1,
-        "name": "Rustic Working Pier"
+        "name": "Drum Mooring"
       },
       {
         "index": 2,
-        "name": "Marine Steel"
+        "name": "Pill Float"
       },
       {
         "index": 3,
-        "name": "Painted Harbor Works"
+        "name": "Twin Floats"
       }
     ],
     "partner": {
@@ -42739,7 +42739,7 @@
     "levels": [
       {
         "level": 1,
-        "name": "First Sanctuary",
+        "name": "Sanctuary",
         "dimensions": [
           3,
           3
@@ -42748,7 +42748,7 @@
       },
       {
         "level": 2,
-        "name": "Main Hall",
+        "name": "Entry Canopy",
         "dimensions": [
           3,
           3
@@ -42757,7 +42757,7 @@
       },
       {
         "level": 3,
-        "name": "Completed Crown",
+        "name": "Crowned Halls",
         "dimensions": [
           3,
           4
@@ -42766,7 +42766,7 @@
       },
       {
         "level": 4,
-        "name": "Framed Gardens",
+        "name": "Entry Garden",
         "dimensions": [
           4,
           4
@@ -46072,7 +46072,7 @@
     "levels": [
       {
         "level": 1,
-        "name": "Street Level",
+        "name": "Paired Halls",
         "dimensions": [
           2,
           3
@@ -46081,7 +46081,7 @@
       },
       {
         "level": 2,
-        "name": "Expanded Floors",
+        "name": "Layered Shells",
         "dimensions": [
           2,
           3
@@ -46090,7 +46090,7 @@
       },
       {
         "level": 3,
-        "name": "Complete Facade",
+        "name": "Glazed End Halls",
         "dimensions": [
           2,
           4
@@ -46099,7 +46099,7 @@
       },
       {
         "level": 4,
-        "name": "Crown and Public Space",
+        "name": "Waterside Stairs",
         "dimensions": [
           3,
           4
@@ -46108,7 +46108,7 @@
       },
       {
         "level": 5,
-        "name": "Landmark Skyline",
+        "name": "Opera Complex",
         "dimensions": [
           3,
           4
@@ -46119,19 +46119,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Original Materials"
+        "name": "Classic Shells"
       },
       {
         "index": 1,
-        "name": "Cool Facade"
+        "name": "Ribbed Shell Study"
       },
       {
         "index": 2,
-        "name": "Weathered Facade"
+        "name": "Harbor Approach"
       },
       {
         "index": 3,
-        "name": "Evening Glass"
+        "name": "Evening Performance"
       }
     ],
     "partner": {
@@ -46443,7 +46443,7 @@
     "levels": [
       {
         "level": 1,
-        "name": "First Home",
+        "name": "Daylight Burrow",
         "dimensions": [
           1,
           1
@@ -46452,7 +46452,7 @@
       },
       {
         "level": 2,
-        "name": "Lived-In House",
+        "name": "Retaining Court",
         "dimensions": [
           1,
           1
@@ -46461,7 +46461,7 @@
       },
       {
         "level": 3,
-        "name": "Added Homes",
+        "name": "Glazed Walkout",
         "dimensions": [
           1,
           2
@@ -46470,7 +46470,7 @@
       },
       {
         "level": 4,
-        "name": "Joined Grounds",
+        "name": "Terraced Wing",
         "dimensions": [
           2,
           2
@@ -46479,7 +46479,7 @@
       },
       {
         "level": 5,
-        "name": "Residential Community",
+        "name": "Green Roof Estate",
         "dimensions": [
           2,
           2
@@ -46490,19 +46490,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Original Joinery"
+        "name": "Crescent Burrow"
       },
       {
         "index": 1,
-        "name": "Cool Timber"
+        "name": "Solar Earthship"
       },
       {
         "index": 2,
-        "name": "Warm Stone"
+        "name": "Cliff Burrow"
       },
       {
         "index": 3,
-        "name": "Slate and Plaster"
+        "name": "Sod Lodge"
       }
     ],
     "partner": {
@@ -46989,7 +46989,7 @@
     "levels": [
       {
         "level": 1,
-        "name": "First Home",
+        "name": "First Walk-Ups",
         "dimensions": [
           1,
           2
@@ -46998,7 +46998,7 @@
       },
       {
         "level": 2,
-        "name": "Lived-In House",
+        "name": "Court Stair",
         "dimensions": [
           1,
           2
@@ -47007,7 +47007,7 @@
       },
       {
         "level": 3,
-        "name": "Added Homes",
+        "name": "Second Wing",
         "dimensions": [
           1,
           3
@@ -47016,7 +47016,7 @@
       },
       {
         "level": 4,
-        "name": "Joined Grounds",
+        "name": "Linked Gallery",
         "dimensions": [
           2,
           3
@@ -47025,7 +47025,7 @@
       },
       {
         "level": 5,
-        "name": "Residential Community",
+        "name": "Terraced Court",
         "dimensions": [
           2,
           3
@@ -47036,19 +47036,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Original Joinery"
+        "name": "Brick Court"
       },
       {
         "index": 1,
-        "name": "Cool Timber"
+        "name": "Arcaded Gallery"
       },
       {
         "index": 2,
-        "name": "Warm Stone"
+        "name": "Butterfly Court"
       },
       {
         "index": 3,
-        "name": "Slate and Plaster"
+        "name": "Terraced Court"
       }
     ],
     "partner": {
@@ -48994,13 +48994,13 @@
       "income": 6
     },
     "description": "Dense low contour hedges on graded slopes, with small withering sheds that leave the slope forms visible.",
-    "usage": "Dense low contour hedges on graded slopes, with small withering sheds that leave the slope forms visible.",
+    "usage": "Place fields against the farm boundary. Several bordering plots can share field lanes with one farmhouse.",
     "growth": "Dense low contour hedges on graded slopes, with small withering sheds that leave the slope forms visible.",
     "maxLevel": 5,
     "levels": [
       {
         "level": 1,
-        "name": "Starter Plot",
+        "name": "First Contours",
         "dimensions": [
           1,
           2
@@ -49009,7 +49009,7 @@
       },
       {
         "level": 2,
-        "name": "Working Beds",
+        "name": "Picker Steps",
         "dimensions": [
           1,
           2
@@ -49018,7 +49018,7 @@
       },
       {
         "level": 3,
-        "name": "Processing Shed",
+        "name": "Drying Alcove",
         "dimensions": [
           1,
           3
@@ -49027,7 +49027,7 @@
       },
       {
         "level": 4,
-        "name": "Expanded Growers",
+        "name": "Terraced Ribbons",
         "dimensions": [
           2,
           3
@@ -49036,7 +49036,7 @@
       },
       {
         "level": 5,
-        "name": "Market Producer",
+        "name": "Tea Hillside",
         "dimensions": [
           2,
           3
@@ -49047,19 +49047,19 @@
     "styles": [
       {
         "index": 0,
-        "name": "Open Rows"
+        "name": "S-Curve Hill"
       },
       {
         "index": 1,
-        "name": "Cross-Planted"
+        "name": "Ribbon Steps"
       },
       {
         "index": 2,
-        "name": "Dry-Season Beds"
+        "name": "Tea Amphitheater"
       },
       {
         "index": 3,
-        "name": "Covered Harvest"
+        "name": "Hedge Labyrinth"
       }
     ],
     "partner": {

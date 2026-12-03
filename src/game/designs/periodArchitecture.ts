@@ -350,13 +350,21 @@ const outdoorEaves: Record<string, readonly [x: number, z: number, width: number
   camp_outhouse: [0, 2, 2], firewood_rack: [0, 2, 4], trailhead_kiosk: [0, 1, 3],
   camp_cookstation: [0, 1, 3], stargazing_deck: [-3, 2, 1], woodland_campsite: [-7, -3, 3],
 };
+const expansionEaves: Record<string, readonly [x: number, z: number, width: number]> = {
+  earth_berm_house: [0, 0, 3], side_court_walkups: [0, 5, 5],
+  sail_loft: [0, -2, 4], water_taxi_jetty: [0, -3, 2],
+};
 
 export function buildProduction(c:Ctx,p:Ink,def:CivElementDef,active:boolean,original:()=>void) {
+  if (def.id === "sydney_opera_house" || def.id === "san_diego_temple") {
+    original();
+    return;
+  }
   if (def.id === "colossus_lighthouse" || OUTDOOR_IDS.has(def.id) || islandExpansionIds.has(def.id) || safetyArchitectureIds.has(def.id)) {
     original();
     periodFinish(c.v, p);
     for (const rotor of c.rotors) periodFinish(rotor.vox, p);
-    const eaves = outdoorEaves[def.id];
+    const eaves = outdoorEaves[def.id] ?? expansionEaves[def.id];
     if(eaves) {
       const [x,z,width] = eaves;
       periodJoinery(c, p, def.id==="woodland_campsite" && c.variant%2===1 ? -x : x, z, width);

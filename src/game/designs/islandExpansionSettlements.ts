@@ -1,3 +1,6 @@
+import { earthBermHouse } from "./earthBermHouse";
+import { sanDiegoTemple } from "./sanDiegoTemple";
+import { sideCourtWalkups } from "./sideCourtWalkups";
 import type { Ctx } from "./kit";
 import { columnRing, gable, outdoorTree, windowBlock } from "./islandExpansionKit";
 
@@ -55,12 +58,7 @@ export function newHome(c: Ctx, form: string) {
   };
   if(variant===1&&lv>=4) v.box(-w+1,0,d-2,-w+2,lv-2,d,"stone");
   switch(form){
-    case "berm":
-      room(c,0,-1,2*w-2,d+3,0,2+lv,"flat","#9c8c6b");
-      v.box(-w,3+half(lv/2),-d,w+1,5+half(lv/2),1,"grass2");
-      for(let x=-w+2;x<w;x+=3) v.box(x,1,half((d+1)/2)-1,x+2,3+half(lv/2),half((d+1)/2),glazing[variant]);
-      if(lv>=3)porch(-w+1,w,d-2,0);
-      break;
+    case "berm": earthBermHouse(c); break;
     case "adobe":
       for(let n=-Math.min(2,lv-1);n<=Math.min(2,lv-1);n++){
         const w0=Math.max(3,half(2*w/(1+Math.min(4,(lv-1)*2))));
@@ -95,13 +93,14 @@ export function newHome(c: Ctx, form: string) {
       porch(-w+2,w-1,d-1,0,true);
       if(lv>=3)for(const x of [-w+2,w-2]) v.box(x,0,-d,x+2,2+lv,-d+2,"wood");
       break;
-    case "sideCourt": case "riad": case "atrium": case "siheyuan": {
+    case "sideCourt": sideCourtWalkups(c); break;
+    case "riad": case "atrium": case "siheyuan": {
       const court=form==="siheyuan"||form==="riad";
       const height = court?common:7+lv*3;
       const roof = form==="siheyuan" ? "upturned" : variant===2?"hip":"flat";
       const wings = Math.min(w-1,4+Math.floor(lv/2));
       room(c,-w+half(wings/2),0,wings,d*2,0,height,roof);
-      room(c,w-half(wings/2),-1,wings,d*2-2,0,form==="sideCourt"?height-3:height,roof);
+      room(c,w-half(wings/2),-1,wings,d*2-2,0,height,roof);
       room(c,0,-d+2,Math.min(w*2-2,14),4+Number(lv>=4)*2,0,height-2,roof);
       if(form==="atrium"){
         for(let x=-w+4;x<w-3;x+=3)v.box(x,7+lv, -d+3,x+1,8+lv,d-2,"glass");
@@ -172,9 +171,6 @@ const templeShapes: Record<string, readonly TempleShape[]> = {
   cedar_city_temple: [
     ["hill",1,"front","point","hip"],["bountiful",1,"front","point","flat"],["draper",1,"front","square","hip"],["timpanogos",1,"front","point","gable"],
   ],
-  san_diego_temple: [
-    ["split",2,"sides","point","hip","marble"],["portland",6,"corners","point","flat"],["washington",6,"corners","point","hip"],["las_vegas",6,"corners","point","gable"],
-  ],
   manti_temple: [
     ["keep",2,"sides","square","gable","limestone"],["cardston",0,"none","square","flat"],["idaho_falls",1,"front","square","flat"],["rexburg",1,"front","point","hip"],
   ],
@@ -193,16 +189,13 @@ const templeShapes: Record<string, readonly TempleShape[]> = {
 };
 export function namedTemple(c: Ctx) {
   const { v, id, hx, hz, lv, variant } = c;
+  if (id === "san_diego_temple") return sanDiegoTemple(c);
   const [silhouette,count,position,tower,roof,stone] = templeShapes[id][variant];
   const wall=stone??siding[variant], light=variant===2?"#7596a1":"#6a91a7";
   const w=hx-3,d=hz-3,H=5+lv;
   const setback = Math.floor(d/3);
   v.box(-w,0,-d,w+1,1,d+1,"limestone");
-  if(silhouette==="split"){
-    room(c,-Math.floor(w/2),-1,Math.min(w-1,9),d+3,1,H,"hip",wall,"marbleShade");
-    room(c,Math.floor(w/2),-1,Math.min(w-1,9),d+3,1,H,"hip",wall,"marbleShade");
-    v.box(-3,2,-d+2,4,H+3,d-4,"glass",.2);
-  } else if (["winged","mesa","cardston","idaho_falls"].includes(silhouette)){
+  if (["winged","mesa","cardston","idaho_falls"].includes(silhouette)){
     windowBlock(c,-w,1,-d+1,2*w+1,H-1,2*d-1,wall,light);
     for(let i=0;i<lv+2;i++) v.box(-w+2+i,H+i,-d+2+i,w-1-i,H+i+1,d-1-i,wall);
     if(silhouette==="winged")for(const x of [-w+3,w-3])room(c,x,-setback,5,d+2,1,H+1,"flat",wall,"limestone");
@@ -218,17 +211,12 @@ export function namedTemple(c: Ctx) {
     position==="sides"?[[-off,-1],[off,-1]]:position==="corners"?[[-off,-d+4],[off,-d+4],[-off,d-4],[off,d-4],[0,-2],[0,-d+3]]:[];
   for(let i=0;i<count;i++){
     const [x,z]=anchors[i], r = id==="kirtland_temple"?1:Math.min(3,2+Number(lv>=4));
-    const top=H+5+lv*2+(i%3===2?2:0)+(silhouette==="split"?4:0);
+    const top=H+5+lv*2+(i%3===2?2:0);
     windowBlock(c,x-r,2,z-r,r*2+1,top-2,2*r+1,wall,light,3);
     if(tower==="drum")columnRing(c,x,z,top,top+3,r,wall,true);
     if(tower==="square")v.box(x-r-1,top,z-r-1,x+r+2,top+2,z+r+2,wall);
     if(tower==="point")for(let t=0;t<=r;t++)v.box(x-r+t,top+t*2,z-r+t,x+r+1-t,top+t*2+2,z+r+1-t,wall);
-    if(silhouette==="split"){
-      const spire=top+r*2+1;
-      v.box(x,spire,z,x+1,spire+4+Math.floor(lv/2),z+1,wall);
-      for(const m of [-1,1])for(let h=0;h<5+lv;h++)v.put(x+m*(2+Math.floor((5+lv-h)/3)),top-5+h,z+2,wall);
-    }
-    v.put(x,top+(tower==="point"?r*2+2+Number(silhouette==="split")*4:3),z,"gold");
+    v.put(x,top+(tower==="point"?r*2+2:3),z,"gold");
   }
   for(let k=1;k<=Math.min(lv,d-2);k++) {
     v.box(-2,0,d-k,3,1,d-k+1,"path");

@@ -1,3 +1,4 @@
+import { sydneyOperaHouse } from "./sydneyOperaHouse";
 import type { Ctx } from "./kit";
 import { columnRing, gable, outdoorTree, windowBlock } from "./islandExpansionKit";
 
@@ -251,18 +252,7 @@ export function realBuilding(c: Ctx, form: string) {
       mast(0,H+12,0,13+lv);
       break;
     }
-    case "shells": {
-      v.box(-W-1,0,-Z,W+2,2,Z+2,shade);
-      for (const [cx,cz,length] of [[-5,0,8],[5,-2,10],[-1,Z-5,5]]) {
-        for(let n=0;n<3;n++)for(let zz=0;zz<length;zz++){
-          const y=2+Math.round((3+lv+n*2)*Math.sin((zz+2)/(length+2)*Math.PI*.82));
-          const w=2+n-Math.floor(zz*.2);
-          v.box(cx-Math.max(1,w),y,cz-zz+n*3,cx+Math.max(1,w)+1,y+2,cz-zz+n*3+1,wall);
-          if(zz<2)v.box(cx-Math.max(1,w),2,cz-zz+n*3,cx+Math.max(1,w)+1,y,cz-zz+n*3+1,window);
-        }
-      }
-      break;
-    }
+    case "shells": sydneyOperaHouse(c); break;
     case "exposed":
       base(3);tower(0,-2,3,W-2,Z-2,8+lv*2,window,frame);
       stems(W-2,13+lv*2,Z-1);

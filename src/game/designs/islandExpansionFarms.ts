@@ -1,3 +1,4 @@
+import { teaTerraceFarm } from "./teaTerraceFarm";
 import type { CritterKind, Ctx } from "./kit";
 import { gable, outdoorTree } from "./islandExpansionKit";
 
@@ -16,7 +17,6 @@ const fieldCrops: Record<string, Crops> = {
   flood: { spacing: 3, canopy: 2, head: "#c7ad62", stem: "#8caa68", shape: "spike" },
   basin: { spacing: 4, canopy: 1, head: "#9ba65f", stem: "#74885a", shape: "root" },
   windbreak: { spacing: 3, canopy: 2, head: "#cf9361", stem: "#7c9b58", shape: "leaf" },
-  tea: { spacing: 3, canopy: 2, head: "#86a462", stem: "#5f854d", shape: "leaf" },
 };
 const orchard: Record<string, { stone: string; fruit: string; shade: boolean; density: number }> = {
   citrus: { stone:"#809663",fruit:"#d89c50",shade:false,density:5 },
@@ -32,6 +32,7 @@ const stock: Record<string, { kind: CritterKind; shed: string }> = {
 
 export function newFarm(c: Ctx, form: string) {
   const { v, lv, variant, hx, hz } = c;
+  if (form === "tea") return teaTerraceFarm(c);
   const W=hx-2, D=hz-2, timber=trellis[variant], cloth=canvas[variant], leaf=crop[variant];
   const along=variant===1?1:0;
   const put = (x:number,y:number,z:number,color:string) => {
@@ -47,7 +48,7 @@ export function newFarm(c: Ctx, form: string) {
   const grove = orchard[form];
   const flock = stock[form];
   if(cropArea) {
-    const isDry=form==="basin", slope=form==="tea"||form==="flood";
+    const isDry=form==="basin", slope=form==="flood";
     const stop=lv >= 3 ? D-4 : D-1;
     for(let a=-W;a<=W;a+=cropArea.spacing) for(let b=-D;b<=stop;b++){
       if(isDry && (b+2)%5===0)continue;
