@@ -120,8 +120,9 @@ test("indexed local edits match fresh layouts through road frontage, shores, wel
   const bridge = site("footbridge","rope_footbridge",-10,0,{variant:1});
   const lower = site("lower","hills",-9,5,{spanX:2,sculptsTerrain:true}), upper = site("upper","house",-9,5);
   const distant = site("distant","house",21,-20);
+  const estate = site("estate","courtyard_villa",24,-20,{level:15,spanX:16,spanZ:18});
   state.elements = [home,...roads,gateRoad,gateWest,gateEast,site("north","roads",-4,-5),site("south","roads",-4,-3),
-    field,well,bridge,lower,upper,site("chapel","churches",-4,6),site("graveyard","graveyards",-3,6),distant];
+    field,well,bridge,lower,upper,site("chapel","churches",-4,6),site("graveyard","graveyards",-3,6),distant,estate];
   const layout = new RenderLayout();
   const height = (_: unknown, wx: number, wz: number) => getTerrainCell(state,Math.floor(wx/TILE_SIZE),Math.floor(wz/TILE_SIZE)).elevation;
   layout.update(state,height);
@@ -141,6 +142,9 @@ test("indexed local edits match fresh layouts through road frontage, shores, wel
   }
   assert.equal(layout.parcels.get(field.id)?.edges.some(edge=>edge.kind==="irrigation" && edge.flowing),true);
   assert.equal(layout.parcels.get(gateRoad.id)?.gate?.banks[0].id,gateWest.id);
+  assert.deepEqual(layout.sitesCovering(-9,5).map(site=>site.id),[lower.id,upper.id]);
+  assert.equal(layout.occupancy.has("24,-20"),false);
+  assert.deepEqual(layout.sitesCovering(24,-20).map(site=>site.id),[estate.id]);
   const preferred = roads[1];
   state.elements = state.elements.filter(el => el !== preferred);
   local({removed:[preferred.id]});
@@ -157,6 +161,7 @@ test("indexed local edits match fresh layouts through road frontage, shores, wel
   upper.gx += 2;
   local({changed:[upper]});
   assert.equal(layout.occupancy.get("-9,5")?.id,lower.id);
+  assert.deepEqual(layout.sitesCovering(-9,5).map(site=>site.id),[lower.id]);
   const x = upper.gx*TILE_SIZE+.1, z = upper.gz*TILE_SIZE+.1;
   assert.deepEqual(layout.blockers.resolve(x,z),slowCollision(state.elements,x,z,.45));
   assert.deepEqual(layout.blockers.resolve(x,z,1.1),slowCollision(state.elements,x,z,1.1));

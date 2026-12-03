@@ -13,6 +13,7 @@ import { presentationActivity, eraActiveSites } from "./eraActivity";
 import { eraStageTreatment, drawStageMarker } from "./eraStage";
 import { isBeachParcel } from "./beachTerrain";
 import { beachSurfMask, editedCoastline } from "./coastline";
+import { CoastlineWorkerClient } from "./coastlineWorkerClient";
 import { createWaterSurfaceMaterial, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
@@ -493,6 +494,7 @@ export class PixelWorldRenderer {
   private sculptPointer: { x: number; y: number } | null = null;
   private sculptHit: SculptPointerHit | null = null;
   private sculptSession: SculptSession | null = null;
+  private heldSculptPreview = false;
   private readonly sculptNatureOffsets = new Map<string, number>();
   private brushRing: THREE.Group | null = null;
   private highlightKeys: string[] = [];
@@ -512,6 +514,9 @@ export class PixelWorldRenderer {
   private naturalCoastline?:Uint8Array;
   private naturalTide?:Uint8Array;
   private coastalStamp="";
+  private readonly coastlineWorker = new CoastlineWorkerClient(() => this.scheduleInteractionFrame());
+  private pendingCoastalState?: { state: GameState; background: boolean; pixels?: { coast: Uint8Array; surf: Uint8Array } };
+  private pendingOutdoorChange?: { full: boolean; dirtyTiles: Set<string> };
   private renderedGeography?:number;
   private placedEntries = new Map<string, PlacedRenderEntry>();
   private activeHeatmap: HeatmapKind = "none";
@@ -1115,6 +1120,7 @@ export class PixelWorldRenderer {
 
   /** Draw the tiles a sculpting gesture has just changed, straight from its working ground. */
   public previewSculpt(session: SculptSession, dirty: readonly SculptTile[]): void {
+    if (this.heldSculptPreview && this.sculptSession !== session) this.endSculptPreview();
     this.sculptSession = session;
     this.engineering.previewSculpt(session, dirty);
     for (const tile of dirty) {
@@ -1135,10 +1141,13 @@ export class PixelWorldRenderer {
     }
     this.refreshSculptPointer();
   }
-  /** Stop drawing a gesture's working ground. Call just before the finished city is synced, so no frame shows the gap. */
-  public endSculptPreview(): void {
+  /** Keep an accepted gesture visible until its saved surface replaces it. */
+  public endSculptPreview(holdForCommit = false, session?: SculptSession): void {
+    if (session && session !== this.sculptSession) return;
+    this.heldSculptPreview = holdForCommit && Boolean(this.sculptSession);
+    this.engineering.endSculptPreview(this.heldSculptPreview);
+    if (this.heldSculptPreview) return;
     this.sculptSession = null;
-    this.engineering.endSculptPreview();
     for (const [id, offset] of this.sculptNatureOffsets) {
       const entry = this.placedEntries.get(id);
       if (!entry) continue;
@@ -1468,6 +1477,8 @@ export class PixelWorldRenderer {
   }
 
   private clearGeography(){
+    this.coastlineWorker.reset();
+    this.pendingCoastalState = undefined;
     const materials = new Set<THREE.Material>();
     this.islandGroup.traverse(o=>{
       if(o instanceof THREE.Mesh||o instanceof THREE.LineSegments){
@@ -1536,7 +1547,45 @@ export class PixelWorldRenderer {
     const pendingIsland = this.pendingSceneState?.state.islandId;
     return (!pendingIsland || pendingIsland === this.gameState.islandId) &&
       !this.dirtyParcelIds.size && !this.urgentParcelIds.size && !this.parcelRequests.size &&
-      this.placedEntries.size === this.renderLayout.parcels.size && !this.farmsDirty;
+      this.placedEntries.size === this.renderLayout.parcels.size && !this.farmsDirty && this.isTerrainPresentationSettled();
+  }
+
+  public isTerrainPresentationSettled(): boolean {
+    return !this.pendingCoastalState && !this.pendingOutdoorChange && this.engineering.isTerrainSettled();
+  }
+
+  private applyCoastalTextures(state: GameState, pixels?: { coast: Uint8Array; surf: Uint8Array }): void {
+    if (!this.coastlineTexture || !this.naturalCoastline) return;
+    this.coastlineTexture.image.data = pixels?.coast ?? editedCoastline(state, this.naturalCoastline, this.naturalTide);
+    this.coastlineTexture.needsUpdate = true;
+    if (this.beachSurfTexture) {
+      if (pixels) this.beachSurfTexture.image.data = pixels.surf;
+      else beachSurfMask(state, this.beachSurfTexture.image.data as Uint8Array);
+      this.beachSurfTexture.needsUpdate = true;
+    }
+  }
+
+  private processTerrainPresentation(): void {
+    const coast = this.pendingCoastalState;
+    if (coast?.background && !coast.pixels) coast.pixels = this.coastlineWorker.take();
+    const ready = !coast?.background || Boolean(coast.pixels) || this.coastlineWorker.failed;
+    const terrainPending = !this.engineering.isTerrainSettled();
+    if (terrainPending) this.engineering.processTerrainWork(ready);
+    if (!this.engineering.isTerrainSettled()) {
+      this.scheduleInteractionFrame();
+      return;
+    }
+    if (!ready) return;
+    if (coast) {
+      this.applyCoastalTextures(coast.state, coast.pixels);
+      this.pendingCoastalState = undefined;
+    }
+    if (this.pendingOutdoorChange) {
+      this.outdoors.sync(this.gameState, this.renderLayout.occupancy, this.coastalStamp, this.appearanceEra, this.pendingOutdoorChange);
+      this.pendingOutdoorChange = undefined;
+    }
+    if (this.heldSculptPreview) this.endSculptPreview();
+    if (terrainPending) this.nextShadowAt = 0;
   }
 
   public getPerformanceMetrics() {
@@ -1564,6 +1613,10 @@ export class PixelWorldRenderer {
     const selectionChanged = this.selectedIds !== selectedIds;
     if (reset && before) {
       this.cancelSculptGesture();
+      this.endSculptPreview();
+      this.coastlineWorker.reset();
+      this.pendingCoastalState = undefined;
+      this.pendingOutdoorChange = undefined;
       this.dirtyParcelIds.clear();
       this.urgentParcelIds.clear();
       for (const id of this.parcelRequests.keys()) this.cancelParcelRequest(id);
@@ -1579,6 +1632,7 @@ export class PixelWorldRenderer {
     this.renderEra = this.appearanceEra;
     this.selectedIds = selectedIds;
     this.defenseClock.sync(state.activePlaySec, state.activeAttack, this.elapsed);
+    const deferTerrain = !reset && before?.terrainVersion === state.terrainVersion;
     if (this.renderedGeography !== (state.terrainVersion ?? 1)) {
       this.clearGeography();
       this.buildIslandAndOcean();
@@ -1587,27 +1641,23 @@ export class PixelWorldRenderer {
     const coastalStamp = [state.islandId, state.terrainVersion ?? 1,
       state.infrastructure?.coastlineStamp ?? state.infrastructure?.stamp ?? state.infrastructure?.revision ?? 0].join("/");
     const coastChanged = coastalStamp !== this.coastalStamp;
-    if (coastChanged && this.coastlineTexture && this.naturalCoastline) {
+    if (coastChanged) {
       this.coastalStamp = coastalStamp;
-      this.coastlineTexture.image.data = editedCoastline(state, this.naturalCoastline, this.naturalTide);
-      this.coastlineTexture.needsUpdate = true;
-      if (this.beachSurfTexture) {
-        beachSurfMask(state, this.beachSurfTexture.image.data as Uint8Array);
-        this.beachSurfTexture.needsUpdate = true;
-      }
+      const background = deferTerrain && !this.coastlineWorker.failed && Boolean(this.naturalCoastline && this.naturalTide);
+      this.pendingCoastalState = { state, background };
+      if (background) this.coastlineWorker.enqueue(state, this.naturalCoastline!, this.naturalTide!);
     }
 
     const delta = before && !reset ? islandEditDelta(state, before) : undefined;
     this.renderLayout.update(state, this.parcelGround, delta);
     const layout = this.renderLayout.changes;
-    if (reset || eraChanged || before?.infrastructure !== state.infrastructure || layout.terrainChanged) {
-      this.engineering.sync(state, this.appearanceEra);
+    if (reset || eraChanged || before?.infrastructure !== state.infrastructure || layout.terrainChanged || this.heldSculptPreview) {
+      this.engineering.sync(state, this.appearanceEra, deferTerrain);
     }
     if (reset || eraChanged || layout.full || layout.dirtyTiles.size || before?.infrastructure !== state.infrastructure || coastChanged) {
-      this.outdoors.sync(state, this.renderLayout.occupancy, coastalStamp, this.appearanceEra, {
-        full: layout.full,
-        dirtyTiles: layout.dirtyTiles,
-      });
+      const change = this.pendingOutdoorChange ??= { full: false, dirtyTiles: new Set() };
+      change.full ||= layout.full;
+      for (const tile of layout.dirtyTiles) change.dirtyTiles.add(tile);
     }
 
     let travelChanged = reset || layout.full;
@@ -1787,7 +1837,11 @@ export class PixelWorldRenderer {
       const angle = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
       const moved = group.position.x !== wx || group.position.z !== wz || group.rotation.y !== angle || entry.baseY !== baseY;
       if (moved) {
-        group.position.set(wx, group.position.y + baseY - entry.baseY, wz);
+        const heightChange = baseY - entry.baseY;
+        const previewOffset = this.sculptNatureOffsets.get(id);
+        if (this.heldSculptPreview && previewOffset !== undefined) this.sculptNatureOffsets.set(id, previewOffset - heightChange);
+        else group.position.y += heightChange;
+        group.position.set(wx, group.position.y, wz);
         group.rotation.y = angle;
         group.updateMatrix();
         entry.wx = wx;
@@ -3733,7 +3787,8 @@ export class PixelWorldRenderer {
       this.shadowRefreshes++;
       this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? .24 : .12);
     }
-    this.placedGroup.prepareFrame(this.camera, this.renderer.shadowMap.enabled);
+    const shadows = this.renderer.shadowMap;
+    this.placedGroup.prepareFrame(this.camera, shadows.enabled && (shadows.autoUpdate || shadows.needsUpdate));
     this.renderer.render(this.scene, this.camera);
     this.graphicsFrameBytes = this.pendingUploadBytes;
     this.pendingUploadBytes = 0;
@@ -5047,14 +5102,10 @@ export class PixelWorldRenderer {
 
   private collectBulkAtGrid(gx: number, gz: number): string[] {
     const added: string[] = [];
-    for (const el of this.gameState.elements) {
-      if (gx >= el.gx && gx < el.gx + el.spanX && gz >= el.gz && gz < el.gz + el.spanZ) {
-        if (!this.matchesBulkFilter(el)) continue;
-        if (!this.bulkStrokeIds.has(el.id)) {
-          this.bulkStrokeIds.add(el.id);
-          added.push(el.id);
-        }
-      }
+    for (const el of this.renderLayout.sitesCovering(gx, gz)) {
+      if (!this.matchesBulkFilter(el) || this.bulkStrokeIds.has(el.id)) continue;
+      this.bulkStrokeIds.add(el.id);
+      added.push(el.id);
     }
     return added;
   }
@@ -5107,8 +5158,8 @@ export class PixelWorldRenderer {
       const pending = this.renderLayout.occupancy.get(tileKey(gx, gz));
       if (pending && this.pendingParcelOutlines.has(pending.id) &&
           matchesSelectionFilter(ELEMENT_BY_ID[pending.defId], this.selectionFilter)) return pending.id;
-      const landform = this.gameState.elements.find(e =>
-        isLandformElement(e.defId) && gx >= e.gx && gx < e.gx + e.spanX && gz >= e.gz && gz < e.gz + e.spanZ &&
+      const landform = this.renderLayout.sitesCovering(gx, gz).find(e =>
+        isLandformElement(e.defId) &&
           (this.selectionFilter === "all" || matchesSelectionFilter(ELEMENT_BY_ID[e.defId], this.selectionFilter)));
       if (landform) return landform.id;
     }
@@ -5323,7 +5374,9 @@ export class PixelWorldRenderer {
         this.sceneSyncMs = performance.now() - now;
       } else if (pending) {
         this.setSelection(pending.selectedIds);
+        if (this.heldSculptPreview) this.engineering.sync(pending.state, this.appearanceEra, true);
       }
+      this.processTerrainPresentation();
       this.processParcelWork();
       if (this.outlinesDirty) {
         this.outlinesDirty = false;

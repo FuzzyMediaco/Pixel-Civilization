@@ -17,6 +17,7 @@ type ShoreLayout = {
 
 const layouts = new WeakMap<Infrastructure, ShoreLayout>();
 const berthTypes = new Set(["docks", "ferry_landings", "seafood_pier"]);
+export const isShorelineBerth = (element: Pick<GameState["elements"][number], "defId">) => berthTypes.has(element.defId);
 const taperWidth = 5.75;
 
 export function shorelineLayout(state: BeachWorld, refresh = false): ShoreLayout {
@@ -25,7 +26,7 @@ export function shorelineLayout(state: BeachWorld, refresh = false): ShoreLayout
   const elements = state.elements;
   const version = state.terrainVersion ?? 1;
   if (known && known.version === version && !refresh && (!elements || (known.elements === elements && known.count === elements.length))) return known;
-  const berths = (elements ?? []).filter(e => berthTypes.has(e.defId)).map(e => ({
+  const berths = (elements ?? []).filter(isShorelineBerth).map(e => ({
     x0: e.gx * TILE_SIZE, x1: (e.gx + e.spanX) * TILE_SIZE,
     z0: e.gz * TILE_SIZE, z1: (e.gz + e.spanZ) * TILE_SIZE,
   }));

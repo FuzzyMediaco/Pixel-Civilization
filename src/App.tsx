@@ -2745,16 +2745,16 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
       if (localSamples && simulationWorkerRef.current?.enqueueEdit({
         kind: "sculpt", label: "Sculpt terrain", replay: session.replay(localSamples.start, localSamples.dabs),
       }, result => {
-        if (!liveSculpt.current) world?.endSculptPreview();
+        world?.endSculptPreview(result?.ok === true, session);
         if (result?.reason) setSculptNotice({text:result.reason,bad:true});
         else if (!session.stopped) setSculptNotice(undefined);
       })) return;
+      let accepted = false;
       commitState(draft => {
-        if (commitSculpt(draft, session) >= 0) recomputeConnectivityAndMetrics(draft);
+        accepted = commitSculpt(draft, session) >= 0;
+        if (accepted) recomputeConnectivityAndMetrics(draft);
       });
-      world?.endSculptPreview();
-      // Draw the finished ground in the same frame the preview goes away.
-      world?.syncState(stateRef.current,selectedIdsRef.current);
+      world?.endSculptPreview(accepted, session);
       if(session.commitError)setSculptNotice({text:session.commitError,bad:true});
       else if(!session.stopped)setSculptNotice(undefined);
     },

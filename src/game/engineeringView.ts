@@ -148,16 +148,47 @@ type TerrainChunk = {
   group: THREE.Group;
   ground: ChunkGround[];
 };
+type TerrainMask = { land: number; sea: number; alpha: number; packed?: Uint8Array };
+type TerrainState = Pick<GameState, "infrastructure" | "terrainVersion" | "islandId">;
+type TerrainChunkWork = {
+  key: string;
+  tiles: TerrainTile[];
+  cursor: number;
+  columnCursor: number;
+  structures: Blocks;
+  legacy: Blocks;
+  terrainRanges: TerrainRange[];
+  waterRanges: TerrainRange[];
+  legacyRanges: TerrainRange[];
+};
+type TerrainUpdate = {
+  state: TerrainState;
+  version: number;
+  beachLayout: string;
+  tiles: Map<string, TerrainTile>;
+  tilesByChunk: Map<string, TerrainTile[]>;
+  keys: string[];
+  cursor: number;
+  chunk?: TerrainChunkWork;
+  chunks: Map<string, TerrainChunk | null>;
+  masks: Map<number, TerrainMask>;
+};
 type SculptPreview = {
   session: SculptSession;
   group: THREE.Group;
+  held: boolean;
   tiles: Map<string, THREE.Group>;
   pending: Map<string, SculptPoint>;
   replaced: Map<string, Set<string>>;
-  mask: Map<number, { land: number; sea: number; alpha: number; packed?: Uint8Array }>;
+  mask: Map<number, TerrainMask>;
 };
 const sculptFrameBudgetMs = 2;
 const sculptTilesPerFrame = 6;
+const terrainFrameBudgetMs = 3;
+const terrainUnitsPerFrame = 6;
+
+const sameTerrainTile = (old: TerrainTile | undefined, tile: TerrainTile) =>
+  old && old.signature === tile.signature && old.patch === tile.patch && old.gradedRoad === tile.gradedRoad;
 
 export class EngineeringView {
   readonly group = new THREE.Group();
@@ -186,7 +217,9 @@ export class EngineeringView {
   private terrainStamp = "";
   private beachLayout = "";
   private terrainVersion?: number;
+  private terrainIslandId?: GameState["islandId"];
   private terrainTiles = new Map<string, TerrainTile>();
+  private terrainUpdate?: TerrainUpdate;
   private terrainGroup = new THREE.Group();
   private terrainChunks = new Map<string, TerrainChunk>();
   private bridgeStamp = "";
@@ -201,7 +234,9 @@ export class EngineeringView {
   private readonly mesher: TerrainMesher;
   private readonly solidQuads = new QuadBuffer();
   private readonly waterQuads = new QuadBuffer();
-  /** Tiles read during one redraw, so a tile beside several others is read once. */
+  private readonly terrainQuads = new QuadBuffer();
+  private readonly terrainWater = new QuadBuffer();
+  /** Neighboring chunks share the column reads for one authoritative update. */
   private columnMemo = new Map<string, TileColumns>();
   /** The ground a gesture is shaping, drawn in place of the saved ground until the finger lifts. */
   private sculptPreview: SculptPreview | null = null;
@@ -257,7 +292,7 @@ export class EngineeringView {
       child.removeFromParent();
     }
   }
-  private syncTerrain(state: GameState) {
+  private syncTerrain(state: GameState, defer: boolean) {
     const infra = state.infrastructure;
     const version = state.terrainVersion ?? 1;
     const coarseRoads = new Set<string>();
@@ -268,26 +303,31 @@ export class EngineeringView {
     }
     const stamp = [state.islandId, version, infra?.coastlineStamp ?? infra?.stamp ?? infra?.revision,
       ...coarseRoads].join("/");
-    if ((!infra || infra.coastlineStamp !== undefined) && stamp === this.terrainStamp) return;
-    if (stamp !== this.terrainStamp) this.endSculptPreview();
-    this.terrainStamp = stamp;
+    if ((!infra || infra.coastlineStamp !== undefined) && stamp === this.terrainStamp) {
+      this.finishUnchangedTerrain(defer);
+      return;
+    }
 
     const beachLayout = infra?.beachTerraceLayout ?? "";
+    const cells = Object.entries(infra?.cells ?? {});
+    const changedIsland = this.terrainVersion !== undefined && state.islandId !== this.terrainIslandId;
+    const mayDefer = defer && !changedIsland && version === this.terrainVersion;
+    const queued = this.terrainUpdate;
+    let sameTarget = queued && queued.tiles.size === cells.length && queued.version === version &&
+      queued.state.islandId === state.islandId && queued.beachLayout === beachLayout;
     const dirty = new Set<string>();
-    // Beach profiles and cliff skirts sample neighboring patches. Mark the full tile halo,
-    // including across chunk boundaries, whenever a tile changes or disappears.
+    // Beach profiles and cliff skirts sample neighboring patches, including across chunk boundaries.
     const markAround = (gx: number, gz: number) => {
-      for (let dz = -1; dz <= 1; dz++)
-        for (let dx = -1; dx <= 1; dx++) dirty.add(terrainChunkKey(gx + dx, gz + dz));
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) dirty.add(terrainChunkKey(gx + dx, gz + dz));
     };
     const next = new Map<string, TerrainTile>();
     const tilesByChunk = new Map<string, TerrainTile[]>();
-    for (const [key, cell] of Object.entries(infra?.cells ?? {})) {
+    for (const [key, cell] of cells) {
       const [gx, gz] = key.split(",").map(Number);
       const patch = infra?.voxels?.[key], signature = JSON.stringify(cell);
       const tile = { gx, gz, cell, signature, patch, gradedRoad: coarseRoads.has(key) };
-      const old = this.terrainTiles.get(key);
-      if (!old || old.signature !== signature || old.patch !== patch || old.gradedRoad !== tile.gradedRoad || version !== this.terrainVersion ||
+      if (sameTarget && !sameTerrainTile(queued?.tiles.get(key), tile)) sameTarget = false;
+      if (!sameTerrainTile(this.terrainTiles.get(key), tile) || changedIsland || version !== this.terrainVersion ||
           (patch?.beach?.length && beachLayout !== this.beachLayout)) markAround(gx, gz);
       next.set(key, tile);
       const chunkKey = terrainChunkKey(gx, gz);
@@ -295,60 +335,171 @@ export class EngineeringView {
       if (tiles) tiles.push(tile);
       else tilesByChunk.set(chunkKey, [tile]);
     }
-    const removedPixels: number[] = [];
+    this.terrainStamp = stamp;
+    if (sameTarget) {
+      this.finishUnchangedTerrain(defer);
+      return;
+    }
+
+    const masks = new Map<number, TerrainMask>();
     for (const [key, { gx, gz }] of this.terrainTiles) {
       if (next.has(key)) continue;
       markAround(gx, gz);
-      removedPixels.push(cellIndex(gx, gz) * 4);
+      masks.set(cellIndex(gx, gz) * 4, {land: 0, sea: 0, alpha: 0});
     }
-    if (dirty.size && this.sculptPreview) this.endSculptPreview();
-    for (const pixel of removedPixels) this.pixels[pixel] = this.pixels[pixel + 1] = 0;
-    this.terrainTiles = next;
-    this.terrainVersion = version;
-    this.beachLayout = beachLayout;
-    for (const key of dirty) {
+    this.discardTerrainUpdate();
+    if (!mayDefer) this.endSculptPreview();
+    // Individual cells and voxel patches are immutable. Capture their table membership as well,
+    // so undo or a subsequent edit cannot change the neighbor reads for work already queued.
+    const terrainState = mayDefer && infra ? {
+      islandId: state.islandId, terrainVersion: version, infrastructure: {
+        ...infra, cells: {...infra.cells}, voxels: infra.voxels && {...infra.voxels},
+      },
+    } : state;
+    this.terrainUpdate = {state: terrainState, version, beachLayout, tiles: next, tilesByChunk,
+      keys: [...dirty], cursor: 0, chunks: new Map(), masks};
+    if (!mayDefer || !dirty.size) this.advanceTerrainWork(Infinity, Infinity);
+  }
+
+  private finishUnchangedTerrain(defer: boolean) {
+    if (!defer && this.terrainUpdate) this.advanceTerrainWork(Infinity, Infinity);
+    if (!this.terrainUpdate && this.sculptPreview?.held) this.endSculptPreview();
+  }
+
+  isTerrainSettled(): boolean {
+    return !this.terrainUpdate && !this.sculptPreview?.held;
+  }
+
+  processTerrainWork(canPublish = true): void {
+    if (this.terrainUpdate) this.advanceTerrainWork(performance.now() + terrainFrameBudgetMs, terrainUnitsPerFrame, canPublish);
+  }
+
+  private advanceTerrainWork(deadline: number, maxUnits: number, canPublish = true) {
+    const update = this.terrainUpdate;
+    if (!update) return;
+    for (let unit = 0; unit < maxUnits && (!unit || performance.now() < deadline); unit++) {
+      if (!update.chunk) {
+        const key = update.keys[update.cursor];
+        if (!key) break;
+        update.cursor++;
+        const tiles = update.tilesByChunk.get(key);
+        if (!tiles) {
+          update.chunks.set(key, null);
+          continue;
+        }
+        this.terrainQuads.reset();
+        this.terrainWater.reset();
+        update.chunk = {key, tiles, cursor: 0, columnCursor: 0, structures: new Blocks(), legacy: new Blocks(),
+          terrainRanges: [], waterRanges: [], legacyRanges: []};
+      }
+      const chunk = update.chunk;
+      const tile = chunk.tiles[chunk.cursor];
+      if (tile) {
+        if (this.prepareTerrainNeighbor(update.state, chunk, tile)) continue;
+        this.prepareTerrainTile(update, chunk, tile);
+        chunk.cursor++;
+        chunk.columnCursor = 0;
+      } else {
+        update.chunks.set(chunk.key, this.buildTerrainChunk(chunk));
+        update.chunk = undefined;
+      }
+    }
+    if (canPublish && !update.chunk && update.cursor >= update.keys.length) this.installTerrainUpdate(update);
+  }
+
+  private prepareTerrainNeighbor(state: TerrainState, chunk: TerrainChunkWork, tile: TerrainTile): boolean {
+    if (!chunk.columnCursor && !hasVoxelGround(tile.patch)) return false;
+    // A cold tile can need all eight neighbors for its slopes and water joins. Read at most
+    // one uncached set of columns before checking the frame budget again.
+    while (chunk.columnCursor < 9) {
+      const neighbor = chunk.columnCursor++;
+      const gx = tile.gx + neighbor % 3 - 1, gz = tile.gz + Math.floor(neighbor / 3) - 1;
+      if (this.columnMemo.has(tileKey(gx, gz))) continue;
+      this.columns(state, gx, gz);
+      return true;
+    }
+    return false;
+  }
+
+  private prepareTerrainTile(update: TerrainUpdate, chunk: TerrainChunkWork, tile: TerrainTile) {
+    const key = tileKey(tile.gx, tile.gz);
+    const groundFrom = this.terrainQuads.vertexCount, waterFrom = this.terrainWater.vertexCount;
+    const legacyFrom = chunk.legacy.positions.length / 3;
+    const solid = hasVoxelGround(tile.patch) || tile.cell.gateKind ? chunk.structures : chunk.legacy;
+    const oceanBits = new Uint8Array(VOXELS_PER_TILE ** 2 / 8);
+    const sea = this.meshTerrainTile(update.state, tile, solid, oceanBits);
+    update.masks.set(cellIndex(tile.gx, tile.gz) * 4, {land: 255, sea, alpha: 0,
+      packed: sea === OCEAN_MASK_MIXED ? oceanBits : undefined});
+    const groundTo = this.terrainQuads.vertexCount, waterTo = this.terrainWater.vertexCount;
+    const legacyTo = chunk.legacy.positions.length / 3;
+    if (groundTo > groundFrom) chunk.terrainRanges.push({key, start: groundFrom, end: groundTo});
+    if (waterTo > waterFrom) chunk.waterRanges.push({key, start: waterFrom, end: waterTo});
+    if (legacyTo > legacyFrom) chunk.legacyRanges.push({key, start: legacyFrom, end: legacyTo});
+  }
+
+  private buildTerrainChunk(work: TerrainChunkWork): TerrainChunk {
+    const group = new THREE.Group();
+    const ground: ChunkGround[] = [];
+    const addGround = (mesh: THREE.Mesh | null, material: THREE.Material, ranges: TerrainRange[]) => {
+      if (!mesh) return;
+      mesh.userData.sculptGround = true;
+      group.add(mesh);
+      ground.push({mesh, material, ranges});
+    };
+    addGround(this.terrainQuads.mesh(this.terrainMaterial), this.terrainMaterial, work.terrainRanges);
+    addGround(this.terrainWater.mesh(this.waterMaterial), this.waterMaterial, work.waterRanges);
+    if (work.legacy.positions.length) addGround(work.legacy.mesh(this.terrainMaterial), this.terrainMaterial, work.legacyRanges);
+    if (work.structures.positions.length) group.add(work.structures.mesh(this.terrainMaterial));
+    return {group, ground};
+  }
+
+  private installTerrainUpdate(update: TerrainUpdate) {
+    if (this.sculptPreview?.held) this.endSculptPreview();
+    const preview = this.sculptPreview;
+    for (const [key, replacement] of update.chunks) {
       const old = this.terrainChunks.get(key);
       if (old) {
         this.clear(old.group);
         old.group.removeFromParent();
         this.terrainChunks.delete(key);
       }
-      const tiles = tilesByChunk.get(key);
-      if (!tiles) continue;
-      const chunk = new THREE.Group();
-      const ground: ChunkGround[] = [];
-      const structures = new Blocks(), legacy = new Blocks();
-      const terrainRanges: TerrainRange[] = [], waterRanges: TerrainRange[] = [], legacyRanges: TerrainRange[] = [];
-      this.solidQuads.reset();
-      this.waterQuads.reset();
-      for (const tile of tiles) {
-        const tileKeyForRange = tileKey(tile.gx, tile.gz);
-        const groundFrom = this.solidQuads.vertexCount, waterFrom = this.waterQuads.vertexCount, legacyFrom = legacy.positions.length / 3;
-        const solid = hasVoxelGround(tile.patch) || tile.cell.gateKind ? structures : legacy;
-        this.meshTerrainTile(state, tile, solid);
-        const groundTo = this.solidQuads.vertexCount, waterTo = this.waterQuads.vertexCount, legacyTo = legacy.positions.length / 3;
-        if (groundTo > groundFrom) terrainRanges.push({key: tileKeyForRange, start: groundFrom, end: groundTo});
-        if (waterTo > waterFrom) waterRanges.push({key: tileKeyForRange, start: waterFrom, end: waterTo});
-        if (legacyTo > legacyFrom) legacyRanges.push({key: tileKeyForRange, start: legacyFrom, end: legacyTo});
-      }
-      const addGround = (mesh: THREE.Mesh | null, material: THREE.Material, ranges: TerrainRange[]) => {
-        if (!mesh) return;
-        mesh.userData.sculptGround = true;
-        chunk.add(mesh);
-        ground.push({mesh, material, ranges});
-      };
-      addGround(this.solidQuads.mesh(this.terrainMaterial), this.terrainMaterial, terrainRanges);
-      addGround(this.waterQuads.mesh(this.waterMaterial), this.waterMaterial, waterRanges);
-      if (legacy.positions.length) addGround(legacy.mesh(this.terrainMaterial), this.terrainMaterial, legacyRanges);
-      if (structures.positions.length) chunk.add(structures.mesh(this.terrainMaterial));
-      this.terrainGroup.add(chunk);
-      this.terrainChunks.set(key, {group: chunk, ground});
+      if (!replacement) continue;
+      this.terrainGroup.add(replacement.group);
+      this.terrainChunks.set(key, replacement);
+      if (preview?.replaced.has(key)) this.updatePreviewRanges(key, preview.replaced.get(key));
     }
-    if (dirty.size) this.mask.needsUpdate = true;
+    for (const [pixel, mask] of update.masks) {
+      if (preview?.mask.has(pixel)) {
+        // A newer stroke still owns the visible tile. Its cancellation now reveals this revision.
+        preview.mask.set(pixel, mask);
+      } else this.writeTerrainMask(pixel, mask);
+    }
+    if (update.masks.size) this.mask.needsUpdate = true;
+    this.terrainTiles = update.tiles;
+    this.terrainVersion = update.version;
+    this.terrainIslandId = update.state.islandId;
+    this.beachLayout = update.beachLayout;
+    this.terrainUpdate = undefined;
     this.columnMemo.clear();
   }
 
-  private columns(state: GameState, gx: number, gz: number): TileColumns {
+  private writeTerrainMask(pixel: number, {land, sea, alpha, packed}: TerrainMask) {
+    this.pixels[pixel] = land;
+    this.pixels[pixel + 1] = sea;
+    this.pixels[pixel + 3] = alpha;
+    if (packed) {
+      const [gx, gz] = cellFromIndex(pixel / 4);
+      this.oceanColumns.restoreTile(gx, gz, packed);
+    }
+  }
+
+  private discardTerrainUpdate() {
+    for (const chunk of this.terrainUpdate?.chunks.values() ?? []) if (chunk) this.clear(chunk.group);
+    this.terrainUpdate = undefined;
+    this.columnMemo.clear();
+  }
+
+  private columns(state: TerrainState, gx: number, gz: number): TileColumns {
     const key = tileKey(gx, gz);
     let cols = this.columnMemo.get(key);
     if (!cols) this.columnMemo.set(key, (cols = readTileColumns(state, gx, gz)));
@@ -364,7 +515,7 @@ export class EngineeringView {
       const group = new THREE.Group();
       group.name = "Sculpt preview";
       this.group.add(group);
-      this.sculptPreview = { session, group, tiles: new Map(), pending: new Map(), replaced: new Map(), mask: new Map() };
+      this.sculptPreview = { session, group, held: false, tiles: new Map(), pending: new Map(), replaced: new Map(), mask: new Map() };
     }
     const preview = this.sculptPreview;
     for (const tile of dirty) preview.pending.set(tile.key, tile);
@@ -422,12 +573,10 @@ export class EngineeringView {
         preview.mask.set(pixel, {land, sea, alpha,
           packed: sea === OCEAN_MASK_MIXED ? this.oceanColumns.readTile(tile.gx, tile.gz) : undefined});
         const key = terrainChunkKey(tile.gx, tile.gz);
-        if (this.terrainChunks.has(key)) {
-          let replaced = preview.replaced.get(key);
-          if (!replaced) preview.replaced.set(key, replaced = new Set());
-          replaced.add(tile.key);
-          chunks.add(key);
-        }
+        let replaced = preview.replaced.get(key);
+        if (!replaced) preview.replaced.set(key, replaced = new Set());
+        replaced.add(tile.key);
+        chunks.add(key);
       }
       this.solidQuads.reset();
       this.waterQuads.reset();
@@ -476,32 +625,26 @@ export class EngineeringView {
     }
   }
 
-  /** Restore saved ground and discard queued or uninstalled geometry for this gesture. */
-  endSculptPreview() {
+  /** Hold the last visible preview of an accepted edit until its authoritative geometry is installed. */
+  endSculptPreview(holdForCommit = false) {
     const preview = this.sculptPreview;
     if (!preview) return;
+    if (holdForCommit) {
+      preview.held = true;
+      preview.pending.clear();
+      return;
+    }
     this.sculptPreview = null;
     this.clear(preview.group);
     preview.group.removeFromParent();
     for (const key of preview.replaced.keys()) this.updatePreviewRanges(key);
-    for (const [pixel, {land, sea, alpha, packed}] of preview.mask) {
-      this.pixels[pixel] = land;
-      this.pixels[pixel + 1] = sea;
-      this.pixels[pixel + 3] = alpha;
-      if (packed) {
-        const [gx, gz] = cellFromIndex(pixel / 4);
-        this.oceanColumns.restoreTile(gx, gz, packed);
-      }
-    }
+    for (const [pixel, mask] of preview.mask) this.writeTerrainMask(pixel, mask);
     if (preview.mask.size) this.mask.needsUpdate = true;
   }
-  private meshTerrainTile(state: GameState, { gx, gz, cell, patch, gradedRoad }: TerrainTile, solid: Blocks) {
+  private meshTerrainTile(state: TerrainState, { gx, gz, cell, patch, gradedRoad }: TerrainTile, solid: Blocks, oceanBits: Uint8Array): number {
     const x = gx * 4, z = gz * 4;
-    const maskPixel = cellIndex(gx, gz) * 4;
     const hasVoxels = hasVoxelGround(patch);
     const tidal = !hasVoxels && this.drawOceanWithWaves && sharesOceanSurface(cell);
-    this.pixels[maskPixel] = 255; // Edited ground gets its own geometry.
-    this.pixels[maskPixel + 1] = tidal ? 0 : 255;
 
     if (hasVoxels) {
       const cols = this.columns(state, gx, gz);
@@ -517,13 +660,13 @@ export class EngineeringView {
       const waterAt = (vx: number, vz: number) => {
         const tx = Math.floor(vx / VOXELS_PER_TILE), tz = Math.floor(vz / VOXELS_PER_TILE), near = this.columns(state, tx, tz);
         const i = (vz - tz * VOXELS_PER_TILE) * VOXELS_PER_TILE + (vx - tx * VOXELS_PER_TILE);
-        const cell = this.terrainTiles.get(tileKey(tx, tz))?.cell;
+        const cell = state.infrastructure?.cells[tileKey(tx, tz)];
         return drawnColumnWater(near, i, drawnColumnGround(near.y[i], near.f[i]), this.drawOceanWithWaves,
           Boolean(cell && this.drawOceanWithWaves && riverReachesTide(cell)));
       };
       const tidalRiver = this.drawOceanWithWaves && riverReachesTide(cell);
-      const oceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.solidQuads, this.waterQuads, {spanAt, waterAt, tidalRiver});
-      this.pixels[maskPixel + 1] = oceanMask;
+      const oceanMask = this.mesher.tile(cols, cols.y, gx, gz, heightAt, this.terrainQuads, this.terrainWater,
+        {spanAt, waterAt, tidalRiver, oceanBits});
       if (cell.depth > 0) {
         if (cell.gateKind) {
           const axis = cell.flowDir === 1 || cell.flowDir === 3;
@@ -599,7 +742,7 @@ export class EngineeringView {
           }
         }
       }
-      return;
+      return oceanMask;
     }
 
     // Each edited cell owns its ground. Untouched coast retains the original island mesh.
@@ -750,7 +893,7 @@ export class EngineeringView {
         const a = boundary[j],
           b = boundary[(j + 1) % boundary.length];
         if (naturalWater && !tidal)
-          this.waterQuads.waterSurface(level, center[0], center[2], b.edge[0], b.edge[2], a.edge[0], a.edge[2], center[0], center[2]);
+          this.terrainWater.waterSurface(level, center[0], center[2], b.edge[0], b.edge[2], a.edge[0], a.edge[2], center[0], center[2]);
         if (!a.hasBank) continue;
         const band = (v: { outer: number[]; edge: number[] }) =>
           v.outer.map((coord, n) => v.edge[n] + (coord - v.edge[n]) * 0.45);
@@ -762,7 +905,7 @@ export class EngineeringView {
     }
     if (cell.depth) {
       if (cell.form === "canal" && cell.depth > WATER_SURFACE_MIN_DEPTH && !tidal)
-        this.waterQuads.waterSurface(cell.waterLevel, x, z, x, z + 4, x + 4, z + 4, x + 4, z);
+        this.terrainWater.waterSurface(cell.waterLevel, x, z, x, z + 4, x + 4, z + 4, x + 4, z);
       if (cell.gateKind) {
         const axis = cell.flowDir === 1 || cell.flowDir === 3;
         for (const offset of [-1, 1]) {
@@ -837,12 +980,13 @@ export class EngineeringView {
             );
       }
     }
+    return tidal ? 0 : 255;
   }
-  sync(state: GameState, era:EraKey="original") {
+  sync(state: GameState, era:EraKey="original", deferTerrain = false) {
     const materials=era!=="original" ? productionPeriod(era).materials.map(color=>Number.parseInt(color.slice(1),16)) : [];
     const [masonry,,signal]=materials;
     const infra = state.infrastructure;
-    this.syncTerrain(state);
+    this.syncTerrain(state, deferTerrain);
     const stamp = [state.islandId, era].join("|") + "|" +
       (state.terrainVersion ?? 1) +
       "|" +
@@ -1402,6 +1546,7 @@ export class EngineeringView {
   }
   dispose() {
     this.endSculptPreview();
+    this.discardTerrainUpdate();
     if (this.streamMarks) {
       (this.streamMarks.material as THREE.Material).dispose();
       this.streamMarks.dispose();

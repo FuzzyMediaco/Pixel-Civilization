@@ -45,8 +45,10 @@ export class ParcelLayoutDependencies implements ReadonlyMap<string, PlacedEleme
   }
 
   addReaders(key: string, into: Set<string>): void {
-    for (const id of this.readers.get(key) ?? []) into.add(id);
+    for (const id of this.readersOf(key) ?? []) into.add(id);
   }
+
+  readersOf(key: string): ReadonlySet<string> | undefined { return this.readers.get(key); }
 
   remove(id: string): void {
     const reads = this.watched.get(id);

@@ -6,6 +6,8 @@ import { getTerrainCell, type TerrainCell } from "./terrain";
 import { sampleVoxelColumn, VOXELS_PER_TILE } from "./voxelTerrain";
 import { atSeaLevel, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
 
+type CoastlineWorld = Pick<GameState, "infrastructure" | "terrainVersion" | "elements">;
+
 const hasWaterSurface = (column: Pick<TerrainCell, "water" | "depth">) =>
   column.water !== "dry" && column.depth > WATER_SURFACE_MIN_DEPTH;
 
@@ -46,7 +48,7 @@ function spread(field: Float32Array, width: number, height: number) {
  * height still has water on both sides, so it cannot generate another line of surf.
  * Supports both legacy 192x192 maps and high-resolution (e.g. 768x768) voxel shoreline maps.
  */
-export function editedCoastline(state: GameState, natural: Uint8Array, naturalTide?: Uint8Array) {
+export function editedCoastline(state: CoastlineWorld, natural: Uint8Array, naturalTide?: Uint8Array) {
   const n = Math.round(Math.sqrt(natural.length));
   const sub = Math.max(1, Math.round(n / GRID_SIZE));
   const voxelPatches = state.infrastructure?.voxels ?? {};
@@ -148,7 +150,7 @@ export function editedCoastline(state: GameState, natural: Uint8Array, naturalTi
 }
 
 /** Fade beach swash back into ordinary ocean around the ends of a developed shore. */
-export function beachSurfMask(state: GameState, pixels: Uint8Array) {
+export function beachSurfMask(state: CoastlineWorld, pixels: Uint8Array) {
   pixels.fill(0);
   const { berths } = shorelineLayout(state);
   for (const [key, patch] of Object.entries(state.infrastructure?.voxels ?? {})) {

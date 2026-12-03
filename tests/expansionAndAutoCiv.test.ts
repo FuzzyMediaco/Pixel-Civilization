@@ -29,11 +29,20 @@ test("all 60 safety, military, and commerce expansion elements are registered an
   }
 });
 
-test("Idle grows from a starter street to Stage 100 with upgraded buildings and working infrastructure", () => {
+test("Idle grows from a starter street to Stage 100 with upgraded buildings and working infrastructure", context => {
+  // Match the planner seed and simulated time when crime and toast logic use the runtime sources.
+  let seed = 4242;
+  let clock = 1_800_000_000_000;
+  context.mock.method(Math, "random", () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  });
+  context.mock.method(Date, "now", () => clock);
   const state = createInitialGameState("idle");
   const profile = createAutoCivProfile(4242);
   state.weatherLocked = state.timeLocked = true;
   for (let i = 1; i <= 420; i++) {
+    clock += 1500;
     runAutoCivStep(state, profile, i);
     stepSimulation(state, 1.5, true);
     if (i === 16) {

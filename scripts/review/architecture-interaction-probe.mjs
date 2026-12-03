@@ -46,6 +46,7 @@ export function installInteractionProbe({ mark, gpuTimers, tileSize }) {
   }
   const pose = () => [world.target.x, world.target.z, world.spherical.theta, world.spherical.phi, world.spherical.radius];
   const terrain = tile => world.gameState.infrastructure?.voxels?.[tile.join(",")];
+  const terrainSettled = () => world.isTerrainPresentationSettled?.() ?? world.engineering?.isTerrainSettled?.();
   const phaseMark = (phase, marker, startTime) => {
     if (mark) performance.mark(`pc-architecture:${phase.label}:${marker}`, startTime === undefined ? undefined : { startTime });
   };
@@ -62,7 +63,9 @@ export function installInteractionProbe({ mark, gpuTimers, tileSize }) {
       return (world.networkStroke.length >= 2 && world.networkPreviewTiles.size >= 2) ||
         Boolean(world.pendingNetworkStroke?.plan.valid);
     }
-    if (expected.kind === "terrain") return expected.tiles.some((tile, index) => terrain(tile) !== current.beforeTerrain[index]);
+    if (expected.kind === "terrain") {
+      return (terrainSettled() ?? true) && expected.tiles.some((tile, index) => terrain(tile) !== current.beforeTerrain[index]);
+    }
     if (expected.kind === "sites") {
       return expected.sites.every(test => {
         const site = matchesSite(test);
@@ -183,6 +186,7 @@ export function installInteractionProbe({ mark, gpuTimers, tileSize }) {
         scene: { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
           programs: renderer.info.programs?.length ?? null, parcelGroups: world.placedGroup?.children.length ?? null,
           animatedParcels: world.placedGroup?.animated.size ?? null,
+          terrainSettled: terrainSettled() ?? null,
           pixelRatio: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled },
         native: world.getPerformanceMetrics?.() ?? null,
       };

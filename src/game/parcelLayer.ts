@@ -82,7 +82,7 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
   private readonly lastClipMatrix = new THREE.Matrix4();
   private readonly frustum = new THREE.Frustum();
   private visibilityDirty = true;
-  private shadowsEnabled?: boolean;
+  private shadowPass?: boolean;
   private nextSequence = 0;
   private lastPickCandidates = 0;
   private lastVisibleChunks = 0;
@@ -264,10 +264,10 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
 
   /** The camera can prune whole chunks when no shadow pass needs offscreen casters.
    * Native mesh/frustum tests still use the camera or light appropriate to each pass. */
-  prepareFrame(camera: THREE.Camera, shadowsEnabled = true): void {
+  prepareFrame(camera: THREE.Camera, shadowPass = true): void {
     this.flushBatches();
-    const dirty = this.visibilityDirty || this.shadowsEnabled !== shadowsEnabled;
-    if (!shadowsEnabled) {
+    const dirty = this.visibilityDirty || this.shadowPass !== shadowPass;
+    if (!shadowPass) {
       camera.updateWorldMatrix(true, false);
       this.clipMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       if (!dirty && this.clipMatrix.equals(this.lastClipMatrix)) return;
@@ -275,10 +275,10 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
       this.frustum.setFromProjectionMatrix(this.clipMatrix, camera.coordinateSystem, camera.reversedDepth);
     } else if (!dirty) return;
     this.visibilityDirty = false;
-    this.shadowsEnabled = shadowsEnabled;
+    this.shadowPass = shadowPass;
     this.lastVisibleChunks = 0;
     for (const chunk of this.chunks.values()) {
-      chunk.group.visible = shadowsEnabled || this.frustum.intersectsBox(this.boundsOf(chunk));
+      chunk.group.visible = shadowPass || this.frustum.intersectsBox(this.boundsOf(chunk));
       this.lastVisibleChunks += Number(chunk.group.visible);
     }
   }

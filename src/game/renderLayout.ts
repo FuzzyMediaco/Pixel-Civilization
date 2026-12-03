@@ -186,6 +186,16 @@ export class RenderLayout {
   /** Latest site data observed by the layout. Mutable simulation status belongs to the scene state. */
   byId(id: string): PlacedElement | undefined { return this.index.byId(id); }
 
+  /** Include overlapping parcels and open courtyard tiles when sweeping a selection. */
+  sitesCovering(gx: number, gz: number): PlacedElement[] {
+    const sites = [];
+    for (const id of this.dependencies.readersOf(tileKey(gx, gz)) ?? []) {
+      const site = this.index.byId(id);
+      if (site && gx >= site.gx && gx < site.gx + site.spanX && gz >= site.gz && gz < site.gz + site.spanZ) sites.push(site);
+    }
+    return sites.sort((first, second) => this.index.orderOf(first.id) - this.index.orderOf(second.id));
+  }
+
   update(state: GameState, ground: ParcelGround, delta?: ParcelLayoutDelta): boolean {
     const changed = this.topology.collect(state, delta);
     bindParcelRoadLookup(this.occupancy, state.elements);

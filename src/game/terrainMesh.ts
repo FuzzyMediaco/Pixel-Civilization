@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { terraceSandColor } from "./beachTerraces";
 import { SEA, type Material } from "./terrain";
-import { OceanColumnMask, OCEAN_MASK_BLOCKED } from "./oceanColumnMask";
+import { OceanColumnMask, OCEAN_MASK_BLOCKED, packOceanColumns } from "./oceanColumnMask";
 import { COL_BEACH, COL_STRATA, COL_WET, COLUMN_FORMS, COLUMN_MATERIALS } from "./voxelTerrain";
 import { drawWaterLevel } from "./waterSurface";
 
@@ -75,6 +75,7 @@ type TileNeighbors = {
   spanAt?: SpanLookup;
   waterAt?: (vx: number, vz: number) => number;
   tidalRiver?: boolean;
+  oceanBits?: Uint8Array;
 };
 
 type RGB = [number, number, number];
@@ -129,7 +130,7 @@ export class TerrainMesher {
    * Returns the tile’s ocean mask mode. Mixed tiles retain the exact column mask in the ocean atlas.
    */
   tile(src: ColumnSource, heights: Float32Array, gx: number, gz: number, heightAt: (vx: number, vz: number) => number,
-    solid: QuadBuffer, water: QuadBuffer, {spanAt, waterAt, tidalRiver = false}: TileNeighbors = {}): number {
+    solid: QuadBuffer, water: QuadBuffer, {spanAt, waterAt, tidalRiver = false, oceanBits}: TileNeighbors = {}): number {
     const baseVx = gx * N, baseVz = gz * N, x0 = gx * N * VOXEL_PITCH, z0 = gz * N * VOXEL_PITCH;
     for (let lz = -PAD; lz < N + PAD; lz++) for (let lx = -PAD; lx < N + PAD; lx++) {
       const inside = lx >= 0 && lx < N && lz >= 0 && lz < N;
@@ -145,16 +146,18 @@ export class TerrainMesher {
         waterLevels[(z+1)*SW+x+1] = level;
       }
     } else waterLevels.fill(-Infinity);
-    const oceanMask = this.oceanWithWaves && hasWater
-      ? this.oceanColumns.writeTile(gx, gz, (i) => {
+    let oceanMask = OCEAN_MASK_BLOCKED;
+    if (this.oceanWithWaves && hasWater) {
+      const blocked = (i: number) => {
         const x = i % N, z = Math.floor(i / N);
         const level = waterLevels[(z + 1) * SW + x + 1];
         const ground = padded[(z + PAD) * PW + x + PAD];
         // Keep a little sea coverage behind a rising river at the join. The mesh above
         // supplies its real grade; the plane fills samples between its edge and the mask.
         return level < SEA || level > SEA + 0.12 || ground >= SEA - 0.01;
-      })
-      : OCEAN_MASK_BLOCKED;
+      };
+      oceanMask = oceanBits ? packOceanColumns(oceanBits, blocked) : this.oceanColumns.writeTile(gx, gz, blocked);
+    }
     for (let lz = 0; lz < N; lz++) for (let lx = 0; lx < N; lx++) {
       const i = lz * N + lx, p = (lz + PAD) * PW + lx + PAD;
       const j = (lz + 1) * SW + lx + 1;

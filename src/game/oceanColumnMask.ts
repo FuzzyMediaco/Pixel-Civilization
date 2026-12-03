@@ -11,6 +11,18 @@ const height = GRID_SIZE * texelsPerTileZ;
 export const OCEAN_MASK_MIXED = 128;
 export const OCEAN_MASK_BLOCKED = 255;
 
+/** The same exact column bits can be prepared before the visible atlas is updated. */
+export function packOceanColumns(packed: Uint8Array, blocked: (index: number) => boolean): number {
+  packed.fill(0);
+  let count = 0;
+  for (let index = 0; index < VOXELS_PER_TILE ** 2; index++) {
+    if (!blocked(index)) continue;
+    packed[index >> 3] |= 1 << (index & 7);
+    count++;
+  }
+  return !count ? 0 : count === VOXELS_PER_TILE ** 2 ? OCEAN_MASK_BLOCKED : OCEAN_MASK_MIXED;
+}
+
 /** Exact mask for the animated sea plane. A mixed parcel uses 256 bits, one per terrain column.
  * Pack the bits into 2×4 RGBA texels per parcel so the atlas stays below 1024px on each side. */
 export class OceanColumnMask {
@@ -30,17 +42,9 @@ export class OceanColumnMask {
   }
 
   writeTile(gx: number, gz: number, blocked: (index: number) => boolean): number {
-    this.working.fill(0);
-    let count = 0;
-    for (let index = 0; index < VOXELS_PER_TILE ** 2; index++) {
-      if (!blocked(index)) continue;
-      this.working[index >> 3] |= 1 << (index & 7);
-      count++;
-    }
-    if (!count) return 0;
-    if (count === VOXELS_PER_TILE ** 2) return OCEAN_MASK_BLOCKED;
-    this.restoreTile(gx, gz, this.working);
-    return OCEAN_MASK_MIXED;
+    const mode = packOceanColumns(this.working, blocked);
+    if (mode === OCEAN_MASK_MIXED) this.restoreTile(gx, gz, this.working);
+    return mode;
   }
 
   readTile(gx: number, gz: number): Uint8Array {
