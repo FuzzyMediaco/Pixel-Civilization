@@ -1,14 +1,17 @@
-import { scope, writePlayerItems } from "./deviceSaves";
+import { flushDevice, prepareDeviceCheckpoint, scope, writePlayerItems, type WorkerDeviceCheckpoint } from "./deviceSaves";
 import {
   autosaveKey, checkpointBatch, encodeIslandCheckpoint, IslandCheckpointEncoder,
-  type AutosaveSnapshot, type SaveWorkerRequest, type SaveWorkerResponse,
+  type AutosaveSnapshot, type AutosaveWorkerRequest, type AutosaveWorkerResponse, type SaveWorkerRequest,
 } from "./islandAutosaveProtocol";
+import type { DeviceWriteReceipt } from "./deviceCheckpoint";
 
 interface SaveJob {
   sequence: number;
   target: string;
   key: string;
   entries: ReturnType<IslandCheckpointEncoder["prepare"]>["next"];
+  storage?: WorkerDeviceCheckpoint;
+  cancelled?: boolean;
 }
 
 const targetOf = (snapshot: AutosaveSnapshot) => JSON.stringify([scope(), autosaveKey(snapshot), snapshot.state.islandId]);
@@ -47,6 +50,12 @@ export class IslandAutosave {
   cancel() {
     this.requested = false;
     this.cancelIdle();
+    if (this.job?.storage) {
+      // The native transaction may already have committed. A subsequent explicit save will
+      // supersede its ticket transactionally, even when its reply has not arrived yet.
+      this.job.cancelled = true;
+      return;
+    }
     this.clearReplyTimeout();
     if (this.job) this.closeWorker();
     this.job = undefined;
@@ -54,7 +63,7 @@ export class IslandAutosave {
 
   dispose() {
     this.cancel();
-    this.closeWorker();
+    if (!this.job?.storage) this.closeWorker();
   }
 
   private closeWorker() {
@@ -123,32 +132,91 @@ export class IslandAutosave {
     const worker = new Worker(new URL("./islandAutosave.worker.ts", import.meta.url), { type: "module" });
     this.worker = worker;
     this.workerTarget = target;
-    worker.onmessage = ({ data }: MessageEvent<SaveWorkerResponse>) => {
+    worker.onmessage = async ({ data }: MessageEvent<AutosaveWorkerResponse>) => {
       const job = this.job;
       if (worker !== this.worker || !job || data.sequence !== job.sequence) return;
+      if (data.kind === "durable") {
+        this.clearReplyTimeout();
+        void this.completeStorage(job, worker, data.receipt);
+        return;
+      }
+      if (job.storage) return;
       if (data.kind === "failed" || data.key !== job.key) {
         this.fallback(target);
         return;
       }
       this.clearReplyTimeout();
-      this.job = undefined;
+      // Let a preceding explicit transaction settle before capturing its expected revisions.
+      // A failed prior write is eligible for the same retry on this newer checkpoint.
+      await flushDevice().catch(() => {});
+      if (worker !== this.worker || job !== this.job) return;
       // An account switch can freeze or replace the device cache before this response arrives.
       let current: string | undefined;
       try { current = targetOf(this.snapshot()); } catch { /* The current island is unavailable. */ }
       if (current !== job.target) {
+        this.job = undefined;
         this.closeWorker();
         this.schedule();
         return;
       }
       this.encoder.accept(job.sequence, job.entries);
-      this.persist(data);
+      try {
+        const reservation = prepareDeviceCheckpoint([[data.key, data.data], ...data.pointers], data.key);
+        if (reservation && reservation !== "unchanged") {
+          job.storage = reservation;
+          void this.permitStorage(job, worker, reservation);
+          return;
+        }
+        this.job = undefined;
+        if (reservation === "unchanged") this.finish(true);
+        else this.persist(data);
+      } catch {
+        if (job.storage) this.storageError(job, worker);
+        else this.fallback(target);
+      }
     };
     worker.onerror = worker.onmessageerror = () => {
       if (worker !== this.worker) return;
-      if (this.job) this.fallback(target);
+      if (this.job?.storage) this.storageError(this.job, worker);
+      else if (this.job) this.fallback(target);
       else this.closeWorker();
     };
     return worker;
+  }
+
+  private async permitStorage(job: SaveJob, worker: Worker, reservation: WorkerDeviceCheckpoint) {
+    try {
+      await reservation.ready;
+      if (this.job !== job || worker !== this.worker) return;
+      if (job.cancelled) {
+        void this.completeStorage(job, worker, { kind: "superseded" });
+        return;
+      }
+      const plan = { ...reservation.plan, entries: reservation.plan.entries.map(entry =>
+        entry.row.key === job.key ? { ...entry, row: { ...entry.row, data: "" } } : entry) };
+      worker.postMessage({ kind: "persist", sequence: job.sequence, plan } satisfies AutosaveWorkerRequest);
+      this.replyTimeout = window.setTimeout(() => this.storageError(job, worker, false), 30_000);
+    } catch {
+      if (this.job === job && worker === this.worker) this.storageError(job, worker);
+    }
+  }
+
+  private storageError(job: SaveJob, worker: Worker, transportFailed = true) {
+    this.clearReplyTimeout();
+    if (transportFailed) this.workerFailed = true;
+    this.closeWorker();
+    void this.completeStorage(job, worker);
+  }
+
+  private async completeStorage(job: SaveJob, worker: Worker, receipt?: DeviceWriteReceipt) {
+    if (!job.storage) return;
+    const ok = await job.storage.finish(receipt);
+    if (this.job !== job) return;
+    this.job = undefined;
+    if (job.cancelled) {
+      if (worker === this.worker) this.closeWorker();
+      this.schedule();
+    } else this.finish(ok);
   }
 
   private fallback(target: string) {
@@ -180,6 +248,10 @@ export class IslandAutosave {
         ok = true;
       }
     } catch { /* A quota or device failure is surfaced through the normal save UI. */ }
+    this.finish(ok);
+  }
+
+  private finish(ok: boolean) {
     this.finished(ok);
     this.schedule();
   }

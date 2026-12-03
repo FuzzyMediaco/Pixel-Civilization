@@ -1,3 +1,6 @@
+import {
+  openPlayerDatabase, writeDeviceCheckpoint, type DeviceWriteEntry, type DeviceWritePlan, type DeviceWriteReceipt, type DeviceWriteTicket,
+} from "./deviceCheckpoint";
 import { isWindowsDesktop } from "./desktopPreferences";
 import { isGiftDesignKey } from "./giftDesignKeys.mjs";
 import { isSaveSlotIndex, INITIAL_SAVE_SLOTS, MAX_SAVE_SLOTS } from "./saveSlotLimits";
@@ -96,22 +99,6 @@ function collect<T>(s: string, who: string): Promise<T[]> {
     db!.transaction(s).objectStore(s).index("profile").getAll(who),
   );
 }
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const r = indexedDB.open("pixel-civilization-player-data", 1);
-    r.onupgradeneeded = () => {
-      r.result.createObjectStore("meta");
-      r.result
-        .createObjectStore("saves", { keyPath: ["profile", "key"] })
-        .createIndex("profile", "profile");
-      r.result
-        .createObjectStore("backups", { keyPath: ["profile", "key", "label"] })
-        .createIndex("profile", "profile");
-    };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
 const newRow = (profile: string, key: string, data: string): SaveRecord => ({
   profile,
   key,
@@ -178,7 +165,7 @@ async function importLegacy() {
 export function openDeviceSaves(): Promise<void> {
   return (boot ??= (async () => {
     try {
-      db = await open();
+      db = await openPlayerDatabase();
       db.onversionchange = () => {
         db?.close();
         location.reload();
@@ -246,6 +233,84 @@ export function reportUnreadableIsland(key: string, data: string) {
 export function writePlayerItem(key: string, data: string) {
   writePlayerItems([[key, data]]);
 }
+interface PendingCheckpoint {
+  profile: string;
+  keys: Set<string>;
+  plan: DeviceWritePlan;
+}
+const workerCheckpoints = new Map<string, PendingCheckpoint>();
+
+function changedRows(items: [string, string][], encodedIslandKey: string | undefined,
+  superseding: readonly PendingCheckpoint[] = []): DeviceWriteEntry[] {
+  const profile = scope();
+  const entries: DeviceWriteEntry[] = [];
+  for (const [key, data] of items) {
+    if (!isPlayerKey(key)) throw Error("Unknown player data key.");
+    const previous = cache.get(key);
+    const overlapping = superseding.some(write => write.keys.has(key));
+    if (!overlapping && previous?.data === data && !errors.has(key)) continue;
+    const overtaken = superseding.flatMap(write => write.plan.entries).find(entry =>
+      entry.row.key === key && entry.row.rev === previous?.rev);
+    const row = { ...newRow(profile, key, data), version: previous?.version ?? 0 };
+    if (key === encodedIslandKey) row.encodedIsland = true;
+    if (previous?.recoveryPending) row.recoveryPending = true;
+    const original = unreadable.get(key);
+    entries.push({ row, previous, predecessor: overtaken && { previous: overtaken.previous },
+      original: original?.profile === profile ? original : undefined,
+      blocked: blocked.has(key), retry: errors.has(key) });
+  }
+  return entries;
+}
+
+function deviceWritePlan(entries: DeviceWriteEntry[]): DeviceWritePlan {
+  return { entries, conflictLabel: "Other tab " + tabId(), strict: isWindowsDesktop() };
+}
+
+function cacheEntries(entries: readonly DeviceWriteEntry[]) {
+  for (const { row } of entries) cache.set(row.key, row);
+}
+
+function finishDeviceWrite(entries: readonly DeviceWriteEntry[], beforeIssue: string, receipt?: DeviceWriteReceipt, explicit = false) {
+  if (!entries.length || entries[0].row.profile !== scope()) return;
+  if (receipt?.kind === "superseded") {
+    for (const { row, previous } of entries) {
+      if (cache.get(row.key)?.rev !== row.rev) continue;
+      if (previous) cache.set(row.key, previous);
+      else cache.delete(row.key);
+    }
+    return;
+  }
+  if (!receipt) {
+    for (const { row } of entries) if (explicit || cache.get(row.key)?.rev === row.rev) {
+      errors.set(row.key, "Saving to this device failed. Keep the game open and free device storage.");
+    }
+    if (beforeIssue !== deviceIssue()) notify();
+    return;
+  }
+  let changedNotice = false;
+  for (const outcome of receipt.rows) {
+    const entry = entries.find(({ row }) => row.key === outcome.key);
+    if (!entry) continue;
+    const { row, original } = entry;
+    if (outcome.blocked) {
+      blocked.add(row.key);
+      issue = "Another tab changed this save. Your version is kept in Account → Recovery copies. Reload to open the current version.";
+    }
+    const current = cache.get(row.key)?.rev === row.rev;
+    if (explicit || current) changedNotice = errors.delete(row.key) || changedNotice;
+    if (current) {
+      row.version = Math.max(row.version, outcome.version);
+      if (outcome.recoveryPending && row.dirty) row.recoveryPending = true;
+      else delete row.recoveryPending;
+    }
+    if (outcome.archived && original && unreadable.get(row.key) === original) {
+      unreadable.delete(row.key);
+      changedNotice = true;
+    }
+  }
+  if (changedNotice || beforeIssue !== deviceIssue()) notify();
+}
+
 export function writePlayerItems(items: [string, string][], encodedIslandKey?: string) {
   if (frozen) return;
   if (!db) {
@@ -253,80 +318,86 @@ export function writePlayerItems(items: [string, string][], encodedIslandKey?: s
     for (const [key, data] of items) localStorage.setItem(key, data);
     return;
   }
-  const changes = items.filter(([key, data]) => {
-    if (!isPlayerKey(key)) throw Error("Unknown player data key.");
-    return cache.get(key)?.data !== data || errors.has(key);
-  });
-  if (!changes.length) return;
+  const superseding = [...workerCheckpoints.values()].filter(write =>
+    write.profile === scope() && items.some(([key]) => write.keys.has(key)));
+  const entries = changedRows(items, encodedIslandKey, superseding);
+  if (!entries.length) return;
   const beforeIssue = deviceIssue();
-  const tx = db.transaction(["saves", "backups"], "readwrite", isWindowsDesktop() ? { durability: "strict" } : undefined);
-  const store = tx.objectStore("saves");
-  const hadError = changes.some(([key]) => errors.has(key));
-  const archived: Recovery[] = [];
-  for (const [key, data] of changes) {
-    const old = cache.get(key);
-    const row = { ...newRow(scope(), key, data), version: old?.version ?? 0 };
-    if (key === encodedIslandKey) row.encodedIsland = true;
-    if (old?.recoveryPending) row.recoveryPending = true;
-    const rejected = unreadable.get(key);
-    const original = rejected?.profile === row.profile ? rejected : undefined;
-    cache.set(key, row);
-    const stored = store.get([row.profile, key]);
-    stored.onsuccess = () => {
-      const disk = stored.result as SaveRecord | undefined;
-      const navigation =
-        key === "pixel_civ_last_mode" || key === "pixel_civ_example_origin";
-      if (
-        !navigation &&
-        (blocked.has(key) ||
-          (disk?.rev !== old?.rev &&
-            disk?.data !== old?.data &&
-            !errors.has(key)) ||
-          (original && disk?.data !== original.data && !disk?.recoveryPending))
-      ) {
-        // Another tab got here first. Preserve both branches until the player chooses one.
-        tx.objectStore("backups").put({
-          profile: row.profile,
-          key,
-          label: "Other tab " + tabId(),
-          data,
-          saved: Date.now(),
-        });
-        blocked.add(key);
-        issue =
-          "Another tab changed this save. Your version is kept in Account → Recovery copies. Reload to open the current version.";
-      } else {
-        if (original && disk?.data === original.data) {
-          tx.objectStore("backups").put({ ...original, label: "Unreadable island " + disk.rev });
-          archived.push(original);
-          row.recoveryPending = true;
-        } else if (disk?.recoveryPending) {
-          row.recoveryPending = true;
-        } else {
-          delete row.recoveryPending;
-        }
-        store.put({ ...row, version: disk?.version ?? 0 });
-      }
-    };
-  }
-  const job = complete(tx).then(
-    () => {
-      for (const [key] of changes) errors.delete(key);
-      for (const copy of archived) if (unreadable.get(copy.key) === copy) unreadable.delete(copy.key);
-    },
-    () => {
-      for (const [key] of changes)
-        errors.set(
-          key,
-          "Saving to this device failed. Keep the game open and free device storage.",
-        );
-    },
+  const plan = deviceWritePlan(entries);
+  plan.supersedes = superseding.map(write => write.plan.ticket!);
+  const durable = writeDeviceCheckpoint(db, plan, key => ({ blocked: blocked.has(key), retry: errors.has(key) }));
+  cacheEntries(entries);
+  const job = durable.then(
+    receipt => finishDeviceWrite(entries, beforeIssue, receipt, true),
+    () => finishDeviceWrite(entries, beforeIssue, undefined, true),
   );
   pending.add(job);
-  void job.then(() => {
-    pending.delete(job);
-    if (hadError || archived.length || beforeIssue !== deviceIssue()) notify();
-  });
+  void job.finally(() => pending.delete(job));
+}
+
+export interface WorkerDeviceCheckpoint {
+  plan: DeviceWritePlan;
+  ready: Promise<void>;
+  finish(receipt?: DeviceWriteReceipt): Promise<boolean>;
+}
+
+/** Reserve revisions on the page, where sync reads and explicit saves see the latest local data. */
+export function prepareDeviceCheckpoint(items: [string, string][], encodedIslandKey: string): WorkerDeviceCheckpoint | "unchanged" | undefined {
+  if (frozen) return "unchanged";
+  if (!db) return;
+  if ([...workerCheckpoints.values()].some(write =>
+    write.profile === scope() && items.some(([key]) => write.keys.has(key)))) return;
+  const entries = changedRows(items, encodedIslandKey);
+  if (!entries.length) return "unchanged";
+  const beforeIssue = deviceIssue();
+  const database = db;
+  const ticket = "autosave/" + revisionId();
+  const plan = { ...deviceWritePlan(entries), ticket };
+  const profile = scope();
+  const reserve = database.transaction("meta", "readwrite");
+  reserve.objectStore("meta").put({ kind: "reserved" } satisfies DeviceWriteTicket, ticket);
+  const ready = complete(reserve);
+  workerCheckpoints.set(ticket, { profile, plan, keys: new Set(items.map(([key]) => key)) });
+  cacheEntries(entries);
+  let settle!: () => void;
+  const job = new Promise<void>(resolve => { settle = resolve; });
+  pending.add(job);
+  let finished: Promise<boolean> | undefined;
+  return {
+    plan,
+    ready,
+    finish(receipt) {
+      return (finished ??= (async () => {
+        try {
+          // Read and remove the permit atomically after a lost reply. A late worker with no
+          // remaining permit cannot write, and a committed worker has already left its receipt.
+          const cleanup = database.transaction("meta", "readwrite");
+          const done = complete(cleanup);
+          const meta = cleanup.objectStore("meta");
+          let result = receipt;
+          if (result) meta.delete(ticket);
+          else {
+            const read = meta.get(ticket);
+            read.onsuccess = () => {
+              const marker = read.result as DeviceWriteTicket | undefined;
+              if (marker && marker.kind !== "reserved") result = marker;
+              meta.delete(ticket);
+            };
+          }
+          await done;
+          finishDeviceWrite(entries, beforeIssue, result);
+          return result !== undefined;
+        } catch {
+          finishDeviceWrite(entries, beforeIssue);
+          return false;
+        } finally {
+          workerCheckpoints.delete(ticket);
+          pending.delete(job);
+          settle();
+        }
+      })());
+    },
+  };
 }
 /** Install an imported slot and any new design definitions as one operation. */
 export async function insertPlayerSlot(index: number, data: string, custom?: [string, string]) {

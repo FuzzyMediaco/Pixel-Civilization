@@ -1,4 +1,5 @@
 import { islandSaveKey, modeSaveRecords } from "./activeIsland";
+import type { DeviceWritePlan, DeviceWriteReceipt } from "./deviceCheckpoint";
 import { slotKey } from "./deviceSaves";
 import { namedIslandSaveRecords } from "./saveSlots";
 import type { GameState, PlacedElement } from "./simulation";
@@ -49,6 +50,9 @@ export type SaveWorkerResponse = { sequence: number } & (
   { kind: "saved"; key: string; data: string; pointers: [string, string][] } |
   { kind: "failed" }
 );
+
+export type AutosaveWorkerRequest = SaveWorkerRequest | { kind: "persist"; sequence: number; plan: DeviceWritePlan };
+export type AutosaveWorkerResponse = SaveWorkerResponse | { kind: "durable"; sequence: number; receipt?: DeviceWriteReceipt };
 
 const elementKey = (index: number) => `element/${index}`;
 const voxelKey = (key: string) => `voxel/${key}`;
