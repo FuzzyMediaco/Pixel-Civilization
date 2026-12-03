@@ -132,6 +132,19 @@ const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unread
           assert(/Another tab/.test(api.deviceIssue()),'conflict notice missing');
         }else{
           assert((await disk()).data===authored && (await disk()).encodedIsland,'durable data differs from canonical JSON');
+          if(name==='routine'){
+            const prior=await disk();
+            const tile=Object.keys(state.infrastructure.voxels)[0];
+            const patch=state.infrastructure.voxels[tile];
+            state.infrastructure.voxels[tile]={...patch,cols:{...patch.cols,0:{y:1.25,m:'rock',w:'dry'}}};
+            state.activePlaySec+=.25;
+            result=undefined;
+            autosave.queue();
+            await until(()=>result!==undefined);
+            await api.flushDevice();
+            const latest=await disk();
+            assert(result===true && latest.rev!==prior.rev && latest.data===api.encodeIslandCheckpoint({state}).data,'second checkpoint differs from the edited snapshot');
+          }
           if(name==='unreadable'){
             assert((await disk()).recoveryPending===true,'replacement missing Recovery flag');
             assert((await api.listRecovery()).some(row=>row.kind==='unreadable-island' && row.data===old),'unreadable original not archived');

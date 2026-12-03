@@ -368,13 +368,13 @@ export function prepareDeviceCheckpoint(items: [string, string][], encodedIsland
     ready,
     finish(receipt) {
       return (finished ??= (async () => {
+        let result = receipt;
         try {
           // Read and remove the permit atomically after a lost reply. A late worker with no
           // remaining permit cannot write, and a committed worker has already left its receipt.
           const cleanup = database.transaction("meta", "readwrite");
           const done = complete(cleanup);
           const meta = cleanup.objectStore("meta");
-          let result = receipt;
           if (result) meta.delete(ticket);
           else {
             const read = meta.get(ticket);
@@ -385,11 +385,12 @@ export function prepareDeviceCheckpoint(items: [string, string][], encodedIsland
             };
           }
           await done;
+        } catch {
+          // A confirmed save remains valid if its receipt cannot be deleted at close.
+        }
+        try {
           finishDeviceWrite(entries, beforeIssue, result);
           return result !== undefined;
-        } catch {
-          finishDeviceWrite(entries, beforeIssue);
-          return false;
         } finally {
           workerCheckpoints.delete(ticket);
           pending.delete(job);
