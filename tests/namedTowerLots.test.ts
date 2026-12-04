@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import "../src/game/designs/index";
 import { ELEMENT_BY_ID, getStandardFootprintForLevel, styleCount } from "../src/game/catalog";
@@ -16,12 +17,16 @@ import { buildOccupancyMap, createInitialGameState, planConstruction, type Place
 import { ensureInfrastructure, getTerrainCell } from "../src/game/terrain";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
 
-function height(id: string, level: number, variant: number) {
+function towerVoxels(id: string, level: number, variant: number) {
   const [spanX, spanZ] = getStandardFootprintForLevel(ELEMENT_BY_ID[id], level);
   const model = makeCtx(id, level, variant, spanX, spanZ);
   getDesign(id)!.build(model);
+  return model.v.v;
+}
+
+function height(voxels: ReadonlyMap<number, unknown>) {
   let top = 0;
-  for (const key of model.v.v.keys()) top = Math.max(top, ((key >>> 10) & 1023) - 511);
+  for (const key of voxels.keys()) top = Math.max(top, ((key >>> 10) & 1023) - 511);
   return top;
 }
 
@@ -36,22 +41,28 @@ test("commercial landmarks keep small lots at all levels and Burj matches the hi
   const tallest = new Map(Array.from({ length: 5 }, (_, index) => {
     const level = index + 1;
     return [level, Math.max(...Array.from({ length: styleCount("mega_skyscraper") },
-      (_, variant) => height("mega_skyscraper", level, variant)))];
+      (_, variant) => height(towerVoxels("mega_skyscraper", level, variant))))];
   }));
   for (const [id, dimensions] of Object.entries(NAMED_TOWERS)) {
     const old = expansionFootprints(skyline.find(entry => entry.id === id)!.baseSpan, true);
-    for (let variant = 0; variant < styleCount(id); variant++) {
-      let prior = 0;
-      for (let level = 1; level <= 5; level++) {
-        const [x, z] = getStandardFootprintForLevel(ELEMENT_BY_ID[id], level);
-        const [oldX, oldZ] = old[level - 1];
-        assert.deepEqual([x, z], dimensions.footprint, id);
-        assert.ok(x <= oldX && z <= oldZ && x * z < oldX * oldZ, id);
-        const top = height(id, level, variant);
-        assert.ok(top > prior, `${id}/${level}/${variant} should grow upward`);
+    const prior = Array<number>(styleCount(id)).fill(0);
+    for (let level = 1; level <= 5; level++) {
+      const [x, z] = getStandardFootprintForLevel(ELEMENT_BY_ID[id], level);
+      const [oldX, oldZ] = old[level - 1];
+      assert.deepEqual([x, z], dimensions.footprint, id);
+      assert.ok(x <= oldX && z <= oldZ && x * z < oldX * oldZ, id);
+      const shapes = new Set<string>();
+      for (let variant = 0; variant < prior.length; variant++) {
+        const voxels = towerVoxels(id, level, variant);
+        const top = height(voxels);
+        assert.ok(top > prior[variant], `${id}/${level}/${variant} should grow upward`);
         if (id === "burj_khalifa") assert.equal(top, tallest.get(level));
         else assert.ok(top < tallest.get(level)!);
-        prior = top;
+        prior[variant] = top;
+        const shape = new Uint32Array([...voxels.keys()].sort((a, b) => a - b));
+        const signature = createHash("sha256").update(shape).digest("hex");
+        assert.ok(!shapes.has(signature), `${id}/${level}/${variant} should keep distinct geometry`);
+        shapes.add(signature);
       }
     }
   }

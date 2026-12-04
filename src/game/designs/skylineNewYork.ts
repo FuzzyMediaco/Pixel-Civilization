@@ -152,9 +152,10 @@ export function historicWorldTradeCenter(c: Ctx) {
     const top = rise + Number(side < 0);
     glazedSkin(v, x, z, 0, w, w, top, street);
     for (let rib = -w; rib <= w; rib += 2) for (const face of [-1, 1]) {
+      const facade = w + Number(variant === 2 && (rib + w) % 6 === 2);
       const shadow = variant === 2 ? "#b6c0c7" : aluminum;
-      v.box(x + rib, lv >= 2 ? 4 : 1, z + face * w, x + rib + 1, top - 1, z + face * w + 1, shadow);
-      v.box(x + face * w, lv >= 2 ? 4 : 1, z + rib, x + face * w + 1, top - 1, z + rib + 1, shadow);
+      v.box(x + rib, lv >= 2 ? 4 : 1, z + face * facade, x + rib + 1, top - 1, z + face * facade + 1, shadow);
+      v.box(x + face * facade, lv >= 2 ? 4 : 1, z + rib, x + face * facade + 1, top - 1, z + rib + 1, shadow);
     }
     if (lv >= 2 || plaza) {
       const lobbyTop = plaza ? 6 : 4;

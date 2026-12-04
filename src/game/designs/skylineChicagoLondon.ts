@@ -22,7 +22,11 @@ export function willisTower(c: Ctx) {
   const tubeRoofs = tiers.map(row => row.map(floor => Math.round(roof * floor / 108)));
   const tubeTop = (x: number, z: number) => tubeRoofs[Math.floor((z + edge) / spacing)][Math.floor((x + edge) / spacing)];
   const mechanicalFloors = [.27, .49, .63, .83].map(level => Math.round(roof * level));
-  loft(v, -edge, edge + 1, -edge, edge + 1, 0, roof, (x, y, z) => y < tubeTop(x, z), (x, y, z) => {
+  const tubeSeam = (a: number) => a + edge === spacing || a + edge === spacing * 2;
+  loft(v, -edge, edge + 1, -edge, edge + 1, 0, roof, (x, y, z) => {
+    const groove = variant === 2 && y >= 4 && ((Math.abs(x) >= edge - 1 && tubeSeam(z)) || (Math.abs(z) >= edge - 1 && tubeSeam(x)));
+    return !groove && y < tubeTop(x, z);
+  }, (x, y, z) => {
     if (y >= tubeTop(x, z) - 1) return lv >= 5 ? "#667077" : "#343b42";
     if (mechanicalFloors.some(level => Math.abs(level - y) < 2)) return "#222b32";
     const rib = (x + edge) % (variant === 2 ? 3 : 2) === 0 && (z + edge) % 2 === 0;
