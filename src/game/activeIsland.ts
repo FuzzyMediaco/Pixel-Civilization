@@ -1,5 +1,6 @@
 import { slimEstateSave } from "./villaTerrain";
 import { restoreBeachGround } from "./terrainInteraction";
+import { migrateNamedTowerLots } from "./namedTowerLots";
 import { normalizeEra } from "./eraStyles";
 import { readPlayerItem, reportUnreadableIsland, writePlayerItems } from "./deviceSaves";
 import { modeSaveName, validSavedFootprints } from "./islandSnapshot";
@@ -43,6 +44,7 @@ export function loadModeState(mode: GameMode, exampleId?: ExampleWorldId): GameS
           if (typeof parsed.activeAttack.severity !== "number") parsed.activeAttack.severity = 1;
         }
         migrateCenteredHighways(parsed);
+        migrateNamedTowerLots(parsed);
         restoreBeachGround(parsed);
         recomputeConnectivityAndMetrics(parsed);
         return parsed;

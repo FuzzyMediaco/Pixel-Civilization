@@ -1,5 +1,6 @@
 import { disc } from "./commerceKit";
 import type { Ctx } from "./kit";
+import { namedTowerSummit } from "../namedTowerDimensions";
 import { approach, beam, entryCanopy, frontDoors, glazedSkin, loft, mast } from "./skylineArtKit";
 
 const frosted = "#b9ccd0";
@@ -9,17 +10,18 @@ const baseStone = "#8d9895";
 
 export function taipei101(c: Ctx) {
   const { v, lv, variant } = c;
+  const height = namedTowerSummit(c.id, lv);
   const modules = [3, 4, 5, 6, 8][lv - 1];
-  const yBase = (variant === 2 ? 12 : 9) + Math.floor(lv / 2);
-  const pitch = 6 + Number(lv >= 4);
-  const w = 7 + Number(lv >= 3);
+  const yBase = Math.round(height * .14) + (variant === 2 ? 3 : 0);
+  const pitch = Math.floor((height * .84 - yBase) / modules);
+  const w = 5 + Number(lv >= 4);
   const base = { wall: "#829b9a", glass: "#35616d", trim: "#c5c7bc", pitch: 3, light: .12 };
   glazedSkin(v, 0, 0, 0, w + Number(variant === 2), w - 1, yBase, base);
   const yTop = yBase + modules * pitch;
   const widths = Array.from({ length: yTop - yBase }, (_, y) => {
     const tier = Math.floor(y / pitch);
     const course = y % pitch;
-    const skirt = variant === 1 ? 4 : 3;
+    const skirt = variant === 1 ? 3 : 2;
     return w - skirt + Math.round(course * skirt / (pitch - 1)) + Number(tier < 2 && lv >= 4);
   });
   loft(v, -w - 1, w + 2, -w - 1, w + 2, yBase, yTop, (x, y, z) => {
@@ -31,20 +33,19 @@ export function taipei101(c: Ctx) {
     if (course === 0) return "#274b53";
     const jamb = Math.abs(x) === widths[y - yBase] && (z + 40) % 3 === 0 ||
       Math.abs(z) === widths[y - yBase] && (x + 40) % 3 === 0;
-    return jamb ? mullion : ["#4c8385", variant === 3 ? .24 : .11];
+    return jamb ? mullion : [course % 4 === 0 ? "#558c8f" : "#4c8385", variant === 3 ? .24 : .11];
   });
   glazedSkin(v, 0, 0, yTop, 3 + Number(lv >= 4), 3, yTop + 4 + lv, base);
   v.box(-2, yTop + 4 + lv, -2, 3, yTop + 7 + lv, 3, frosted);
-  mast(c, 0, yTop + 7 + lv, 0, 4 + lv, "silver");
+  mast(c, 0, yTop + 7 + lv, 0, height - yTop - 8 - lv, "silver");
   if (lv >= 3) for (const x of [-5, 5]) for (const z of [-5, 5]) {
     const h = yBase + pitch - 2;
     v.box(x, h, z, x + 1, h + 2, z + 1, "#94a98f");
   }
   if (variant === 2) {
-    const front = w + 1;
-    glazedSkin(v, 0, front - 2, 0, 6, 3, 7 + lv, { ...base, wall: frosted });
-    entryCanopy(v, 0, front + 1, 4, 3, 4, pale, mullion);
-    approach(c, 0, front + 4, 3, 4);
+    const front = w - 1;
+    glazedSkin(v, 0, front - 1, 0, 5, 2, 7 + lv, { ...base, wall: frosted });
+    entryCanopy(v, 0, front + 1, 4, 2, 4, pale, mullion);
   } else if (variant === 1) {
     for (const x of [-w + 1, w - 1]) v.box(x, 0, w - 1, x + 1, yBase + 1, w + 1, mullion);
     frontDoors(v, 0, 0, w - 1, 2, 4, "steelDark");
@@ -56,13 +57,14 @@ export function taipei101(c: Ctx) {
 
 export function petronasTwinTowers(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 7 + Number(lv >= 4), half = w + (variant === 1 ? 5 : 4);
-  const top = 29 + lv * 7, bell = top + 4 + lv;
+  const height = namedTowerSummit(c.id, lv);
+  const w = 5 + Number(lv >= 4), half = w + (variant === 1 ? 3 : 2);
+  const top = Math.round(height * .83), bell = Math.round(height * .93);
   const loftRadius = Array.from({ length: top }, (_, y) => {
     const tier = Math.floor(6 * y / top);
     return Math.max(3, w - Math.max(0, tier - 1));
   });
-  const ribs = variant === 2 ? .71 : .79;
+  const ribs = variant === 2 ? .71 : .85;
   const light = variant === 3 ? .38 : .12;
   for (const side of [-1, 1]) {
     const x = side * half;
@@ -81,11 +83,11 @@ export function petronasTwinTowers(c: Ctx) {
       const r = 3.4 - (y - top) * 2.3 / (bell - top);
       disc(v, x + .5, .5, y, y + 1, r, y % 3 === 0 ? "silver" : "chrome");
     }
-    mast(c, x, bell + 1, 0, 5 + lv, "chrome");
+    mast(c, x, bell + 1, 0, height - bell - 2, "chrome");
     if (lv >= 4) disc(v, x + .5, .5, bell + 2, bell + 3, 1.5, "silver");
     if (variant === 3) {
-      glazedSkin(v, x, 4, 0, 3, 4, 5 + lv, { wall: frosted, glass: "#81a4ae", trim: pale, light: .34 });
-      frontDoors(v, x, 0, 8, 2, 3, mullion);
+      glazedSkin(v, x, 4, 0, 3, 3, 5 + lv, { wall: frosted, glass: "#81a4ae", trim: pale, light: .34 });
+      frontDoors(v, x, 0, 7, 2, 3, mullion);
     } else frontDoors(v, x, 0, w - 1, 2, 3, mullion);
     if (lv >= 4) approach(c, x, w, 2, 3);
   }
@@ -112,10 +114,11 @@ export function petronasTwinTowers(c: Ctx) {
 
 export function hsbcHongKong(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 8 + Number(lv >= 4), d = 7 + Number(lv >= 3);
+  const w = 8 + Number(lv >= 4), d = 4 + Number(lv >= 3);
   const ground = variant === 2 ? 7 : 4;
   const blocks = 2 + Number(lv >= 2) + Number(lv >= 4);
-  const floor = 6 + Math.floor(lv / 3) + Number(lv === 5);
+  const summit = namedTowerSummit(c.id, lv);
+  const floor = Math.floor((summit - ground - (lv >= 4 ? 3 : 0)) / blocks) - 2;
   const skin = { wall: "#67808b", glass: "#395b6b", trim: "#929d9e", floor: 3, pitch: 2, light: variant === 3 ? .40 : .12 };
   const height = ground + blocks * (floor + 2);
   for (let i = 0; i < blocks; i++) {
@@ -146,7 +149,7 @@ export function hsbcHongKong(c: Ctx) {
   }
   if (variant === 2 || lv >= 3) for (const sign of [-1, 1]) {
     const offset = sign * 4;
-    beam(v, [offset, 0, d + 3], [offset, ground, d - 4], "chrome");
+    beam(v, [offset, 0, d + 2], [offset, ground, d - 4], "chrome");
     if (variant === 2) approach(c, offset, d + 2, 1, 5);
   }
   if (variant === 3) {
@@ -163,8 +166,8 @@ export function marinaBaySands(c: Ctx) {
   const { v, lv, variant, hx } = c;
   const separation = 10 + Number(lv >= 3) * 2 + Number(variant === 2);
   const towerWidth = 3 + Number(lv >= 4);
-  const roof = 16 + lv * 5;
-  const alignment = (x: number) => -Math.round(x * .7);
+  const roof = namedTowerSummit(c.id, lv) - (variant === 1 || lv >= 4 ? 6 : 3);
+  const alignment = (x: number) => -Math.round(x * .04);
   for (const center of [-separation, 0, separation]) {
     const w = towerWidth;
     const offset = alignment(center);
@@ -174,7 +177,7 @@ export function marinaBaySands(c: Ctx) {
       const shoulder = 3 + Number(lv >= 2) + Math.floor(sweep) + Number(variant === 3 && course > .84);
       return [offset - shoulder + Math.round(1.5 * course), offset + shoulder - Math.round(2.3 * course)];
     });
-    loft(v, center - w, center + w + 1, offset - 7, offset + 8, 0, roof, (x, y, z) => {
+    loft(v, center - w, center + w + 1, -7, 8, 0, roof, (x, y, z) => {
       const [back, front] = sections[y];
       return z >= back && z <= front && !(Math.abs(x - center) >= w && (z === back || z === front));
     }, (x, y, z) => {
@@ -234,17 +237,18 @@ export function marinaBaySands(c: Ctx) {
 
 export function burjKhalifa(c: Ctx) {
   const { v, lv, variant } = c;
-  const top = 39 + lv * 11;
-  const reach = 10 + lv + Number(variant === 1) * 2;
-  const levelCount = 6 + lv;
+  const height = namedTowerSummit(c.id, lv);
+  const top = Math.round(height * .87);
+  const reach = 12 + Number(lv >= 4) + Number(variant === 1);
+  const levelCount = [9, 12, 15, 17, 20][lv - 1];
   const angles = [Math.PI * .5, Math.PI * 7 / 6, Math.PI * 11 / 6].map(a => [Math.cos(a), Math.sin(a)] as const);
   const sections = Array.from({ length: top }, (_, y) => {
     const floor = y / (top - 1);
-    const base = Math.max(1, 4 - Math.floor(floor * 5));
+    const base = Math.max(1, Math.round(6 * (1 - floor) ** .94));
     const lengths = angles.map((_, side) => {
-      const stage = Math.min(levelCount, Math.floor(floor * levelCount + side * .48));
+      const stage = Math.min(levelCount, Math.floor(floor * levelCount + side / 3));
       const taper = 1 - stage / levelCount;
-      return Math.max(base + 1, Math.round(reach * taper ** (variant === 1 ? 1.27 : 1.02)) - (stage % 3 === side ? 2 : 0));
+      return Math.max(base + 1, Math.round(reach * taper ** (variant === 1 ? 1.09 : .84)) - (stage % 3 === side ? 2 : 0));
     });
     return { base, lengths };
   });
@@ -253,21 +257,23 @@ export function burjKhalifa(c: Ctx) {
     if (Math.hypot(x, z) <= base + .3) return true;
     return angles.some(([cx, sz], i) => {
       const along = x * cx + z * sz;
+      if (along <= 0 || along > lengths[i]) return false;
       const side = -x * sz + z * cx;
-      const width = Math.max(.95, base - along / (lengths[i] + 3));
-      return along > 0 && along <= lengths[i] && Math.abs(side) <= width;
+      const width = Math.max(.95, base - 2 * (along / lengths[i]) ** 4);
+      return Math.abs(side) <= width;
     });
   }, (x, y, z) => {
     const strip = (Math.abs(x) + Math.abs(z)) % 3 === 0;
     const tier = Math.floor(y / top * levelCount);
     const level = tier !== Math.floor((y + 1) / top * levelCount);
     if (level) return frosted;
-    if (strip && lv >= 3) return [variant === 3 ? "#a7bfcd" : mullion, variant === 3 ? .33 : 0];
-    return [tier % 3 === 0 ? "#6385a2" : "#557c90", variant === 3 ? .23 : .07];
+    if (strip) return [variant === 3 ? "#a7bfcd" : mullion, variant === 3 ? .27 : 0];
+    return [y % 4 === 0 || tier % 3 === 0 ? "#7b9eb3" : "#5b839c", variant === 3 ? .23 : .07];
   });
-  disc(v, .5, .5, top, top + 3, 1.75, "chrome");
-  mast(c, 0, top + 3, 0, 7 + lv * 2, "steelLight");
-  if (lv >= 4) disc(v, .5, .5, top + 4, top + 5, 1.1, "silver");
+  const collar = top + Math.round((height - top) * .32);
+  disc(v, .5, .5, top, collar, 1.75, "chrome");
+  mast(c, 0, collar, 0, height - collar - 1, "steelLight");
+  if (lv >= 4) disc(v, .5, .5, collar - 1, collar, 2.25, "silver");
 
   const front = sections[1].lengths[0];
   if (variant === 2) {

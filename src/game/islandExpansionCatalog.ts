@@ -1,5 +1,6 @@
 import type { CivElementDef, ElementCategory, VoxelArchetype } from "./catalog";
 import { boats, farms, faith, harbor, housing, lights, skyline, wonders } from "./islandExpansionData";
+import { namedTowerDimensions } from "./namedTowerDimensions";
 
 export const newVessels = new Map<string, typeof boats[number]>(boats.map(site => [site.id, site]));
 export const newHarborSites = new Map<string, typeof harbor[number]>(harbor.map(site => [site.id, site]));
@@ -56,7 +57,8 @@ export const ISLAND_EXPANSION: readonly CivElementDef[] = [
   })),
   ...skyline.map(site => {
     const attraction = ["pairedRibs", "roofShip", "shells", "exposed", "scales", "stackedHomes"].includes(site.model);
-    return entry(site, attraction ? "landmarks" : "commerce", attraction ? "landmark_whitehouse" : "skyscraper", colors.office, {
+    const baseSpan = namedTowerDimensions(site.id)?.footprint ?? site.baseSpan;
+    return entry({ ...site, baseSpan }, attraction ? "landmarks" : "commerce", attraction ? "landmark_whitehouse" : "skyscraper", colors.office, {
       jobs: site.jobs,
       popBase: "popBase" in site ? site.popBase : undefined,
       recreation: attraction ? Math.min(115, Math.round(site.jobs * .6)) : Math.round(site.jobs / 15),
@@ -84,7 +86,7 @@ export function expansionFootprints(base: readonly [number, number], grow: boole
 }
 export const expansionSpans = new Map(ISLAND_EXPANSION.map(site => {
   const harbor = newHarborSites.get(site.id);
-  const grow = !newVessels.has(site.id) && !newHarborLights.has(site.id) && !(harbor && !harbor.jobs && !harbor.berths);
+  const grow = !namedTowerDimensions(site.id) && !newVessels.has(site.id) && !newHarborLights.has(site.id) && !(harbor && !harbor.jobs && !harbor.berths);
   return [site.id, expansionFootprints(site.baseSpan!, grow)];
 }));
 

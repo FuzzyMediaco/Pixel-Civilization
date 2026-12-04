@@ -1,5 +1,6 @@
 import { disc } from "./commerceKit";
 import { archway, clockFace, PixelVox, type Ctx } from "./kit";
+import { namedTowerSummit } from "../namedTowerDimensions";
 import { approach, at, beam, belt, entryCanopy, frontDoors, glazedSkin, loft, mast, roofRailing } from "./skylineArtKit";
 
 const limestone = "#c8bd9f";
@@ -11,32 +12,33 @@ const rim = "#9ba7ac";
 
 export function willisTower(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 3 + Number(lv >= 5 && variant !== 2);
-  const spacing = w * 2 + 1 + Number(variant === 2);
-  const roof = 33 + 9 * lv;
-  // Nine structural tubes share lower floors and end in the familiar staggered roof groups.
-  const tiers = [[.57, .73, .58], [.75, 1, .79], [.62, 1, .62]];
-  const body = { wall: "#33393f", glass: variant === 3 ? "#686256" : "#52616b", trim: "#343b42", pitch: 2, floor: 4, light: variant === 3 ? .36 : .08 };
-  for (const [row, numbers] of tiers.entries()) for (const [column, height] of numbers.entries()) {
-    const x = (column - 1) * spacing, z = (row - 1) * spacing;
-    const top = Math.round(roof * (lv <= 2 ? .15 + height * .85 : height));
-    glazedSkin(v, x, z, 0, w, w, top, body);
-    if (lv >= 2) belt(v, x, Math.floor(top * .60), z, w, w, "#222b32");
-    if (lv >= 3 || variant === 2) for (const sign of [-1, 1]) {
-      v.box(x + sign * w, 3, z + w, x + sign * w + 1, top, z + w + 1, "#232d33");
-    }
-    if (lv >= 5) belt(v, x, top - 2, z, w, w, "#94a0a2");
-  }
-  mast(c, 0, roof, 0, 5 + lv, "steelLight");
-  if (lv >= 2) mast(c, 0, roof, spacing, 4 + lv + Number(lv >= 4) * 2, "steelLight");
+  const height = namedTowerSummit(c.id, lv);
+  const roof = Math.round(height * .84);
+  const w = 3 + Number(lv >= 3);
+  const spacing = w * 2 + 1, edge = spacing + w;
+  // North is -Z. The northwest and southeast tubes end at floor 50. The two
+  // top tubes are the west and center. Skin the union to avoid internal walls.
+  const tiers = [[50, 90, 66], [108, 108, 90], [66, 90, 50]];
+  const tubeRoofs = tiers.map(row => row.map(floor => Math.round(roof * floor / 108)));
+  const tubeTop = (x: number, z: number) => tubeRoofs[Math.floor((z + edge) / spacing)][Math.floor((x + edge) / spacing)];
+  const mechanicalFloors = [.27, .49, .63, .83].map(level => Math.round(roof * level));
+  loft(v, -edge, edge + 1, -edge, edge + 1, 0, roof, (x, y, z) => y < tubeTop(x, z), (x, y, z) => {
+    if (y >= tubeTop(x, z) - 1) return lv >= 5 ? "#667077" : "#343b42";
+    if (mechanicalFloors.some(level => Math.abs(level - y) < 2)) return "#222b32";
+    const rib = (x + edge) % (variant === 2 ? 3 : 2) === 0 && (z + edge) % 2 === 0;
+    if (rib || y % 4 === 0) return "#33393f";
+    return [variant === 3 ? "#665f53" : "#485863", variant === 3 ? .36 : .08];
+  });
+  mast(c, -spacing, roof, 0, height - roof - 1, "steelLight");
+  mast(c, 0, roof, 0, height - roof - (lv >= 4 ? 3 : 5), "steelLight");
   if (variant === 1 || lv >= 4) {
-    const extent = variant === 1 ? w + 1 : w;
-    for (const z of [0, spacing]) {
-      v.box(-extent, roof - 5, z + w - 1, extent + 1, roof - 3, z + w + 1, "glass", .2);
-      if (variant === 1) v.box(-extent, roof - 3, z + w - 1, extent + 1, roof - 2, z + w + 2, "steelDark");
+    const deck = -spacing - w;
+    for (const x of [-2, 2]) {
+      v.box(deck - 2, roof - 5, x - 1, deck + 2, roof - 2, x + 2, "glass", .2);
+      if (variant === 1) v.box(deck - 2, roof - 2, x - 2, deck + 1, roof - 1, x + 3, "steelDark");
     }
   }
-  const z = spacing + w;
+  const z = edge;
   if (variant === 3) {
     entryCanopy(v, 0, z, 5, 3, 5, "#252c32", "steel");
     v.box(-4, 4, z + 1, 5, 5, z + 2, "warmGlow", .35);
@@ -48,12 +50,12 @@ export function willisTower(c: Ctx) {
 
 export function tribuneTower(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 7 + Number(lv >= 4), d = 7 + Number(variant === 1);
+  const w = 4 + Number(lv >= 4), d = 4 + Number(variant === 1);
   const lobby = 6 + Number(variant === 1) * 2;
-  const top = 24 + lv * 5;
+  const top = namedTowerSummit(c.id, lv) - (lv === 5 ? 17 : 10 + lv);
   const light = variant === 3 ? .32 : .12;
   const face = { wall: limestone, glass: "#3b525b", trim: crownStone, light };
-  glazedSkin(v, 0, -1, 0, w + 2, d + 1, lobby, face);
+  glazedSkin(v, 0, -1, 0, w + 1, d + 1, lobby, face);
   glazedSkin(v, 0, -1, lobby, w, d, top, face);
   const porch = d;
   if (variant === 1 || lv >= 4) {
@@ -69,7 +71,7 @@ export function tribuneTower(c: Ctx) {
   if (lv >= 2) for (const x of [-w + 1, -2, 2, w - 1]) {
     v.box(x, lobby, d - 2, x + 1, top, d, crownStone);
   }
-  const crownW = variant === 2 ? 3 : 4;
+  const crownW = variant === 2 ? 2 : 3;
   glazedSkin(v, 0, -1, top, crownW, crownW, top + 6 + lv, face);
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
     const toe = w - 1 + Number(variant === 2);
@@ -96,14 +98,16 @@ export function tribuneTower(c: Ctx) {
 export function wrigleyBuilding(c: Ctx) {
   const { v, lv, variant } = c;
   const x = 6 + Number(lv >= 3);
-  const depth = 5 + Number(lv >= 3);
-  const base = 15 + lv * 3;
-  const clock = base + 4 + lv;
+  const depth = 4 + Number(lv >= 3);
+  const height = namedTowerSummit(c.id, lv);
+  const clock = height - (lv >= 4 ? 13 + lv : 10);
+  const base = Math.round(clock * .80);
+  const short = Math.round(height * .62);
   const pale = "#e2dbca", shadow = "#b9b7aa", dark = "#4a6670";
   const wall = { wall: pale, glass: dark, trim: "cream", light: variant === 3 ? .38 : .1 };
   const secondZ = variant === 1 ? -2 : 0;
   glazedSkin(v, -x, -1, 0, 4, depth + 1, base, wall);
-  glazedSkin(v, x, secondZ, 0, 4, depth, base - 4, wall);
+  glazedSkin(v, x, secondZ, 0, 4, depth, short - 6, wall);
   glazedSkin(v, -x, -1, base, 3, 4, clock + 4, wall);
   for (let tier = 0; tier < 3; tier++) {
     const r = 3 - tier;
@@ -111,11 +115,11 @@ export function wrigleyBuilding(c: Ctx) {
     v.box(-x - r, y, -1 - r, -x + r + 1, y + 2, r, tier % 2 ? shadow : pale);
   }
   clockFace(v, -x, clock, 4, 2, variant === 3 ? "warmGlow" : "white", "#444943");
-  v.box(x - 3, base - 4, secondZ - 3, x + 4, base - 2, secondZ + 4, pale);
-  v.box(x - 2, base - 2, secondZ - 2, x + 3, base, secondZ + 3, shadow);
-  v.box(x - 1, base, secondZ - 1, x + 2, base + 3, secondZ + 2, pale);
-  if (lv >= 2) for (const [offset, z, y] of [[-x, -1, base], [x, secondZ, base - 4]]) {
-    belt(v, offset, y - 2, z, 5, depth + 1, pale);
+  v.box(x - 3, short - 6, secondZ - 3, x + 4, short - 4, secondZ + 4, pale);
+  v.box(x - 2, short - 4, secondZ - 2, x + 3, short - 2, secondZ + 3, shadow);
+  v.box(x - 1, short - 2, secondZ - 1, x + 2, short, secondZ + 2, pale);
+  if (lv >= 2) for (const [offset, z, y] of [[-x, -1, base], [x, secondZ, short - 6]]) {
+    belt(v, offset, y - 2, z, 5, depth, pale);
   }
   if (lv >= 3 || variant === 1) {
     const bridgeY = Math.floor(base * (variant === 1 ? .62 : .45));
@@ -141,10 +145,10 @@ export function wrigleyBuilding(c: Ctx) {
 
 export function rookeryBuilding(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = Math.min(c.hx - 4, 9 + lv), d = Math.min(c.hz - 4, 9 + lv);
-  const courtX = (variant === 2 ? 5 : 4) + Number(lv >= 4);
-  const courtZ = 4 + Number(variant === 1 || lv >= 3);
-  const top = 11 + 3 * lv;
+  const w = 6, d = 6;
+  const courtX = (variant === 2 ? 4 : 3) + Number(lv >= 4 && variant !== 2);
+  const courtZ = 3 + Number(variant === 1 || lv >= 3);
+  const top = namedTowerSummit(c.id, lv) - Number(lv === 5 || variant === 3);
   const outer = "#9a5a4b", inner = "#c7a584", face = "#b77760", cast = "#73534a";
   loft(v, -w, w + 1, -d, d + 1, 0, top, (x, y, z) => {
     if (Math.abs(x) <= courtX && Math.abs(z) <= courtZ) return false;
@@ -157,7 +161,7 @@ export function rookeryBuilding(c: Ctx) {
     return inside ? inner : y % 4 === 0 ? face : outer;
   });
   if (lv >= 2 || variant === 3) {
-    for (const x of [-w + 3, -w + 7, w - 7, w - 3, 0]) {
+    for (const x of [-3, 0, 3]) {
       if (variant === 2 && x < 2 && x > -courtX - 2) continue;
       archway(v, x, 0, d - 1, d + 1, 3, 6, inner);
       v.box(x - 1, 0, d - 1, x + 2, 4, d, glass, .15);
@@ -199,9 +203,9 @@ export function rookeryBuilding(c: Ctx) {
 
 export function stMaryAxe(c: Ctx) {
   const { v, lv, variant } = c;
-  const reach = 8 + lv + Number(variant === 1);
-  const top = 21 + lv * 7;
-  const sweep = variant === 1 ? .21 : .17;
+  const reach = 6 + Number(lv >= 4 || variant === 1);
+  const top = namedTowerSummit(c.id, lv) - Number(lv === 5);
+  const sweep = (variant === 1 ? 14 : 11) / top;
   const lower = variant === 2 ? 2 : 0;
   const radius = Array.from({ length: top }, (_, y) => {
     const t = (y + .55) / top;
@@ -242,16 +246,16 @@ export function stMaryAxe(c: Ctx) {
 
 export function theShard(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 7 + lv + Number(variant === 2), d = 8 + lv;
-  const top = 30 + lv * 9;
-  const split = variant === 1 ? .68 : .78;
+  const w = 5 + Number(variant === 2), d = 9 + Number(lv >= 3) * 2;
+  const top = namedTowerSummit(c.id, lv);
+  const split = variant === 1 ? .78 : .87;
   const section = Array.from({ length: top }, (_, y) => {
     const t = y / (top - 1);
     return [
       -Math.max(1, Math.round(w * (1 - t))),
       Math.max(1, Math.round((w + 1) * (1 - t * .95))),
       -Math.max(2, Math.round(d * (1 - t * .87))),
-      Math.max(0, Math.round(d * (1 - t * 1.23))),
+      Math.max(0, Math.round(d * (1 - t * 1.14))),
     ];
   });
   loft(v, -w, w + 2, -d, d + 1, 0, top, (x, y, z) => {
@@ -260,7 +264,7 @@ export function theShard(c: Ctx) {
     if (y < top * split) return Math.abs(x) + Math.abs(z) < w + d - Math.floor(y * .08);
     const plane = (x === left && z <= front - 1) || (x === right && z >= back + 1) || z === back || z === front;
     if (!plane) return false;
-    if (z === front && Math.abs(x) < (variant === 3 ? 2 : 1) && y > top * .86) return false;
+    if (z === front && Math.abs(x) < (variant === 3 ? 2 : 1) && y > top * .9) return false;
     return (x < 0 || y <= top - 2) && (z < -1 || y <= top - (variant === 1 ? 8 : 5));
   }, (x, y, z) => {
     const [left, right, back, front] = section[y];
@@ -290,8 +294,8 @@ export function theShard(c: Ctx) {
 
 export function lloydsBuilding(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 7 + Number(lv >= 4), d = 7 + Number(lv >= 3);
-  const yTop = 16 + lv * 4;
+  const w = 4 + Number(lv >= 4), d = 4 + Number(lv >= 3);
+  const yTop = namedTowerSummit(c.id, lv) - (variant === 1 ? 8 : 7);
   const body = { wall: "#56666e", glass: "#4a7285", trim: "#aebdc4", light: variant === 3 ? .30 : .11 };
   glazedSkin(v, 0, -1, 0, w, d, yTop, body);
   if (variant === 2) {
@@ -302,9 +306,9 @@ export function lloydsBuilding(c: Ctx) {
     }
   }
   const offsets: [number, number, number][] = [[-w, -d, 0], [w, -d, 2], [-w, d - 2, 4], [w, d - 2, 3]];
-  if (lv >= 2 || variant === 1) offsets.push([w + 2, 0, -2], [-w - 2, 0, variant === 1 ? 5 : -1]);
+  if (lv >= 2 || variant === 1) offsets.push([w + 1, 0, -2], [-w - 1, 0, variant === 1 ? 5 : -1]);
   for (const [x, z, extra] of offsets) {
-    const r = variant === 1 && x < 0 ? 2.7 : 2.15;
+    const r = variant === 1 && x < 0 ? 1.95 : 1.55;
     const shaftTop = yTop + extra;
     disc(v, x + .5, z + .5, 0, 2, r, "steelDark");
     disc(v, x + .5, z + .5, 2, shaftTop, r, (xx, y, zz) => {
@@ -314,7 +318,7 @@ export function lloydsBuilding(c: Ctx) {
     }, r - 1.2);
     disc(v, x + .5, z + .5, shaftTop, shaftTop + 2, r + .4, "silver");
     if (lv >= 3 || variant === 1) {
-      const pipeX = x + Math.sign(x) * 2;
+      const pipeX = x + Math.sign(x);
       v.box(pipeX, 0, z, pipeX + 1, shaftTop - 1, z + 1, "chrome");
       for (let y = 5; y < yTop - 3; y += 7) beam(v, [pipeX, y, z], [x - Math.sign(x) * 2, y, z], "steel");
     }
@@ -327,7 +331,7 @@ export function lloydsBuilding(c: Ctx) {
     }
   }
   if (lv >= 3) {
-    const liftX = w + 3, liftZ = d - 4;
+    const liftX = w + 1, liftZ = d - 3;
     for (const z of [liftZ - 2, liftZ + 2]) {
       v.box(liftX, 0, z, liftX + 1, yTop, z + 1, "steelLight");
       v.box(w - 1, yTop - 1, z, liftX + 2, yTop, z + 1, "steel");

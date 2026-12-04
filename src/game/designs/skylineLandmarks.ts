@@ -1,9 +1,8 @@
 import type { Ctx } from "./kit";
 import { beam, entrance, facade, finish as f, loop, oval, plate, planter, slab, storey, TAU, type Point, type Point3 } from "./sculpturalKit";
+import { MEGA_FLOOR_PITCH as floorPitch, MEGA_STOREYS as megaStoreys } from "../namedTowerDimensions";
 
 // Even the first occupied crown rises above the previous 140-voxel skyscraper.
-const megaStoreys = [26,31,36,41,46];
-const floorPitch = 6;
 function twistingSpire(c: Ctx,n: number) {
   const {v,hx,hz,lv}=c, rx=hx-3,rz=hz-3;
   let previous: Point[]=[];

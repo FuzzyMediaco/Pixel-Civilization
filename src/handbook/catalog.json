@@ -44214,8 +44214,8 @@
         "level": 1,
         "name": "Limestone Shaft",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44223,8 +44223,8 @@
         "level": 2,
         "name": "Ribbed Setbacks",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44232,8 +44232,8 @@
         "level": 3,
         "name": "Upper Crown",
         "dimensions": [
-          2,
-          4
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44241,8 +44241,8 @@
         "level": 4,
         "name": "Observation Deck",
         "dimensions": [
-          3,
-          4
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44250,8 +44250,8 @@
         "level": 5,
         "name": "Skyline Mast",
         "dimensions": [
-          3,
-          4
+          1,
+          2
         ],
         "legacy": false
       }
@@ -44307,8 +44307,8 @@
         "level": 1,
         "name": "Crowned Tower",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44316,8 +44316,8 @@
         "level": 2,
         "name": "Fan Arches",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44325,8 +44325,8 @@
         "level": 3,
         "name": "Corner Ornament",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44334,8 +44334,8 @@
         "level": 4,
         "name": "Layered Spire",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44343,8 +44343,8 @@
         "level": 5,
         "name": "Steel Skyline",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -44400,8 +44400,8 @@
         "level": 1,
         "name": "Historic Pair",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44409,8 +44409,8 @@
         "level": 2,
         "name": "Lobby Columns",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44418,8 +44418,8 @@
         "level": 3,
         "name": "North Antenna",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44427,8 +44427,8 @@
         "level": 4,
         "name": "Plaza Paths",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44436,8 +44436,8 @@
         "level": 5,
         "name": "Historic Skyline",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       }
@@ -44493,8 +44493,8 @@
         "level": 1,
         "name": "Faceted Base",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44502,8 +44502,8 @@
         "level": 2,
         "name": "Triangular Planes",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44511,8 +44511,8 @@
         "level": 3,
         "name": "Glazed Seams",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44520,8 +44520,8 @@
         "level": 4,
         "name": "Crown and Lobby",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44529,8 +44529,8 @@
         "level": 5,
         "name": "Skyline Spire",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       }
@@ -44587,7 +44587,7 @@
         "name": "Rounded Prow",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -44596,7 +44596,7 @@
         "name": "Tall Pilasters",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -44605,7 +44605,7 @@
         "name": "Layered Cornice",
         "dimensions": [
           1,
-          3
+          1
         ],
         "legacy": false
       },
@@ -44613,8 +44613,8 @@
         "level": 4,
         "name": "Stone Entrance",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44622,8 +44622,8 @@
         "level": 5,
         "name": "Roof Terraces",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -44679,8 +44679,8 @@
         "level": 1,
         "name": "Street Slab",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44688,8 +44688,8 @@
         "level": 2,
         "name": "Vertical Relief",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44697,8 +44697,8 @@
         "level": 3,
         "name": "Side Wings",
         "dimensions": [
-          2,
-          4
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44706,8 +44706,8 @@
         "level": 4,
         "name": "Observation Terrace",
         "dimensions": [
-          3,
-          4
+          1,
+          2
         ],
         "legacy": false
       },
@@ -44715,8 +44715,8 @@
         "level": 5,
         "name": "Rooftop Crown",
         "dimensions": [
-          3,
-          4
+          1,
+          2
         ],
         "legacy": false
       }
@@ -44772,8 +44772,8 @@
         "level": 1,
         "name": "Historic Base",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44781,8 +44781,8 @@
         "level": 2,
         "name": "Stone Bays",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44790,8 +44790,8 @@
         "level": 3,
         "name": "Glass Facets",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44799,8 +44799,8 @@
         "level": 4,
         "name": "Diagrid Join",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44808,8 +44808,8 @@
         "level": 5,
         "name": "Jewel Crown",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -44865,8 +44865,8 @@
         "level": 1,
         "name": "Recessed Lobby",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44874,8 +44874,8 @@
         "level": 2,
         "name": "Framed Threshold",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44883,8 +44883,8 @@
         "level": 3,
         "name": "Bronze Colonnade",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44892,8 +44892,8 @@
         "level": 4,
         "name": "Thin Roofline",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -44901,8 +44901,8 @@
         "level": 5,
         "name": "Reflecting Court",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -44958,8 +44958,8 @@
         "level": 1,
         "name": "Tube Bundle",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44967,8 +44967,8 @@
         "level": 2,
         "name": "Roof Antennae",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44976,8 +44976,8 @@
         "level": 3,
         "name": "Deep Setbacks",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44985,8 +44985,8 @@
         "level": 4,
         "name": "Skydeck",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -44994,8 +44994,8 @@
         "level": 5,
         "name": "Stepped Skyline",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       }
@@ -45051,8 +45051,8 @@
         "level": 1,
         "name": "Gothic Shaft",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45060,8 +45060,8 @@
         "level": 2,
         "name": "Vertical Ribs",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45069,8 +45069,8 @@
         "level": 3,
         "name": "Flying Buttresses",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45078,8 +45078,8 @@
         "level": 4,
         "name": "Pointed Portal",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45087,8 +45087,8 @@
         "level": 5,
         "name": "Pinnacled Crown",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -45145,7 +45145,7 @@
         "name": "Clock Pair",
         "dimensions": [
           2,
-          2
+          1
         ],
         "legacy": false
       },
@@ -45154,7 +45154,7 @@
         "name": "Terracotta Cornices",
         "dimensions": [
           2,
-          2
+          1
         ],
         "legacy": false
       },
@@ -45163,7 +45163,7 @@
         "name": "Skybridge",
         "dimensions": [
           2,
-          3
+          1
         ],
         "legacy": false
       },
@@ -45171,8 +45171,8 @@
         "level": 4,
         "name": "Spired Towers",
         "dimensions": [
-          3,
-          3
+          2,
+          1
         ],
         "legacy": false
       },
@@ -45180,8 +45180,8 @@
         "level": 5,
         "name": "Glazed Terracotta",
         "dimensions": [
-          3,
-          3
+          2,
+          1
         ],
         "legacy": false
       }
@@ -45237,8 +45237,8 @@
         "level": 1,
         "name": "Open Lightwell",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45246,8 +45246,8 @@
         "level": 2,
         "name": "Arched Office Court",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45255,8 +45255,8 @@
         "level": 3,
         "name": "Iron Atrium",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45264,8 +45264,8 @@
         "level": 4,
         "name": "Street Relief",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45273,8 +45273,8 @@
         "level": 5,
         "name": "Court Landmark",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -45330,8 +45330,8 @@
         "level": 1,
         "name": "Tapered Shell",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45339,8 +45339,8 @@
         "level": 2,
         "name": "Diagonal Glazing",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45348,8 +45348,8 @@
         "level": 3,
         "name": "Glazed Lobby",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45357,8 +45357,8 @@
         "level": 4,
         "name": "Curved Crown",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45366,8 +45366,8 @@
         "level": 5,
         "name": "Spiral Landmark",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -45423,8 +45423,8 @@
         "level": 1,
         "name": "Tapered Glass",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -45432,8 +45432,8 @@
         "level": 2,
         "name": "Sloping Planes",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -45441,8 +45441,8 @@
         "level": 3,
         "name": "Separate Fins",
         "dimensions": [
-          2,
-          4
+          1,
+          2
         ],
         "legacy": false
       },
@@ -45450,8 +45450,8 @@
         "level": 4,
         "name": "Transparent Lobby",
         "dimensions": [
-          3,
-          4
+          1,
+          2
         ],
         "legacy": false
       },
@@ -45459,8 +45459,8 @@
         "level": 5,
         "name": "Uneven Crown",
         "dimensions": [
-          3,
-          4
+          1,
+          2
         ],
         "legacy": false
       }
@@ -45516,8 +45516,8 @@
         "level": 1,
         "name": "Visible Services",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45525,8 +45525,8 @@
         "level": 2,
         "name": "Lift Shafts",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45534,8 +45534,8 @@
         "level": 3,
         "name": "Exposed Ductwork",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45543,8 +45543,8 @@
         "level": 4,
         "name": "Roof Equipment",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45552,8 +45552,8 @@
         "level": 5,
         "name": "Mechanical Skyline",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -45609,8 +45609,8 @@
         "level": 1,
         "name": "Flared Modules",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45618,8 +45618,8 @@
         "level": 2,
         "name": "Bamboo Tiers",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45627,8 +45627,8 @@
         "level": 3,
         "name": "Beveled Corners",
         "dimensions": [
-          2,
-          4
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45636,8 +45636,8 @@
         "level": 4,
         "name": "Crowned Tiers",
         "dimensions": [
-          3,
-          4
+          1,
+          1
         ],
         "legacy": false
       },
@@ -45645,8 +45645,8 @@
         "level": 5,
         "name": "Eight-Tier Tower",
         "dimensions": [
-          3,
-          4
+          1,
+          1
         ],
         "legacy": false
       }
@@ -45702,8 +45702,8 @@
         "level": 1,
         "name": "Star-Plan Pair",
         "dimensions": [
-          3,
-          3
+          2,
+          1
         ],
         "legacy": false
       },
@@ -45711,8 +45711,8 @@
         "level": 2,
         "name": "Circular Rings",
         "dimensions": [
-          3,
-          3
+          2,
+          1
         ],
         "legacy": false
       },
@@ -45720,8 +45720,8 @@
         "level": 3,
         "name": "Raised Skybridge",
         "dimensions": [
-          3,
-          4
+          2,
+          1
         ],
         "legacy": false
       },
@@ -45729,8 +45729,8 @@
         "level": 4,
         "name": "Twin Spires",
         "dimensions": [
-          4,
-          4
+          2,
+          1
         ],
         "legacy": false
       },
@@ -45738,8 +45738,8 @@
         "level": 5,
         "name": "Layered Twins",
         "dimensions": [
-          4,
-          4
+          2,
+          1
         ],
         "legacy": false
       }
@@ -45796,7 +45796,7 @@
         "name": "Suspended Frame",
         "dimensions": [
           2,
-          3
+          1
         ],
         "legacy": false
       },
@@ -45805,7 +45805,7 @@
         "name": "Exposed Truss Bands",
         "dimensions": [
           2,
-          3
+          1
         ],
         "legacy": false
       },
@@ -45814,7 +45814,7 @@
         "name": "Open Undercroft",
         "dimensions": [
           2,
-          4
+          1
         ],
         "legacy": false
       },
@@ -45822,8 +45822,8 @@
         "level": 4,
         "name": "Mechanical Wings",
         "dimensions": [
-          3,
-          4
+          2,
+          1
         ],
         "legacy": false
       },
@@ -45831,8 +45831,8 @@
         "level": 5,
         "name": "Staggered Crown",
         "dimensions": [
-          3,
-          4
+          2,
+          1
         ],
         "legacy": false
       }
@@ -45889,7 +45889,7 @@
         "name": "Three-Tower Skypark",
         "dimensions": [
           3,
-          3
+          1
         ],
         "legacy": false
       },
@@ -45898,7 +45898,7 @@
         "name": "Curved Shoulders",
         "dimensions": [
           3,
-          3
+          1
         ],
         "legacy": false
       },
@@ -45907,7 +45907,7 @@
         "name": "Visible Overhang",
         "dimensions": [
           3,
-          4
+          1
         ],
         "legacy": false
       },
@@ -45915,8 +45915,8 @@
         "level": 4,
         "name": "Sky Garden",
         "dimensions": [
-          4,
-          4
+          3,
+          1
         ],
         "legacy": false
       },
@@ -45924,8 +45924,8 @@
         "level": 5,
         "name": "Cantilever Lookout",
         "dimensions": [
-          4,
-          4
+          3,
+          1
         ],
         "legacy": false
       }
@@ -45981,8 +45981,8 @@
         "level": 1,
         "name": "Winged Tower",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -45990,8 +45990,8 @@
         "level": 2,
         "name": "Stepped Wings",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -45999,8 +45999,8 @@
         "level": 3,
         "name": "Spiral Setbacks",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -46008,8 +46008,8 @@
         "level": 4,
         "name": "Mast Tiers",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -46017,8 +46017,8 @@
         "level": 5,
         "name": "Needle Skyline",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       }

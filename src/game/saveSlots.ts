@@ -2,6 +2,7 @@ import { migrateProgression } from "./cityEconomy";
 import { slimEstateSave } from "./villaTerrain";
 import { newIslandId } from "./islandGifts.mjs";
 import { restoreBeachGround } from "./terrainInteraction";
+import { migrateNamedTowerLots } from "./namedTowerLots";
 import { readPlayerItem, reportUnreadableIsland, slotKey, writePlayerItem, writePlayerItems, insertPlayerSlot } from "./deviceSaves";
 import { validSavedFootprints } from "./islandSnapshot";
 import { listCustomElements, type CustomElementSpec } from "./customElements";
@@ -89,6 +90,7 @@ export function cloneGameStateSnapshot(state: GameState): GameState {
   if (!Array.isArray(cloned.crimeIncidents)) cloned.crimeIncidents = [];
   if (cloned.activeAttack === undefined) cloned.activeAttack = null;
   migrateCenteredHighways(cloned);
+  migrateNamedTowerLots(cloned);
   restoreBeachGround(cloned);
   recomputeConnectivityAndMetrics(cloned);
   return cloned;

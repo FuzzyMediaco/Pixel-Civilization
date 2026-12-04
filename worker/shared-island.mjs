@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { applySharedCommand, sharedMode, sharedWorld } from "../src/game/sharedIsland.ts";
 import { claimIslandEdit, forgetIslandEditActor, latestIslandEdit } from "../src/game/islandHistory.ts";
-import { stepSimulation } from "../src/game/simulation.ts";
+import { recomputeConnectivityAndMetrics, stepSimulation } from "../src/game/simulation.ts";
+import { migrateNamedTowerLots } from "../src/game/namedTowerLots.ts";
 import { withinMap } from "../src/game/mapBounds.ts";
 import { normalizeEra } from "../src/game/eraStyles.ts";
 import { makeSharedPatch } from "../src/game/sharedPatch.ts";
@@ -46,6 +47,11 @@ export class SharedIsland extends DurableObject {
       const text = pieces.map(({ data }, n) => decoder.decode(data, { stream: n < pieces.length - 1 })).join("");
       const { world, revision, history, undoActor, redoActor, undoKind, undoFloor } = JSON.parse(text);
       Object.assign(this, { world, revision, history, undoActor, redoActor, undoKind, undoFloor });
+      if (migrateNamedTowerLots(world)) {
+        recomputeConnectivityAndMetrics(world);
+        this.commit(this.prepared(world, { revision: revision + 1 }));
+        this.broadcast({ type: "snapshot", ...this.snapshot() });
+      }
     }
   }
 

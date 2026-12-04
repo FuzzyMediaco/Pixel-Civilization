@@ -1,5 +1,6 @@
 import { disc } from "./commerceKit";
 import { archway, type Ctx } from "./kit";
+import { namedTowerSummit } from "../namedTowerDimensions";
 import { approach, beam, belt, entryCanopy, frontDoors, glazedSkin, loft, mast, roofRailing } from "./skylineArtKit";
 
 const limestone = "#cfc2a6";
@@ -13,19 +14,22 @@ const terraces = "#d1c7ad";
 
 export function empireStateBuilding(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = Math.min(c.hx - 5, 7 + lv), d = Math.min(c.hz - 7, 9 + lv);
+  const height = namedTowerSummit(c.id, lv);
+  const w = 4 + Number(lv >= 3), d = 9 + Math.floor(lv / 2);
   const floor = 6 + Number(lv >= 3);
-  const shoulder = floor + 15 + 4 * lv;
-  const upper = shoulder + 5 + lv;
-  const crown = upper + 7 + 2 * lv;
+  const antenna = Math.round(height * .14);
+  const crown = height - 12 - antenna;
+  const shoulder = Math.round(crown * .66);
+  const upper = Math.round(crown * .84);
   const upperDepth = d - (variant === 2 ? 5 : 4);
-  const sideWidth = variant === 1 ? w - 1 : w - 2;
+  const sideWidth = w - Number(variant !== 1);
+  const upperWidth = sideWidth - 1;
   const light = variant === 3 ? .45 : .12;
-  const stone = { wall: limestone, glass: darkGlass, trim: carved, light };
+  const stone = { wall: limestone, glass: darkGlass, trim: carved, pitch: 2, light };
   glazedSkin(v, 0, 0, 0, w + 1, d + 1, floor, stone);
   glazedSkin(v, 0, -1, floor, sideWidth, d - 1, shoulder, stone);
-  glazedSkin(v, 0, -1, shoulder, sideWidth - 2, d - 3, upper, stone);
-  glazedSkin(v, 0, -1, upper, Math.max(3, sideWidth - 4), upperDepth, crown, stone);
+  glazedSkin(v, 0, -1, shoulder, upperWidth, d - 3, upper, stone);
+  glazedSkin(v, 0, -1, upper, Math.max(1, upperWidth - 1), upperDepth, crown, stone);
 
   if (lv >= 2) {
     belt(v, 0, shoulder - 2, -1, sideWidth, d - 1, carved);
@@ -34,20 +38,20 @@ export function empireStateBuilding(c: Ctx) {
     }
   }
   if (lv >= 3) {
-    belt(v, 0, upper - 2, -1, sideWidth - 1, d - 3, carved);
-    for (const x of [-3, 3]) v.box(x, upper + 1, upperDepth - 1, x + 1, crown - 1, upperDepth + 1, carved);
+    belt(v, 0, upper - 2, -1, upperWidth, d - 3, carved);
+    for (const x of [-1, 1]) v.box(x, upper + 1, upperDepth - 1, x + 1, crown - 1, upperDepth + 1, carved);
   }
-  const crownWidth = variant === 2 ? 3 : 2;
+  const crownWidth = variant === 2 || lv >= 3 ? 2 : 1;
   glazedSkin(v, 0, -1, crown, crownWidth, 3, crown + 5,
     { wall: carved, glass: "#75969d", trim: aluminum, pitch: 2, floor: 3, light: variant === 3 ? .72 : .16 });
   for (let tier = 0; tier < 3; tier++) {
     const r = 3 - tier;
     v.box(-r, crown + 5 + tier * 2, -r - 1, r + 1, crown + 7 + tier * 2, r, tier === 2 ? aluminum : carved);
   }
-  mast(c, 0, crown + 11, -1, 5 + lv + Number(lv >= 4) * 3);
+  mast(c, 0, crown + 11, -1, antenna);
   if (lv >= 4 || variant === 2) {
-    belt(v, 0, upper - 1, -1, sideWidth - 2, d - 3, sandstone);
-    roofRailing(v, 0, upper, -1, sideWidth - 2, d - 3);
+    belt(v, 0, upper - 1, -1, upperWidth, d - 3, sandstone);
+    roofRailing(v, 0, upper, -1, upperWidth, d - 3);
     v.box(0, upper - 3, d - 4, 1, upper, d - 3, aluminum);
   }
   if (lv === 5) belt(v, 0, crown + 4, -1, crownWidth + 1, 4, aluminum);
@@ -71,20 +75,22 @@ export function empireStateBuilding(c: Ctx) {
 
 export function chryslerBuilding(c: Ctx) {
   const { v, lv, variant } = c;
-  const h = 25 + lv * 5;
-  const w = 8 + Number(lv >= 4) - Number(variant === 1);
-  const d = 7 + Number(lv >= 3);
+  const height = namedTowerSummit(c.id, lv);
+  const w = 4 + Number(lv >= 4);
+  const d = 4 + Number(lv >= 3);
+  const tierCount = (variant === 1 ? 5 : 4) + Number(lv >= 2) + Number(lv >= 4);
+  const tierH = variant === 3 ? 3 : 2;
+  const needle = Math.round(height * .11);
+  const h = height - tierCount * tierH - needle - 3;
   const stone = { wall: "#c5c2b3", glass: "#445664", trim: "#ded9c8", light: variant === 3 ? .44 : .1 };
   const landing = 8 + 2 * (lv >= 2 ? 1 : 0);
-  glazedSkin(v, 0, 0, 0, w + 2, d + 2, landing, stone);
+  glazedSkin(v, 0, 0, 0, w + 1, d + 1, landing, stone);
   glazedSkin(v, 0, 0, landing, w, d, h, stone);
   for (const x of [-w, w]) for (const z of [-d, d]) {
     v.box(x, landing, z, x + 1, h + 2, z + 1, carved);
   }
   const start = h - 2;
-  const radius = w - (variant === 1 ? 0 : 1);
-  const tierCount = (variant === 1 ? 5 : 4) + Number(lv >= 2) + Number(lv >= 4);
-  const tierH = variant === 3 ? 3 : 2;
+  const radius = w + Number(variant === 1);
   for (let tier = 0; tier < tierCount; tier++) {
     const y = start + tier * tierH;
     const reach = Math.max(1, Math.round(radius * (1 - tier / tierCount)));
@@ -107,26 +113,26 @@ export function chryslerBuilding(c: Ctx) {
   }
   const summit = start + tierCount * tierH;
   v.box(-1, summit - 1, -1, 2, summit + 4, 2, "chrome");
-  mast(c, 0, summit + 4, 0, 4 + lv + Number(lv >= 4) * 3, "chrome");
+  mast(c, 0, summit + 4, 0, needle, "chrome");
   if (lv >= 3 || variant === 2) {
     for (const x of [-w, w]) for (const z of [-d, d]) {
-      beam(v, [x, h - 5, z], [x + Math.sign(x) * (variant === 2 ? 3 : 2), h - 3, z], "chrome");
+      beam(v, [x, h - 5, z], [x + Math.sign(x) * 2, h - 3, z], "chrome");
       beam(v, [x, h - 5, z], [x, h - 3, z + Math.sign(z) * 2], "chrome");
     }
   }
   if (lv >= 5) belt(v, 0, start - 2, 0, w + 1, d + 1, "chrome");
-  if (variant === 0) frontDoors(v, 0, 0, d + 2, 2, 3, bronze);
+  if (variant === 0) frontDoors(v, 0, 0, d + 1, 2, 3, bronze);
   if (variant === 1) {
     glazedSkin(v, 0, -1, landing, w - 1, d, landing + 3, stone);
-    frontDoors(v, 0, 0, d + 2, 2, 4, "steelDark");
+    frontDoors(v, 0, 0, d + 1, 2, 4, "steelDark");
   }
   if (variant === 2) {
-    archway(v, 0, 0, d, d + 3, 7, 6, carved);
+    archway(v, 0, 0, d, d + 2, 7, 6, carved);
     frontDoors(v, 0, 0, d, 2, 4, bronze);
-    for (const x of [-6, 6]) v.box(x, 0, d + 2, x + 1, landing - 1, d + 4, carved);
+    for (const x of [-6, 6]) v.box(x, 0, d + 1, x + 1, landing - 1, d + 3, carved);
   }
   if (variant === 3) {
-    const entry = d + 2;
+    const entry = d + 1;
     v.clear(-3, 0, entry - 2, 4, 6, entry + 1);
     frontDoors(v, 0, 0, entry - 2, 2, 4, "steel");
     entryCanopy(v, 0, entry, 4, 2, 5, "chrome");
@@ -135,9 +141,10 @@ export function chryslerBuilding(c: Ctx) {
 
 export function historicWorldTradeCenter(c: Ctx) {
   const { v, lv, variant, hx, hz } = c;
-  const w = 5 + Math.floor(lv / 3);
-  const offset = w + (variant === 2 ? 5 : 3);
-  const rise = 30 + 7 * lv;
+  const height = namedTowerSummit(c.id, lv);
+  const w = 5 + Number(lv >= 4);
+  const offset = w + 2 + Number(variant === 2 && lv < 4);
+  const rise = Math.round(height * .79);
   const street = { wall: "#b8c3c7", glass: "#4e6873", trim: "#d4dbdc", pitch: 2, floor: 7, light: variant === 3 ? .32 : .12 };
   const plaza = variant === 1;
   for (const side of [-1, 1]) {
@@ -145,10 +152,9 @@ export function historicWorldTradeCenter(c: Ctx) {
     const top = rise + Number(side < 0);
     glazedSkin(v, x, z, 0, w, w, top, street);
     for (let rib = -w; rib <= w; rib += 2) for (const face of [-1, 1]) {
-      const relief = variant === 2 ? 1 : 0;
       const shadow = variant === 2 ? "#b6c0c7" : aluminum;
-      v.box(x + rib, lv >= 2 ? 4 : 1, z + face * (w + relief), x + rib + 1, top - 1, z + face * (w + relief) + 1, shadow);
-      v.box(x + face * (w + relief), lv >= 2 ? 4 : 1, z + rib, x + face * (w + relief) + 1, top - 1, z + rib + 1, shadow);
+      v.box(x + rib, lv >= 2 ? 4 : 1, z + face * w, x + rib + 1, top - 1, z + face * w + 1, shadow);
+      v.box(x + face * w, lv >= 2 ? 4 : 1, z + rib, x + face * w + 1, top - 1, z + rib + 1, shadow);
     }
     if (lv >= 2 || plaza) {
       const lobbyTop = plaza ? 6 : 4;
@@ -159,7 +165,7 @@ export function historicWorldTradeCenter(c: Ctx) {
     }
     frontDoors(v, x, 0, z + w, 2, variant === 3 ? 4 : 3, "steel");
     for (const y of [Math.floor(top * .40), Math.floor(top * .77)]) belt(v, x, y, z, w, w, "#74848b");
-    if (side < 0) mast(c, x, top, z, 4 + Number(lv >= 3) * 7 + lv, "silver");
+    if (side < 0) mast(c, x, top, z, height - top - 1, "silver");
     if (lv >= 3 && side > 0) roofRailing(v, x, top, z, w - 1, w - 1, aluminum);
     if (lv >= 5) belt(v, x, top - 2, z, w, w, "chrome");
     if (variant === 3) {
@@ -178,13 +184,14 @@ export function historicWorldTradeCenter(c: Ctx) {
 
 export function oneWorldTradeCenter(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 8 + lv + Number(variant === 2) * 2;
+  const height = namedTowerSummit(c.id, lv);
+  const w = 9 + Math.floor(lv / 3) + Number(variant === 2);
   const lobby = 5 + Number(variant === 2) * 3;
-  const summit = lobby + 27 + lv * 7;
+  const summit = Math.round(height * .76);
   const top = summit + 3;
   const cut = Array.from({ length: top }, (_, y) => {
     const progress = (y - lobby) / (top - lobby);
-    return y < lobby ? 2 * w - Number(variant === 2) : Math.round(2 * w - progress * (w + (variant === 1 ? 3 : 1)));
+    return y < lobby ? 2 * w - Number(variant === 2) : Math.round(2 * w - progress * (w + Number(variant === 1)));
   });
   loft(v, -w, w + 1, -w, w + 1, 0, top, (x, y, z) => {
     const widest = y < lobby ? w - Number(variant === 2 && y < 4) : w;
@@ -211,7 +218,7 @@ export function oneWorldTradeCenter(c: Ctx) {
     disc(v, .5, .5, summit + 3, summit + 4, 3.5, "steelDark");
   }
   v.box(-1, top - 1, -1, 2, top + 2, 2, aluminum);
-  mast(c, 0, top + 2, 0, 7 + lv * 2, "steelDark");
+  mast(c, 0, top + 2, 0, height - top - 3, "steelDark");
   if (lv === 5) for (const y of [top + 4, top + 9]) disc(v, .5, .5, y, y + 1, 1.8, "silver");
 
   if (variant === 2) {
@@ -228,10 +235,10 @@ export function oneWorldTradeCenter(c: Ctx) {
 
 export function flatironBuilding(c: Ctx) {
   const { v, lv, variant, hx, hz } = c;
-  const back = -Math.min(hz - 4, 9 + lv);
-  const front = Math.min(hz - 6, 8 + lv);
-  const w = Math.min(hx - 3, 6 + lv);
-  const top = 17 + lv * 4;
+  const back = -hz + 1;
+  const front = hz - 4 + Number(lv >= 3);
+  const w = hx - 3;
+  const top = namedTowerSummit(c.id, lv) - (variant === 3 || lv === 5 ? 4 : 0);
   const relief = variant === 1 ? 2 : 1;
   const nose = (z: number) => {
     if (z === front) return 0;
@@ -284,15 +291,15 @@ export function flatironBuilding(c: Ctx) {
 
 export function rockefellerPlaza(c: Ctx) {
   const { v, lv, variant } = c;
-  const width = (variant === 1 ? 7 : 6) + Number(lv >= 4);
-  const depth = 11 + lv;
+  const width = 4 + Number(variant === 1 || lv >= 4);
+  const depth = 10 + Number(lv >= 3);
   const base = 7 + lv;
-  const first = base + 14 + lv * 3;
-  const second = first + 6 + lv;
-  const crown = second + 6 + lv * 2;
+  const crown = namedTowerSummit(c.id, lv) - (lv === 5 || variant === 3 ? 4 : 0);
+  const first = Math.round(crown * .66);
+  const second = Math.round(crown * .84);
   const light = variant === 3 ? .4 : .14;
   const stone = { wall: "#c3bda7", glass: "#3d5967", trim: "#ddd5b9", light };
-  glazedSkin(v, 0, -1, 0, width + 2, depth, base, stone);
+  glazedSkin(v, 0, -1, 0, width + 1, depth, base, stone);
   glazedSkin(v, 0, -2, base, width, depth - 1, first, stone);
   glazedSkin(v, 0, -3, first, width - 1, depth - 4, second, stone);
   glazedSkin(v, variant === 3 ? -1 : 0, -4, second, width - (variant === 0 ? 3 : 2), depth - 6, crown, stone);
@@ -302,8 +309,8 @@ export function rockefellerPlaza(c: Ctx) {
     }
   }
   if (variant === 1 || lv >= 3) {
-    glazedSkin(v, -width + 1, -4, 0, 3, depth - 4, base + 9 + lv * 2, stone);
-    if (variant === 1) glazedSkin(v, width - 1, -2, 0, 3, depth - 4, base + 5 + lv, stone);
+    glazedSkin(v, -width + 1, -4, 0, 2, depth - 4, base + 9 + lv * 2, stone);
+    if (variant === 1) glazedSkin(v, width - 1, -2, 0, 2, depth - 4, base + 5 + lv, stone);
   }
   if (lv >= 4) {
     belt(v, 0, second - 1, -3, width - 1, depth - 4, limestone);
@@ -328,15 +335,16 @@ export function rockefellerPlaza(c: Ctx) {
 
 export function hearstTower(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 7 + Number(variant === 1) + Number(lv === 5);
-  const d = 7 + Number(lv >= 4);
-  const base = 7 + Math.floor(lv / 2) + Number(variant === 1) * 2;
-  const top = base + 15 + lv * 5;
+  const w = 4 + Number(variant === 1 || lv >= 4);
+  const d = 5 + Number(lv >= 4);
+  const height = namedTowerSummit(c.id, lv);
+  const base = Math.max(7, Math.round(height * .17)) + Number(variant === 1);
+  const top = height - (lv === 5 ? 3 : 0);
   const ribSize = variant === 2 ? 7 : 6;
   const depth = variant === 2 ? 4 : 2;
-  glazedSkin(v, 0, -1, 0, w + 2, d + 1, base,
+  glazedSkin(v, 0, -1, 0, w + 1, d + 1, base,
     { wall: sandstone, glass: "#394d59", trim: carved, pitch: variant === 1 ? 2 : 3 });
-  belt(v, 0, base - 2, -1, w + 3, d + 2, carved, 2);
+  belt(v, 0, base - 2, -1, w + 2, d + 1, carved, 2);
   if (lv >= 2 || variant === 1) for (let x = -w; x <= w; x += 3) {
     v.box(x, 1, d, x + 1, base - 1, d + 2, carved);
   }
@@ -364,7 +372,7 @@ export function hearstTower(c: Ctx) {
     archway(v, -2, 0, d - 2, d + 1, 7, 6, carved);
     frontDoors(v, -2, 0, d - 2, 2, 4, bronze);
   } else if (variant === 2) {
-    entryCanopy(v, 1, d, 4, 3, 3, "glassDark", "steel");
+    entryCanopy(v, 1, d, 4, 2, 3, "glassDark", "steel");
     frontDoors(v, 1, 0, d, 2, 3, "steelDark");
   } else {
     frontDoors(v, 0, 0, d, 2, 3, bronze);
@@ -375,11 +383,11 @@ export function hearstTower(c: Ctx) {
 
 export function seagramBuilding(c: Ctx) {
   const { v, lv, variant } = c;
-  const w = 8 + Math.floor(lv / 2) - Number(variant === 1);
-  const d = 6 + Number(lv >= 3);
-  const z = -2;
+  const w = 5 + Number(lv >= 4 && variant !== 1);
+  const d = 4 + Number(lv >= 3);
+  const z = -1;
   const lobby = (variant === 1 ? 7 : 5) + Number(lv >= 3);
-  const top = lobby + 24 + lv * 5;
+  const top = namedTowerSummit(c.id, lv) - (lv >= 4 ? 2 : 0);
   const shade = "#493d34";
   const pane = variant === 3 ? "#795944" : "#574d48";
   const cladding = { wall: bronze, glass: pane, trim: shade, pitch: 2, floor: 3, light: variant === 3 ? .38 : .08 };
@@ -397,8 +405,8 @@ export function seagramBuilding(c: Ctx) {
   if (lv >= 2) frontDoors(v, 0, 0, z + d - 2, 3, 3, bronze);
   if (lv >= 2 || variant === 1) belt(v, 0, lobby, z, w + Number(variant === 1), d, bronze);
   if (variant === 3) {
-    glazedSkin(v, -w + 3, -7, 0, 3, 3, lobby + 1, cladding);
-    glazedSkin(v, w - 3, -7, 0, 3, 3, lobby + 1, cladding);
+    glazedSkin(v, -w + 3, -5, 0, 2, 2, lobby + 1, cladding);
+    glazedSkin(v, w - 3, -5, 0, 2, 2, lobby + 1, cladding);
   }
   if (lv >= 3 || variant === 1) approach(c, 0, z + d - 1, variant === 1 ? 4 : 2, 5, "granite");
   if (lv >= 4) {
@@ -407,6 +415,6 @@ export function seagramBuilding(c: Ctx) {
     v.box(-roof, top, z - 3, roof + 1, top + 2, z + 3, shade);
   }
   if (lv === 5 && variant !== 2) {
-    for (const x of [-w + 2, w - 3]) v.box(x, 0, z + d + 2, x + 2, 1, z + d + 5, "#577b87");
+    for (const x of [-w + 2, w - 3]) v.box(x, 0, z + d + 1, x + 2, 1, z + d + 3, "#577b87");
   }
 }

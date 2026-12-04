@@ -14,6 +14,7 @@ import { eraStageTreatment, drawStageMarker } from "./eraStage";
 import { isBeachParcel } from "./beachTerrain";
 import { beachSurfMask, editedCoastline } from "./coastline";
 import { CoastlineWorkerClient } from "./coastlineWorkerClient";
+import { namedTowerDimensions, namedTowerSummit } from "./namedTowerDimensions";
 import { createWaterSurfaceMaterial, WATER_SURFACE_MIN_DEPTH } from "./waterSurface";
 import { GRID_SIZE, GRID_HALF } from "./mapBounds";
 import { patrolPosition } from "./policeDispatch";
@@ -1071,7 +1072,8 @@ export class PixelWorldRenderer {
     const [wx, wz] = this.gameState.mobility?.voyages[el.id] && entry
       ? [entry.group.position.x, entry.group.position.z]
       : gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
-    const topY = (entry?.group.userData.topY as number) || 2.5;
+    const tower = namedTowerDimensions(el.defId);
+    const topY = entry?.topY ?? (tower ? namedTowerSummit(el.defId, el.level) * VOXEL_SIZE : 2.5);
     const lookY = Math.min(8, Math.max(0.6, topY * 0.35));
 
     if (this.cameraMode === "walk") {
@@ -1079,7 +1081,7 @@ export class PixelWorldRenderer {
       this.walkYaw = Math.PI;
       this.walkPitch = -0.06;
     } else {
-      if (pulse || el.defId === "mega_skyscraper") {
+      if (pulse || tower || el.defId === "mega_skyscraper") {
         // Frame the parcel and neighboring road tiles even in a narrow portrait viewport.
         const parcelAndRoads = (Math.hypot(el.spanX, el.spanZ) + 3) * TILE_SIZE;
         const viewportSpan = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect);

@@ -1,10 +1,11 @@
 import { economyOf, transfer, type SiteAccount } from "./cityEconomy";
-import { ELEMENT_BY_ID } from "./catalog";
+import { ELEMENT_BY_ID, getElementFootprintLimit } from "./catalog";
 import { roadReservation } from "./roadCorridors";
 import { ensureInfrastructure, markInfrastructureChanged, type TerrainCell, type Crossing, type Conduit, type StreetControl } from "./terrain";
 import type { VoxelTilePatch } from "./voxelTerrain";
 import { recomputeConnectivityAndMetrics, type GameState, type PlacedElement } from "./simulation";
 import { nextIslandEditOrder, type IslandEditOrder } from "./islandEditOrder";
+import { withinMap } from "./mapBounds";
 
 type GroundLayers = {cells:TerrainCell; voxels:VoxelTilePatch; spans:Crossing; conduits:Conduit; streets:StreetControl};
 type GroundKey = keyof GroundLayers;
@@ -50,10 +51,45 @@ function physicalValue(value:GroundLayers[GroundKey] | undefined) {
   }
   return value;
 }
-function groundSignature(state:GameState, sites:SiteEdit[]) {
+function guardedTiles(sites: SiteEdit[]): Set<string> {
   const keys=new Set<string>();
   for(const site of sites) {if(site.before) footprint(site.before,keys);if(site.after) footprint(site.after,keys);}
-  return JSON.stringify([...keys].map(k => layers.map(layer=>physicalValue(groundAt(state,layer,k)))));
+  return keys;
+}
+
+function groundSignature(state:GameState, sites:SiteEdit[]) {
+  return JSON.stringify([...guardedTiles(sites)].map(k => layers.map(layer=>physicalValue(groundAt(state,layer,k)))));
+}
+
+/** Rebind a saved edit to smaller lots while retaining its original later-earthworks guard. */
+export function remapBuildingEditLots(edit: BuildingEdit, remap: (site: PlacedElement) => PlacedElement): BuildingEdit {
+  let changed = false;
+  const sites = edit.sites.map(site => {
+    const before = site.before && remap(site.before);
+    const after = site.after && remap(site.after);
+    if (before === site.before && after === site.after) return site;
+    changed = true;
+    return { ...site, before, after };
+  });
+  if (!changed) return edit;
+  if (edit.sites.some(({ before, after }) => [before, after].some(site => site && (
+    ![site.gx, site.gz, site.spanX, site.spanZ].every(Number.isInteger) ||
+    site.spanX < 1 || site.spanZ < 1 || Math.max(site.spanX, site.spanZ) > getElementFootprintLimit(site.defId) ||
+    !withinMap(site.gx, site.gz) || !withinMap(site.gx + site.spanX - 1, site.gz + site.spanZ - 1)
+  )))) return { ...edit, sites };
+  let guardedGround = edit.guardedGround;
+  try {
+    const original = JSON.parse(guardedGround) as unknown[];
+    const oldKeys = [...guardedTiles(edit.sites)];
+    const nextKeys = [...guardedTiles(sites)];
+    if (Array.isArray(original) && original.length === oldKeys.length) {
+      const oldValues = new Map(oldKeys.map((key, index) => [key, original[index]]));
+      if (nextKeys.every(key => oldValues.has(key))) guardedGround = JSON.stringify(nextKeys.map(key => oldValues.get(key)));
+    }
+  } catch {
+    // Preserve a damaged legacy guard so the regular undo safety check can reject it.
+  }
+  return { ...edit, sites, guardedGround };
 }
 function routeSignature(state:GameState, sites:SiteEdit[]) {
   const ids=new Set(sites.map(s=>s.id));
