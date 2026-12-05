@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BufferAttribute } from "three";
 import "../src/game/designs/index";
 import { getStandardFootprintForLevel, ELEMENT_BY_ID } from "../src/game/catalog";
 import {
@@ -49,6 +50,39 @@ test("transferred mesh buffers reconstruct the authored geometry, extent and ani
   assert.deepEqual(hydrated.rotors![0].pivot, source.rotors[0].pivot);
   assert.deepEqual(hydrated.rotors![0].path, source.rotors[0].path);
   assert.equal(hydrated.topY, source.topY);
+});
+
+test("compact phone meshes keep exact positions, grid normals, picking indices and motion", () => {
+  const def = ELEMENT_BY_ID.harbor_salvage_crane;
+  const source = buildDesignAsset(def, 5, 3, ...getStandardFootprintForLevel(def, 5), 0);
+  const { buffers } = packVoxelAsset(source, true);
+  const compact = hydrateVoxelAsset(buffers);
+  assert.ok(voxelAssetBytes(compact) < voxelAssetBytes(source) * .7, "phone buffers should save at least 30% of authored geometry bytes");
+  const compare = (before: typeof source.baseGeo, after: typeof compact.baseGeo) => {
+    assert.deepEqual(after.index?.array, before.index?.array);
+    assert.deepEqual(after.boundingBox, before.boundingBox);
+    assert.deepEqual(after.boundingSphere, before.boundingSphere);
+    for (const [name, src] of Object.entries(before.attributes)) {
+      assert.ok(src instanceof BufferAttribute);
+      const result = after.getAttribute(name) as BufferAttribute;
+      assert.equal(result.count, src.count);
+      for (let i = 0; i < src.count; i++) for (let j = 0; j < src.itemSize; j++) {
+        const error = Math.abs(result.getComponent(i, j) - src.getComponent(i, j));
+        assert.ok(error <= (name === "color" ? .000008 : 0), name);
+      }
+    }
+  };
+  compare(source.baseGeo, compact.baseGeo);
+  for (let i = 0; i < (source.rotors?.length ?? 0); i++) {
+    const { geo: before, ...motion } = source.rotors![i];
+    const { geo: after, ...restored } = compact.rotors![i];
+    assert.deepEqual(restored, motion);
+    compare(before, after);
+  }
+  const graded = smallMesh("wood");
+  const gradedUV = graded.baseGeo.getAttribute("uv");
+  gradedUV.setX(0, 10.75);
+  assert.equal(hydrateVoxelAsset(packVoxelAsset(graded, true).buffers).baseGeo.getAttribute("uv").getX(0), 10.75);
 });
 
 test("a byte-budget eviction waits for staged and attached borrowers", async () => {

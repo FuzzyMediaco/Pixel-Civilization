@@ -23,6 +23,7 @@ export interface VoxelMeshJob {
   connMask: number;
   appearance: MeshAppearance;
   studioEdits: readonly VoxelEdit[];
+  compact?: boolean;
   terrain?: MeshTerrainSamples;
   custom?: PackedCustomModel;
 }

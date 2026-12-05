@@ -33,7 +33,7 @@ interface Batch {
 }
 
 /** Only ordinary static, opaque voxel meshes can share a draw. */
-function batchMesh(group: THREE.Group): THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined {
+function batchMesh(group: THREE.Group, render: THREE.Object3D["onBeforeRender"], shadow: THREE.Object3D["onBeforeShadow"]): THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined {
   let base: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined;
   if (!group.visible || group.renderOrder !== 0) return;
   for (const child of group.children) {
@@ -42,9 +42,9 @@ function batchMesh(group: THREE.Group): THREE.Mesh<THREE.BufferGeometry, THREE.M
       !child.userData.isVoxelMesh || Array.isArray(child.material) || !child.material.visible ||
       child.material.transparent || child.material.alphaTest || child.geometry.morphAttributes.position?.length ||
       child.customDepthMaterial || child.customDistanceMaterial || child.raycast !== THREE.Mesh.prototype.raycast ||
-      child.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender ||
+      child.onBeforeRender !== render ||
       child.onAfterRender !== THREE.Object3D.prototype.onAfterRender ||
-      child.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow ||
+      child.onBeforeShadow !== shadow ||
       child.onAfterShadow !== THREE.Object3D.prototype.onAfterShadow || child.matrixWorld.determinant() <= 0) return;
     base = child;
   }
@@ -87,8 +87,13 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
   private lastPickCandidates = 0;
   private lastVisibleChunks = 0;
 
-  constructor() {
+  private readonly beforeDraw: THREE.Object3D["onBeforeRender"];
+  private readonly beforeShadow: THREE.Object3D["onBeforeShadow"];
+
+  constructor(trackGeometry?: (geometry: THREE.BufferGeometry) => void) {
     super();
+    this.beforeDraw = trackGeometry ? (_renderer, _scene, _camera, geometry) => trackGeometry(geometry) : THREE.Object3D.prototype.onBeforeRender;
+    this.beforeShadow = trackGeometry ? (_renderer, _object, _camera, _shadowCamera, geometry) => trackGeometry(geometry) : THREE.Object3D.prototype.onBeforeShadow;
     this.matrixAutoUpdate = false;
     this.sources.name = "Exact parcel pick sources";
     this.sources.matrixAutoUpdate = false;
@@ -106,6 +111,12 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
     this.parcels.set(group, record);
     this.unbounded.add(record);
     this.add(group);
+    if (this.beforeDraw !== THREE.Object3D.prototype.onBeforeRender) group.traverse(node => {
+      if (node instanceof THREE.Mesh && node.userData.isVoxelMesh) {
+        node.onBeforeRender = this.beforeDraw;
+        node.onBeforeShadow = this.beforeShadow;
+      }
+    });
     group.updateWorldMatrix(true, true);
   }
 
@@ -153,7 +164,7 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
     this.visibilityDirty = true;
     this.unbounded.delete(parcel);
 
-    const base = parcel.mayInstance ? batchMesh(group) : undefined;
+    const base = parcel.mayInstance ? batchMesh(group, this.beforeDraw, this.beforeShadow) : undefined;
     const key = base ? `${id}/${base.geometry.id}/${base.material.id}/${base.castShadow}/${base.receiveShadow}/${base.layers.mask}/${base.renderOrder}/${base.frustumCulled}` : undefined;
     if (parcel.batch?.key !== key) this.detachBatch(parcel);
     // Also track a dimmed mesh, so it rejoins its batch when the filter is cleared.
@@ -237,6 +248,8 @@ export class ParcelLayer<Element, Entry extends { group: THREE.Group }> extends 
         mesh.layers.mask = prototype.layers.mask;
         mesh.renderOrder = prototype.renderOrder;
         mesh.frustumCulled = prototype.frustumCulled;
+        mesh.onBeforeRender = this.beforeDraw;
+        mesh.onBeforeShadow = this.beforeShadow;
         batch.instances = mesh;
         batch.chunk.group.add(mesh);
       }

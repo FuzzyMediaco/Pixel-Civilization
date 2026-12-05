@@ -19,14 +19,28 @@ export interface VoxelAssetBuffers extends Omit<BuiltVoxelAsset, "baseGeo" | "ro
   rotors?: (Omit<BuiltRotor, "geo"> & { geo: GeometryBuffers })[];
 }
 
-function packAttribute(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): AttributeBuffer {
+function packAttribute(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, compactName?: string): AttributeBuffer {
   if (!(attribute instanceof THREE.BufferAttribute)) throw new Error("Voxel geometry needs individual attributes");
-  return { data: attribute.array, width: attribute.itemSize, normalized: attribute.normalized };
+  const { array, itemSize: width, normalized } = attribute;
+  if (compactName && !normalized && array instanceof Float32Array) {
+    if (compactName === "normal" && array.every(value => value === 0 || Math.abs(value) === 1)) {
+      return { data: Int8Array.from(array, value => value * 127), width, normalized: true };
+    }
+    if (compactName === "uv" && array.every(value => Number.isInteger(value) && value >= 0 && value <= 65_535)) {
+      return { data: new Uint16Array(array), width, normalized: false };
+    }
+    if (compactName === "color" && array.every(value => value >= 0 && value <= 1)) {
+      // Keep linear-light color to within one part in 131,070. Positions,
+      // lighting metadata, authored motion, and the index order are unchanged.
+      return { data: Uint16Array.from(array, value => Math.round(value * 65_535)), width, normalized: true };
+    }
+  }
+  return { data: array, width, normalized };
 }
 
-function packGeometry(geometry: THREE.BufferGeometry, transfer: Set<ArrayBuffer>): GeometryBuffers {
+function packGeometry(geometry: THREE.BufferGeometry, transfer: Set<ArrayBuffer>, compact: boolean): GeometryBuffers {
   const attributes: Record<string, AttributeBuffer> = {};
-  for (const [name, attribute] of Object.entries(geometry.attributes)) attributes[name] = packAttribute(attribute);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) attributes[name] = packAttribute(attribute, compact ? name : undefined);
   const index = geometry.index ? packAttribute(geometry.index) : null;
   for (const attribute of Object.values(attributes)) {
     if (attribute.data.buffer instanceof ArrayBuffer) transfer.add(attribute.data.buffer);
@@ -40,14 +54,14 @@ function packGeometry(geometry: THREE.BufferGeometry, transfer: Set<ArrayBuffer>
   };
 }
 
-export function packVoxelAsset(asset: BuiltVoxelAsset): { buffers: VoxelAssetBuffers; transfer: ArrayBuffer[] } {
+export function packVoxelAsset(asset: BuiltVoxelAsset, compact = false): { buffers: VoxelAssetBuffers; transfer: ArrayBuffer[] } {
   const transfer = new Set<ArrayBuffer>();
   const { baseGeo, roadBank, rotors, ...metadata } = asset;
   const buffers: VoxelAssetBuffers = {
     ...metadata,
-    baseGeo: packGeometry(baseGeo, transfer),
-    roadBank: roadBank && packGeometry(roadBank, transfer),
-    rotors: rotors?.map(({ geo, ...part }) => ({ ...part, geo: packGeometry(geo, transfer) })),
+    baseGeo: packGeometry(baseGeo, transfer, compact),
+    roadBank: roadBank && packGeometry(roadBank, transfer, compact),
+    rotors: rotors?.map(({ geo, ...part }) => ({ ...part, geo: packGeometry(geo, transfer, compact) })),
   };
   return { buffers, transfer: [...transfer] };
 }
@@ -86,14 +100,18 @@ export function voxelAssetGeometries(asset: BuiltVoxelAsset): THREE.BufferGeomet
 export function voxelAssetBytes(asset: BuiltVoxelAsset): number {
   const seen = new Set<ArrayBufferLike>();
   let size = 0;
-  for (const geometry of voxelAssetGeometries(asset)) {
-    for (const attribute of [...Object.values(geometry.attributes), geometry.index]) {
-      if (!attribute || !(attribute instanceof THREE.BufferAttribute) || seen.has(attribute.array.buffer)) continue;
-      const buffer = attribute.array.buffer;
-      size += buffer.byteLength;
-      seen.add(buffer);
-    }
-  }
+  for (const geometry of voxelAssetGeometries(asset)) size += geometryBufferBytes(geometry, seen);
   if (asset.roadRim) size += asset.roadRim.points.length * 32 + asset.roadRim.edges.length * 16;
+  return size;
+}
+
+export function geometryBufferBytes(geometry: THREE.BufferGeometry, seen = new Set<ArrayBufferLike>()): number {
+  let size = 0;
+  for (const attribute of [...Object.values(geometry.attributes), geometry.index]) {
+    if (!attribute || !(attribute instanceof THREE.BufferAttribute) || seen.has(attribute.array.buffer)) continue;
+    const buffer = attribute.array.buffer;
+    size += buffer.byteLength;
+    seen.add(buffer);
+  }
   return size;
 }

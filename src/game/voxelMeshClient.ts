@@ -3,6 +3,7 @@ import { getDesign } from "./designs/registry";
 import { loadEraArt } from "./eraArtLoader";
 import { normalizeEra } from "./eraStyles";
 import { buildRoadBank } from "./gradedRoadMesh";
+import { PHONE_MESH_CACHE_BYTES, usesPhoneGraphics } from "./phoneGraphics";
 import type { ParcelAppearance } from "./parcelGeometry";
 import { studioVoxels } from "./studioClient";
 import { buildDesignAsset, buildDesignVoxels, type BuiltVoxelAsset } from "./voxelAssetBuilder";
@@ -17,8 +18,9 @@ export interface MeshRequestOptions {
   priority?: MeshPriority;
 }
 
-const cache = new VoxelMeshCache(48 * 1024 * 1024);
-const pool = new VoxelMeshPool();
+const phone = usesPhoneGraphics();
+const cache = new VoxelMeshCache(phone ? PHONE_MESH_CACHE_BYTES : 48 * 1024 * 1024);
+const pool = new VoxelMeshPool(phone ? 1 : undefined);
 const callbackKeys = new WeakMap<Function, number>();
 const revisions = new Map<string, number>();
 let nextCallback = 0;
@@ -65,7 +67,7 @@ function prepareRequest(
     ? studioVoxels(id, stage, slot) : [];
   const key = JSON.stringify([id, stage, slot, spanX, spanZ, mask, known, studioEdits]);
   const keyWithCallbacks = localTerrain ? key + `|${callbackKey(shoreHeight)}/${callbackKey(outdoorGround)}/${callbackKey(wallGround)}` : key;
-  const job: VoxelMeshJob = { id, level: stage, variant: slot, spanX, spanZ, connMask: mask, appearance: known, studioEdits };
+  const job: VoxelMeshJob = { id, level: stage, variant: slot, spanX, spanZ, connMask: mask, appearance: known, studioEdits, compact: phone };
   return { job, def, localTerrain, siteSpecific, key, keyWithCallbacks, roadGround };
 }
 

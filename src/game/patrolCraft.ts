@@ -318,7 +318,7 @@ export class PatrolCraftManager {
   private sea = new Map<string, ActiveSeaCraft>();
   private syncTimer = 0;
 
-  constructor() {
+  constructor(private readonly maxAir = 18, private readonly maxSea = 16) {
     this.root.name = "PatrolCraftManager";
   }
 
@@ -331,9 +331,9 @@ export class PatrolCraftManager {
       const airKind = AIR_SPAWNERS[el.defId];
       if (airKind) {
         // Upgraded Air Force / Heli bases spawn up to 2 aircraft (capped globally for smooth FPS)
-        const count = el.level >= 4 && wantedAir.size < 16 ? 2 : 1;
+        const count = el.level >= 4 && wantedAir.size < this.maxAir - 2 ? 2 : 1;
         for (let i = 0; i < count; i++) {
-          if (wantedAir.size >= 18) break;
+          if (wantedAir.size >= this.maxAir) break;
           wantedAir.set(`${el.id}:a${i}`, {
             kind: airKind,
             x: (el.gx + el.spanX * 0.5) * TILE_SIZE,
@@ -344,9 +344,9 @@ export class PatrolCraftManager {
       }
       const seaKind = SEA_SPAWNERS[el.defId];
       if (seaKind) {
-        const count = el.level >= 3 && wantedSea.size < 14 ? 2 : 1;
+        const count = el.level >= 3 && wantedSea.size < this.maxSea - 2 ? 2 : 1;
         for (let i = 0; i < count; i++) {
-          if (wantedSea.size >= 16) break;
+          if (wantedSea.size >= this.maxSea) break;
           wantedSea.set(`${el.id}:s${i}`, {
             kind: seaKind,
             x: (el.gx + el.spanX * 0.5) * TILE_SIZE,

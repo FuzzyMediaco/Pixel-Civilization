@@ -83,6 +83,8 @@ import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefe
 import { hashStr } from "./designs/kit";
 import { buildPlacedGroupFromAsset, peekElementAsset, releaseParcelGeometry, requestElementAsset, retainElementAsset, voxelMeshStats, type BuiltVoxelAsset } from "./voxelArchitect";
 import { islandEditDelta } from "./islandEdit";
+import { ParcelGpuBudget } from "./parcelGpuBudget";
+import { PHONE_PARCEL_GPU_BYTES, phoneFrameInterval, phonePixelRatio, usesPhoneGraphics } from "./phoneGraphics";
 import { voxelAssetBytes } from "./voxelAssetBuffers";
 import { ParcelLayer } from "./parcelLayer";
 import {
@@ -416,6 +418,10 @@ export class PixelWorldRenderer {
   private activeTravel?: TravelNetwork;
   private camera!: THREE.PerspectiveCamera;
   private isSoftwareGl = false;
+  private readonly phoneGraphics = usesPhoneGraphics();
+  private readonly parcelGpu = this.phoneGraphics ? new ParcelGpuBudget(PHONE_PARCEL_GPU_BYTES) : undefined;
+  private phoneReduced = false;
+  private inputUntil = 0;
   private disposed = false;
   private graphicsFailed = false;
   private contextLost = false;
@@ -450,7 +456,7 @@ export class PixelWorldRenderer {
   private pendingUploadBytes = 0;
   private graphicsFrameBytes = 0;
   private readonly seenGpuAssets = new WeakSet<BuiltVoxelAsset>();
-  private readonly maxUploadBytes = 5 * 1024 * 1024;
+  private readonly maxUploadBytes = (this.phoneGraphics ? 2 : 5) * 1024 * 1024;
   private readonly uploadFrustum = new THREE.Frustum();
   private readonly uploadMatrix = new THREE.Matrix4();
   private readonly uploadBounds = new THREE.Sphere();
@@ -500,7 +506,7 @@ export class PixelWorldRenderer {
   private brushRing: THREE.Group | null = null;
   private highlightKeys: string[] = [];
   private islandGroup = new THREE.Group();
-  private placedGroup = new ParcelLayer<PlacedElement, PlacedRenderEntry>();
+  private placedGroup = new ParcelLayer<PlacedElement, PlacedRenderEntry>(this.parcelGpu && (geometry => this.parcelGpu!.drew(geometry)));
   private overlayGroup = new THREE.Group();
   private heatmapGroup = new THREE.Group();
   private trafficGroup = new THREE.Group();
@@ -527,7 +533,10 @@ export class PixelWorldRenderer {
 
   // Clouds & Rain
   private cloudMeshes: THREE.Group[] = [];
-  private rainDrops: THREE.Mesh[] = [];
+  private readonly cloudMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .9 });
+  private readonly rainDrops: THREE.Vector3[] = [];
+  private rain?: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly rainMatrix = new THREE.Matrix4().makeScale(.08, 1.4, .08);
   private lightningFlash = 0;
   private lightningCooldown = 6;
   private shockwaveRings: { mesh: THREE.Mesh; life: number; maxLife: number; maxScale: number }[] = [];
@@ -646,9 +655,12 @@ export class PixelWorldRenderer {
   // Autonomous traffic, villagers & voxel FX
   private trafficAgents: TrafficAgent[] = [];
   private villagerAgents: VillagerAgent[] = [];
+  private readonly villagerMaterials = new Map<number, THREE.MeshLambertMaterial>();
   private particles: VoxelParticle[] = [];
+  private readonly particleLimit = this.phoneGraphics ? 112 : 512;
+  private readonly burningSites = new Set<string>();
   private trafficSyncAccum = 0;
-  private patrolCraft = new PatrolCraftManager();
+  private patrolCraft = this.phoneGraphics ? new PatrolCraftManager(7, 6) : new PatrolCraftManager();
   // Cached network sets (recomputed only when the layout changes, not every frame)
   private roadTrips?: RoadTripNetwork;
   private cachedRoadSet = new Set<string>();
@@ -712,12 +724,18 @@ export class PixelWorldRenderer {
   private serviceClock = 0;
   private readonly defenseClock = new DefenseDisplayClock();
   private nextShadowAt = 0;
+  private shadowDirty = true;
   private readonly onVisibilityChange = () => {
     this.frameAt = performance.now();
-    if (document.hidden) this.onWindowBlur();
+    if (document.hidden) {
+      this.inputUntil = 0;
+      this.cancelGraphicsInput();
+      this.stopRenderLoop();
+    } else this.scheduleNextFrame();
   };
   private frameWindowSeconds = 0;
   private frameWindowCount = 0;
+  private frameWindowTarget = 0;
   private resolutionChangeAt = 0;
   private lastShadowLight = new THREE.Vector3(Infinity, Infinity, Infinity);
   private shadowRefreshes = 0;
@@ -733,8 +751,8 @@ export class PixelWorldRenderer {
     // 1. Probe WebGL renderer to adapt gracefully on software GL
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !recovery,
-      powerPreference: recovery ? "default" : "high-performance",
+      antialias: !recovery && !this.phoneGraphics,
+      powerPreference: recovery || this.phoneGraphics ? "default" : "high-performance",
     });
     // Three's development diagnostics synchronously read all shader logs on first draw.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -787,7 +805,8 @@ export class PixelWorldRenderer {
     this.sunLight.position.set(88, 128, 72);
     if (this.renderer.shadowMap.enabled) {
       this.sunLight.castShadow = true;
-      this.sunLight.shadow.mapSize.set(2048, 2048);
+      const shadowSize = this.phoneGraphics ? 1024 : 2048;
+      this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
       const d = 135;
       this.sunLight.shadow.camera.left = -d;
       this.sunLight.shadow.camera.right = d;
@@ -899,7 +918,8 @@ export class PixelWorldRenderer {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     try {
-      this.environmentTarget = pmrem.fromScene(room, 0.04);
+      const size = this.phoneGraphics ? (this.phoneReduced ? 64 : 128) : 256;
+      this.environmentTarget = pmrem.fromScene(room, .04, .1, 100, { size });
       this.scene.environment = this.environmentTarget.texture;
       this.scene.environmentIntensity = 0.28;
     } finally {
@@ -1050,6 +1070,7 @@ export class PixelWorldRenderer {
     if(id){this.spherical.radius=21;this.cameraMode="pan";this.updateCameraTransform();}
   }
   public focusGrid(gx: number, gz: number, distance = 21, elevation = 0.6): void {
+    this.notePhoneInput();
     this.stopWatchingConstruction();
     this.followService();
     const [x,z]=gridToWorldCenter(gx,gz);
@@ -1064,6 +1085,7 @@ export class PixelWorldRenderer {
     this.constructionTarget = undefined;
   }
   public focusElement(elementId: string, pulse = false): void {
+    this.notePhoneInput();
     this.stopWatchingConstruction();
     this.followService();
     const el = this.gameState.elements.find((e) => e.id === elementId);
@@ -1221,6 +1243,7 @@ export class PixelWorldRenderer {
   }
 
   public setBrush(brush: BuildBrush): void {
+    this.notePhoneInput();
     this.brush = brush;
     this.ghostKey = ""; // force ghost refresh
     if (brush.kind !== "place") {
@@ -1519,6 +1542,7 @@ export class PixelWorldRenderer {
     this.selectedIds = ids;
     if (this.pendingSceneState) this.pendingSceneState.selectedIds = ids;
     if (this.graphicsPaused || !changed) return;
+    this.notePhoneInput();
     this.rebuildSelectionAndRadiusOverlays();
     this.projectSelectionRing();
     const site = ids.length === 1 ? this.sceneSites.get(ids[0]) : undefined;
@@ -1587,12 +1611,13 @@ export class PixelWorldRenderer {
       this.pendingOutdoorChange = undefined;
     }
     if (this.heldSculptPreview) this.endSculptPreview();
-    if (terrainPending) this.nextShadowAt = 0;
+    if (terrainPending) this.shadowDirty = true;
   }
 
   public getPerformanceMetrics() {
     return {
       softwareGL: this.isSoftwareGl,
+      phoneGraphics: this.phoneGraphics,
       pixelRatio: this.renderer.getPixelRatio(),
       render: { ...this.renderer.info.render },
       memory: { ...this.renderer.info.memory },
@@ -1604,6 +1629,7 @@ export class PixelWorldRenderer {
       layoutParcels: this.renderLayout.parcels.size,
       pendingAssets: this.dirtyParcelIds.size + this.urgentParcelIds.size + this.parcelRequests.size,
       assetCache: voxelMeshStats(),
+      parcelGpu: this.parcelGpu?.stats(),
       parcels: this.placedGroup.getDiagnostics(),
     };
   }
@@ -1625,6 +1651,7 @@ export class PixelWorldRenderer {
       for (const id of this.placedEntries.keys()) this.removeParcel(id, false);
       this.clearNetworkStrokePreview();
       this.sceneSites.clear();
+      this.burningSites.clear();
       this.farmSites.clear();
       this.discardPreviewAsset("hover");
       this.ghostKey = "";
@@ -1673,12 +1700,15 @@ export class PixelWorldRenderer {
       travelChanged = trafficChanged = true;
       if (this.sceneSites.get(id)?.defId === "canal_boat_lift") this.liftCount--;
       this.sceneSites.delete(id);
+      this.burningSites.delete(id);
       this.removeParcel(id, !reset && Boolean(state.activeAttack));
     }
     const movedVoyages = before?.mobility?.voyages !== state.mobility?.voyages;
     for (const el of changes) {
       const prior = this.sceneSites.get(el.id);
       this.sceneSites.set(el.id, el);
+      if (el.onFire) this.burningSites.add(el.id);
+      else this.burningSites.delete(el.id);
       if (!prior) {
         if (el.defId === "canal_boat_lift") this.liftCount++;
         travelChanged = true;
@@ -1800,7 +1830,7 @@ export class PixelWorldRenderer {
     if (this.smokeEntries.delete(id)) this.smokeDirty = true;
     if (this.beaconEntries.delete(id)) this.beaconsDirty = true;
     if (this.farmSites.delete(id)) this.farmsDirty = true;
-    this.nextShadowAt = 0;
+    this.shadowDirty = true;
   }
 
   private updateParcelStatus(el: PlacedElement, entry: PlacedRenderEntry): void {
@@ -1850,7 +1880,7 @@ export class PixelWorldRenderer {
         entry.wz = wz;
         entry.baseY = baseY;
         group.userData.baseY = baseY;
-        this.nextShadowAt = 0;
+        this.shadowDirty = true;
         if (this.beaconEntries.has(id)) this.beaconsDirty = true;
         if (this.farmSites.has(id)) this.farmsDirty = true;
       }
@@ -2041,7 +2071,7 @@ export class PixelWorldRenderer {
       this.farmsDirty = true;
     }
     this.updateParcelStatus(el, installed);
-    this.nextShadowAt = 0;
+    this.shadowDirty = true;
     if (this.selectedIds.includes(el.id)) this.outlinesDirty = true;
   }
 
@@ -2085,7 +2115,7 @@ export class PixelWorldRenderer {
     const lx = (Math.random() - 0.5) * 110;
     const lz = (Math.random() - 0.5) * 110;
     // Jagged glowing lightning bolt column reaching down to ground!
-    for (let y = 0; y < 14; y++) {
+    for (let y = 0; y < 14 && this.particles.length < this.particleLimit; y++) {
       const seg = new THREE.Mesh(
         this.unitCubeGeo,
         new THREE.MeshBasicMaterial({ color: y % 2 === 0 ? 0xe0f2fe : 0x7dd3fc }),
@@ -2112,11 +2142,11 @@ export class PixelWorldRenderer {
   private spawnDestructionVfx(entry: PlacedRenderEntry, partialDamage: boolean): void {
     const accentNum = Number.parseInt(entry.accentHex.replace("#", ""), 16) || 0xd97706;
     const debrisColors = [accentNum, 0x78716c, 0x57534e, 0xa8a29e, 0xd6d3d1];
-    const rubbleCount = partialDamage ? 14 : this.isSoftwareGl ? 18 : 28;
+    const rubbleCount = partialDamage ? 14 : this.isSoftwareGl || this.phoneGraphics ? 18 : 28;
     const spread = Math.max(1.2, entry.spanX * 1.4);
 
     // 1. Tumbling structural rubble chunks
-    for (let i = 0; i < rubbleCount; i++) {
+    for (let i = 0; i < rubbleCount && this.particles.length < this.particleLimit; i++) {
       const mat = new THREE.MeshLambertMaterial({
         color: debrisColors[i % debrisColors.length],
       });
@@ -2145,7 +2175,7 @@ export class PixelWorldRenderer {
     // 2. Fireball burst voxels
     const fireColors = [0xff5e1a, 0xff9f1c, 0xfff3b0];
     const fireCount = partialDamage ? 8 : 14;
-    for (let i = 0; i < fireCount; i++) {
+    for (let i = 0; i < fireCount && this.particles.length < this.particleLimit; i++) {
       const fMat = new THREE.MeshBasicMaterial({ color: fireColors[i % fireColors.length] });
       const fMesh = new THREE.Mesh(this.unitCubeGeo, fMat);
       const s = 0.36 + Math.random() * 0.32;
@@ -2171,7 +2201,7 @@ export class PixelWorldRenderer {
 
     // 3. Rising dark collapse smoke plume
     const smokeCount = partialDamage ? 6 : 12;
-    for (let i = 0; i < smokeCount; i++) {
+    for (let i = 0; i < smokeCount && this.particles.length < this.particleLimit; i++) {
       const sMat = new THREE.MeshLambertMaterial({ color: i % 2 === 0 ? 0x292524 : 0x44403c });
       const smoke = new THREE.Mesh(this.unitCubeGeo, sMat);
       const sz = 0.48 + Math.random() * 0.42;
@@ -2194,6 +2224,7 @@ export class PixelWorldRenderer {
     }
 
     // 4. Expanding ground crater/shockwave ring
+    if (this.shockwaveRings.length >= 12) return;
     const ringGeo = new THREE.RingGeometry(0.45, 0.9, 20);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -2216,7 +2247,7 @@ export class PixelWorldRenderer {
 
   private spawnCelebrationBurst(wx: number, wy: number, wz: number, count: number, hexColor: number): void {
     const paletteHexes = [hexColor, 0xfcfaf5, 0xffb642, 0x96d65f, 0x5ce6db];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && this.particles.length < this.particleLimit; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: paletteHexes[i % paletteHexes.length],
       });
@@ -2248,8 +2279,10 @@ export class PixelWorldRenderer {
     if (this.fireEmitAccum < 0.09) return;
     this.fireEmitAccum = 0;
 
-    for (const el of this.gameState.elements) {
-      if (!el.onFire) continue;
+    for (const id of this.burningSites) {
+      if (this.particles.length >= this.particleLimit) break;
+      const el = this.sceneSites.get(id);
+      if (!el?.onFire) continue;
       const [wx, wz] = gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
       const entry = this.placedEntries.get(el.id);
       const topY = (entry?.group.userData.topY as number) || 2.4;
@@ -3069,7 +3102,7 @@ export class PixelWorldRenderer {
 
     const hasPop = this.gameState.population > 0;
     // Spawn / prune autonomous walking pixel villagers along roads when population > 0!
-    const maxVillagers = this.isSoftwareGl ? 20 : 48;
+    const maxVillagers = this.phoneGraphics ? 14 : this.isSoftwareGl ? 20 : 48;
     const targetVillagers =
       roadTiles.length >= 1 && hasPop
         ? Math.min(maxVillagers, Math.max(3, Math.floor(roadTiles.length / 2) + Math.floor(Math.sqrt(this.gameState.population + 10) / 3)))
@@ -3088,16 +3121,22 @@ export class PixelWorldRenderer {
     }
   }
 
+  private villagerPaint(color: number): THREE.MeshLambertMaterial {
+    let material = this.villagerMaterials.get(color);
+    if (!material) this.villagerMaterials.set(color, material = new THREE.MeshLambertMaterial({ color }));
+    return material;
+  }
+
   private createPixelVillager(gx: number, gz: number, seed: number): VillagerAgent {
     const root = new THREE.Group();
     const shirtColors = [0xdf5246, 0x4c82d4, 0x47b0a3, 0xf5b82e, 0x9370cf, 0xec8438, 0x58ad52];
     const hairColors = [0x3b2818, 0xd9a74a, 0x181a20, 0xa8342b, 0x8f5e36];
     const skinColors = [0xf5cfa8, 0xe0ac7e, 0x8d5524, 0xfce0c5];
 
-    const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColors[seed % shirtColors.length] });
-    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x2f5696 });
-    const skinMat = new THREE.MeshLambertMaterial({ color: skinColors[seed % skinColors.length] });
-    const hairMat = new THREE.MeshLambertMaterial({ color: hairColors[(seed * 3) % hairColors.length] });
+    const shirtMat = this.villagerPaint(shirtColors[seed % shirtColors.length]);
+    const pantsMat = this.villagerPaint(0x2f5696);
+    const skinMat = this.villagerPaint(skinColors[seed % skinColors.length]);
+    const hairMat = this.villagerPaint(hairColors[(seed * 3) % hairColors.length]);
 
     const torso = new THREE.Mesh(this.unitCubeGeo, shirtMat);
     torso.scale.set(0.26, 0.32, 0.16);
@@ -3206,7 +3245,8 @@ export class PixelWorldRenderer {
       );
       const kind = military && id % 3 === 0 ? "military_truck" : kinds[id % kinds.length];
       const mesh = new THREE.Mesh(getVehicleGeometry(kind, id % 8, this.appearanceEra), getPixelVoxelMaterial());
-      mesh.castShadow = !this.isSoftwareGl;
+      mesh.castShadow = !this.isSoftwareGl && !this.phoneGraphics;
+      if (this.phoneGraphics) mesh.visible = this.trafficAgents.filter(car => car.mesh.visible).length < 18;
       mesh.rotation.order = "YXZ";
       mesh.rotation.y = Math.atan2(points[1].x - points[0].x, points[1].z - points[0].z);
       const ride = this.gradedRide(x, z, mesh.rotation.y);
@@ -3439,6 +3479,11 @@ export class PixelWorldRenderer {
   private pauseForContextLoss(statusMessage?: string): void {
     if (this.graphicsPaused) return;
     this.contextLost = true;
+    if (this.phoneGraphics) {
+      this.phoneReduced = true;
+      this.parcelGpu?.lowerBudget(36 * 1024 * 1024);
+      this.parcelGpu?.reset();
+    }
     this.firstFrameAnnounced = false;
     this.stopRenderLoop();
     this.cancelGraphicsInput();
@@ -3471,6 +3516,12 @@ export class PixelWorldRenderer {
       this.buildEnvironment();
       this.renderer.shadowMap.needsUpdate = true;
       this.nextShadowAt = 0;
+      this.shadowDirty = true;
+      if (this.phoneReduced) {
+        this.sunLight.shadow.map?.dispose();
+        this.sunLight.shadow.map = null;
+        this.sunLight.shadow.mapSize.set(768, 768);
+      }
       this.frameWindowSeconds = this.frameWindowCount = 0;
       this.onResize();
       const pending = this.pendingSceneState;
@@ -3488,14 +3539,17 @@ export class PixelWorldRenderer {
 
   private readonly renderFrame = () => {
     this.frameId = 0;
-    if (this.graphicsPaused) return;
+    if (this.graphicsPaused || document.hidden) return;
     try {
       if (this.renderer.getContext().isContextLost()) this.pauseForContextLoss();
-      else if (isWindowsDesktop() && performance.now() - this.frameAt < 1000 / (document.hidden ? 10 : desktopPreferences().frameCap) - 1)
-        this.scheduleNextFrame();
       else {
         this.flushInteractionFrame();
-        if (!this.graphicsPaused) this.tick();
+        if (this.graphicsPaused) return;
+        const now = performance.now();
+        const interval = this.frameInterval(now);
+        if (interval && this.firstFrameAnnounced && now - this.frameAt < interval - .9) {
+          this.frameId = window.requestAnimationFrame(this.renderFrame);
+        } else this.tick();
       }
     } catch (error) {
       this.handleGraphicsError("drawing a frame", error);
@@ -3503,17 +3557,18 @@ export class PixelWorldRenderer {
   };
 
   private scheduleNextFrame(): void {
-    if (this.graphicsPaused || this.frameId) return;
+    if (this.graphicsPaused || document.hidden || this.frameId) return;
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (gl.isContextLost()) {
       this.pauseForContextLoss();
       return;
     }
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !this.phoneGraphics) {
       this.frameId = window.requestAnimationFrame(this.renderFrame);
       return;
     }
-    // Keep a single software-rendered frame in flight without synchronously reading the GPU.
+    // Keep one submitted frame in flight on phones and software GL. The next
+    // pointer sample can still update the camera while this fence is pending.
     const fence = this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (fence) gl.flush();
     const next = () => {
@@ -3539,11 +3594,26 @@ export class PixelWorldRenderer {
 
   private pixelRatioLimit(): number {
     const max = this.isSoftwareGl || this.recovery ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    if (this.phoneGraphics) return phonePixelRatio(window.innerWidth, window.innerHeight, max, this.phoneReduced || this.recovery);
     return isWindowsDesktop() && desktopPreferences().graphics === "low" ? Math.min(max, .8) : max;
+  }
+
+  private notePhoneInput(): void {
+    if (this.phoneGraphics) this.inputUntil = performance.now() + 320;
+  }
+
+  private frameInterval(now: number): number {
+    if (this.phoneGraphics) return phoneFrameInterval(this.activePointers.size > 0 || this.keysDown.size > 0 || now < this.inputUntil);
+    return isWindowsDesktop() ? 1000 / desktopPreferences().frameCap : 0;
   }
 
   private tuneResolution(dt: number): void {
     if (!dt || document.hidden) return;
+    const targetMs = Math.max(1000 / 60, this.frameInterval(performance.now()));
+    if (this.frameWindowTarget !== targetMs) {
+      this.frameWindowTarget = targetMs;
+      this.frameWindowSeconds = this.frameWindowCount = 0;
+    }
     // Measure wall-clock frame time. Clamped animation time made slow scenes wait for 15 frames
     // before applying the resolution budget, which can take tens of seconds on software graphics.
     this.frameWindowSeconds += Math.min(1, dt);
@@ -3558,8 +3628,8 @@ export class PixelWorldRenderer {
     const current = this.renderer.getPixelRatio();
     let next = current;
     if (current > native) next = native;
-    else if (frameMs > (isWindowsDesktop() && desktopPreferences().frameCap === 30 ? 41 : 22)) next = Math.max(floor, current * .85);
-    else if (frameMs < 18 && this.elapsed - this.resolutionChangeAt > 30) next = Math.min(native, current / .85);
+    else if (frameMs > Math.max(22, targetMs * 1.26)) next = Math.max(floor, current * .85);
+    else if (frameMs < targetMs * 1.09 && this.elapsed - this.resolutionChangeAt > 30) next = Math.min(native, current / .85);
     if (Math.abs(current - next) < .01) return;
     // Only the 3D buffer changes. The DOM, pointer coordinates and camera retain their CSS size.
     this.renderer.setDrawingBufferSize(w, h, next);
@@ -3584,6 +3654,7 @@ export class PixelWorldRenderer {
         this.renderer.shadowMap.enabled=enabled;
         this.renderer.shadowMap.needsUpdate=enabled;
         this.nextShadowAt=0;
+        this.shadowDirty=true;
       }
     }
     this.updateBuildingPulse(performance.now());
@@ -3731,7 +3802,7 @@ export class PixelWorldRenderer {
     }
 
     // Smoke plumes, steam & blinking beacons
-    this.plumes.update(elapsed, (this.gameState.windSpeed ?? 1) * 0.9, this.isSoftwareGl);
+    this.plumes.update(elapsed, (this.gameState.windSpeed ?? 1) * 0.9, this.isSoftwareGl || this.phoneGraphics);
     this.stepBeacons(elapsed, reducedMotion);
     this.farmActivity.animateHerds(elapsed);
     this.patrolCraft.update(this.gameState, dt, elapsed, this.renderLayout.occupancy);
@@ -3781,17 +3852,20 @@ export class PixelWorldRenderer {
     }
 
     // This light is anchored to the island. Moving the camera does not change its shadow map.
+    const shadowMotion = !this.phoneGraphics && (this.placedGroup.animated.size || this.trafficAgents.length);
     if (this.renderer.shadowMap.enabled && elapsed >= this.nextShadowAt &&
-        (this.nextShadowAt === 0 || this.placedGroup.animated.size || this.trafficAgents.length ||
-          this.sunLight.position.distanceToSquared(this.lastShadowLight) > .25)) {
+        (this.shadowDirty || shadowMotion || this.sunLight.position.distanceToSquared(this.lastShadowLight) > (this.phoneGraphics ? 7 : .25))) {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadowLight.copy(this.sunLight.position);
       this.shadowRefreshes++;
-      this.nextShadowAt = elapsed + (this.gameState.elements.length >= 350 ? .24 : .12);
+      this.shadowDirty = false;
+      this.nextShadowAt = elapsed + (this.phoneGraphics ? .8 : this.gameState.elements.length >= 350 ? .24 : .12);
     }
     const shadows = this.renderer.shadowMap;
     this.placedGroup.prepareFrame(this.camera, shadows.enabled && (shadows.autoUpdate || shadows.needsUpdate));
+    this.parcelGpu?.beginFrame(now);
     this.renderer.render(this.scene, this.camera);
+    this.parcelGpu?.trim();
     this.graphicsFrameBytes = this.pendingUploadBytes;
     this.pendingUploadBytes = 0;
     if (this.renderer.getContext().isContextLost()) {
@@ -3828,13 +3902,12 @@ export class PixelWorldRenderer {
   // ===================== WEATHER, DAY/NIGHT, HEATMAPS, CRIME & INVASION VISUALS =====================
 
   private buildWeatherVisuals(): void {
-    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-    const count = this.isSoftwareGl ? 6 : 12;
+    const count = this.isSoftwareGl || this.phoneGraphics ? 6 : 12;
     for (let i = 0; i < count; i++) {
       const cg = new THREE.Group();
       const blocks = 3 + (i % 3);
       for (let b = 0; b < blocks; b++) {
-        const m = new THREE.Mesh(this.unitCubeGeo, cloudMat);
+        const m = new THREE.Mesh(this.unitCubeGeo, this.cloudMaterial);
         m.scale.set(7 + (b % 2) * 4, 2.4 + (b === 1 ? 1.4 : 0), 5 + ((b + i) % 3) * 2);
         m.position.set((b - 1) * 4.5, b === 1 ? 1.1 : 0, (b % 2) * 2.1);
         cg.add(m);
@@ -3846,15 +3919,16 @@ export class PixelWorldRenderer {
     }
 
     const rainMat = new THREE.MeshBasicMaterial({ color: 0x9cd8ff, transparent: true, opacity: 0.65 });
-    const rainCount = this.isSoftwareGl ? 70 : 170;
+    const rainCount = this.isSoftwareGl || this.phoneGraphics ? 70 : 170;
     for (let i = 0; i < rainCount; i++) {
-      const drop = new THREE.Mesh(this.unitCubeGeo, rainMat);
-      drop.scale.set(0.08, 1.4, 0.08);
-      drop.position.set((Math.random() - 0.5) * 190, Math.random() * 44, (Math.random() - 0.5) * 190);
-      drop.visible = false;
-      this.weatherGroup.add(drop);
-      this.rainDrops.push(drop);
+      this.rainDrops.push(new THREE.Vector3((Math.random() - .5) * 190, Math.random() * 44, (Math.random() - .5) * 190));
     }
+    const rain = this.rain = new THREE.InstancedMesh(this.unitCubeGeo, rainMat, rainCount);
+    rain.count = 0;
+    rain.visible = false;
+    rain.frustumCulled = false; // Drops wrap around the moving camera target.
+    rain.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.weatherGroup.add(rain);
   }
 
   private updateDayNightAndWeather(dt: number, elapsed: number): void {
@@ -3935,6 +4009,8 @@ export class PixelWorldRenderer {
     const cloudMode = isWindowsDesktop() ? desktopPreferences().clouds : "full";
     const maxVisibleClouds = cloudMode === "off" ? 0 : Math.max(2, Math.round(this.cloudMeshes.length *
       Math.min(1, 0.4 + intensity * 0.55) * (cloudMode === "simplified" ? .42 : 1)));
+    this.cloudMaterial.color.setHex(cloudCol);
+    this.cloudMaterial.opacity = cloudOpacity;
 
     for (let i = 0; i < this.cloudMeshes.length; i++) {
       const cg = this.cloudMeshes[i];
@@ -3942,29 +4018,25 @@ export class PixelWorldRenderer {
       if (!cg.visible) continue;
       cg.position.x += ((cg.userData.speed as number) || 2.5) * wind * (weather === "storm" ? 1.85 : 1) * dt;
       if (cg.position.x > 165) cg.position.x = -165;
-      const firstMesh = cg.children[0] as THREE.Mesh | undefined;
-      if (firstMesh) {
-        const mat = firstMesh.material as THREE.MeshLambertMaterial;
-        mat.color.setHex(cloudCol);
-        mat.opacity = cloudOpacity;
-      }
     }
 
     // Raindrops modulated by intensity & windSpeed
     const isRaining = weather === "rain" || weather === "storm";
     const fallSpd = (weather === "storm" ? 54 : 38) * (0.75 + intensity * 0.3);
-    const activeRainCount = Math.round(this.rainDrops.length * Math.min(1, intensity * 0.8));
-    for (let i = 0; i < this.rainDrops.length; i++) {
-      const drop = this.rainDrops[i];
-      drop.visible = isRaining && i < activeRainCount;
-      if (!drop.visible) continue;
-      drop.position.y -= fallSpd * dt;
-      drop.position.x += (weather === "storm" ? 8 : 2.5) * wind * dt;
-      if (drop.position.y < 0) {
-        drop.position.y = 42 + Math.random() * 8;
-        drop.position.x = this.target.x + (Math.random() - 0.5) * 140;
-        drop.position.z = this.target.z + (Math.random() - 0.5) * 140;
+    const rain = this.rain;
+    if (rain) {
+      rain.count = isRaining ? Math.round(this.rainDrops.length * Math.min(1, intensity * .8)) : 0;
+      rain.visible = rain.count > 0;
+      for (let i = 0; i < rain.count; i++) {
+        const drop = this.rainDrops[i];
+        drop.y -= fallSpd * dt;
+        drop.x += (weather === "storm" ? 8 : 2.5) * wind * dt;
+        if (drop.y < 0) {
+          drop.set(this.target.x + (Math.random() - .5) * 140, 42 + Math.random() * 8, this.target.z + (Math.random() - .5) * 140);
+        }
+        rain.setMatrixAt(i, this.rainMatrix.setPosition(drop));
       }
+      if (rain.visible) rain.instanceMatrix.needsUpdate = true;
     }
 
     void elapsed;
@@ -4690,8 +4762,8 @@ export class PixelWorldRenderer {
         grp.rotation.y = Math.atan2(dx, dz);
       }
 
-      if (emitBolt && u.targetElementId) {
-        const targ = this.gameState.elements.find((e) => e.id === u.targetElementId);
+      if (emitBolt && u.targetElementId && this.particles.length < this.particleLimit) {
+        const targ = this.sceneSites.get(u.targetElementId);
         if (targ) {
           const [tx, tz] = gridToWorldCenter(targ.gx, targ.gz, targ.spanX, targ.spanZ);
           const bMat = new THREE.MeshBasicMaterial({ color: u.kind === "ship" ? 0xffbe3b : 0xff4b2b });
@@ -4742,7 +4814,7 @@ export class PixelWorldRenderer {
       if (sirenA) sirenA.visible = sirenFlash;
       if (sirenB) sirenB.visible = !sirenFlash;
 
-      if (emitDefBolt && defU.targetUnitId) {
+      if (emitDefBolt && defU.targetUnitId && this.particles.length < this.particleLimit) {
         const enemy = atk.units.find((e) => e.id === defU.targetUnitId);
         if (enemy) {
           const col =
@@ -5200,6 +5272,7 @@ export class PixelWorldRenderer {
 
   private onPointerDown = (e: PointerEvent) => {
     if (this.graphicsPaused) return;
+    this.notePhoneInput();
     this.flushPointerMoves();
     // The primary touch may have started on the HUD, outside the canvas.
     if ((this.worksTool?.live || this.worksTool?.kind === "aqueduct") && e.pointerType === "touch" && !e.isPrimary && !this.activePointers.size) return;
@@ -5349,7 +5422,7 @@ export class PixelWorldRenderer {
   };
 
   private scheduleInteractionFrame(): void {
-    if (this.graphicsPaused || this.interactionFrameId) return;
+    if (this.graphicsPaused || document.hidden || this.interactionFrameId) return;
     this.interactionFrameId = requestAnimationFrame(this.flushInteractionFrame);
   }
 
@@ -5649,6 +5722,7 @@ export class PixelWorldRenderer {
     if (this.graphicsPaused) return;
     if (this.activePointers.has(e.pointerId)) this.flushPointerMoves();
     if (!this.activePointers.delete(e.pointerId)) return;
+    this.notePhoneInput();
     if (this.activePointers.size < 2) {
       this.lastPinchDist = null;
       this.lastPinchAngle = null;
@@ -5877,6 +5951,7 @@ export class PixelWorldRenderer {
 
   private onWheel = (e: WheelEvent) => {
     if (this.graphicsPaused) return;
+    this.notePhoneInput();
     e.preventDefault();
     this.flushPointerMoves();
     const rawDelta = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
@@ -5956,7 +6031,7 @@ export class PixelWorldRenderer {
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h, false);
+    this.renderer.setDrawingBufferSize(w, h, Math.min(this.renderer.getPixelRatio(), this.pixelRatioLimit()));
   };
 
   private bindEvents(): void {
@@ -5993,6 +6068,7 @@ export class PixelWorldRenderer {
     for (const id of this.parcelRequests.keys()) this.cancelParcelRequest(id);
     this.placedGroup.dispose();
     for (const entry of this.placedEntries.values()) releaseParcelGeometry(entry.group);
+    this.parcelGpu?.reset();
     this.setHeatmap("none");
     this.clearGeography();
     this.engineering.dispose();
@@ -6014,6 +6090,15 @@ export class PixelWorldRenderer {
     window.removeEventListener("resize", this.onResize);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     this.unitCubeGeo.dispose();
+    this.cloudMaterial.dispose();
+    this.rain?.material.dispose();
+    this.rain?.dispose();
+    for (const material of this.villagerMaterials.values()) material.dispose();
+    for (const particle of this.particles) (particle.mesh.material as THREE.Material).dispose();
+    for (const ripple of this.shockwaveRings) {
+      ripple.mesh.geometry.dispose();
+      (ripple.mesh.material as THREE.Material).dispose();
+    }
     this.wrenchMat.dispose();
     this.disconnectMat.dispose();
     this.crimeDarkMat.dispose();

@@ -19,7 +19,7 @@ thread.onmessage = async ({ data: job }) => {
     const appearance = meshAppearance(job);
     const template = buildDesignTemplate(def, job.level, job.variant, job.spanX, job.spanZ, job.connMask, appearance, job.studioEdits, unpackCustomModel(job));
     const asset = placedRoadAsset(template, appearance, false);
-    const { buffers, transfer } = packVoxelAsset(asset);
+    const { buffers, transfer } = packVoxelAsset(asset, job.compact);
     thread.postMessage({ buffers, buildMs: performance.now() - start }, transfer);
   } catch (error) {
     thread.postMessage({ error: error instanceof Error ? error.message : String(error) });

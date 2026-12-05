@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import "../src/game/designs";
+import { ParcelGpuBudget } from "../src/game/parcelGpuBudget";
 import { ParcelLayer } from "../src/game/parcelLayer";
+import { geometryBufferBytes } from "../src/game/voxelAssetBuffers";
 import { buildPlacedGroupFromAsset, getOrBuildElementAsset, releaseParcelGeometry } from "../src/game/voxelArchitect";
 
 const opaque = new THREE.MeshStandardMaterial();
 const translucent = new THREE.MeshStandardMaterial({ transparent: true });
 const shape = new THREE.BoxGeometry(2, 2, 2);
 
-const sceneLayer = () => {
+const sceneLayer = (observe?: (geometry: THREE.BufferGeometry) => void) => {
   const scene = new THREE.Scene();
   scene.matrixAutoUpdate = false;
-  const layer = new ParcelLayer<string, { group: THREE.Group }>();
+  const layer = new ParcelLayer<string, { group: THREE.Group }>(observe);
   scene.add(layer);
   return layer;
 };
@@ -47,6 +49,35 @@ function poolMesh(layer: THREE.Group): THREE.InstancedMesh | undefined {
   });
   return result;
 }
+
+test("phone GPU residency keeps the current draw and can re-upload an evicted parcel with exact picks", () => {
+  const offscreen = shape.clone();
+  const bytes = geometryBufferBytes(shape);
+  const budget = new ParcelGpuBudget(bytes);
+  const layer = sceneLayer(geometry => budget.drew(geometry));
+  const a = building(layer, "first", 3, 3);
+  building(layer, "second", 5, 5);
+  const camera = new THREE.PerspectiveCamera();
+  layer.prepareFrame(camera);
+  const mesh = poolMesh(layer)!;
+  assert.equal(mesh.count, 2);
+  budget.beginFrame(0);
+  budget.drew(offscreen);
+  budget.beginFrame(1600);
+  mesh.onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), camera, mesh.geometry, opaque, null!);
+  budget.trim();
+  assert.deepEqual(budget.stats(), { bytes, geometries: 1, budget: bytes, evictions: 1 });
+  assert.equal(layer.intersectParcels(topRay(3, 3))[0]?.object.parent, a.group);
+  budget.beginFrame(3200);
+  budget.drew(offscreen);
+  budget.trim();
+  assert.equal(budget.stats().evictions, 2);
+  assert.deepEqual(offscreen.getAttribute("position").array, shape.getAttribute("position").array);
+  budget.reset();
+  assert.equal(budget.stats().bytes, 0);
+  layer.dispose();
+  offscreen.dispose();
+});
 
 test("exact opaque instances share original geometry, with stable picking ties and source lifetime", () => {
   const layer = sceneLayer();
