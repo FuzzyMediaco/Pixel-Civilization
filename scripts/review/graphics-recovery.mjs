@@ -98,7 +98,7 @@ async function assertState(page, before) {
 }
 
 async function saveContains(page, id) {
-  await page.waitForFunction(async ({id,key}) => {
+  const readCheckpoint = () => page.evaluate(async ({id,key}) => {
     const read = request => new Promise((resolve,reject) => {
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error);
@@ -106,11 +106,17 @@ async function saveContains(page, id) {
     const db = await read(indexedDB.open("pixel-civilization-player-data",1));
     try {
       const saved = await read(db.transaction("saves").objectStore("saves").get(["guest", key]));
-      return saved && JSON.parse(saved.data).elements.some(e=>e.id===id);
+      return Boolean(saved && JSON.parse(saved.data).elements.some(e=>e.id===id));
     } finally {
       db.close();
     }
-  }, {id,key:saveKey}, {polling:250, timeout:10000});
+  }, {id,key:saveKey});
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    if (await readCheckpoint()) return;
+    await page.waitForTimeout(250);
+  }
+  assert.fail("The placed house did not reach the durable device checkpoint");
 }
 
 async function assertBlocked(page) {
@@ -226,6 +232,7 @@ try {
       await waitForDrawing(page, resumingFrame);
       await pending.waitFor({state:"hidden", timeout:5000});
       assert.equal(await page.evaluate(() => window.qaBefore === window.__pixelWorld && window.qaCanvasAttempts.size === 1), true);
+      assert.ok(await page.evaluate(() => window.__pixelWorld.renderer.getPixelRatio() <= .9));
       await assertState(page, before);
       await saveContains(page, id);
       await page.screenshot({path:prefix+".png"});
