@@ -25,6 +25,7 @@ import {
 } from "../src/game/mobility";
 import { getTravelNetwork, travelSignature, vesselHull, vesselIds } from "../src/game/travelNetwork";
 import { applyInfrastructureStroke, ensureInfrastructure, getTerrainCell } from "../src/game/terrain";
+import { siteOf } from "../src/game/cityEconomy";
 
 test("marine routing retains its search cache across equivalent works drafts", () => {
   const island = createInitialGameState("god");
@@ -209,7 +210,12 @@ test("a ship cannot service a nearby harbor across dry land", () => {
   applyInfrastructureStroke(s, { kind: "pond", depth: 2, radius: 0 }, [{ gx: 4, gz: 0 }]);
   const ship = site(s, "boats", 0, 0);
   site(s, "docks", 4, 0);
+  site(s, "roads", 4, 1);
+  site(s, "roads", 5, 1);
+  site(s, "house", 5, 2, 2);
   assert.equal(hasNavigableHarbor(s, ship), false);
+  recomputeConnectivityAndMetrics(s);
+  assert.equal(siteOf(s, ship).workers, 0);
   assert.ok(
     applyInfrastructureStroke(s, { kind: "canal", depth: 2 }, [
       { gx: 1, gz: 0 },
@@ -217,6 +223,9 @@ test("a ship cannot service a nearby harbor across dry land", () => {
     ]).valid,
   );
   assert.equal(hasNavigableHarbor(s, ship), true);
+  recomputeConnectivityAndMetrics(s);
+  assert.equal(siteOf(s, ship).jobs, 2);
+  assert.ok(siteOf(s, ship).workers > 0, "crew commutes from the home port's district");
 });
 
 test("long hulls need a turning basin and a restored city uses its own water map", () => {

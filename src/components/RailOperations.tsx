@@ -3,7 +3,8 @@ import type { SharedTransportEdit } from "./MobilityPanel";
 import { DialogHeader } from "./ui";
 import { useMemo, useState } from "react";
 import { GameDialog } from "./GameDialog";
-import { ELEMENT_BY_ID, getUpgradeCost, getStandardFootprintForLevel } from "../game/catalog";
+import { ELEMENT_BY_ID } from "../game/catalog";
+import { buildingCharges } from "../game/cityEconomy";
 import {
   addLine,
   addTrainToLine,
@@ -15,7 +16,7 @@ import {
   type Run,
 } from "../game/mobility";
 import { getTravelNetwork, type Point } from "../game/travelNetwork";
-import { upgradeElementDirect, type GameState, type PlacedElement } from "../game/simulation";
+import { placedUpgradeCost, placedUpgradeLevels, upgradeElementDirect, type GameState, type PlacedElement } from "../game/simulation";
 import {
   CARS,
   CARGO,
@@ -522,8 +523,9 @@ export function RailOperations({ state, selected, change, sharedEdit, onClose, o
       ),
     [net, state.elements],
   );
-  const facility = ELEMENT_BY_ID[site.defId],
-    nextLevel = Math.min(5, site.level + 1);
+  const facility = ELEMENT_BY_ID[site.defId];
+  const { level, max } = placedUpgradeLevels(state, site);
+  const upgradeCost = level < max && buildingCharges(state) ? placedUpgradeCost(state, site) : 0;
   const yard = (
     <>
       <TrackMap state={state} lines={rails} focus={site.id} select={setSite} name={name} />
@@ -554,16 +556,17 @@ export function RailOperations({ state, selected, change, sharedEdit, onClose, o
       <div className="rail-actions">
         <button onClick={() => onFocus(site)}>Show on map</button>
         <button onClick={() => onTrack(site)}>Lay approach track</button>
-        {site.level < 5 && (
+        {level < max && (
           <button
+            disabled={upgradeCost > state.money}
             onClick={() =>
               apply((s) => {
-                const r = upgradeElementDirect(s, site.id);
+                const r = upgradeElementDirect(s, site.id, false);
                 if (!r.ok) throw Error(r.reason);
               }, "Upgraded.")
             }
           >
-            Upgrade to Lv{nextLevel} · {getStandardFootprintForLevel(facility, nextLevel).join("×")} · {state.mode === "god" ? "free" : "$" + getUpgradeCost(facility, site.level)}
+            Upgrade to Lv {level + 1} · {upgradeCost ? "$" + upgradeCost.toLocaleString() : "Free"}
           </button>
         )}
       </div>

@@ -13,7 +13,7 @@ import { SculptSession, type SculptReplay, type SculptTile } from "./sculptEngin
 import type { OutdoorBrushKind } from "./outdoorBrush";
 import type { OutdoorTile, OutdoorTiles } from "./outdoorTiles";
 export { SculptSession } from "./sculptEngine";
-import { ELEMENT_BY_ID,getMaxElementLevel,type CivElementDef } from "./catalog";
+import { ELEMENT_BY_ID,getMaxElementLevel,REAL_STONE_BRIDGE_STAGE,type CivElementDef } from "./catalog";
 import type { GameState, PlacedElement } from "./simulation";
 import { TILE_SIZE, VOXEL_SIZE } from "./voxelCore";
 import { networkRoadProfile } from "./designs/networks";
@@ -411,6 +411,10 @@ export function toolStageAccess(state: GameState, tool: InfrastructureTool): num
     if (state.mode === "god" && !effective(state, "stageRules", 0)) return 0;
     return state.highestStageReached >= AQUEDUCT_UNLOCK_STAGE ||
       (state.progression?.legacyUnlockTier ?? 0) >= TOOL_STAGES.aqueduct ? 0 : AQUEDUCT_UNLOCK_STAGE;
+  }
+  if (state.mode === "real" && tool.kind === "bridge" && (tool.mode ?? "road") === "road" && (tool.shape ?? "arch") === "arch") {
+    return state.highestStageReached >= REAL_STONE_BRIDGE_STAGE ||
+      (state.progression?.legacyUnlockTier ?? 0) >= TOOL_STAGES.bridge ? 0 : REAL_STONE_BRIDGE_STAGE;
   }
   return stageForCityCapability(state, requiredToolStage(tool));
 }

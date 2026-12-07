@@ -15,7 +15,6 @@ import { eraStageTreatment } from "../game/eraStage";
 import {
   CATEGORY_META,
   ELEMENT_BY_ID,
-  getMaxElementLevel,
   getElementUnlockStage,
   getStandardFootprintForLevel,
   type CivElementDef,
@@ -38,7 +37,6 @@ import {
   setEconomicControl,
   siteOf,
   stagePopulationThreshold,
-  upgradeReadiness,
   wealthTiers,
   type ControlKey,
   type SiteAccount,
@@ -46,8 +44,7 @@ import {
 import { dispatchFire, igniteSite, operationsOf, requestProjectJourney } from "../game/projectOperations";
 import {
   maintainElement,
-  resizeElementForLevel,
-  legacyRoadWidening, widenLegacyRoad, placedUpgradeCost,
+  legacyRoadWidening, widenLegacyRoad, placedUpgradeCost, placedUpgradeLevels,
   getTrafficLoadMap,
   upgradeElementDirect,
   type GameState,
@@ -275,6 +272,7 @@ export function CityEconomyPanel({
     site = selected,
     def = site && ELEMENT_BY_ID[site.defId],
     a = site && siteOf(s, site);
+  const activeHolds = tab === "controls" ? e.holds.filter(hold => Object.hasOwn(CONTROLS, hold.key)) : [];
   const upcoming = wealthTiers().find((x) => x > e.peak),
     nextStage = STAGES[s.currentStage],
     total = tab === "wealth" ? cityWealth(s) : 0,
@@ -325,13 +323,11 @@ export function CityEconomyPanel({
       </div>
     ) : null
   );
-  const upgrade = tab === "site" && site && upgradeReadiness(s, site),
-    growth = site && def && site.level < getMaxElementLevel(site.defId);
-  const next = site && def ? getStandardFootprintForLevel(def, Math.min(getMaxElementLevel(site.defId), site.level + 1)) : [1, 1];
+  const levels = site && placedUpgradeLevels(s, site);
+  const growth = levels && levels.level < levels.max;
+  const next = levels && def ? getStandardFootprintForLevel(def, levels.level + 1) : [1, 1];
   const widening=site&&roadWidth(site.defId)>1&&!site.roadAxis?legacyRoadWidening(s,site):undefined;
   const price = site && def && buildingCharges(s) ? placedUpgradeCost(s,site) : 0;
-  const preview = site && growth ? { ...site } : undefined;
-  const fits = preview && tab === "site" ? resizeElementForLevel(s, preview, preview.level + 1) : true;
   const runSite = (fn: (st: GameState, el: PlacedElement) => string, buildingEdit?: string) => {
     if (!site) return;
     mutate((st) => {
@@ -500,7 +496,7 @@ export function CityEconomyPanel({
         </>
       )}
       {tab === "site" &&
-        (site && def && a && upgrade ? (() => {
+        (site && def && a ? (() => {
           const specific = VEHICLE_ROADS.has(site.defId) ? null : buildSiteSpecificRows(s, site, def, a);
           const statusLabel = operational(site)
             ? "Operating"
@@ -570,42 +566,31 @@ export function CityEconomyPanel({
               {growth && (
                 <div className="ui-panel-card">
                   <div className="ui-card-head">
-                    <strong>Next level · Lv {site.level + 1}</strong>
+                    <strong>Next level · Lv {levels.level + 1}</strong>
                     <span className="ui-card-sub">{price > 0 ? money(price) : "Free"}</span>
                   </div>
-                  <p className="ui-card-copy">
-                    {VEHICLE_ROADS.has(site.defId)
-                      ? "Next stage adds capacity and street equipment."
-                      : upgrade.goal === 0 ? `${upgrade.label} · ${next.join("×")} tiles.`
-                      : `${upgrade.label} · ${Math.floor(upgrade.value).toLocaleString()} / ${upgrade.goal.toLocaleString()}${!def.isNetwork ? ` · ${next.join("×")} tiles` : ""}.`}
-                  </p>
-                  {preview && !def.isNetwork && (site.spanX !== next[0] || site.spanZ !== next[1]) && (
+                  {VEHICLE_ROADS.has(site.defId) && <p className="ui-card-copy">
+                    The next level adds road capacity and street equipment.
+                  </p>}
+                  {!def.isNetwork && (site.spanX * site.spanZ !== next[0] * next[1]) && (
                     <p className="ui-card-meta">
-                      {fits
-                        ? `Footprint expands cleanly to ${next.join("×")} tiles.`
-                        : `Clear neighboring space for a ${next.join("×")} footprint.`}
+                      Uses up to {next.join("×")} tiles when there’s room to expand.
                     </p>
                   )}
-                  {!fits && (site.spanX === next[0] && site.spanZ === next[1]) && (
-                    <p className="ui-card-meta">Clear a neighboring {next.join("×")} footprint.</p>
-                  )}
-                  {upgrade.reasons.map((x) => (
-                    <p key={x} className="ui-card-meta">{x}</p>
-                  ))}
                   {!compactSite && (
                     <div className="ui-quick-links ui-mt-8">
                       <button
                         type="button"
                         className="ui-btn is-small is-primary"
-                        disabled={!upgrade.ready || !fits || price > s.money}
+                        disabled={price > 0 && price > s.money}
                         onClick={() =>
                           runSite((st, el) => {
-                            const result = upgradeElementDirect(st, el.id);
+                            const result = upgradeElementDirect(st, el.id, false);
                             return result.ok ? "Upgraded." : (result.reason ?? "Check this site.");
-                          })
+                          }, "Upgrade building")
                         }
                       >
-                        Upgrade to Lv {site.level + 1}
+                        Upgrade to Lv {levels.level + 1}
                       </button>
                     </div>
                   )}
@@ -779,13 +764,13 @@ export function CityEconomyPanel({
               </div>
             </details>
           </div>
-          {e.holds.length > 0 && (
+          {activeHolds.length > 0 && (
             <div className="ui-panel-card">
               <div className="ui-card-head">
-                <strong>Active holds · {e.holds.length}</strong>
+                <strong>Active holds · {activeHolds.length}</strong>
               </div>
               <div className="ui-quick-links">
-                {e.holds.map((h) => (
+                {activeHolds.map((h) => (
                   <button
                     key={h.key + (h.site ?? "")}
                     type="button"

@@ -3978,8 +3978,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
           onSubscribeProjection={subscribeRingProjection}
           onUpgrade={() => {
             if (!selected) return;
-            if (gameState.mode === "god") handleGodMutateSelected(selected.id, { level: selected.level + 1 });
-            else handleUpgradeSelected(selected.id);
+            handleUpgradeSelected(selected.id);
           }}
           onDemolish={() => {
             if (selected) demolish([selected.id]);
@@ -4020,7 +4019,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         {showInspector&&selected&&selectedDef ? (
           <InspectorSheet key={selected.id} state={gameState} el={selected} def={selectedDef}
             height={inspectorHeight} onHeight={setInspectorHeight} onClose={()=>setInspectorDetailOpen(false)}
-            onUpgrade={()=>gameState.mode==="god"?handleGodMutateSelected(selected.id,{level:selected.level+1}):handleUpgradeSelected(selected.id)}
+            onUpgrade={()=>handleUpgradeSelected(selected.id)}
             onLevelDown={()=>handleGodMutateSelected(selected.id,{level:Math.max(1,selected.level-1)})}
             onMove={()=>{setInspectorDetailOpen(false);setBrush(b=>({...b,kind:"move",movingElementId:selected.id,defId:undefined}));}}
             onChristmas={decorateSelected} onRotate={()=>rotateSelected(selected.id)} onVariant={variant=>handleGodMutateSelected(selected.id,{variant:variant ?? "next"})}

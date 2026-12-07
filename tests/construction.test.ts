@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../src/game/designs/index";
 import { ELEMENT_BY_ID as defs, getStandardFootprintForLevel, getUpgradeCost } from "../src/game/catalog";
-import { siteOf,activityRule } from "../src/game/cityEconomy";
 import { networkRoadProfile } from "../src/game/designs/networks";
 import { createInitialGameState, getConnectedRailCoordSet, getNetworkConnMask,
   planConstruction, recomputeConnectivityAndMetrics, relocatePlacedElement, removePlacedElements,
@@ -18,22 +17,20 @@ function piece(defId: string, gx: number, gz: number, rotation = 0, level = 1): 
   };
 }
 
-test("paid upgrades reserve the actual lot and keep the architectural style", () => {
-  const st = createInitialGameState("real");
+test("Survival upgrades retain a crowded lot and expand it when space opens", () => {
+  const st = createInitialGameState("survival");
   st.highestStageReached = 20;
   const farm = piece("farms", 0, 0);
   st.elements = [farm, piece("roads", -1, 0), piece("roads", 1, 0), piece("roads", 0, -1), piece("roads", 0, 1)];
-  // The farm already earned its expansion. Geometry must still fit before funds leave the treasury.
-  farm.connected=true;
-  siteOf(st,farm).work=activityRule(farm).goal;
-  const balance = st.money, original = structuredClone(farm);
-  assert.equal(upgradeElementDirect(st, farm.id).ok, false);
-  assert.deepEqual(farm, original);
-  assert.equal(st.money, balance);
-  st.elements.pop();
+  const balance = st.money;
   assert.equal(upgradeElementDirect(st, farm.id).ok, true);
-  assert.deepEqual([farm.gx, farm.gz, farm.spanX, farm.spanZ, farm.level, farm.rotation, farm.variant], [0, 0, 1, 2, 2, 1, 2]);
+  assert.deepEqual([farm.gx, farm.gz, farm.spanX, farm.spanZ, farm.level, farm.rotation, farm.variant], [0, 0, 1, 1, 2, 0, 2]);
   assert.equal(st.money, balance - getUpgradeCost(defs.farms, 1));
+  st.elements = [farm];
+  assert.equal(upgradeElementDirect(st, farm.id).ok, true);
+  assert.deepEqual([farm.level, farm.variant], [3, 2]);
+  assert.ok(farm.spanX * farm.spanZ > 1);
+  assert.equal(st.money, balance - getUpgradeCost(defs.farms, 1) - getUpgradeCost(defs.farms, 2));
 });
 
 test("two neighboring fields retain their identities when one farm upgrades", () => {

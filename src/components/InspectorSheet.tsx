@@ -23,17 +23,18 @@ import {
   Route,
   Shuffle,
   Ship,
+  ShoppingBasket,
   TreePine,
   Trash2,
   TrainFront,
   Wrench,
 } from "lucide-react";
-import { type CivElementDef, getElementLevelName, getMaxElementLevel, getStandardFootprintForLevel } from "../game/catalog";
+import type { CivElementDef } from "../game/catalog";
 import { vesselIds } from "../game/travelNetwork";
-import { SYNERGY_RULES } from "../game/cityDynamics";
-import { buildingCharges, upgradeReadiness } from "../game/cityEconomy";
+import { isRetailFoodSite, SYNERGY_RULES } from "../game/cityDynamics";
+import { buildingCharges } from "../game/cityEconomy";
 import { alertIssues, type IssueFix } from "../game/cityIssues";
-import { type GameState, type HeatmapKind, MAINTENANCE_INTERVAL_SEC, maintenanceStatus, type PlacedElement, placedUpgradeCost } from "../game/simulation";
+import { type GameState, type HeatmapKind, MAINTENANCE_INTERVAL_SEC, maintenanceStatus, type PlacedElement, placedUpgradeCost, placedUpgradeLevels } from "../game/simulation";
 import { BottomSheet, Button, IconButton, InspectorCard, ListRow, type SheetHeight, Tabs, Tag } from "./ui";
 
 export const RAIL_SITES = ["train_depots", "train_stops", "freight_rail_terminal"];
@@ -92,18 +93,12 @@ export function InspectorSheet({
 }) {
   const [tab, setTab] = useState<InspectorTab>("needs");
   const god = state.mode === "god";
-  const footBridge = el.defId === "stone_bridges" && state.infrastructure?.spans[`${el.gx},${el.gz}`]?.mode === "foot";
-  const max = footBridge ? 5 : getMaxElementLevel(el.defId);
-  const atMax = el.level >= max;
-  const charges = buildingCharges(state);
-  const cost = atMax ? 0 : placedUpgradeCost(state, el);
-  const ready = upgradeReadiness(state, el);
-  const short = charges && !atMax && state.money < cost;
-  const blocked = !atMax && (short || !ready.ready);
+  const { level, max } = placedUpgradeLevels(state, el);
+  const atMax = level >= max;
+  const cost = !atMax && buildingCharges(state) ? placedUpgradeCost(state, el) : 0;
+  const short = cost > 0 && state.money < cost;
   const { nameEra, name: periodName } = usePeriodNames();
   const levelName = eraLevelName(def.id, el.level, nameEra);
-  const next = atMax ? undefined : getElementLevelName(def, el.level + 1);
-  const nextSize = !atMax && !def.isNetwork ? " (" + getStandardFootprintForLevel(def, el.level + 1).join("×") + ")" : "";
   const isRail = RAIL_SITES.includes(def.id);
   const building = !def.isNetwork && !def.passiveNature;
   const vessel = vesselIds.has(def.id);
@@ -112,6 +107,15 @@ export function InspectorSheet({
   const lv = el.landValue ?? 0.5;
   const maintenance = maintenanceStatus(state, el);
   const cityNeeds = alertIssues(state).filter((i) => i.fix).slice(0, 3);
+  const market = isRetailFoodSite(def) ? state.economy?.sites[el.id] : undefined;
+  const marketStatus = market && (
+    el.onFire || el.disrepair ? "Temporarily closed"
+      : !el.connected ? "Needs access to homes"
+        : !market.retailResidents ? "No residents on this road network"
+          : state.playSpeed === 0 ? "City paused"
+            : market.food <= 0 ? "Waiting for stock"
+              : (market.food ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " meals in stock"
+  );
 
   const tabs: { id: InspectorTab; label: string; icon: React.ReactNode }[] = [
     { id: "needs", label: "Needs", icon: <AlertCircle size={13} /> },
@@ -133,8 +137,8 @@ export function InspectorSheet({
       header={
         <InspectorCard
           def={def}
-          title={periodName(def.id) + " · Lv " + el.level}
-          subtitle={levelName + (next ? " → Lv " + (el.level + 1) + nextSize : " · Max")}
+          title={periodName(def.id) + " · Lv " + level}
+          subtitle={levelName + (atMax ? " · Max" : " → Lv " + (level + 1))}
           badges={
             <span className="ui-tags ui-icard-badges" role="group" aria-label="Status">
               {building && !god && <Tag tone={el.connected ? "good" : "bad"}>{vessel ? (el.connected ? "Port ✓" : "No port") : (el.connected ? "Road ✓" : "No road")}</Tag>}
@@ -168,18 +172,15 @@ export function InspectorSheet({
       dock={
         <div className="ui-insp-dock">
           <div className="ui-insp-bar">
-            {el.onFire ? (
-              <Button small variant="primary" icon={<Flame size={14} />} label="Fire crew" onClick={onMaintain} />
-            ) : (
-              <Button
-                small
-                variant="primary"
-                icon={<ArrowUp size={14} />}
-                disabled={atMax || (blocked && !god)}
-                onClick={onUpgrade}
-                label={atMax ? "Max" : god || !charges ? "Lv " + (el.level + 1) : "$" + cost.toLocaleString()}
-              />
-            )}
+            <Button
+              small
+              variant="primary"
+              icon={<ArrowUp size={14} />}
+              disabled={atMax || short}
+              onClick={onUpgrade}
+              aria-label={atMax ? "Max level reached" : "Upgrade to Lv " + (level + 1) + (cost ? " ($" + cost.toLocaleString() + ")" : "")}
+              label={atMax ? "Max" : cost ? "$" + cost.toLocaleString() : "Lv " + (level + 1)}
+            />
             {maintenance !== "none" && maintenance !== "healthy" && <IconButton aria-label="Maintain building for free" title="Maintain for free" icon={<Wrench size={14} />} onClick={onMaintain} />}
             {god && <IconButton aria-label="Level down" title="Level down" icon={<ArrowDown size={14} />} disabled={el.level <= 1} onClick={onLevelDown} />}
             <IconButton aria-label="Move" title="Move" icon={<Move size={14} />} onClick={onMove} />
@@ -202,12 +203,7 @@ export function InspectorSheet({
             </select>
           )}
           {onChristmas && <Button small icon={<TreePine size={15} />} label={christmasActionLabel(el)} onClick={onChristmas} />}
-          {!atMax && blocked && (
-            <p className="ui-upgrade-note">
-              {short ? "Need $" + cost.toLocaleString() + ". " : ""}
-              {ready.reasons.join(" ")}
-            </p>
-          )}
+          {short && <p className="ui-upgrade-note">Need ${cost.toLocaleString()} in the treasury.</p>}
           <Tabs label="Building details" items={tabs} value={tab} onChange={setTab} />
         </div>
       }
@@ -220,19 +216,10 @@ export function InspectorSheet({
           {el.waterfrontAccess && <ListRow icon={<Anchor size={17} />} title={el.waterfrontAccess === "both" ? "Road and waterfront access" : "Waterfront access"} />}
           {onFitTerrain && <ListRow icon={<Mountain size={17} />} title="Fit terrain to level" subtitle="Preview the updated bed and banks" onClick={onFitTerrain} />}
           {voyage && <ListRow icon={<Ship size={17} />} title="Voyage" subtitle={voyage.status} />}
-          {!atMax && building && ready.goal > 0 && (
-            <ListRow
-              icon="⬆"
-              tone={ready.value >= ready.goal ? undefined : "warn"}
-              title={"Lv " + (el.level + 1) + ": " + ready.label}
-              subtitle={
-                Math.floor(ready.value).toLocaleString() +
-                " / " +
-                ready.goal.toLocaleString() +
-                (ready.value >= ready.goal ? " · ready" : "")
-              }
-            />
-          )}
+          {el.onFire && <ListRow icon={<Flame size={17} />} title="Send fire crew" onClick={onMaintain} />}
+          {market && <ListRow icon={<ShoppingBasket size={17} />}
+            title={(market.served ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " customers served"}
+            subtitle={marketStatus || undefined} />}
           {building && !god && !el.connected && (
             <ListRow
               icon={vessel ? <Anchor size={17} /> : "🛣"}
@@ -331,9 +318,6 @@ export function InspectorSheet({
             const r = SYNERGY_RULES.find((x) => x.id === id);
             return r && <ListRow key={id} icon={r.emoji ?? "✨"} title={r.label} subtitle="Neighbour bonus" />;
           })}
-          {building && el.connected && !cityNeeds.length && !el.nuisancePenalty && (
-            <p className="ui-muted">All needs met. {atMax ? "" : "Upgrade when ready."}</p>
-          )}
         </div>
       )}
       {tab === "links" && links}

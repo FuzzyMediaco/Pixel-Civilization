@@ -722,7 +722,7 @@ export function InfrastructurePanel({
                 className={btn}
                 onClick={() =>
                   mutate((d) => {
-                    const result = upgradeElementDirect(d, road.id);
+                    const result = upgradeElementDirect(d, road.id, false);
                     setFeedback(result.ok ? "Whole crossing upgraded." : result.reason ?? "Upgrade unavailable.");
                   })
                 }

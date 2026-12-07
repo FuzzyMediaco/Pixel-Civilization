@@ -3,12 +3,11 @@ import { railFreightBonus } from "./railOperations";
 import { activeBlessing } from "./faith";
 import { FARM_ANCHOR_IDS,FARM_MODULE_IDS } from "./expansionCatalog";
 import { complexBoost,districtReport } from "./farmNetworks";
-import {VEHICLE_ROADS} from "./roadStandards";
 import type { getParcelEffectSummary } from "./parcelEdges";
 import { ELEMENT_BY_ID, STAGES, getMaxElementLevel, getUpgradeCost, isRealModeChristmas, type CivElementDef } from "./catalog";
 import type { CityMetrics, GameState, PlacedElement } from "./simulation";
 import { hydraulics, type WaterService } from "./terrain";
-import { CROP_SITE_IDS, elementOutput, isRetailFoodSite } from "./cityDynamics";
+import { CROP_SITE_IDS, elementOutput, isFoodCounterProducer, isRetailFoodSite } from "./cityDynamics";
 import { levelMultiplier } from "./levelScaling";
 import { PROJECT_BY_ID } from "./wealthProjects";
 import {
@@ -40,7 +39,7 @@ export const CONTROLS = {
   jobs: { label: "Reachable workplaces", min: 0, max: 5_000_000 },
   food: { label: "Food distribution capacity", min: 0, max: 5_000_000 },
   meals: { label: "Food stock at selected site", min: 0, max: 5_000_000 },
-  activity: { label: "Upgrade work at selected site", min: 0, max: 1_000_000 },
+  activity: { label: "Activity at selected site", min: 0, max: 1_000_000 },
   access: { label: "Ignore parcel access (0/1)", min: 0, max: 1 },
   workforce: { label: "Working residents", min: 0, max: 50_000_000 },
   waste: { label: "Waste collection capacity", min: 0, max: 5_000_000 },
@@ -52,7 +51,6 @@ export const CONTROLS = {
   staffing: { label: "Crew staffing (%)", min: 0, max: 200 },
   waterAtSite: { label: "Water available at site", min: 0, max: 1000 },
   stageRules: { label: "Apply stage requirements (0/1)", min: 0, max: 1 },
-  upgradeRules: { label: "Require earned upgrades (0/1)", min: 0, max: 1 },
   charge: { label: "Charge construction (0/1)", min: 0, max: 1 },
   stageScale: { label: "Population thresholds (%)", min: 1, max: 300 },
   wealthScale: { label: "Wealth thresholds (%)", min: 1, max: 300 },
@@ -79,6 +77,7 @@ export interface SiteAccount {
   workers: number;
   yieldRate: number;
   retail: number;
+  retailResidents?: number;
   exportRate: number;
   /** Household spending this commerce site can absorb per second (income × level, staffed) */
   spending?: number;
@@ -330,7 +329,7 @@ export function effective(s: GameState, key: ControlKey, raw: number, site?: str
   return s.mode === "god" ? activeControl(s, key, site) ?? raw : raw;
 }
 export function setEconomicControl(s: GameState, k: ControlKey, value: number, hold: boolean, site?: string) {
-  if (s.mode !== "god" || !Number.isFinite(value)) return;
+  if (s.mode !== "god" || !Object.hasOwn(CONTROLS, k) || !Number.isFinite(value)) return;
   const e = economyOf(s),
     scoped = isLocalControl(k);
   if (scoped && !s.elements.some((el) => el.id === site)) return;
@@ -389,7 +388,6 @@ export function controlValue(s: GameState, k: ControlKey, site?: string) {
     staffing: 100,
     waterAtSite: 0,
     stageRules: 0,
-    upgradeRules: 0,
     charge: 0,
     stageScale: 100,
     wealthScale: 100,
@@ -457,11 +455,12 @@ export function evaluateEconomy(
   freightRail: ReadonlySet<string> = new Set(),
   waterfront: ReadonlyMap<string, string> = new Map(),
   waterForPower: (powered: boolean) => ReadonlyMap<string, WaterService> = powered => hydraulics(s, powered).services,
+  crewPorts?: ReadonlyMap<string, PlacedElement>,
 ) {
   const e = economyOf(s),
     r = e.report,
     live = s.elements.filter(operational);
-  // Only a real shared service district joins disconnected street components.
+  // A working transit line or navigable waterfront can join its actual street entrances.
   const parent = new Map<string, string>();
   const find = (node: string): string => {
     let root = node;
@@ -477,7 +476,7 @@ export function evaluateEconomy(
   const districtNode = (el: PlacedElement) =>
     transit.has(el.id) && districts.has(el.id) ? "line:" + districts.get(el.id) : undefined;
   for (const el of live) {
-    const district = districtNode(el);
+    const district = districtNode(el) ?? waterfront.get(el.id);
     if (!district) continue;
     for (const road of roadNodes(el)) {
       const root = find(road),
@@ -487,7 +486,7 @@ export function evaluateEconomy(
   }
   const ownGroup = (el: PlacedElement) => find(districtNode(el) ?? waterfront.get(el.id) ?? roadNodes(el).sort()[0] ?? "site:" + el.id);
   const farmDistrict = districtReport(s);
-  const group = (el:PlacedElement)=>ownGroup(farmDistrict.farms.get(el.id)?.owner.get(el.id)??el);
+  const group = (el: PlacedElement) => ownGroup(farmDistrict.farms.get(el.id)?.owner.get(el.id) ?? crewPorts?.get(el.id) ?? el);
   const homes = live.filter((el) => ELEMENT_BY_ID[el.defId]?.popBase),
     regions = new Map<string, number>();
   const weighted = sum(homes.map((x) => (ELEMENT_BY_ID[x.defId].popBase ?? 0) * elementOutput(x.defId, x.level)));
@@ -562,7 +561,7 @@ export function evaluateEconomy(
   const jobsByGroup = new Map<string, number>();
   for (const el of s.elements) {
     const d = ELEMENT_BY_ID[el.defId];
-    if (!d || d.isNetwork || (d.passiveNature && !crops.has(d.id))) continue;
+    if (!d || d.isNetwork || (d.passiveNature && !crops.has(d.id) && !d.jobs)) continue;
     const a = siteOf(s, el),
       g = group(el),
       scale = elementOutput(el.defId, el.level);
@@ -574,7 +573,10 @@ export function evaluateEconomy(
     a.exportRate = 0;
     a.yieldRate = 0;
     a.retail = 0;
+    a.spending = 0;
     a.attendees = 0;
+    const foodStore = isRetailFoodSite(d);
+    if (foodStore) a.retailResidents = 0;
     if (a.level !== el.level) {
       a.level = el.level;
       a.work = 0;
@@ -600,6 +602,7 @@ export function evaluateEconomy(
       r.reachable += a.jobs;
       jobsByGroup.set(g, (jobsByGroup.get(g) ?? 0) + a.jobs);
     }
+    if (d.passiveNature && !crops.has(d.id)) continue;
     if (crops.has(d.id)) {
       a.yieldRate =
         (d.food ?? 8) *
@@ -613,7 +616,7 @@ export function evaluateEconomy(
     if (d.id === "farm_houses") a.yieldRate = .55 * levelMultiplier("crop", el.level)*complexBoost(report.farms.get(el.id)?.count.get(el.id)??0);
     // Other food producers (fishing docks and boats, mills, monastery gardens…) land a catch or
     // harvest that grows with their level like every other output.
-    else if (!crops.has(d.id) && !isRetailFoodSite(d) && (d.food ?? 0) > 0)
+    else if (!crops.has(d.id) && (d.food ?? 0) > 0 && (!foodStore || isFoodCounterProducer(d)))
       a.yieldRate = d.food! * scale * 0.10;
     a.yieldRate *= report.bonuses.foodMultiplier.get(el.id)??1;
     if(a.yieldRate>0 && s.railYard?.benefits[el.id])a.yieldRate *= Math.max(railFreightBonus(s,el.id,"dairy"),railFreightBonus(s,el.id,"grain"),railFreightBonus(s,el.id,"livestock"));
@@ -634,8 +637,10 @@ export function evaluateEconomy(
     const bank = banks.some((x) => group(x) === g && closeSites(x, el, 5))
       ? effective(s, "banking", 100) / 100
       : 0;
-    if (isRetailFoodSite(d))
+    if (foodStore) {
       a.retail = (d.food ?? 24) * 1.45 * levelMultiplier("retail", el.level) * (1 + bank * 0.15);
+      a.retailResidents = residents;
+    }
     if(a.retail>0 && s.railYard?.benefits[el.id]) a.retail *= Math.max(...(["goods","dairy","grain","livestock"] as const).map(c=>railFreightBonus(s,el.id,c)));
     if (edge) a.retail *= 1 + edge.commerce;
     if (residents > 0 && (d.id !== "grocery_store" || a.food > 0 || s.money + e.businesses > 0))
@@ -694,7 +699,7 @@ export function evaluateEconomy(
       (ELEMENT_BY_ID[el.defId].education ?? ELEMENT_BY_ID[el.defId].recreation ?? 0) * elementOutput(el.defId, el.level),
     );
     r.harvest += a.yieldRate;
-    if (residents > 0) accessibleHarvest += a.yieldRate;
+    if (residents > 0 && a.retail <= 0) accessibleHarvest += a.yieldRate;
     r.exports += a.exportRate;
   }
   m.jobsAvailable = r.reachable;
@@ -720,34 +725,6 @@ const MEAL_PRICE = 0.95;
 export function taxRateOf(s: GameState) {
   const chosen = Math.max(5, Math.min(25, Number.isFinite(s.taxRate) ? s.taxRate! : 12));
   return effective(s, "tax", chosen);
-}
-export function activityRule(el: PlacedElement) {
-  const d = ELEMENT_BY_ID[el.defId];
-  if (crops.has(d.id)) return { label: "Harvested local food", goal: 12 * el.level };
-  if (["grocery_store", "growers_exchange", "bakery_coop"].includes(d.id) || d.archetype === "restaurant_bar")
-    return { label: "Customers served", goal: 4 * el.level };
-  if (flightProject(d.id) || ["bus_depots", "taxi_depots", "train_depots", "ferry_exchange"].includes(d.id))
-    return { label: "Completed journeys", goal: 2 * el.level };
-  if (d.popBase) return { label: "Occupied, supplied home time", goal: 18 * el.level };
-  if (d.education || d.recreation) return { label: "Attendance", goal: 12 * el.level };
-  if (d.jobs) return { label: "Staffed operating time", goal: 16 * el.level };
-  return { label: "Service time", goal: 12 * el.level };
-}
-export function upgradeReadiness(s: GameState, el: PlacedElement) {
-  if (isRealModeChristmas(ELEMENT_BY_ID[el.defId], s.mode)) {
-    const reasons = el.onFire || el.disrepair ? ["Restore this site to service."] : [];
-    return { label: "Available at every stage", goal: 0, value: 0, ready: reasons.length === 0, reasons };
-  }
-  const rule = activityRule(el),
-    a = siteOf(s, el),
-    value = effective(s, "activity", a.work, el.id);
-  const reasons: string[] = [];
-  if (s.mode !== "god" || effective(s, "upgradeRules", 0) > 0) {
-    if (!el.connected) reasons.push("Connect this site to its neighborhood.");
-    if (el.onFire || el.disrepair) reasons.push("Restore this site to service.");
-    if (!VEHICLE_ROADS.has(el.defId) && !s.infrastructure?.spans[el.gx+","+el.gz] && value < rule.goal) reasons.push(rule.label + " " + Math.floor(value) + " / " + rule.goal + ".");
-  }
-  return { ...rule, value, ready: reasons.length === 0, reasons };
 }
 /** One active-time accounting period. Inspection and save snapshots never make sales or pay wages. */
 export function advanceEconomy(s: GameState, dt: number) {
@@ -811,8 +788,8 @@ export function advanceEconomy(s: GameState, dt: number) {
       continue;
     }
     if (a.retail > 0) g.shops.push(el);
+    else if (a.yieldRate > 0) g.suppliers.push(el);
     if (a.yieldRate > 0 || a.retail > 0) {
-      g.suppliers.push(el);
       const production = a.yieldRate * t;
       a.food += production;
       a.harvested += production;
@@ -828,10 +805,7 @@ export function advanceEconomy(s: GameState, dt: number) {
   // Trade tax is collected on arrival, before wages drain the businesses' cash.
   let taxes = transfer(s, "businesses", "treasury", tradeIncome * taxFraction, "Trade tax");
   const importPrice = (0.8 * effective(s, "imports", 100)) / 100;
-  let imported = 0,
-    consumed = 0;
   const foodDistribution = activeBlessing(s) === "meal" ? 1.14 : 1;
-  let remainingCapacity = s.metrics.foodSupply * t * foodDistribution;
   // Spending and grocer imports come before this period's payroll, so stores restock from their
   // takings before wages are paid out of what is left; both read last period's wage bill.
   const lastWages = (r.wages ?? 0) * t;
@@ -842,66 +816,78 @@ export function advanceEconomy(s: GameState, dt: number) {
   r.spending = spent / t;
   taxes += transfer(s, "businesses", "treasury", spent * 0.08, "Sales tax");
   // The treasury can lend grocers a little working capital: at most a quarter of this period's payroll tax.
-  let credit = s.mode === "survival" ? 0 : 0.25 * lastWages * taxFraction;
-  for (const g of groups.values()) {
-    if (!g.people) continue;
-    const need = (g.people / (s.mode==="survival"?103:115)) * t;
-    let stock = sum(g.suppliers.map((el) => e.sites[el.id].food));
-    // Deliver the current harvest into nearby shops. Each district owns its own crop and store inventory.
-    for (const supplier of g.suppliers.filter((el) => e.sites[el.id].yieldRate > 0)) {
-      const farm = e.sites[supplier.id];
-      for (const shop of g.shops) {
-        const dest = e.sites[shop.id],
-          qty = Math.min(farm.food, Math.max(0, dest.retail * 0.65 - dest.food), dest.retail * t * 0.12);
-        farm.food -= qty;
-        dest.food += qty;
-        if (
-          (shop.defId === "bakery_coop" || ELEMENT_BY_ID[shop.defId].archetype === "restaurant_bar") &&
-          dest.workers >= 1 &&
-          s.metrics.powerSupply >= s.metrics.powerDemand
-        ) {
-          const baked = qty * (shop.defId === "bakery_coop" ? .32 : .18);
-          dest.food += baked;
-          dest.harvested += baked;
-          stock += baked;
-        }
-        if (farm.food <= 0) break;
+  const credit = s.mode === "survival" ? 0 : 0.25 * lastWages * taxFraction;
+  const perResident = 1 / (s.mode === "survival" ? 103 : 115);
+  const neighborhoods = [...groups.values()].filter(g => g.people > 0);
+  const orders: { site: SiteAccount; meals: number }[] = [];
+  for (const g of neighborhoods) {
+    const suppliers = g.suppliers.map(el => e.sites[el.id]);
+    const stock = sum(suppliers.map(site => site.food));
+    const deliveries = g.shops.map(shop => {
+      const site = e.sites[shop.id];
+      return { shop, site, room: Math.min(Math.max(0, site.retail * .65 - site.food), site.retail * t * .12) };
+    });
+    // Share harvest across the district's counters without letting placement order empty the farms.
+    const room = sum(deliveries.map(delivery => delivery.room));
+    if (stock > 0 && room > 0) {
+      const supplyShare = Math.min(1, room / stock);
+      const shelfShare = Math.min(1, stock / room);
+      for (const site of suppliers) site.food *= 1 - supplyShare;
+      for (const { shop, site, room } of deliveries) {
+        const meals = room * shelfShare;
+        const bake = shop.defId === "bakery_coop" || ELEMENT_BY_ID[shop.defId].archetype === "restaurant_bar";
+        const baked = bake && site.workers >= 1 && s.metrics.powerSupply >= s.metrics.powerDemand
+          ? meals * (shop.defId === "bakery_coop" ? .32 : .18) : 0;
+        site.food += meals + baked;
+        site.harvested += baked;
       }
     }
-    for (const importer of g.shops.filter((el) => el.defId === "grocery_store" || el.defId === "malls" || ELEMENT_BY_ID[el.defId].archetype==="restaurant_bar")) {
-      const wanted = Math.min(Math.max(0, need * 4 + 3 - stock), e.sites[importer.id].retail * t * (importer.defId === "grocery_store" ? .36 : .14));
-      if (wanted > 0) {
-        const loan = Math.min(credit, Math.max(0, wanted * importPrice - e.businesses));
-        credit -= transfer(s, "treasury", "businesses", loan, "Grocer working capital");
-        const spent = transfer(s, "businesses", "outside", wanted * importPrice, "Imported groceries");
-        const qty = importPrice ? spent / importPrice : wanted;
-        e.sites[importer.id].food += qty;
-        imported += qty;
-        stock += qty;
+    const importers = deliveries.filter(({ shop }) => shop.defId !== "growers_exchange" && shop.defId !== "bakery_coop");
+    const capacity = sum(importers.map(({ site }) => site.retail));
+    const reserve = g.people * perResident * t * 4 + 3;
+    for (const { shop, site } of importers) orders.push({ site, meals: Math.min(
+      Math.max(0, reserve * site.retail / capacity - site.food), site.retail * t * (shop.defId === "grocery_store" ? .36 : .14),
+    ) });
+  }
+  const wanted = sum(orders.map(order => order.meals));
+  const loan = Math.min(credit, Math.max(0, wanted * importPrice - e.businesses));
+  transfer(s, "treasury", "businesses", loan, "Grocer working capital");
+  const importCost = transfer(s, "businesses", "outside", wanted * importPrice, "Imported groceries");
+  const imported = importPrice ? importCost / importPrice : wanted;
+  if (imported > 0) for (const { site, meals } of orders) site.food += imported * meals / wanted;
+
+  const offers = neighborhoods.map(g => {
+    const counters = g.shops.map(el => e.sites[el.id]).map(site => ({
+      site, limit: Math.min(site.food, site.retail * t * .15 * foodDistribution),
+    })).filter(counter => counter.limit > 0).sort((a, b) => a.limit - b.limit);
+    const suppliers = g.suppliers.map(el => e.sites[el.id]);
+    const farmStock = sum(suppliers.map(site => site.food));
+    const direct = Math.min(farmStock, sum(suppliers.map(site => site.yieldRate)) * t * foodDistribution);
+    const possible = Math.min(g.people * perResident * t, sum(counters.map(counter => counter.limit)) + direct);
+    return { counters, suppliers, farmStock, possible };
+  });
+  const possible = sum(offers.map(offer => offer.possible));
+  const meals = Math.min(possible, s.metrics.foodSupply * t * foodDistribution);
+  transfer(s, "treasury", "households", Math.max(0, meals * MEAL_PRICE - e.households), "Household food assistance");
+  const consumed = Math.min(meals, e.households / MEAL_PRICE);
+  if (consumed > 0) {
+    const demandShare = consumed / possible;
+    for (const { counters, suppliers, farmStock, possible } of offers) {
+      let left = possible * demandShare;
+      // Counters share customers equally until a counter runs out of inventory or throughput.
+      for (const [i, { site, limit }] of counters.entries()) {
+        const sold = Math.min(limit, left / (counters.length - i));
+        site.food -= sold;
+        site.served += sold;
+        site.work += sold;
+        left -= sold;
+      }
+      if (left > 0 && farmStock > 0) {
+        const directShare = Math.min(1, left / farmStock);
+        for (const site of suppliers) site.food *= 1 - directShare;
       }
     }
-    // Connected food producers supply neighborhoods directly; markets and restaurants add imports and variety.
-    const retail = sum(g.shops.map((el) => e.sites[el.id].retail)) * t * 0.15;
-    const gates = sum(g.suppliers.map((el) => e.sites[el.id].yieldRate)) * t;
-    let portion = Math.min(stock, need, (retail + gates) * foodDistribution, remainingCapacity);
-    const voucher = Math.max(0, portion * MEAL_PRICE - e.households);
-    transfer(s, "treasury", "households", voucher, "Household food assistance");
-    portion = Math.min(portion, e.households / MEAL_PRICE);
-    let left = portion;
-    for (const el of [...g.shops, ...g.suppliers.filter((el) => !g.shops.includes(el))]) {
-      const a = e.sites[el.id],
-        qty = Math.min(a.food, left);
-      a.food -= qty;
-      if (a.retail > 0) {
-        a.served += qty;
-        a.work += qty;
-      }
-      left -= qty;
-      if (left <= 0) break;
-    }
-    consumed += portion;
-    remainingCapacity -= portion;
-    const sale = transfer(s, "households", "businesses", portion * MEAL_PRICE, "Household groceries");
+    const sale = transfer(s, "households", "businesses", consumed * MEAL_PRICE, "Household groceries");
     taxes += transfer(s, "businesses", "treasury", sale * 0.04, "Sales tax");
   }
   // Firms keep a tenth of their cash as working capital for the next period's restocking.
@@ -910,8 +896,7 @@ export function advanceEconomy(s: GameState, dt: number) {
   // How many residents the districts' shops and farm gates can serve, with new residents settling in
   // proportion to today's homes: a district's spare counter capacity cannot feed another district.
   {
-    const perResident = 1 / (s.mode === "survival" ? 103 : 115);
-    const lanes = [...groups.values()].filter((g) => g.people > 0).map((g) => ({
+    const lanes = neighborhoods.map((g) => ({
       share: g.people / Math.max(1, s.population),
       meals: sum(g.shops.map((el) => e.sites[el.id].retail)) * 0.15 + sum(g.suppliers.map((el) => e.sites[el.id].yieldRate)),
     }));

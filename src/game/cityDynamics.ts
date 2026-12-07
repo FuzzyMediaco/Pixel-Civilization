@@ -555,7 +555,13 @@ export const CROP_SITE_IDS: ReadonlySet<string> = new Set([
 ]);
 /** Sites whose food output is retail throughput (follows the "retail" curve). */
 export const isRetailFoodSite = (def: CivElementDef) =>
-  def.id === "grocery_store" || def.id === "growers_exchange" || def.id === "bakery_coop" || def.id === "malls" || def.archetype === "restaurant_bar";
+  def.id === "growers_exchange" || def.id === "bakery_coop" || def.id === "malls" ||
+  def.archetype === "restaurant_bar" || (def.category === "commerce" && (def.food ?? 0) > 0);
+
+// These physical food producers also serve walk-in customers at their own counters.
+export const isFoodCounterProducer = (def: CivElementDef) =>
+  def.category === "commerce" && (def.food ?? 0) > 0 &&
+  def.id !== "grocery_store" && def.id !== "malls" && def.archetype !== "restaurant_bar";
 
 export function elementOutput(id: string, level: number): number {
   return id === COURTYARD_VILLA_ID ? villaOutput(level) : levelMultiplier("output", level);

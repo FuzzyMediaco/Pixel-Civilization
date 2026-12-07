@@ -14,6 +14,7 @@ import { getDesign, getLevelName } from "./designs/registry";
 import { ELEMENT_LEVEL_SPANS } from "./levelSpans";
 import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
 import { expansionSpans, ISLAND_EXPANSION } from "./islandExpansionCatalog";
+import { catalogJobs } from "./catalogStaffing";
 
 export { ELEMENT_LEVEL_SPANS };
 
@@ -2554,7 +2555,7 @@ const LEGACY_ELEMENT_BY_ID = new Map(LEGACY_ELEMENTS.map(def => [def.id, def]));
 export const ELEMENTS: CivElementDef[] = LEGACY_ELEMENTS.map(def => {
   const stage = CATALOG_STAGE_BY_ID.get(def.id);
   if (stage === undefined) throw Error(`Missing catalog stage for ${def.id}`);
-  return { ...def, stage, isStarter: stage === 1 };
+  return { ...def, jobs: catalogJobs(def), stage, isStarter: stage === 1 };
 });
 
 export function getLegacyCatalogAccess(id: string, tier: number) {
@@ -2593,8 +2594,28 @@ export function isRealModeChristmas(def: CivElementDef, mode: GameMode): boolean
   return mode === "real" && def.category === "christmas";
 }
 
+export const REAL_STONE_BRIDGE_STAGE = 10;
+const REAL_MODE_EARLY_UNLOCKS: Readonly<Record<string, number>> = {
+  flower_shop: 2,
+  artisan_bakery: 3,
+  coffee_roastery: 4,
+  blacksmiths: 4,
+  hardware_store: 5,
+  restaurants: 6,
+  retro_diner: 7,
+  indie_bookstore: 7,
+  thrift_stores: 8,
+  neighborhood_pharmacy: 9,
+  clothing_stores: 10,
+  stone_bridges: REAL_STONE_BRIDGE_STAGE,
+  mega_landfill: 8,
+  water_towers: 9,
+  recycling_center: 12,
+};
+
 export function getElementUnlockStage(def: CivElementDef, mode: GameMode): number {
-  return isRealModeChristmas(def, mode) ? 1 : def.stage;
+  if (mode !== "real") return def.stage;
+  return isRealModeChristmas(def, mode) ? 1 : REAL_MODE_EARLY_UNLOCKS[def.id] ?? def.stage;
 }
 
 export function getMaxPlacementLevel(def: CivElementDef, mode: GameMode): number {

@@ -1,9 +1,8 @@
 import { createCanalDistrict } from "../src/game/canalDistrict";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ELEMENT_BY_ID, getStandardFootprintForLevel } from "../src/game/catalog";
+import { ELEMENT_BY_ID, getStandardFootprintForLevel, getUpgradeCost } from "../src/game/catalog";
 import {
-  activityRule,
   advanceEconomy,
   SURVIVAL_RECOVERY_SEC,
   allocateWealth,
@@ -16,7 +15,6 @@ import {
   setEconomicControl,
   siteOf,
   transfer,
-  upgradeReadiness,
 } from "../src/game/cityEconomy";
 import {
   advanceOperations,
@@ -254,7 +252,7 @@ test("god values act on the live economy, support local holds and survive a snap
   assert.notEqual(economyOf(s).raw.happiness, 18);
   stepSimulation(s, 2, true);
   assert.ok(s.population < initial);
-  assert.equal(upgradeReadiness(s, house).value, 98);
+  assert.equal(controlValue(s, "activity", house.id), 98);
   const after = cloneGameStateSnapshot(s);
   assert.equal(after.happiness, 18);
   assert.equal(economyOf(after).holds.length, 5);
@@ -267,24 +265,48 @@ test("god values act on the live economy, support local holds and survive a snap
   legacy.money = 999999999;
   assert.equal(cityWealth(legacy), 2800);
 });
-test("earned upgrades count local work and a failed request never spends", () => {
-  const s = neighborhood(),
+test("a farm continues to track harvest separately from its paid upgrade", () => {
+  const s = neighborhood("survival"),
     field = put(s, "fields", 5, 1);
   s.highestStageReached = 2;
   recalc(s);
-  const start = s.money;
-  assert.equal(upgradeElementDirect(s, field.id).ok, false);
-  assert.equal(s.money, start);
+  assert.equal(siteOf(s, field).work, 0);
   for (let i = 0; i < 20; i++) {
     advanceEconomy(s, 1);
     recalc(s);
   }
-  assert.ok(siteOf(s, field).harvested >= activityRule(field).goal, "harvest " + siteOf(s, field).harvested);
+  const harvested = siteOf(s, field).harvested;
+  assert.ok(harvested > 0);
+  const cost = getUpgradeCost(ELEMENT_BY_ID.fields, 1);
+  s.money = cost - 1;
+  assert.match(upgradeElementDirect(s, field.id).reason!, /Need/);
+  assert.equal(s.money, cost - 1);
+  s.money = cost;
   const upgraded = upgradeElementDirect(s, field.id);
   assert.ok(upgraded.ok, upgraded.reason);
   assert.equal(field.level, 2);
   assert.equal(siteOf(s, field).work, 0);
-  assert.ok(s.money < start);
+  assert.equal(siteOf(s, field).harvested, harvested);
+  assert.equal(s.money, 0);
+});
+
+test("new Trade and utility jobs reach households while existing school, civic, farm and waste counts are retained", () => {
+  const s = neighborhood();
+  const sites = [
+    ["grocery_store", 1, 1, 15], ["artisan_bakery", 2, 1, 21], ["windmills", 3, 1, 2],
+    ["school", 4, 1, 8], ["city_offices", 5, 1, 32], ["farms", 8, 1, 14], ["landfill", 6, -1, 6],
+  ] as const;
+  const before = s.metrics.jobsAvailable;
+  assert.equal(ELEMENT_BY_ID.businesses.jobs, 27);
+  for (const [id, x, z] of sites) put(s, id, x, z);
+  recalc(s);
+  for (const [id, x, z, jobs] of sites) {
+    const site = s.elements.find(el => el.id === id + "@" + x + "," + z)!;
+    assert.equal(ELEMENT_BY_ID[id].jobs, jobs, id);
+    assert.equal(siteOf(s, site).jobs, jobs, id);
+    assert.ok(siteOf(s, site).workers > 0, id);
+  }
+  assert.equal(s.metrics.jobsAvailable, before + sites.reduce((jobs, site) => jobs + site[3], 0));
 });
 test("fire crews need civic staff, a real route and water to finish, then the site reopens", () => {
   const s = neighborhood();
@@ -504,7 +526,7 @@ test("the canal district opens supplied and remains solvent through two live isl
 test("a market counts its own purchases, the tax report reconciles sales, and a rain cistern is never counted as food", () => {
   const s = neighborhood(),
     first = put(s, "restaurants", 0, 1),
-    empty = put(s, "restaurants", 4, 1),
+    empty = put(s, "bakery_coop", 4, 1),
     church = put(s, "rainwater_cathedral", 8, 1);
   const water = siteOf(s, church);
   water.food = 45;

@@ -1026,21 +1026,24 @@ function ferryBerthTaken(m: MobilityState, run: Run, point: Point, reserveApproa
   });
 }
 
-const portCache = new WeakMap<TravelNetwork, Map<string, boolean>>();
-export function hasNavigableHarbor(s: GameState, e: PlacedElement): boolean {
-  const ports = s.elements.filter((p) => harborIds.has(p.defId));
-  if (!ports.length) return false;
-  const net = getTravelNetwork(s),
-    cache = portCache.get(net) ?? new Map<string, boolean>();
-  portCache.set(net, cache);
-  if (cache.has(e.id)) return cache.get(e.id)!;
+const portCache = new WeakMap<TravelNetwork, { ports: PlacedElement[]; homes: Map<string, PlacedElement | undefined> }>();
+export function navigableHomePort(net: TravelNetwork, e: PlacedElement): PlacedElement | undefined {
+  let cache = portCache.get(net);
+  if (!cache) {
+    cache = { ports: [...net.byId.values()].filter(p => harborIds.has(p.defId)), homes: new Map() };
+    portCache.set(net, cache);
+  }
+  if (!cache.ports.length || cache.homes.has(e.id)) return cache.homes.get(e.id);
   // Home-port service is judged with the vessel's Lv.1 hull, so upgrading a boat never strands it from
   // the harbor it was built for (a larger hull may still find some open-water routes too narrow).
   const hull = vesselHull({ ...e, level: 1 }),
     a = net.connectors(e, "ferry", hull);
-  const ok = ports.some((p) => !!net.path(a, net.connectors(p, "ferry", hull), "ferry", hull));
-  cache.set(e.id, ok);
-  return ok;
+  const port = cache.ports.find(p => net.path(a, net.connectors(p, "ferry", hull), "ferry", hull));
+  cache.homes.set(e.id, port);
+  return port;
+}
+export function hasNavigableHarbor(s: GameState, e: PlacedElement): boolean {
+  return s.elements.some(p => harborIds.has(p.defId)) && !!navigableHomePort(getTravelNetwork(s), e);
 }
 export function dispatchVessel(s: GameState, id: string, action: "sail" | "recall" | "moor" | "auto", to?: Point): void {
   const m = mobilityOf(s),

@@ -854,7 +854,7 @@
         "steps": [
           "Tap People for housing and the growth ceiling, Happy for issues, Treasury for accounts, or Power for the coverage map. Open More → Settings → Simulation speed to choose Pause, 1×, 2× or 4×.",
           "Open Build and search by name, or browse a category. Pick a design, rotate it if needed and tap a clear site. Drag a road to lay a run. Undo on the confirmation returns that placement.",
-          "Tap a finished building to inspect or upgrade it. The inspector explains the price or missing requirement. On desktop the same sheets dock on the left."
+          "Tap a finished building to inspect or upgrade it. The inspector shows the next level and its price. On desktop the same sheets dock on the left."
         ],
         "examples": [
           {
@@ -1353,7 +1353,7 @@
         "steps": [
           "Face homes, farms and shops toward the same working street system, or join their districts with a working transit interchange. A farmhouse can support up to five nearby fields.",
           "Feed crops with a well turnout or flowing freshwater. Use Selected site to read farm water, food in store, production and local service.",
-          "Open Wellbeing for meals harvested, imported, eaten and spoiled. A grocer can buy an affordable shortfall. Restaurant counters advance when the restaurant sells food.",
+          "Open Wellbeing for meals harvested, imported, eaten and spoiled. Food shops can restock when they can afford it. Connected grocery stores, bakeries, coffee shops, restaurants and other food counters share customers in their district while they have food to sell.",
           "Open Accounts to inspect Treasury, Household savings and Business cash. Wages, shopping and taxes redistribute money between these accounts. Local exports and visitors bring in outside money. Imports and upkeep send it out.",
           "Meeting a wealth threshold permanently unlocks that project tier in Real or Survival. Construction and upgrades spend treasury funds.",
           "Gardens and farms use city water. Farm gates can feed a district directly, while a grocery store adds distribution capacity and can buy imports. A sustained shortage of meals, drinking water or electricity causes households to leave even if other amenities keep happiness high."
@@ -1370,16 +1370,15 @@
       },
       {
         "id": "city-growth",
-        "title": "Earn an upgrade",
+        "title": "Upgrade a site",
         "steps": [
-          "In Real or Survival, select a working site and open Selected site. Read its activity counter and the footprint preview. Each category earns progress in its own way.",
-          "Let a field harvest, a grocery sell meals, or a transit depot complete journeys on its route. Connect and repair a site before upgrading it.",
-          "Reserve the space shown for the next level and keep the upgrade price in the treasury. Choose the upgrade button when the site is ready."
+          "Select a site and use the upgrade button. Paid upgrades draw from the treasury. You can buy successive levels while the city is paused.",
+          "Sites expand when there is room. A site on a crowded lot can upgrade within its existing boundaries."
         ],
         "examples": [
           {
             "image": "/handbook/city/earned-upgrade.webp",
-            "caption": "This field harvested 14 of the required 12 meals, then advanced to Level 2 for $95.",
+            "caption": "A field upgrade advances it to Level 2 and changes its crop rows.",
             "alt": "The same field before and after the paid expansion shows its new crop rows and field layout.",
             "width": 1160,
             "height": 410
@@ -1592,7 +1591,7 @@
     "id": "neighbors",
     "label": "Neighbors",
     "title": "Front doors, neighbors and growth",
-    "intro": "Turn parcels toward their surroundings and give each upgrade the room it needs.",
+    "intro": "Turn parcels toward their surroundings and let upgraded sites expand where there is space.",
     "cover": "handbook/neighbors/backyard.webp",
     "lessons": [
       {
@@ -1642,7 +1641,7 @@
         "id": "grow-in-place",
         "title": "Upgrade in place",
         "steps": [
-          "Select the building and open Services & upgrade. Read the requirement for its next level, the price, and the footprint it needs. Give it room and let it do the work appropriate to its use.",
+          "Select a building to see the next level and price. An upgrade expands into available space or fits the design on the existing lot.",
           "In God mode use the selected-site level and style controls. Ordinary placement, moves, demolition and upgrades have a separate Undo building edit action. The field guide and design atlas let you preview larger footprints."
         ],
         "examples": [
@@ -2084,7 +2083,7 @@
         "title": "Feed people where they live",
         "steps": [
           "Connect homes, employers and food outlets to the same street or a working passenger district. A stocked farm across an isolated access network cannot feed a household on this one.",
-          "Farm output scales by 2.35 per level and grocery or restaurant shelf capacity scales by 2.25. Farm gates can sell 52% of current harvest directly. Staffed powered restaurants prepare extra portions from local deliveries, and funded markets can buy an import shortfall.",
+          "Farm output scales by 2.35 per level and food counter shelf capacity scales by 2.25. Farm gates can feed their district directly. Staffed powered restaurants prepare extra portions from local deliveries, and funded markets can buy an import shortfall.",
           "In God mode, connected housing welcomes the first residents quickly and mature towns grow toward the jobs, food, drinking water, power and sanitation they provide. God controls can hold population or happiness, direct local production, or increase resources while experimenting.",
           "Real mode consumes one meal per 115 residents per simulation second. Survival consumes one per 103. Sustained loss of essentials still costs residents. Expand services alongside housing and check local inventory, farm harvest, employed workers and meal fulfillment in Accounts."
         ],
@@ -2225,10 +2224,10 @@
         "id": "building-spans",
         "title": "Cross water, ravines and shipping lanes",
         "steps": [
-          "Choose Bridge in Works. Select the transport mode and construction, then draw a straight run from bank to bank. Inspect the entire crossing before confirming. The ends need a usable approach and the deck must clear the channel.",
+          "Choose Bridge in Works. In Real Mode, the basic stone road bridge opens at Stage 10. Draw a straight run from bank to bank and inspect it before confirming. The ends need a usable approach and the deck must clear the channel.",
           "Rail can use a timber trestle, masonry viaduct, riveted steel truss, modern elevated railway or high-level crossing. Continue the tracks along the span axis on each bank. A sideways track at midspan cannot reach the deck.",
           "Select the span and upgrade the whole crossing. Short spans stay modest. Long stone spans acquire towers, suspension spans gain a vermilion cable profile, and steel crossings become blue lattice landmarks. Vessel clearance and opening lifts still affect the route beneath.",
-          "Minimum rise is 1 m for timber, 1.5 m for masonry, 2 m for steel, 2.5 m for modern elevated rail and 3.5 m for a high-level crossing. A whole-span upgrade adds 0.125 m of deck clearance while preserving the bank approaches. Road decks have eleven standards. Rail and foot decks have five."
+          "Minimum rise is 1 m for timber, 1.5 m for masonry, 2 m for steel, 2.5 m for modern elevated rail and 3.5 m for a high-level crossing. A whole-span upgrade can add up to 0.125 m of deck clearance and keeps the deck lower where an aqueduct limits the clearance. Road decks have eleven standards. Rail and foot decks have five."
         ],
         "designs": [
           "bridges",

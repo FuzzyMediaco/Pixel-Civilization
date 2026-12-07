@@ -261,6 +261,19 @@ export function estateClaimsTile(spanX: number, spanZ: number, dx: number, dz: n
   return estateTileClaimed(spanX, spanZ, dx, dz);
 }
 
+/** Fit a smaller estate inside its owned cells, including lots with open corners. */
+export function estateModelFit(width: number, depth: number, modelWidth: number, modelDepth: number) {
+  let fit = Math.min(1, width / modelWidth, depth / modelDepth);
+  if (fit === 1) return fit;
+  for (let x = 0; x < width; x++) for (let z = 0; z < depth; z++) {
+    if (estateClaimsTile(width, depth, x, z)) continue;
+    const clearX = Math.max(0, Math.abs(x + .5 - width / 2) - .5);
+    const clearZ = Math.max(0, Math.abs(z + .5 - depth / 2) - .5);
+    fit = Math.min(fit, Math.max(2 * clearX / modelWidth, 2 * clearZ / modelDepth));
+  }
+  return fit;
+}
+
 // ---------- registry ----------
 const STYLES: EstateStyle[] = [];
 export function registerEstateStyles(list: EstateStyle[]) {

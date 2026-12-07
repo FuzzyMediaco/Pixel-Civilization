@@ -16,10 +16,10 @@ import {
   Undo2,
   Wrench,
 } from "lucide-react";
-import { type CivElementDef, getMaxElementLevel } from "../game/catalog";
-import { buildingCharges, upgradeReadiness } from "../game/cityEconomy";
+import { type CivElementDef } from "../game/catalog";
+import { buildingCharges } from "../game/cityEconomy";
 import { resolveQuickEditActions, type QuickEditPrefs } from "../game/quickMenuPrefs";
-import { type GameState, type PlacedElement, placedUpgradeCost } from "../game/simulation";
+import { type GameState, type PlacedElement, placedUpgradeCost, placedUpgradeLevels } from "../game/simulation";
 import type { SelectionRingProjection } from "../game/worldRenderer";
 import { RAIL_SITES } from "./InspectorSheet";
 
@@ -303,24 +303,26 @@ export function SelectionRing({
 
   if (!el || !def) return null;
 
-  const god = state.mode === "god";
   const isIdle = state.mode === "idle";
   const isManager = state.mode === "manager";
-  const footBridge = el.defId === "stone_bridges" && state.infrastructure?.spans[`${el.gx},${el.gz}`]?.mode === "foot";
-  const max = footBridge ? 5 : getMaxElementLevel(el.defId);
-  const atMax = el.level >= max;
-  const charges = buildingCharges(state);
-  const cost = atMax ? 0 : placedUpgradeCost(state, el);
-  const ready = upgradeReadiness(state, el);
-  const short = charges && !atMax && state.money < cost;
-  const blocked = !atMax && (short || !ready.ready);
+  const { level, max } = placedUpgradeLevels(state, el);
+  const atMax = level >= max;
+  const cost = !atMax && buildingCharges(state) ? placedUpgradeCost(state, el) : 0;
   const needsRepair = state.mode === "survival" && def.needsMaintenance && el.disrepair && !el.onFire;
   const isRail = RAIL_SITES.includes(def.id);
 
   const actions: RingAction[] = [];
+  const upgrade: RingAction = {
+    id: "upgrade",
+    label: atMax ? "Max level reached" : `Upgrade to Lv ${level + 1}${cost ? ` ($${cost.toLocaleString()})` : ""}`,
+    icon: <ArrowUp size={19} strokeWidth={2.4} aria-hidden="true" />,
+    tone: "primary",
+    disabled: atMax || (cost > 0 && cost > state.money),
+    onClick: onUpgrade,
+  };
 
   if (isIdle) {
-    actions.push({
+    actions.push(upgrade, {
       id: "more",
       label: `Inspect ${periodName(def.id)} stats`,
       icon: <MoreHorizontal size={19} strokeWidth={2.4} aria-hidden="true" />,
@@ -328,7 +330,7 @@ export function SelectionRing({
       onClick: onOpenDetails,
     });
   } else if (isManager) {
-    actions.push({
+    actions.push(upgrade, {
       id: "variant",
       label: "Swap visual variant",
       icon: <Shuffle size={18} strokeWidth={2.25} aria-hidden="true" />,
@@ -350,21 +352,8 @@ export function SelectionRing({
         tone: "danger",
         onClick: onMaintain,
       });
-    } else {
-      const upgradeLabel = atMax
-        ? "Max level reached"
-        : god || !charges
-          ? `Upgrade to Lv ${el.level + 1}`
-          : `Upgrade to Lv ${el.level + 1} ($${cost.toLocaleString()})`;
-      actions.push({
-        id: "upgrade",
-        label: upgradeLabel,
-        icon: <ArrowUp size={19} strokeWidth={2.4} aria-hidden="true" />,
-        tone: "primary",
-        disabled: atMax || (blocked && !god),
-        onClick: onUpgrade,
-      });
     }
+    actions.push(upgrade);
 
     actions.push({
       id: "delete",

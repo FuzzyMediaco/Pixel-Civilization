@@ -5,7 +5,7 @@ import { COURTYARD_VILLA_ID, VILLA_FOOTPRINTS } from "./courtyardVilla";
 import { withinMap } from "./mapBounds";
 import type { GameState, PlacedElement } from "./simulation";
 import { SEA, ensureInfrastructure, markInfrastructureChanged, tileKey, type Material, type TerrainCell } from "./terrain";
-import { ESTATE_MATS, ESTATE_VOX, estateSite, estateTileClaimed, fbm, worldVoxelToLocal } from "./villaEstate";
+import { ESTATE_MATS, ESTATE_VOX, estateClaimsTile, estateModelFit, estateSite, estateTileClaimed, fbm, worldVoxelToLocal } from "./villaEstate";
 import {
   sampleVoxelColumn,
   syncTileCellFromVoxels,
@@ -62,7 +62,7 @@ export function syncEstateGrounds(state: GameState): boolean {
 function sculptEstate(state: GameState, el: PlacedElement): void {
   const site = estateSite(el.variant, el.level);
   const [w, d] = localSpans(el);
-  if (!site || site.w !== w || site.d !== d) {
+  if (!site) {
     restoreEstateGround(state, el);
     return;
   }
@@ -88,6 +88,8 @@ function sculptEstate(state: GameState, el: PlacedElement): void {
 
   const W = el.spanX * ESTATE_VOX;
   const D = el.spanZ * ESTATE_VOX;
+  const fit = estateModelFit(w, d, site.w, site.d);
+  const pitch = .25 * fit;
   const vx0 = el.gx * ESTATE_VOX, vz0 = el.gz * ESTATE_VOX;
   const n = W * D;
   const baseline = new Float32Array(n), wet = new Uint8Array(n), local = new Int32Array(n).fill(-1), free = new Uint8Array(n);
@@ -99,8 +101,10 @@ function sculptEstate(state: GameState, el: PlacedElement): void {
     wet[i] = s.water !== "dry" ? 1 : 0;
     const { gx, gz } = voxelToTileLocal(vx, vz);
     if (!editable(gx, gz) || wet[i]) continue;
+    if (fit < 1 && !estateClaimsTile(el.spanX, el.spanZ, gx - el.gx, gz - el.gz)) continue;
     free[i] = 1;
-    const [lx, lz] = worldVoxelToLocal(el.rotation, site.hx, site.hz, ox, oz);
+    const [x, z] = worldVoxelToLocal(el.rotation, w * ESTATE_VOX / 2, d * ESTATE_VOX / 2, ox, oz);
+    const lx = Math.floor((x + .5) / fit), lz = Math.floor((z + .5) / fit);
     if (site.has(lx, lz)) {
       local[i] = site.idx(lx, lz);
       sum += s.elevation;
@@ -111,7 +115,7 @@ function sculptEstate(state: GameState, el: PlacedElement): void {
 
   // Slope-limited blend between the estate and the untouched island around it.
   const up = new Float32Array(n).fill(-1e9), down = new Float32Array(n).fill(1e9);
-  for (let i = 0; i < n; i++) if (local[i] >= 0) up[i] = down[i] = base + site.h[local[i]] * 0.25;
+  for (let i = 0; i < n; i++) if (local[i] >= 0) up[i] = down[i] = base + site.h[local[i]] * pitch;
   for (let pass = 0; pass < 2; pass++) for (const dir of [1, -1]) {
     const start = dir > 0 ? 0 : W - 1;
     for (let ox = start; ox >= 0 && ox < W; ox += dir) for (let oz = dir > 0 ? 0 : D - 1; oz >= 0 && oz < D; oz += dir) {
@@ -138,10 +142,10 @@ function sculptEstate(state: GameState, el: PlacedElement): void {
     const tk = tileKey(loc.gx, loc.gz);
     let col: VoxelColumnEdit["col"];
     if (local[i] >= 0) {
-      const li = local[i], y = base + site.h[li] * 0.25, water = site.w8[li];
+      const li = local[i], y = base + site.h[li] * pitch, water = site.w8[li];
       const m = ESTATE_MATS[site.m[li]] as Material;
       col = water !== -32768
-        ? { y, m: "sand", w: "fresh", wl: base + water * 0.25, wet: true, form: "lake" }
+        ? { y, m: "sand", w: "fresh", wl: base + water * pitch, wet: true, form: "lake" }
         : { y, m };
     } else {
       const target = Math.round(Math.min(down[i], Math.max(up[i], baseline[i])) * 4) / 4;

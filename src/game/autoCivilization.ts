@@ -1,7 +1,7 @@
 import { CITY_MILESTONE } from "./progression";
 import { ELEMENT_BY_ID, ELEMENTS, getMaxElementLevel, getStandardFootprintForLevel, STAGES, type CivElementDef } from "./catalog";
 import { OUTDOOR_IDS } from "./outdoorCatalog";
-import { cityMilestoneTier, AUTHORITY_BUILDINGS, buildingCharges, economyOf, stagePopulationThreshold, transfer, upgradeReadiness } from "./cityEconomy";
+import { cityMilestoneTier, AUTHORITY_BUILDINGS, buildingCharges, economyOf, stagePopulationThreshold, transfer } from "./cityEconomy";
 import { basePollution } from "./cityDynamics";
 import { cellFromIndex, cellIndex, GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 import {
@@ -664,7 +664,7 @@ function upgrade(state: GameState, profile: AutoCivProfile, turn: number, priori
     const d=ELEMENT_BY_ID[el.defId];
     if (!d || d.isNetwork || d.passiveNature || !el.connected || el.level >= getMaxElementLevel(el.defId)) return [];
     const cost = placedUpgradeCost(state,el);
-    if (cost > state.money || !upgradeReadiness(state,el).ready) return [];
+    if (cost > state.money) return [];
     let score = 0;
     for (const need of priorities) {
       const output=need.output(d);
@@ -687,7 +687,7 @@ function upgrade(state: GameState, profile: AutoCivProfile, turn: number, priori
     }
     return action(`Upgraded ${def.name} to level ${updated.level}`,updated);
   }
-  return idle("Existing buildings are still developing");
+  return idle("No affordable upgrade improves the current city");
 }
 
 const transitNames: Partial<Record<TravelMode, string>> = {

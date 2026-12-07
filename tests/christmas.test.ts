@@ -136,13 +136,12 @@ test("returning Real islands can upgrade a Christmas site from level one through
   const state = readWorldFile(serializeWorld("Winter island", before))[0].state;
   const site = state.elements[0];
   site.onFire = true;
-  assert.match(upgradeElementDirect(state, site.id).reason!, /Restore/);
-  site.onFire = false;
   for (let current = 1; current < 5; current++) {
     const funds = state.money;
     assert.ok(upgradeElementDirect(state, site.id).ok);
     assert.equal(state.money, funds - getUpgradeCost(def, current));
     assert.equal(site.level, current + 1);
+    assert.equal(site.onFire, true);
     assert.deepEqual([site.spanX, site.spanZ], getStandardFootprintForLevel(def, current + 1));
   }
   assert.equal(state.highestStageReached, 1);

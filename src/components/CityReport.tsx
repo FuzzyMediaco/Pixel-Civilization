@@ -1,6 +1,6 @@
 import React, { memo } from "react";
 import { Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info, Layers, Trophy, X } from "lucide-react";
-import { ELEMENTS, ELEMENT_BY_ID, STAGES, type GameMode } from "../game/catalog";
+import { ELEMENTS, ELEMENT_BY_ID, STAGES, getElementUnlockStage, type GameMode } from "../game/catalog";
 import { ACHIEVEMENTS, SYNERGY_RULES } from "../game/cityDynamics";
 import { effective } from "../game/cityEconomy";
 import { populationThreshold } from "../game/progression";
@@ -51,19 +51,27 @@ const Sparkline: React.FC<{ data: HistorySample[]; pick: (h: HistorySample) => n
   );
 };
 
-const stageUnlocks = STAGE_CATALOG.map(([, ids]) => ids.map(id => {
-  const { name, wealthThreshold } = ELEMENT_BY_ID[id];
-  return {
-    id,
-    label: wealthThreshold ? `${name} · $${wealthThreshold.toLocaleString()} wealth` : name,
-  };
-}));
+function catalogUnlocks(mode: GameMode) {
+  const rows: { id: string; label: string }[][] = STAGES.map(() => []);
+  for (const [, ids] of STAGE_CATALOG) for (const id of ids) {
+    const def = ELEMENT_BY_ID[id];
+    if (mode === "real" && def.category === "christmas") continue;
+    rows[getElementUnlockStage(def, mode) - 1].push({
+      id,
+      label: def.wealthThreshold ? `${def.name} · $${def.wealthThreshold.toLocaleString()} wealth` : def.name,
+    });
+  }
+  return rows;
+}
+const stageUnlocks = catalogUnlocks("god");
+const realStageUnlocks = catalogUnlocks("real");
 
 const StageLadder = memo(function StageLadder({ mode, reached, scale }: {
   mode: GameMode;
   reached: number;
   scale?: number;
 }) {
+  const unlocks = mode === "real" ? realStageUnlocks : stageUnlocks;
   return (
     <div className="ui-stage-report">
       {mode === "real" && <p className="ui-card-meta">Christmas Village elements are available from the start in Real mode.</p>}
@@ -77,9 +85,10 @@ const StageLadder = memo(function StageLadder({ mode, reached, scale }: {
               </h3>
               <p className="ui-card-meta">{populationThreshold(item.minPop, mode, scale).toLocaleString()} population</p>
             </header>
-            <p className="ui-card-meta">{item.note}</p>
+            <p className="ui-card-meta">{mode === "real" && item.stage > 1
+              ? `${unlocks[item.stage - 1].length} catalog additions` : item.note}</p>
             <ul className="ui-tags ui-stage-unlocks" aria-label="Catalog additions" role="list">
-              {stageUnlocks[item.stage - 1].map(({ id, label }) => (
+              {unlocks[item.stage - 1].map(({ id, label }) => (
                 <li key={id} className="ui-stage-unlock">{label}</li>
               ))}
             </ul>
@@ -325,12 +334,12 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
             <div className="space-y-4 text-xs leading-relaxed text-stone-700">
               <div className="rounded-lg border border-stone-200 bg-white p-3.5">
                 <h4 className="font-display text-sm font-bold text-stone-900">
-                  Earned upgrades and architectural styles
+                  Upgrades and architectural styles
                 </h4>
                 <p className="mt-1">
-                  Select a site to see its next level, price, land requirement and work to date. Farms
-                  earn upgrades by harvesting food, homes by staying occupied and supplied, restaurants
-                  by serving customers, and depots by completing trips. Each site keeps its chosen style.
+                  Select a site to see its next level and price. You can upgrade immediately, including while the city is
+                  paused. Paid upgrades draw from the treasury. The site keeps its style and fits on its existing lot when
+                  expansion space is tight.
                 </p>
                 <p className="mt-1.5">
                   Every element grows <strong>in its own way</strong>: farms, parks and bases sprawl
@@ -348,7 +357,9 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                   <li><strong>Pollution & Land Value:</strong> industry, coal and landfills spread smog; trees, parks and swamps absorb it. Parks, water, landmarks and temples raise land value — homes on valuable land hold up to 2× the people, shops earn more.</li>
                   <li><strong>Synergies:</strong> smart neighbours boost output (Farmstead, Shopping District, Waterfront, Rail Freight…).</li>
                   <li><strong>Live power:</strong> solar follows the sun and clouds, wind turbines follow the wind, hydro loves rain.</li>
-                  <li><strong>Auto-bridges:</strong> drag any road across water and it becomes a bridge, with ramps where it lands.</li>
+                  <li><strong>Auto-bridges:</strong> {state.mode === "real"
+                    ? "From Stage 10, roads drawn across water can use the Stone Bridge."
+                    : "Roads drawn across water use an available bridge, with ramps where it lands."}</li>
                   <li><strong>Upkeep:</strong> utilities and services cost money to run — keep your cash flow green.</li>
                 </ul>
               </div>

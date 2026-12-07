@@ -276,7 +276,7 @@
     "domain": "land",
     "isStarter": true,
     "stats": {
-      "jobs": 18,
+      "jobs": 27,
       "power": -2,
       "water": -1,
       "income": 16
@@ -507,6 +507,7 @@
     "domain": "land",
     "isStarter": true,
     "stats": {
+      "jobs": 2,
       "power": 24
     },
     "description": "Clean photovoltaic arrays supplying electricity to connected neighborhoods.",
@@ -595,7 +596,7 @@
     "domain": "land",
     "isStarter": true,
     "stats": {
-      "jobs": 10,
+      "jobs": 15,
       "power": -2,
       "food": 35,
       "income": 10
@@ -777,6 +778,7 @@
     "domain": "land",
     "isStarter": true,
     "stats": {
+      "jobs": 8,
       "power": -2,
       "water": 32
     },
@@ -956,6 +958,7 @@
     "domain": "land",
     "isStarter": true,
     "stats": {
+      "jobs": 2,
       "recreation": 36
     },
     "description": "Sunlit trees, benches, and lawn paths that boost neighborhood happiness.",
@@ -1044,7 +1047,7 @@
     "domain": "land",
     "isStarter": true,
     "stats": {
-      "jobs": 12,
+      "jobs": 18,
       "power": -1,
       "recreation": 14,
       "income": 14
@@ -1676,6 +1679,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 5,
       "population": 180,
       "power": -6,
       "water": -6
@@ -1949,6 +1953,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 12,
       "population": 460,
       "power": -12,
       "water": -12
@@ -2039,6 +2044,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 18,
       "population": 720,
       "power": -15,
       "water": -14,
@@ -2861,7 +2867,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 16,
+      "jobs": 24,
       "power": -1,
       "income": 18
     },
@@ -2951,7 +2957,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 22,
+      "jobs": 33,
       "power": -2,
       "water": -2,
       "food": 50,
@@ -3044,7 +3050,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 20,
+      "jobs": 30,
       "power": -2,
       "recreation": 24,
       "income": 26
@@ -3135,7 +3141,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 14,
+      "jobs": 21,
       "power": -1,
       "waste": 12,
       "recreation": 20,
@@ -3227,7 +3233,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 18,
+      "jobs": 27,
       "power": -2,
       "recreation": 22,
       "income": 24
@@ -3318,7 +3324,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 24,
+      "jobs": 36,
       "power": -2,
       "water": -2,
       "food": 70,
@@ -3411,7 +3417,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 20,
+      "jobs": 30,
       "power": -2,
       "water": -2,
       "recreation": 45,
@@ -3503,7 +3509,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 18,
+      "jobs": 27,
       "power": -2,
       "income": 30
     },
@@ -3593,6 +3599,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "power": -1,
       "recreation": 8,
       "income": 18
@@ -3683,7 +3690,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 140,
+      "jobs": 210,
       "power": -8,
       "water": -6,
       "income": 58
@@ -3774,7 +3781,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 110,
+      "jobs": 165,
       "power": -6,
       "water": -4,
       "income": 115
@@ -3865,7 +3872,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 320,
+      "jobs": 480,
       "power": -18,
       "water": -12,
       "food": 90,
@@ -3958,7 +3965,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 260,
+      "jobs": 390,
       "power": -40,
       "water": -16,
       "income": 240
@@ -4049,6 +4056,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "power": 30,
       "food": 15
     },
@@ -4138,6 +4146,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 3,
       "power": 65
     },
     "description": "Sleek modern white wind turbine spinning cleanly in the sea breeze.",
@@ -5216,6 +5225,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 1,
       "water": 14,
       "recreation": 4
     },
@@ -5305,6 +5315,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "water": 65
     },
     "description": "Elevated steel-and-cedar tank maintaining steady water pressure.",
@@ -5393,6 +5404,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 4,
       "water": 30,
       "recreation": 42
     },
@@ -5571,6 +5583,7 @@
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
+      "jobs": 6,
       "power": -5,
       "water": 160
     },
@@ -5660,6 +5673,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 8,
       "water": 280,
       "recreation": 25
     },
@@ -8398,6 +8412,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 1,
       "recreation": 22
     },
     "description": "Pocket corner green with bench, flowerbed, and shade tree.",
@@ -8486,6 +8501,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "water": -1,
       "food": 8,
       "recreation": 34
@@ -9033,6 +9049,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 8,
       "recreation": 95
     },
     "description": "Symmetrical Renaissance parterre hedges, cypresses, and marble fountain.",
@@ -9304,6 +9321,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 18,
       "recreation": 190
     },
     "description": "Expansive urban oasis with bandstand gazebo, pond, and groves.",
@@ -10210,6 +10228,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 5,
       "recreation": 48
     },
     "description": "Timber-and-stone parish chapel with bell steeple and stained glass.",
@@ -10298,6 +10317,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 3,
       "recreation": 22
     },
     "description": "Peaceful wrought-iron memorial garden with cypress trees and stone monuments.",
@@ -10386,6 +10406,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 6,
       "recreation": 78
     },
     "description": "Gothic twin-spire stone cathedral with rose window.",
@@ -10474,6 +10495,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 14,
       "food": 25,
       "education": 45,
       "recreation": 85
@@ -10564,6 +10586,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 8,
       "education": 30,
       "recreation": 115
     },
@@ -10653,6 +10676,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 6,
       "education": 35,
       "recreation": 115
     },
@@ -10742,6 +10766,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 8,
       "recreation": 125
     },
     "description": "Tiered crimson-and-gold pagoda temple set amid tranquil lanterns.",
@@ -10830,6 +10855,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 18,
       "recreation": 220
     },
     "description": "Soaring white-granite multi-spire temple crowned with a golden statue finial.",
@@ -11009,6 +11035,7 @@
     "domain": "water",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "food": 18,
       "recreation": 20
     },
@@ -11098,6 +11125,7 @@
     "domain": "water",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "recreation": 36
     },
     "description": "Crisp white-sailed sloop catching the coastal breeze.",
@@ -11186,6 +11214,7 @@
     "domain": "water",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "recreation": 50,
       "income": 18
     },
@@ -11456,6 +11485,7 @@
     "domain": "water",
     "isStarter": false,
     "stats": {
+      "jobs": 24,
       "military": 210
     },
     "description": "Grey guided-missile destroyer with spinning radar mast.",
@@ -11544,6 +11574,7 @@
     "domain": "water",
     "isStarter": false,
     "stats": {
+      "jobs": 26,
       "military": 460
     },
     "description": "Stealth deep-water submarine with conning tower and periscope.",
@@ -11632,6 +11663,7 @@
     "domain": "water",
     "isStarter": false,
     "stats": {
+      "jobs": 72,
       "recreation": 90,
       "military": 780
     },
@@ -13487,6 +13519,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 32,
       "recreation": 240,
       "government": 80,
       "income": 90
@@ -13577,6 +13610,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 20,
       "recreation": 320,
       "government": 140,
       "income": 110
@@ -13667,6 +13701,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 125,
       "recreation": 260,
       "government": 520,
       "military": 100,
@@ -13758,6 +13793,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 140,
       "education": 480,
       "recreation": 310,
       "income": 120
@@ -13848,6 +13884,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 60,
       "recreation": 580,
       "income": 260
     },
@@ -13937,6 +13974,7 @@
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
+      "jobs": 64,
       "recreation": 680,
       "income": 310
     },
@@ -14026,6 +14064,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 48,
       "education": 250,
       "recreation": 850,
       "income": 380
@@ -18961,6 +19000,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 16,
       "education": 70,
       "recreation": 220,
       "income": 70
@@ -19051,6 +19091,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 12,
       "education": 60,
       "recreation": 210,
       "income": 75
@@ -19141,6 +19182,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 24,
       "education": 150,
       "recreation": 300,
       "government": 60,
@@ -19322,6 +19364,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 36,
       "education": 130,
       "recreation": 450,
       "income": 200
@@ -19502,6 +19545,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 42,
       "education": 170,
       "recreation": 600,
       "income": 280
@@ -19592,6 +19636,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 36,
       "food": 40,
       "education": 190,
       "recreation": 720,
@@ -23355,7 +23400,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 14,
+      "jobs": 21,
       "power": -2,
       "water": -2,
       "food": 18,
@@ -23447,7 +23492,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 16,
+      "jobs": 24,
       "power": -2,
       "water": -2,
       "recreation": 10,
@@ -23539,7 +23584,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 20,
+      "jobs": 30,
       "power": -3,
       "water": -2,
       "food": 16,
@@ -23632,7 +23677,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 22,
+      "jobs": 33,
       "power": -2,
       "water": -1,
       "income": 26
@@ -23723,7 +23768,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 16,
+      "jobs": 24,
       "power": -2,
       "water": -1,
       "education": 22,
@@ -23816,7 +23861,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 14,
+      "jobs": 21,
       "power": -1,
       "water": -2,
       "recreation": 18,
@@ -23908,7 +23953,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 18,
+      "jobs": 27,
       "power": -3,
       "water": -2,
       "recreation": 14,
@@ -24000,7 +24045,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 30,
+      "jobs": 45,
       "power": -6,
       "water": -3,
       "recreation": 54,
@@ -24092,7 +24137,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 24,
+      "jobs": 36,
       "power": -5,
       "water": -2,
       "recreation": 48,
@@ -24184,7 +24229,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 24,
+      "jobs": 36,
       "power": -7,
       "water": -2,
       "recreation": 56,
@@ -24276,7 +24321,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 34,
+      "jobs": 51,
       "power": -6,
       "water": -3,
       "income": 58
@@ -24367,7 +24412,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 32,
+      "jobs": 48,
       "power": -5,
       "water": -2,
       "income": 52
@@ -24458,7 +24503,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 46,
+      "jobs": 69,
       "power": -9,
       "water": -8,
       "recreation": 46,
@@ -24550,7 +24595,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 28,
+      "jobs": 42,
       "power": -6,
       "water": -3,
       "education": 36,
@@ -24643,7 +24688,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 26,
+      "jobs": 39,
       "power": -5,
       "water": -2,
       "recreation": 52,
@@ -24735,7 +24780,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 54,
+      "jobs": 81,
       "power": -8,
       "water": -4,
       "education": 18,
@@ -24827,7 +24872,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 92,
+      "jobs": 138,
       "power": -16,
       "water": -7,
       "education": 32,
@@ -24919,7 +24964,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 76,
+      "jobs": 114,
       "power": -12,
       "water": -6,
       "recreation": 42,
@@ -25011,7 +25056,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 34,
+      "jobs": 51,
       "power": -4,
       "water": -3,
       "food": 28,
@@ -25104,7 +25149,7 @@
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
-      "jobs": 30,
+      "jobs": 45,
       "power": -4,
       "water": -2,
       "food": 36,
@@ -25952,6 +25997,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "recreation": 44,
       "income": 6
     },
@@ -26314,6 +26360,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "water": 38,
       "recreation": 12
     },
@@ -26493,6 +26540,7 @@
     "domain": "coast_or_water",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "water": 16,
       "recreation": 56
     },
@@ -26674,6 +26722,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 3,
       "power": -2,
       "water": -1,
       "education": 10,
@@ -26858,6 +26907,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 3,
       "education": 12,
       "recreation": 60
     },
@@ -26947,6 +26997,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "education": 22,
       "recreation": 78
     },
@@ -27764,6 +27815,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 3,
       "population": 10,
       "power": -1,
       "recreation": 9
@@ -28926,6 +28978,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "recreation": 14
     },
     "description": "A star hangs above an open manger, Mary and Joseph.",
@@ -30856,6 +30909,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 4,
       "education": 30,
       "recreation": 120
     },
@@ -30949,6 +31003,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 5,
       "power": -6,
       "recreation": 140
     },
@@ -31231,6 +31286,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 14,
       "recreation": 320,
       "happinessBonus": 1
     },
@@ -31418,7 +31474,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 60,
+      "jobs": 90,
       "power": -12,
       "recreation": 260,
       "income": 120
@@ -31513,7 +31569,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 22,
+      "jobs": 33,
       "recreation": 140,
       "income": 70
     },
@@ -31799,7 +31855,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 20,
+      "jobs": 30,
       "power": -5,
       "recreation": 120,
       "income": 75
@@ -44198,7 +44254,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 960,
+      "jobs": 1440,
       "power": -93,
       "water": -60,
       "education": 0,
@@ -44291,7 +44347,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 720,
+      "jobs": 1080,
       "power": -70,
       "water": -45,
       "education": 0,
@@ -44477,7 +44533,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 1120,
+      "jobs": 1680,
       "power": -108,
       "water": -70,
       "education": 0,
@@ -44570,7 +44626,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 135,
+      "jobs": 203,
       "power": -13,
       "water": -9,
       "education": 0,
@@ -44663,7 +44719,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 880,
+      "jobs": 1320,
       "power": -85,
       "water": -55,
       "education": 0,
@@ -44756,7 +44812,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 440,
+      "jobs": 660,
       "power": -43,
       "water": -28,
       "education": 0,
@@ -44849,7 +44905,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 550,
+      "jobs": 825,
       "power": -53,
       "water": -35,
       "education": 0,
@@ -44942,7 +44998,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 1250,
+      "jobs": 1875,
       "power": -120,
       "water": -78,
       "education": 0,
@@ -45035,7 +45091,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 320,
+      "jobs": 480,
       "power": -31,
       "water": -20,
       "education": 0,
@@ -45128,7 +45184,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 390,
+      "jobs": 585,
       "power": -38,
       "water": -25,
       "education": 0,
@@ -45221,7 +45277,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 180,
+      "jobs": 270,
       "power": -18,
       "water": -12,
       "education": 0,
@@ -45314,7 +45370,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 500,
+      "jobs": 750,
       "power": -48,
       "water": -31,
       "education": 0,
@@ -45407,7 +45463,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 900,
+      "jobs": 1350,
       "power": -87,
       "water": -56,
       "education": 0,
@@ -45500,7 +45556,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 440,
+      "jobs": 660,
       "power": -43,
       "water": -28,
       "education": 0,
@@ -45593,7 +45649,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 1100,
+      "jobs": 1650,
       "power": -106,
       "water": -69,
       "education": 0,
@@ -45686,7 +45742,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 1650,
+      "jobs": 2475,
       "power": -159,
       "water": -103,
       "education": 0,
@@ -45779,7 +45835,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 750,
+      "jobs": 1125,
       "power": -72,
       "water": -47,
       "education": 0,
@@ -45965,7 +46021,7 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
-      "jobs": 1400,
+      "jobs": 2100,
       "power": -135,
       "water": -87,
       "education": 0,
@@ -46977,8 +47033,8 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 2,
       "population": 42,
-      "jobs": 0,
       "power": -8,
       "water": -13
     },
@@ -47796,8 +47852,8 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 3,
       "population": 44,
-      "jobs": 0,
       "power": -8,
       "water": -14
     },
@@ -47887,8 +47943,8 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 6,
       "population": 78,
-      "jobs": 0,
       "power": -15,
       "water": -24
     },
@@ -47978,8 +48034,8 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 6,
       "population": 96,
-      "jobs": 0,
       "power": -18,
       "water": -29
     },
@@ -48069,8 +48125,8 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 6,
       "population": 120,
-      "jobs": 0,
       "power": -22,
       "water": -36
     },
@@ -48160,8 +48216,8 @@
     "domain": "land",
     "isStarter": false,
     "stats": {
+      "jobs": 9,
       "population": 156,
-      "jobs": 0,
       "power": -29,
       "water": -47
     },

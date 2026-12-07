@@ -10,7 +10,7 @@ import { elementLevelStats } from "../src/game/cityDynamics";
 import { hasAuthority } from "../src/game/cityEconomy";
 import "../src/game/designs/index";
 import { buildOccupancyMap, checkPlacementValid, planConstruction, createInitialGameState, recomputeConnectivityAndMetrics, removePlacedElements, upgradeElementDirect, perCapitaDemandScale, type GameState, type PlacedElement } from "../src/game/simulation";
-import { buildDesignVoxels } from "../src/game/voxelArchitect";
+import { buildDesignAsset, buildDesignVoxels } from "../src/game/voxelArchitect";
 import { readWorldFile, serializeWorld } from "../src/game/worldTransfer";
 
 const def = ELEMENT_BY_ID[COURTYARD_VILLA_ID];
@@ -61,7 +61,7 @@ test("an existing Lv.5 villa expands through five playable tiers and survives wo
   assert.equal(planConstruction(createInitialGameState("god"), def, 0, 0, 10, 1, true).spanX, 8);
 });
 
-test("a blocked estate upgrade leaves its neighbors, funds and placement intact", () => {
+test("a crowded Sandbox estate upgrades within its original lot", () => {
   const state = createInitialGameState("god");
   const villa = put(state, COURTYARD_VILLA_ID, 0, 0, 5);
   for (let i = -1; i < 4; i++) {
@@ -72,11 +72,45 @@ test("a blocked estate upgrade leaves its neighbors, funds and placement intact"
     put(state, "roads", -1, z);
     put(state, "roads", 3, z);
   }
-  const before = structuredClone(state.elements);
+  const before = state.elements.slice(1).map(road => [road.id, road.gx, road.gz, road.level]);
   const funds = state.money;
-  assert.match(upgradeElementDirect(state, villa.id).reason!, /4×4/);
+  assert.ok(upgradeElementDirect(state, villa.id).ok);
   assert.equal(state.money, funds);
-  assert.deepEqual(state.elements, before);
+  assert.deepEqual([villa.level, villa.gx, villa.gz, villa.spanX, villa.spanZ], [6, 0, 0, 3, 3]);
+  assert.deepEqual(state.elements.slice(1).map(road => [road.id, road.gx, road.gz, road.level]), before);
+});
+
+test("a compact Real estate upgrades without touching neighboring ground and reopens at its paid level", () => {
+  const state = createInitialGameState("real");
+  const villa = put(state, COURTYARD_VILLA_ID, 0, 0);
+  state.money = 20_000;
+  for (let x = -1; x <= 2; x++) {
+    put(state, "roads", x, -1);
+    put(state, "roads", x, 1);
+  }
+  put(state, "roads", -1, 0);
+  put(state, "roads", 2, 0);
+  recomputeConnectivityAndMetrics(state);
+  const adjacentGround = sampleVoxelColumn(state, 16, -1);
+  const before = [villa.gx, villa.gz, villa.spanX, villa.spanZ];
+  for (let level = 2; level <= 3; level++) {
+    assert.equal(upgradeElementDirect(state, villa.id).ok, true);
+    assert.deepEqual([villa.gx, villa.gz, villa.spanX, villa.spanZ], before);
+    assert.equal(villa.level, level);
+  }
+  assert.deepEqual(sampleVoxelColumn(state, 16, -1), adjacentGround);
+  assert.ok(Object.keys(villa.estate?.tiles ?? {}).length > 0);
+  const design = buildDesignAsset(def, villa.level, villa.variant, villa.spanX, villa.spanZ, 0, { worldSculpted: true });
+  assert.ok(design.baseGeo.getAttribute("position").count > 500);
+  assert.ok(design.baseGeo.boundingBox!.max.x <= villa.spanX * 2);
+  assert.ok(design.baseGeo.boundingBox!.max.z <= villa.spanZ * 2);
+  design.baseGeo.dispose();
+  const [backup] = readWorldFile(serializeWorld("Small estate", state));
+  recomputeConnectivityAndMetrics(backup.state);
+  const restored = backup.state.elements.find(el => el.id === villa.id);
+  assert.equal(restored?.level, 3);
+  assert.deepEqual(restored?.estate, villa.estate);
+  assert.deepEqual(backup.state.infrastructure?.voxels, state.infrastructure?.voxels);
 });
 
 test("the working estate provides housing, harvest, reachable jobs, parks and capped civic relief", () => {

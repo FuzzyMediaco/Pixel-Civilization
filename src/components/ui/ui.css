@@ -4155,9 +4155,10 @@ button.ui-row:hover { border-color: var(--ui-green); }
   pointer-events: auto;
 }
 #sheet-inspector[data-height="peek"] {
-  height: auto;
-  max-height: min(max(54dvh, 240px), calc(100dvh - var(--hud-top)), 440px);
+  height: min(max(54dvh, 240px), calc(100dvh - var(--hud-top)), 440px);
 }
+/* Keep the action row in place as the inspector opens and its status badges change. */
+#sheet-inspector.is-entering { transform: translate3d(0, 0, 0); }
 #sheet-inspector[data-height="half"] { height: min(65dvh, 520px); }
 #sheet-inspector .ui-sheet-rail.has-custom-header {
   display: grid;
@@ -4189,6 +4190,9 @@ button.ui-row:hover { border-color: var(--ui-green); }
 .ui-icard-badges { gap: 3px; }
 .ui-icard-badges:empty { display: none; }
 .ui-sheet .ui-icard-badges .ui-tag { min-height: 18px; padding: 0 5px; font-size: 9.5px; }
+#sheet-inspector .ui-icard-heading { display: grid; grid-template: auto 18px / minmax(0, 1fr); }
+#sheet-inspector .ui-icard-badges { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#sheet-inspector .ui-icard-badges .ui-tag { flex: none; }
 
 .ui-people-detail { display: grid; gap: 7px; min-width: 0; }
 .ui-fold-body > .ui-people-detail { padding-top: 8px; }

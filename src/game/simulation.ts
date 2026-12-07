@@ -22,10 +22,10 @@ import { collectFarms,hasFarmRoad,setDistrictReport } from "./farmNetworks";
 import { FARM_MODULE_IDS } from "./expansionCatalog";
 import { GRID_MIN, GRID_MAX, GRID_SIZE, withinMap } from "./mapBounds";
 export { GRID_MIN, GRID_MAX, GRID_HALF } from "./mapBounds";
-import { hasNavigableHarbor, moveVesselBerth, stepMobility, transitLayer, transitReadout, type MobilityState } from "./mobility";
-import { advanceEconomy, buildingCharges, constructionCost, isFreeSurvivalBusiness, treasuryUpkeepRate, advanceProgression, migrateProgression, cityMilestoneTier, cityWealth, unlockWealth, taxRateOf, economyOf, effective, enforceAccountHolds, evaluateEconomy, hasAuthority, professionalStaff, transfer, upgradeReadiness, type Economy } from "./cityEconomy";
+import { navigableHomePort, moveVesselBerth, stepMobility, transitLayer, transitReadout, type MobilityState } from "./mobility";
+import { advanceEconomy, buildingCharges, constructionCost, isFreeSurvivalBusiness, treasuryUpkeepRate, advanceProgression, migrateProgression, cityMilestoneTier, cityWealth, unlockWealth, taxRateOf, economyOf, effective, enforceAccountHolds, evaluateEconomy, hasAuthority, professionalStaff, transfer, type Economy } from "./cityEconomy";
 import { advanceOperations, type ProjectOps } from "./projectOperations";
-import { vesselIds,waterHull } from "./travelNetwork";
+import { harborIds, vesselIds,waterHull } from "./travelNetwork";
 import {
   CRIME_UNLOCK_MIN_POP,
   type CivElementDef,
@@ -33,6 +33,7 @@ import {
   type GameMode,
   STAGES,
   getStandardFootprintForLevel,
+  getElementUnlockStage,
   getUpgradeCost,
   getMaxElementLevel,
   getMaxPlacementLevel,
@@ -710,8 +711,9 @@ export function buildingLockReason(def: CivElementDef, state: GameState): string
     ? Math.ceil(def.wealthThreshold * effective(state, "wealthScale", 100) / 100)
     : 0;
   const legacyProject = wealthTarget > 0 && (state.progression?.legacyWealthPeak ?? 0) >= wealthTarget;
-  if (!legacyAccess && !legacyProject && def.stage > state.highestStageReached) {
-    return "Unlocks at Stage " + def.stage;
+  const requiredStage = getElementUnlockStage(def, state.mode);
+  if (!legacyAccess && !legacyProject && requiredStage > state.highestStageReached) {
+    return "Unlocks at Stage " + requiredStage;
   }
   if (wealthTarget > 0 && !legacyProject && Math.max(economyOf(state).peak, unlockWealth(state)) < wealthTarget) {
     return "Reach $" + wealthTarget.toLocaleString() + " in treasury and business capital";
@@ -870,7 +872,7 @@ export function planNetworkPlacement(state: GameState, def: CivElementDef, gx: n
       return d && isElementUnlocked(d, state);
     });
     if (!pick) {
-      const crossingStage = Math.min(...prefs.map(id => ELEMENT_BY_ID[id]?.stage ?? Infinity));
+      const crossingStage = Math.min(...prefs.map(id => getElementUnlockStage(ELEMENT_BY_ID[id], state.mode)));
       return { ok: false, reason: `Water! Bridges unlock at Stage ${crossingStage} — then roads auto-bridge across`, defId: def.id };
     }
     bridgeId = pick;
@@ -1191,6 +1193,7 @@ export function resizeElementForLevel(
   const nextLevel = Math.max(1, Math.min(getMaxElementLevel(el.defId), Math.round(targetLevel)));
   if (nextLevel === el.level) return false;
   const growTerrain = isLandformElement(def.id);
+  const retainLot = nextLevel > el.level;
 
   if (!def.isNetwork && !el.wallSegment) {
     const [stdX, stdZ] = getStandardFootprintForLevel(def, nextLevel);
@@ -1199,6 +1202,8 @@ export function resizeElementForLevel(
     const wantZ = rotSwap ? stdX : stdZ;
     const ignore = new Set([el.id]);
     const occupancy = buildOccupancyMap(state.elements, ignore);
+    const staysOnLot = (gx: number, gz: number, spanX: number, spanZ: number) =>
+      gx <= el.gx && gz <= el.gz && gx + spanX >= el.gx + el.spanX && gz + spanZ >= el.gz + el.spanZ;
     let fitted = false;
     const tryDims: [number, number][] = [[wantX, wantZ]];
     if (wantX !== wantZ) tryDims.push([wantZ, wantX]);
@@ -1211,7 +1216,7 @@ export function resizeElementForLevel(
         const [ax, az] = centre(rects[el.level - 1]), [bx, bz] = centre(rects[nextLevel - 1]);
         const [ox, oz] = rotateVec(el.rotation, bx - ax, bz - az);
         const gx = el.gx + el.spanX / 2 + ox - wantX / 2, gz = el.gz + el.spanZ / 2 + oz - wantZ / 2;
-        if (Number.isInteger(gx) && Number.isInteger(gz) &&
+        if (Number.isInteger(gx) && Number.isInteger(gz) && (!retainLot || staysOnLot(gx, gz, wantX, wantZ)) &&
             checkPlacementValid(state, def, gx, gz, wantX, wantZ, ignore, occupancy).valid) {
           el.gx = gx;
           el.gz = gz;
@@ -1227,8 +1232,7 @@ export function resizeElementForLevel(
       const cands: [number, number, number][] = [];
       for (let ox = -(tx - 1); ox <= el.spanX - 1; ox++) {
         for (let oz = -(tz - 1); oz <= el.spanZ - 1; oz++) {
-          if (el.defId === COURTYARD_VILLA_ID && nextLevel > el.level &&
-              (ox > 0 || oz > 0 || ox + tx < el.spanX || oz + tz < el.spanZ)) continue;
+          if (retainLot && !staysOnLot(el.gx + ox, el.gz + oz, tx, tz)) continue;
           const cx = el.gx + ox + tx / 2 - (reference.gx + reference.spanX / 2);
           const cz = el.gz + oz + tz / 2 - (reference.gz + reference.spanZ / 2);
           cands.push([ox, oz, cx * cx + cz * cz]);
@@ -1251,11 +1255,18 @@ export function resizeElementForLevel(
       }
       if (fitted) break;
     }
-    if (!fitted) return false;
+    if (!fitted) {
+      if (!retainLot) return false;
+      // Fit the upgraded model inside the original lot when it cannot expand.
+      if (growTerrain) {
+        const candidate = { ...el, level: nextLevel };
+        if (fitLandformTerrain(state, el, candidate)) Object.assign(el, candidate);
+      }
+    }
   } else if (growTerrain) {
     const candidate = { ...el, level: nextLevel };
-    if (!fitLandformTerrain(state, el, candidate)) return false;
-    Object.assign(el, candidate);
+    if (fitLandformTerrain(state, el, candidate)) Object.assign(el, candidate);
+    else if (!retainLot) return false;
   }
 
   el.level = nextLevel;
@@ -1271,9 +1282,14 @@ export function resizeCrossing(state:GameState,el:PlacedElement,nextLevel:number
   if(!span)return false;
   const level=bridgeTier(span),cap=span.mode==="foot"||span.mode==="rail"?5:11;
   if(!Number.isInteger(nextLevel)||nextLevel<1||nextLevel>cap)return false;
-  if(pieces.some(([key,part])=>(state.infrastructure!.conduits[key]?.height??Infinity)<part.deck+.125*(nextLevel-level)+.7))return false;
+  const requestedRise = .125 * (nextLevel - level);
+  const availableRise = Math.min(...pieces.map(([key, part]) =>
+    (state.infrastructure!.conduits[key]?.height ?? Infinity) - part.deck - .7));
+  const keepClearance = nextLevel > level;
+  if (requestedRise > availableRise && !keepClearance) return false;
+  const rise = keepClearance ? Math.max(0, Math.min(requestedRise, availableRise)) : requestedRise;
     const ordered=pieces.slice().sort(([a],[b])=>(Number(a.split(",")[span.axis==="x"?0:1])-Number(b.split(",")[span.axis==="x"?0:1]))*span.direction);
-    const ramps=ordered.filter(([,p])=>p.ramp).length/2 || 1, rise=.125*(nextLevel-level), occ=buildOccupancyMap(state.elements);
+    const ramps=ordered.filter(([,p])=>p.ramp).length/2 || 1, occ=buildOccupancyMap(state.elements);
     for(let n=0;n<ordered.length;n++){
       const [key,part]=ordered[n];
       const frac=(j:number)=>Math.max(0,Math.min(1,j/ramps,(ordered.length-j)/ramps));
@@ -1304,12 +1320,18 @@ export function placedUpgradeCost(state:GameState,el:PlacedElement){
   if (el.wallSegment) return Math.ceil(getUpgradeCost(ELEMENT_BY_ID[el.defId],el.level)/5);
   return pieces.length?crossingUpgradePrice(pieces[0][1],pieces.length):getUpgradeCost(ELEMENT_BY_ID[el.defId],el.level);
 }
+
+export function placedUpgradeLevels(state: GameState, el: PlacedElement) {
+  const span = state.infrastructure?.spans[`${el.gx},${el.gz}`];
+  if (!span || span.run.startsWith("junction-")) return { level: el.level, max: getMaxElementLevel(el.defId) };
+  return { level: bridgeTier(span), max: span.mode === "foot" || span.mode === "rail" ? 5 : 11, span };
+}
+
 export function upgradeElementDirect(state: GameState, id: string, refresh = true): { ok: boolean; reason?: string } {
   const el = state.elements.find((e) => e.id === id);
   if (!el) return { ok: false, reason: "Element not found" };
-  const pieces=crossingPieces(state,el), span=pieces[0]?.[1];
-  const level=span?bridgeTier(span):el.level;
-  if (level >= (span && (span.mode==="foot"||span.mode==="rail")?5:getMaxElementLevel(el.defId))) return { ok: false, reason: "Already at maximum level" };
+  const { level, max, span } = placedUpgradeLevels(state, el);
+  if (level >= max) return { ok: false, reason: "Already at maximum level" };
 
   const def = ELEMENT_BY_ID[el.defId];
   if (!def) return { ok: false, reason: "Unknown element" };
@@ -1319,8 +1341,6 @@ export function upgradeElementDirect(state: GameState, id: string, refresh = tru
     return { ok: false, reason: `Need $${cost.toLocaleString()} to upgrade` };
   }
 
-  const ready = upgradeReadiness(state, el);
-  if (!ready.ready) return {ok:false,reason:ready.reasons.join(" ")};
   if(span){
     if(!resizeCrossing(state,el,level+1))return {ok:false,reason:"Raise the aqueduct above the upgraded deck."};
     transfer(state,"treasury","outside",cost,"Crossing upgrade");
@@ -1688,7 +1708,9 @@ function recomputeCityReports(state: GameState, forceFullLayout = false): void {
   let unportedVessels = 0;
   const freeAccess=state.mode==="god"&&effective(state,"access",0)>0;
   const service = transitReadout(state);
-  const shore=state.infrastructure?.cells ? getTravelNetwork(state).waterfront : undefined;
+  const hasPort = elements.some(el => harborIds.has(el.defId));
+  let travel = state.infrastructure?.cells ? getTravelNetwork(state) : undefined;
+  const shore = travel?.waterfront;
   const waterfront=shore?.sites??new Map<string,string>();
   const { elementRoadComps } = roads;
   const streetsByWater=new Map<string,Set<number>>();
@@ -1711,18 +1733,23 @@ function recomputeCityReports(state: GameState, forceFullLayout = false): void {
   // - In God Mode: always active, or
   // - It is passiveNature / water / maritime vessel on water, or
   // - It touches a road component shared with at least 1 other placed building!
+  const crewPorts = new Map<string, PlacedElement>();
   for (const el of elements) {
     const def = ELEMENT_BY_ID[el.defId];
     if (!def) {
       el.connected = false;
       continue;
     }
+    const vessel = vesselIds.has(el.defId);
+    const port = hasPort && vessel && (def.passiveNature ? !!def.jobs : !freeAccess)
+      ? navigableHomePort(travel ??= getTravelNetwork(state), el) : undefined;
     if (def.isNetwork || def.passiveNature || el.wallSegment) {
       el.connected = true;
+      if (port && def.passiveNature) crewPorts.set(el.id, port);
       continue;
     }
     if (def.domain === "water" && el.defId!=="ocean_habitat_ring") {
-      el.connected = freeAccess || !vesselIds.has(el.defId) || hasNavigableHarbor(state, el);
+      el.connected = freeAccess || !vessel || !!port;
       if (!el.connected) unportedVessels += 1;
       continue;
     }
@@ -1968,7 +1995,7 @@ function recomputeCityReports(state: GameState, forceFullLayout = false): void {
       }
     }
     return water.services;
-  });
+  }, crewPorts);
   // Day-average power: same plants and reserve, with the sun averaged over a whole day.
   m.powerSupplySteady = state.mode === "god" ? m.powerSupply : Math.max(0, Math.round(m.powerSupply + steadyPower - instantPower));
   m.populationLimiter = populationLimiterFor(state, m, baseHousingPop, perCapita);
