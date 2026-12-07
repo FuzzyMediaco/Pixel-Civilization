@@ -45,7 +45,7 @@ import { isBeachParcel } from "./beachTerrain";
 import { applyElementTerrainInteraction, isLandformElement } from "./terrainInteraction";
 import { estateClaimsTile, restoreEstateGround, syncEstateGrounds } from "./villaTerrain";
 import { estateSite, levelRects, rotateVec } from "./villaEstate";
-import { fitLandformTerrain, markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, bindParcelRoadLookup, type Hydro, type Infrastructure } from "./terrain";
+import { AQUEDUCT_BRIDGE_CLEARANCE, fitLandformTerrain, markInfrastructureChanged, migrateLegacyAqueducts, aqueductAllowsSite, advanceReservoirs, getTerrainCell, islandMargin, freshWaterFactor, hydroHead, roadConnectionOpen, roadPortOpen, hydraulics, buildWaterNavigation, bindParcelRoadLookup, type Hydro, type Infrastructure } from "./terrain";
 import { streetDemand } from "./streetDemand";
 import { generationExposure } from "./parcelExposure";
 import { roadSiteAccess, autoFrontageRotation, cellBeyondEdge, parcelAccessSteps, getParcelEdges, getParcelEffectSummary, PARCEL_SIDES, type LocalSide, type EdgeOverride } from "./parcelEdges";
@@ -1193,7 +1193,7 @@ export function resizeElementForLevel(
   const nextLevel = Math.max(1, Math.min(getMaxElementLevel(el.defId), Math.round(targetLevel)));
   if (nextLevel === el.level) return false;
   const growTerrain = isLandformElement(def.id);
-  const retainLot = nextLevel > el.level;
+  const upgrading = nextLevel > el.level;
 
   if (!def.isNetwork && !el.wallSegment) {
     const [stdX, stdZ] = getStandardFootprintForLevel(def, nextLevel);
@@ -1202,8 +1202,11 @@ export function resizeElementForLevel(
     const wantZ = rotSwap ? stdX : stdZ;
     const ignore = new Set([el.id]);
     const occupancy = buildOccupancyMap(state.elements, ignore);
+    // Keep the full existing lot where it grows. A legacy lot larger than the next footprint
+    // can fit the smaller dimension inside its existing boundaries.
     const staysOnLot = (gx: number, gz: number, spanX: number, spanZ: number) =>
-      gx <= el.gx && gz <= el.gz && gx + spanX >= el.gx + el.spanX && gz + spanZ >= el.gz + el.spanZ;
+      Math.min(gx + spanX, el.gx + el.spanX) - Math.max(gx, el.gx) === Math.min(spanX, el.spanX) &&
+      Math.min(gz + spanZ, el.gz + el.spanZ) - Math.max(gz, el.gz) === Math.min(spanZ, el.spanZ);
     let fitted = false;
     const tryDims: [number, number][] = [[wantX, wantZ]];
     if (wantX !== wantZ) tryDims.push([wantZ, wantX]);
@@ -1216,7 +1219,7 @@ export function resizeElementForLevel(
         const [ax, az] = centre(rects[el.level - 1]), [bx, bz] = centre(rects[nextLevel - 1]);
         const [ox, oz] = rotateVec(el.rotation, bx - ax, bz - az);
         const gx = el.gx + el.spanX / 2 + ox - wantX / 2, gz = el.gz + el.spanZ / 2 + oz - wantZ / 2;
-        if (Number.isInteger(gx) && Number.isInteger(gz) && (!retainLot || staysOnLot(gx, gz, wantX, wantZ)) &&
+        if (Number.isInteger(gx) && Number.isInteger(gz) && (!upgrading || staysOnLot(gx, gz, wantX, wantZ)) &&
             checkPlacementValid(state, def, gx, gz, wantX, wantZ, ignore, occupancy).valid) {
           el.gx = gx;
           el.gz = gz;
@@ -1232,7 +1235,7 @@ export function resizeElementForLevel(
       const cands: [number, number, number][] = [];
       for (let ox = -(tx - 1); ox <= el.spanX - 1; ox++) {
         for (let oz = -(tz - 1); oz <= el.spanZ - 1; oz++) {
-          if (retainLot && !staysOnLot(el.gx + ox, el.gz + oz, tx, tz)) continue;
+          if (upgrading && !staysOnLot(el.gx + ox, el.gz + oz, tx, tz)) continue;
           const cx = el.gx + ox + tx / 2 - (reference.gx + reference.spanX / 2);
           const cz = el.gz + oz + tz / 2 - (reference.gz + reference.spanZ / 2);
           cands.push([ox, oz, cx * cx + cz * cz]);
@@ -1255,18 +1258,11 @@ export function resizeElementForLevel(
       }
       if (fitted) break;
     }
-    if (!fitted) {
-      if (!retainLot) return false;
-      // Fit the upgraded model inside the original lot when it cannot expand.
-      if (growTerrain) {
-        const candidate = { ...el, level: nextLevel };
-        if (fitLandformTerrain(state, el, candidate)) Object.assign(el, candidate);
-      }
-    }
+    if (!fitted) return false;
   } else if (growTerrain) {
     const candidate = { ...el, level: nextLevel };
-    if (fitLandformTerrain(state, el, candidate)) Object.assign(el, candidate);
-    else if (!retainLot) return false;
+    if (!fitLandformTerrain(state, el, candidate)) return false;
+    Object.assign(el, candidate);
   }
 
   el.level = nextLevel;
@@ -1282,12 +1278,11 @@ export function resizeCrossing(state:GameState,el:PlacedElement,nextLevel:number
   if(!span)return false;
   const level=bridgeTier(span),cap=span.mode==="foot"||span.mode==="rail"?5:11;
   if(!Number.isInteger(nextLevel)||nextLevel<1||nextLevel>cap)return false;
-  const requestedRise = .125 * (nextLevel - level);
-  const availableRise = Math.min(...pieces.map(([key, part]) =>
-    (state.infrastructure!.conduits[key]?.height ?? Infinity) - part.deck - .7));
-  const keepClearance = nextLevel > level;
-  if (requestedRise > availableRise && !keepClearance) return false;
-  const rise = keepClearance ? Math.max(0, Math.min(requestedRise, availableRise)) : requestedRise;
+  const rise = .125 * (nextLevel - level);
+  if (pieces.some(([key, part]) => {
+    const channel = state.infrastructure!.conduits[key];
+    return channel && channel.height + .0001 < part.deck + rise + AQUEDUCT_BRIDGE_CLEARANCE;
+  })) return false;
     const ordered=pieces.slice().sort(([a],[b])=>(Number(a.split(",")[span.axis==="x"?0:1])-Number(b.split(",")[span.axis==="x"?0:1]))*span.direction);
     const ramps=ordered.filter(([,p])=>p.ramp).length/2 || 1, occ=buildOccupancyMap(state.elements);
     for(let n=0;n<ordered.length;n++){
@@ -1348,7 +1343,7 @@ export function upgradeElementDirect(state: GameState, id: string, refresh = tru
   }
   if (!resizeElementForLevel(state, el, el.level + 1)) {
     const [w, h] = getStandardFootprintForLevel(def, el.level + 1);
-    return { ok: false, reason: `Clear a ${w}×${h} site touching this ${def.name} to expand.` };
+    return { ok: false, reason: `Level ${level + 1} needs a clear ${w}×${h} footprint here.` };
   }
   transfer(state, "treasury", "outside", cost, "Building upgrade");
   el.animProgress = 1.0;

@@ -877,7 +877,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   }, [publishEdit, showToast]);
 
   const dismissToast=useCallback((id:string)=>{
-    setUiToasts(list=>list.filter(t=>t.id!==id));
+    setUiToasts(list=>list.some(t=>t.id===id)?list.filter(t=>t.id!==id):list);
     if (!sharedRef.current && stateRef.current.toasts.some(t=>t.id===id)) {
       commitState(draft=>{draft.toasts=draft.toasts.filter(t=>t.id!==id);});
     }
@@ -1954,8 +1954,12 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     if (submitShared({ kind: "upgrade", id })) return;
     commitPlayerCommand({ kind: "upgrade", id, label: "Upgrade building" }, result => {
       if (!result) return;
-      if (!result.ok && result.reason) showToast({ id: "upgrade", title: "Can't upgrade yet", subtitle: result.reason, tone: "alert" });
-      if (result.ok) setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
+      const noticeId = "upgrade-" + id;
+      if (!result.ok && result.reason) showToast({ id: noticeId, title: "Upgrade blocked", subtitle: result.reason, tone: "alert" });
+      if (result.ok) {
+        dismissToast(noticeId);
+        setSelectionUndo(prev => ({ targetId: id, steps: (prev?.targetId === id ? prev.steps : 0) + 1 }));
+      }
     });
   };
 
@@ -3198,6 +3202,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const issues=alertIssues(gameState);
   const showAlert=!hideChrome&&!tutorialState&&!ringOpen&&!quickDrawerOpen&&!sheet&&issues.length>0;
   const repairNotice = uiToasts.find(toast => toast.id === "maintenance");
+  const upgradeNotice = selected && uiToasts.find(toast => toast.id === "upgrade-" + selected.id);
+  const selectionNotices = [showSelectionRing ? upgradeNotice : undefined, repairNotice].filter(notice => notice !== undefined);
   const gameToasts:UiToast[]=gameState.toasts.map(t=>({id:t.id,title:t.title,subtitle:t.subtitle,tone:t.kind==="stage"?"gold":t.kind==="raid"||t.kind==="alert"?"alert":"normal"}));
   const layerName=LAYERS.find(l=>l.id===activeHeatmap)?.label;
   const hoverBad=brush.kind!=="none"&&hoverInfo&&!hoverInfo.valid?hoverInfo.reason:undefined;
@@ -3605,8 +3611,8 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         ? <Toasts items={[...uiToasts,...gameToasts]} onDismiss={dismissToast}/>
         : showAqueductRing
           ? <Toasts items={uiToasts.filter(toast => toast.id.startsWith("aqueduct-"))} onDismiss={dismissToast}/>
-          : repairNotice && (showSelectionRing || showInspector) &&
-          <Toasts items={[repairNotice]} onDismiss={dismissToast}/>}
+          : (showSelectionRing || showInspector) &&
+          <Toasts items={selectionNotices} onDismiss={dismissToast}/>}
 
       {!hideChrome && !ringOpen && activeExample && !sheet && !showInspector && !placing &&
         <WorldGuide key={activeExample.id} world={activeExample} selected={gameState.exampleViewpoint} onVisit={visitViewpoint} onBrowse={openExamples} onRailYard={openRailYard}/>}
@@ -4019,6 +4025,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         {showInspector&&selected&&selectedDef ? (
           <InspectorSheet key={selected.id} state={gameState} el={selected} def={selectedDef}
             height={inspectorHeight} onHeight={setInspectorHeight} onClose={()=>setInspectorDetailOpen(false)}
+            upgradeIssue={upgradeNotice?.subtitle}
             onUpgrade={()=>handleUpgradeSelected(selected.id)}
             onLevelDown={()=>handleGodMutateSelected(selected.id,{level:Math.max(1,selected.level-1)})}
             onMove={()=>{setInspectorDetailOpen(false);setBrush(b=>({...b,kind:"move",movingElementId:selected.id,defId:undefined}));}}

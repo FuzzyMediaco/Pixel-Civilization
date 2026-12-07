@@ -29,7 +29,7 @@ import {
   TrainFront,
   Wrench,
 } from "lucide-react";
-import type { CivElementDef } from "../game/catalog";
+import { getStandardFootprintForLevel, type CivElementDef } from "../game/catalog";
 import { vesselIds } from "../game/travelNetwork";
 import { isRetailFoodSite, SYNERGY_RULES } from "../game/cityDynamics";
 import { buildingCharges } from "../game/cityEconomy";
@@ -47,6 +47,7 @@ export function InspectorSheet({
   height,
   onHeight,
   onClose,
+  upgradeIssue,
   onUpgrade,
   onLevelDown,
   onMove,
@@ -72,6 +73,7 @@ export function InspectorSheet({
   height: SheetHeight;
   onHeight: (h: SheetHeight) => void;
   onClose: () => void;
+  upgradeIssue?: string;
   onUpgrade: () => void;
   onLevelDown: () => void;
   onMove: () => void;
@@ -97,6 +99,11 @@ export function InspectorSheet({
   const atMax = level >= max;
   const cost = !atMax && buildingCharges(state) ? placedUpgradeCost(state, el) : 0;
   const short = cost > 0 && state.money < cost;
+  const upgradeNote = short ? `Need $${cost.toLocaleString()} in the treasury.` : upgradeIssue;
+  const [width, depth] = getStandardFootprintForLevel(def, level + 1);
+  const turned = el.rotation % 2 === 1;
+  const lotChanges = !def.isNetwork && !el.wallSegment &&
+    (el.spanX !== (turned ? depth : width) || el.spanZ !== (turned ? width : depth));
   const { nameEra, name: periodName } = usePeriodNames();
   const levelName = eraLevelName(def.id, el.level, nameEra);
   const isRail = RAIL_SITES.includes(def.id);
@@ -138,7 +145,7 @@ export function InspectorSheet({
         <InspectorCard
           def={def}
           title={periodName(def.id) + " · Lv " + level}
-          subtitle={levelName + (atMax ? " · Max" : " → Lv " + (level + 1))}
+          subtitle={levelName + (atMax ? " · Max" : ` → Lv ${level + 1}${lotChanges ? ` (${width}×${depth})` : ""}`)}
           badges={
             <span className="ui-tags ui-icard-badges" role="group" aria-label="Status">
               {building && !god && <Tag tone={el.connected ? "good" : "bad"}>{vessel ? (el.connected ? "Port ✓" : "No port") : (el.connected ? "Road ✓" : "No road")}</Tag>}
@@ -203,7 +210,7 @@ export function InspectorSheet({
             </select>
           )}
           {onChristmas && <Button small icon={<TreePine size={15} />} label={christmasActionLabel(el)} onClick={onChristmas} />}
-          {short && <p className="ui-upgrade-note">Need ${cost.toLocaleString()} in the treasury.</p>}
+          {upgradeNote && <p className="ui-upgrade-note" role="status">{upgradeNote}</p>}
           <Tabs label="Building details" items={tabs} value={tab} onChange={setTab} />
         </div>
       }

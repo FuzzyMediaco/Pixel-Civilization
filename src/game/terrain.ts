@@ -802,6 +802,7 @@ export function conduitLevel(duct?: Conduit): AqueductLevel {
 
 export const AQUEDUCT_OUTLETS = ["auto", "north", "east", "south", "west", "cap"] as const;
 export const CONDUIT_CLEARANCE = 1.4;
+export const AQUEDUCT_BRIDGE_CLEARANCE = 0.801;
 const AQUEDUCT_EDGE_GAP = 0.75;
 const heightPrecision = (value: number) => Math.round(value * 1000) / 1000;
 const conduitCoords = (key: string) => key.split(",").map(Number) as [number, number];
@@ -836,7 +837,7 @@ interface AqueductClearance {
 function aqueductClearance(state: GameState, gx: number, gz: number, minimumRise = CONDUIT_CLEARANCE): AqueductClearance {
   const ground = Math.max(0, surfaceAt(state, gx, gz));
   const span = state.infrastructure?.spans[tileKey(gx, gz)];
-  const floor = span ? span.deck + 0.801 : -Infinity;
+  const floor = span ? span.deck + AQUEDUCT_BRIDGE_CLEARANCE : -Infinity;
   return {
     minimum: Math.max(ground + minimumRise, floor),
     maximum: ground + AQUEDUCT_RISE.max,

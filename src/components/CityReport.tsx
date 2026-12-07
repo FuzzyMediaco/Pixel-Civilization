@@ -337,9 +337,8 @@ export const CityReport: React.FC<{ state: GameState; tab: ReportSection }> = ({
                   Upgrades and architectural styles
                 </h4>
                 <p className="mt-1">
-                  Select a site to see its next level and price. You can upgrade immediately, including while the city is
-                  paused. Paid upgrades draw from the treasury. The site keeps its style and fits on its existing lot when
-                  expansion space is tight.
+                  Select a site to see its next level and price. Upgrades take effect immediately, even while the city is
+                  paused, when the full footprint fits at the site and the treasury covers any cost.
                 </p>
                 <p className="mt-1.5">
                   Every element grows <strong>in its own way</strong>: farms, parks and bases sprawl

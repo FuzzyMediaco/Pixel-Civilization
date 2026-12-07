@@ -61,7 +61,7 @@ test("an existing Lv.5 villa expands through five playable tiers and survives wo
   assert.equal(planConstruction(createInitialGameState("god"), def, 0, 0, 10, 1, true).spanX, 8);
 });
 
-test("a crowded Sandbox estate upgrades within its original lot", () => {
+test("a crowded Sandbox estate needs its full new lot before it can upgrade", () => {
   const state = createInitialGameState("god");
   const villa = put(state, COURTYARD_VILLA_ID, 0, 0, 5);
   for (let i = -1; i < 4; i++) {
@@ -72,17 +72,17 @@ test("a crowded Sandbox estate upgrades within its original lot", () => {
     put(state, "roads", -1, z);
     put(state, "roads", 3, z);
   }
-  const before = state.elements.slice(1).map(road => [road.id, road.gx, road.gz, road.level]);
+  const before = structuredClone(state.elements);
   const funds = state.money;
-  assert.ok(upgradeElementDirect(state, villa.id).ok);
+  assert.match(upgradeElementDirect(state, villa.id).reason!, /4×4 footprint/);
   assert.equal(state.money, funds);
-  assert.deepEqual([villa.level, villa.gx, villa.gz, villa.spanX, villa.spanZ], [6, 0, 0, 3, 3]);
-  assert.deepEqual(state.elements.slice(1).map(road => [road.id, road.gx, road.gz, road.level]), before);
+  assert.deepEqual(state.elements, before);
 });
 
-test("a compact Real estate upgrades without touching neighboring ground and reopens at its paid level", () => {
+test("a previously compacted Real estate reopens at its paid level and needs room for its next upgrade", () => {
   const state = createInitialGameState("real");
-  const villa = put(state, COURTYARD_VILLA_ID, 0, 0);
+  const villa = put(state, COURTYARD_VILLA_ID, 0, 0, 3);
+  [villa.spanX, villa.spanZ] = VILLA_FOOTPRINTS[0];
   state.money = 20_000;
   for (let x = -1; x <= 2; x++) {
     put(state, "roads", x, -1);
@@ -93,11 +93,10 @@ test("a compact Real estate upgrades without touching neighboring ground and reo
   recomputeConnectivityAndMetrics(state);
   const adjacentGround = sampleVoxelColumn(state, 16, -1);
   const before = [villa.gx, villa.gz, villa.spanX, villa.spanZ];
-  for (let level = 2; level <= 3; level++) {
-    assert.equal(upgradeElementDirect(state, villa.id).ok, true);
-    assert.deepEqual([villa.gx, villa.gz, villa.spanX, villa.spanZ], before);
-    assert.equal(villa.level, level);
-  }
+  assert.match(upgradeElementDirect(state, villa.id).reason!, /3×3 footprint/);
+  assert.equal(state.money, 20_000);
+  assert.deepEqual([villa.gx, villa.gz, villa.spanX, villa.spanZ], before);
+  assert.equal(villa.level, 3);
   assert.deepEqual(sampleVoxelColumn(state, 16, -1), adjacentGround);
   assert.ok(Object.keys(villa.estate?.tiles ?? {}).length > 0);
   const design = buildDesignAsset(def, villa.level, villa.variant, villa.spanX, villa.spanZ, 0, { worldSculpted: true });

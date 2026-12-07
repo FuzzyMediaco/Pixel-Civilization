@@ -574,7 +574,7 @@ export function CityEconomyPanel({
                   </p>}
                   {!def.isNetwork && (site.spanX * site.spanZ !== next[0] * next[1]) && (
                     <p className="ui-card-meta">
-                      Uses up to {next.join("×")} tiles when there’s room to expand.
+                      Requires a clear {next.join("×")} footprint at this site.
                     </p>
                   )}
                   {!compactSite && (

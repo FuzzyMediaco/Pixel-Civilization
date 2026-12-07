@@ -17,20 +17,36 @@ function piece(defId: string, gx: number, gz: number, rotation = 0, level = 1): 
   };
 }
 
-test("Survival upgrades retain a crowded lot and expand it when space opens", () => {
+test("Survival upgrades wait for a clear full lot in either orientation", () => {
   const st = createInitialGameState("survival");
   st.highestStageReached = 20;
   const farm = piece("farms", 0, 0);
   st.elements = [farm, piece("roads", -1, 0), piece("roads", 1, 0), piece("roads", 0, -1), piece("roads", 0, 1)];
   const balance = st.money;
+  const before = structuredClone(st.elements);
+  assert.match(upgradeElementDirect(st, farm.id).reason!, /2×1 footprint/);
+  assert.equal(st.money, balance);
+  assert.deepEqual(st.elements, before);
+  st.elements.pop();
   assert.equal(upgradeElementDirect(st, farm.id).ok, true);
-  assert.deepEqual([farm.gx, farm.gz, farm.spanX, farm.spanZ, farm.level, farm.rotation, farm.variant], [0, 0, 1, 1, 2, 0, 2]);
+  assert.deepEqual([farm.gx, farm.gz, farm.spanX, farm.spanZ, farm.level, farm.rotation, farm.variant], [0, 0, 1, 2, 2, 1, 2]);
   assert.equal(st.money, balance - getUpgradeCost(defs.farms, 1));
   st.elements = [farm];
   assert.equal(upgradeElementDirect(st, farm.id).ok, true);
   assert.deepEqual([farm.level, farm.variant], [3, 2]);
   assert.ok(farm.spanX * farm.spanZ > 1);
   assert.equal(st.money, balance - getUpgradeCost(defs.farms, 1) - getUpgradeCost(defs.farms, 2));
+});
+
+test("a tower on a legacy oversized lot can still upgrade within those boundaries", () => {
+  const st = createInitialGameState("god");
+  const tower = piece("the_shard", 0, 0);
+  tower.spanX = tower.spanZ = 4;
+  st.elements = [tower];
+  assert.ok(upgradeElementDirect(st, tower.id).ok);
+  assert.deepEqual([tower.level, tower.spanX, tower.spanZ, tower.variant], [2, 1, 2, 2]);
+  assert.ok(tower.gx >= 0 && tower.gx + tower.spanX <= 4);
+  assert.ok(tower.gz >= 0 && tower.gz + tower.spanZ <= 4);
 });
 
 test("two neighboring fields retain their identities when one farm upgrades", () => {

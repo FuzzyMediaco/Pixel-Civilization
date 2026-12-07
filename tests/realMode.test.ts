@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ELEMENT_BY_ID, getElementUnlockStage, getUpgradeCost } from "../src/game/catalog";
+import { ELEMENT_BY_ID, getElementUnlockStage, getStandardFootprintForLevel, getUpgradeCost } from "../src/game/catalog";
 import { advanceEconomy, economyOf, setEconomicControl, siteOf } from "../src/game/cityEconomy";
 import { runSimulationEdit } from "../src/game/simulationWorkerProtocol";
 import {
   buildingLockReason, buildOccupancyMap, createInitialGameState, planConstruction,
   placedUpgradeCost, placedUpgradeLevels, recomputeConnectivityAndMetrics, upgradeElementDirect, type PlacedElement,
 } from "../src/game/simulation";
-import { applyInfrastructureStroke, toolStageAccess } from "../src/game/terrain";
+import { AQUEDUCT_BRIDGE_CLEARANCE, applyInfrastructureStroke, toolStageAccess } from "../src/game/terrain";
 
 function site(id: string, defId: string, gx: number, gz: number): PlacedElement {
   return {
@@ -19,12 +19,12 @@ function site(id: string, defId: string, gx: number, gz: number): PlacedElement 
 
 const modes = ["real", "survival", "god", "idle", "manager"] as const;
 
-test("every mode accepts consecutive paid upgrades on a crowded, unconnected lot while paused", () => {
+test("every mode checks funds and room, then accepts consecutive upgrades while paused", () => {
   for (const mode of modes) {
     let world = createInitialGameState(mode);
     if (mode === "god") setEconomicControl(world, "charge", 1, true);
-    // Survival commerce is free. A home exercises that mode's treasury check.
-    const def = ELEMENT_BY_ID[mode === "survival" ? "house" : "grocery_store"];
+    // Survival commerce is free. A farm exercises that mode's treasury check.
+    const def = ELEMENT_BY_ID[mode === "survival" ? "farms" : "grocery_store"];
     const building = site("building", def.id, 0, 0);
     building.onFire = true;
     building.disrepair = true;
@@ -35,20 +35,45 @@ test("every mode accepts consecutive paid upgrades on a crowded, unconnected lot
     const upgrade = { kind: "upgrade", id: building.id, label: "Upgrade site" } as const;
     assert.match(runSimulationEdit(world, upgrade).result.reason!, /Need \$/, mode);
     world.money = [1, 2, 3, 4].reduce((cost, level) => cost + getUpgradeCost(def, level), 0);
+    const blocked = runSimulationEdit(world, upgrade);
+    assert.match(blocked.result.reason!, /2×1 footprint/, mode);
+    assert.equal(blocked.state, world);
+    assert.equal(blocked.delta.changed.length, 0);
+    assert.equal(building.level, 1);
+    world.elements = [building];
     for (let level = 2; level <= 5; level++) {
       const before = world.money;
       const result = runSimulationEdit(world, upgrade);
       assert.equal(result.result.ok, true, `${mode} ${result.result.reason ?? ""}`);
       world = result.state;
       const current = world.elements.find(el => el.id === building.id)!;
-      assert.deepEqual([current.level, current.gx, current.gz, current.spanX, current.spanZ, current.variant], [level, 0, 0, 1, 1, 2]);
+      const [width, depth] = getStandardFootprintForLevel(def, level);
+      assert.deepEqual([current.level, current.spanX, current.spanZ, current.variant], [level, width, depth, 2]);
+      assert.equal(buildOccupancyMap(world.elements).get("0,0")?.id, building.id);
       assert.equal(world.money, before - getUpgradeCost(def, level - 1));
-      assert.equal(buildOccupancyMap(world.elements).size, 5);
     }
     assert.equal(world.activePlaySec, 0);
     assert.equal(world.money, 0);
     assert.match(upgradeElementDirect(world, building.id).reason!, /maximum/);
   }
+});
+
+test("a bulk upgrade spends only on the sites that fit and one undo restores the lot and treasury", () => {
+  const world = createInitialGameState("real");
+  const crowded = site("crowded", "grocery_store", 0, 0);
+  const open = site("open", "grocery_store", 6, 0);
+  world.elements = [crowded, open, ...[[-1, 0], [0, -1], [1, 0], [0, 1]].map(([x, z], i) =>
+    site("road-" + i, "roads", x, z))];
+  const { result, state } = runSimulationEdit(world, { kind: "group-upgrade", ids: [crowded.id, open.id], label: "Bulk upgrade" });
+  assert.equal(result.count, 1);
+  assert.equal(result.skipped?.[0]?.[1], 1);
+  assert.match(result.skipped?.[0]?.[0] ?? "", /2×1 footprint/);
+  assert.equal(state.money, world.money - getUpgradeCost(ELEMENT_BY_ID.grocery_store, 1));
+  assert.deepEqual(state.elements.slice(0, 2).map(el => [el.level, el.spanX, el.spanZ]), [[1, 1, 1], [2, 2, 1]]);
+  const restored = runSimulationEdit(state, { kind: "undo", label: "Undo upgrade" });
+  assert.equal(restored.result.ok, true);
+  assert.equal(restored.state.money, world.money);
+  assert.deepEqual(restored.state.elements.slice(0, 2).map(el => [el.level, el.spanX, el.spanZ]), [[1, 1, 1], [1, 1, 1]]);
 });
 
 function retailTown(mode: (typeof modes)[number] = "real", firstType = "grocery_store", secondType = "grocery_store") {
@@ -128,7 +153,7 @@ test("Real Mode opens Stone Bridge and the Works arch at Stage 10 and offers loc
   assert.equal(getElementUnlockStage(recycling, "real"), 12);
 });
 
-test("an existing Works arch can reach its maximum tier without raising the deck into an aqueduct", () => {
+test("a Works arch needs clearance for the full deck rise before it can upgrade", () => {
   const world = createInitialGameState("real");
   world.highestStageReached = 10;
   world.money = 30_000;
@@ -138,15 +163,21 @@ test("an existing Works arch can reach its maximum tier without raising the deck
   const bridge = world.elements.find(el => el.gx === 0 && el.gz === 0)!;
   const middle = world.infrastructure!.spans["0,0"];
   const startDeck = middle.deck;
-  const aqueduct = { height: startDeck + .7, outlet: "auto" as const, style: 0 };
+  const aqueduct = { height: startDeck + AQUEDUCT_BRIDGE_CLEARANCE, outlet: "auto" as const, style: 0 };
   world.infrastructure!.conduits["0,0"] = aqueduct;
+  const funds = world.money;
+  const spans = structuredClone(world.infrastructure!.spans);
+  assert.match(upgradeElementDirect(world, bridge.id).reason!, /Raise the aqueduct/);
+  assert.equal(world.money, funds);
+  assert.deepEqual(world.infrastructure!.spans, spans);
+  aqueduct.height += 10 * .125;
   for (let level = 2; level <= 11; level++) {
     const money = world.money;
     const cost = placedUpgradeCost(world, bridge);
     assert.equal(upgradeElementDirect(world, bridge.id, false).ok, true);
     assert.equal(placedUpgradeLevels(world, bridge).level, level);
     assert.equal(world.money, money - cost);
-    assert.equal(middle.deck, startDeck);
+    assert.ok(Math.abs(middle.deck - startDeck - (level - 1) * .125) < 1e-8);
     assert.deepEqual(world.infrastructure!.conduits["0,0"], aqueduct);
   }
   assert.match(upgradeElementDirect(world, bridge.id).reason!, /maximum/);

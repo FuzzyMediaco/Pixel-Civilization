@@ -1373,7 +1373,7 @@
         "title": "Upgrade a site",
         "steps": [
           "Select a site and use the upgrade button. Paid upgrades draw from the treasury. You can buy successive levels while the city is paused.",
-          "Sites expand when there is room. A site on a crowded lot can upgrade within its existing boundaries."
+          "The new level needs its full footprint at the current site. Clear adjacent space or move the building if it has no room to expand."
         ],
         "examples": [
           {
@@ -1641,7 +1641,7 @@
         "id": "grow-in-place",
         "title": "Upgrade in place",
         "steps": [
-          "Select a building to see the next level and price. An upgrade expands into available space or fits the design on the existing lot.",
+          "Select a building to see its next level and price. The upgrade needs enough open space for the full new footprint at the current site.",
           "In God mode use the selected-site level and style controls. Ordinary placement, moves, demolition and upgrades have a separate Undo building edit action. The field guide and design atlas let you preview larger footprints."
         ],
         "examples": [
@@ -2227,7 +2227,7 @@
           "Choose Bridge in Works. In Real Mode, the basic stone road bridge opens at Stage 10. Draw a straight run from bank to bank and inspect it before confirming. The ends need a usable approach and the deck must clear the channel.",
           "Rail can use a timber trestle, masonry viaduct, riveted steel truss, modern elevated railway or high-level crossing. Continue the tracks along the span axis on each bank. A sideways track at midspan cannot reach the deck.",
           "Select the span and upgrade the whole crossing. Short spans stay modest. Long stone spans acquire towers, suspension spans gain a vermilion cable profile, and steel crossings become blue lattice landmarks. Vessel clearance and opening lifts still affect the route beneath.",
-          "Minimum rise is 1 m for timber, 1.5 m for masonry, 2 m for steel, 2.5 m for modern elevated rail and 3.5 m for a high-level crossing. A whole-span upgrade can add up to 0.125 m of deck clearance and keeps the deck lower where an aqueduct limits the clearance. Road decks have eleven standards. Rail and foot decks have five."
+          "Minimum rise is 1 m for timber, 1.5 m for masonry, 2 m for steel, 2.5 m for modern elevated rail and 3.5 m for a high-level crossing. A whole-span upgrade raises the deck by 0.125 m. Raise an aqueduct above the crossing if it leaves too little clearance. Road decks have eleven standards. Rail and foot decks have five."
         ],
         "designs": [
           "bridges",
