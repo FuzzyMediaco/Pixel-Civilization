@@ -10,7 +10,9 @@ import {
   copyGuestIslands,
   currentPlayer,
   deviceReady,
+  deviceWriteFailed,
   flushDevice,
+  settleDeviceWrites,
   freezeWrites,
   isPlayerKey,
   isDeviceSlotEmpty,
@@ -75,6 +77,7 @@ type SyncState = {
   conflicts: string[];
   recoveryChoices: string[];
   unreadableChoices: string[];
+  failures: { key: string; message: string }[];
   updates: boolean;
   lastSync: number;
 };
@@ -84,6 +87,7 @@ let state: SyncState = {
   conflicts: [],
   recoveryChoices: [],
   unreadableChoices: [],
+  failures: [],
   updates: false,
   lastSync: 0,
 };
@@ -213,7 +217,8 @@ function canUpload(row: SaveRecord) {
 let inFlight: Promise<void> | undefined;
 let seenRewards: { account:string; version:string } | undefined;
 async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
-  await flushDevice();
+  if (download) await flushDevice();
+  else await settleDeviceWrites();
   const { saves, islandGifts = [], rewardVersion } = await api<{ saves: CloudSave[]; islandGifts?: IslandGiftTotal[]; rewardVersion?:string }>(
     "/saves",
     "GET",
@@ -234,82 +239,101 @@ async function reconcile(who: string, download: boolean, signal?: AbortSignal) {
   const conflicts: string[] = [];
   const recoveryChoices: string[] = [];
   const unreadableChoices: string[] = [];
+  const failures: SyncState["failures"] = [];
   let updates = false;
   const keys = new Set([...cloud.keys(), ...local.keys()]);
   const resumeKey = "pixel_civ_last_mode";
   if (keys.delete(resumeKey)) keys.add(resumeKey);
   for (const key of keys) {
-    const r = local.get(key),
-      c = cloud.get(key);
-    // Startup can upload or replace an older device row before the island loader has seen it.
-    const replacing = download && c && c.version !== r?.version;
-    if (r && (r.dirty || replacing) && !canUpload(r)) {
-      if (currentPlayer()?.id === who) reportUnreadableIsland(key, r.data);
-      if (c && !c.deleted) {
+    if (deviceWriteFailed(who, key)) {
+      failures.push({ key, message: "Waiting for this device to save the latest changes." });
+      continue;
+    }
+    // Keep the existing resume pointer if an island sync could not finish.
+    if (key === resumeKey && (failures.some(failure => isIslandSaveKey(failure.key)) || conflicts.some(isIslandSaveKey))) continue;
+    try {
+      const r = local.get(key),
+        c = cloud.get(key);
+      // Startup can upload or replace an older device row before the island loader has seen it.
+      const replacing = download && c && c.version !== r?.version;
+      if (r && (r.dirty || replacing) && !canUpload(r)) {
+        if (currentPlayer()?.id === who) reportUnreadableIsland(key, r.data);
+        if (c && !c.deleted) {
+          conflicts.push(key);
+          recoveryChoices.push(key);
+          unreadableChoices.push(key);
+        }
+        continue;
+      }
+      if (r?.recoveryPending && c && !c.deleted) {
         conflicts.push(key);
         recoveryChoices.push(key);
-        unreadableChoices.push(key);
-      }
-      continue;
-    }
-    if (r?.recoveryPending && c && !c.deleted) {
-      conflicts.push(key);
-      recoveryChoices.push(key);
-      continue;
-    }
-    if (c && c.version !== (r?.version ?? 0)) {
-      if (r?.dirty) {
-        // A response might have been lost after a successful commit. Identical contents need no conflict dialog.
-        const payload = await remote(who, c, signal, true);
-        if (payload.data === r.data) {
-          await acknowledgeUpload(r, payload.version);
-          continue;
-        }
-        conflicts.push(key);
         continue;
       }
-      // New named islands can appear in the saves list without replacing the active island
-      // or any device save. Existing records continue through the explicit refresh flow.
-      if (!download && (r || (!key.startsWith("pixel_civ_slot_") && !isGiftDesignKey(key)))) {
-        updates = true;
-        continue;
-      }
-      const payload = await remote(who, c, signal);
-      if (!(await acceptCloud(who, key, payload.version, payload.data, r?.rev)))
-        updates = true;
-      continue;
-    }
-    if (r?.dirty) {
-      try {
-        await send(who, r, r.version, signal);
-      } catch (err) {
-        if (err instanceof AccountError && err.code === "conflict") {
+      if (c && c.version !== (r?.version ?? 0)) {
+        if (r?.dirty) {
+          // A response might have been lost after a successful commit. Identical contents need no conflict dialog.
+          const payload = await remote(who, c, signal, true);
+          if (payload.data === r.data) {
+            await acknowledgeUpload(r, payload.version);
+            continue;
+          }
           conflicts.push(key);
           continue;
         }
-        throw err;
+        // New named islands can appear in the saves list without replacing the active island
+        // or any device save. Existing records continue through the explicit refresh flow.
+        if (!download && (r || (!key.startsWith("pixel_civ_slot_") && !isGiftDesignKey(key)))) {
+          updates = true;
+          continue;
+        }
+        const payload = await remote(who, c, signal);
+        const keepLocal = Boolean(r && r.data !== "null" && isIslandSaveKey(key));
+        if (!(await acceptCloud(who, key, payload.version, payload.data, r?.rev, keepLocal)))
+          updates = true;
+        continue;
       }
+      if (r?.dirty) {
+        try {
+          await send(who, r, r.version, signal);
+        } catch (err) {
+          if (err instanceof AccountError && err.code === "conflict") {
+            conflicts.push(key);
+            continue;
+          }
+          throw err;
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof AccountError) || sessionChanged(error) || signal?.aborted) throw error;
+      failures.push({ key, message: error.message });
     }
   }
   update({
     conflicts,
     recoveryChoices,
     unreadableChoices,
+    failures,
     updates,
     lastSync: Date.now(),
-    message: recoveryChoices.length
-      ? "Review replacement islands before syncing them."
-      : conflicts.length
-      ? "Choose a version for the saves edited on two devices."
-      : updates
-        ? "Account updates are ready to open on this device."
-        : "Account saves are up to date.",
+    message: failures.length
+      ? saveLabel(failures[0].key) + " sync paused. " + failures[0].message
+      : recoveryChoices.length
+        ? "Review replacement islands before syncing them."
+        : conflicts.length
+          ? "Choose which versions to keep for the saves in conflict."
+          : updates
+            ? "Account updates are ready to open on this device."
+            : "Account saves are up to date.",
   });
+  if (download && failures.length) throw Error(failures[0].message);
 }
 async function sync(who: string, download: boolean, signal?: AbortSignal) {
-  if (inFlight) await inFlight;
-  update({ busy: true });
-  const work = reconcile(who, download, signal);
+  while (inFlight) await inFlight.catch(() => {});
+  const work = Promise.resolve().then(() => {
+    update({ busy: true });
+    return reconcile(who, download, signal);
+  });
   inFlight = work;
   try {
     await work;
@@ -414,7 +438,7 @@ export async function desktopSyncNow(intent: "auto" | "manual" | "quit") {
   desktopLastAttempt = Date.now();
   try {
     await sync(user.id, false, AbortSignal.timeout(intent === "quit" ? 3500 : 30000));
-    return state.conflicts.length === 0;
+    return state.conflicts.length === 0 && state.failures.length === 0;
   } catch (error) {
     update({ message: errorText(error) });
     return false;

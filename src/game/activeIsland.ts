@@ -2,7 +2,7 @@ import { slimEstateSave } from "./villaTerrain";
 import { restoreBeachGround } from "./terrainInteraction";
 import { migrateNamedTowerLots } from "./namedTowerLots";
 import { normalizeEra } from "./eraStyles";
-import { readPlayerItem, reportUnreadableIsland, writePlayerItems } from "./deviceSaves";
+import { readPlayerItem, reportUnreadableIsland, writePlayerItems, type DeviceSaveStatus } from "./deviceSaves";
 import { modeSaveName, validSavedFootprints } from "./islandSnapshot";
 import { cloneGameStateSnapshot, loadSaveSlots } from "./saveSlots";
 import { isSaveSlotIndex } from "./saveSlotLimits";
@@ -121,10 +121,11 @@ export function modeSaveRecords(state: GameState) {
   return { key: SAVE_PREFIX + key, value: { ...slimEstateSave(state), toasts: [] }, pointers };
 }
 
-export function persistMode(state: GameState): boolean {
+export function persistMode(state: GameState, settled?: (status: DeviceSaveStatus) => void): boolean {
   try {
     const { key, value, pointers } = modeSaveRecords(state);
-    writePlayerItems([[key, JSON.stringify(value)], ...pointers], key);
+    const checkpoint = writePlayerItems([[key, JSON.stringify(value)], ...pointers], key);
+    if (settled) void checkpoint.then(settled);
     return true;
   } catch {
     return false;

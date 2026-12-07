@@ -76,9 +76,11 @@ function SavedIslands({
   const signedIn = Boolean(currentPlayer());
   const pending = isCloudSavePending(key) || isCloudSavePending("pixel_civ_last_mode");
   const conflict = sync.conflicts.includes(key) || sync.conflicts.includes("pixel_civ_last_mode");
+  const failure = sync.failures.find(save => save.key === key);
   const upToDate = signedIn && online && sync.lastSync > 0 && readPlayerItem(key) !== null && !pending && !conflict && !deviceError;
   const status = deviceError ? deviceError
     : conflict ? "Resolve the account conflict in More → Account."
+    : failure ? failure.message
     : !signedIn ? "Autosave on this device"
     : !online ? "Offline · Sync resumes when you reconnect"
     : upToDate ? "Saved to your account"
@@ -157,7 +159,7 @@ function SavedIslands({
               <h3>{activeIsland?.name ?? "Current island"}</h3>
               <span className="save-mode">{modeLabel(currentState.mode)}</span>
             </div>
-            <p className="save-status" role={deviceError || conflict ? "alert" : "status"}>
+            <p className="save-status" role={deviceError || conflict || failure ? "alert" : "status"}>
               {signedIn ? <Cloud size={17} aria-hidden="true" /> : <HardDrive size={16} aria-hidden="true" />}
               {status}
             </p>

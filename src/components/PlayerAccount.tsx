@@ -1,5 +1,6 @@
 import { isIslandSaveKey } from "../game/islandGifts.mjs";
 import { desktopPreferences, isWindowsDesktop } from "../game/desktopPreferences";
+import { downloadWorld } from "../game/worldTransfer";
 import React, {
   useEffect,
   useRef,
@@ -51,6 +52,20 @@ function downloadOriginal(copy: Recovery) {
   link.download = `pixel-civilization-${copy.key.slice("pixel_civ_".length)}-original.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadRecovery(copy: Recovery) {
+  if (copy.kind !== "unreadable-island" && isIslandSaveKey(copy.key)) {
+    try {
+      const saved = JSON.parse(copy.data);
+      const world = saved?.state ?? saved;
+      if (Array.isArray(world?.elements)) {
+        downloadWorld((saved.name ?? saveLabel(copy.key)).slice(0, 23) + " recovery", world);
+        return;
+      }
+    } catch { /* The original remains available even if the world cannot be exported. */ }
+  }
+  downloadOriginal(copy);
 }
 
 export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
@@ -266,7 +281,7 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
               <b>{saveLabel(k)}</b>
               <p>{sync.recoveryChoices.includes(k)
                 ? "The original device save could not be opened. Choose which island to keep active."
-                : "Both devices changed this save. The other version stays in Recovery copies."}</p>
+                : "The device and account have different versions of this save."}</p>
               <div className="player-buttons">
                 {isIslandSaveKey(k) && !sync.unreadableChoices.includes(k) && <button className="ui-btn is-primary" disabled={busy}
                   onClick={()=>void act(()=>resolveSave(k,"both"))}>Keep both</button>}
@@ -308,13 +323,14 @@ export function PlayerAccount({ saveNow, entry = false, onEntryReady }: {
               <small>
                 {b.kind === "unreadable-island" ? "Unreadable original" : b.label} · {new Date(b.saved).toLocaleString()}
               </small>
-              <button
-                className="ui-btn"
-                disabled={busy}
-                onClick={() => b.kind === "unreadable-island" ? downloadOriginal(b) : void act(() => recover(b))}
-              >
-                {b.kind === "unreadable-island" ? "Download original" : "Restore this copy"}
-              </button>
+              <div className="player-buttons">
+                <button className="ui-btn" disabled={busy} onClick={() => downloadRecovery(b)}>
+                  {b.kind === "unreadable-island" ? "Download original" : "Download copy"}
+                </button>
+                {b.kind !== "unreadable-island" && (
+                  <button className="ui-btn" disabled={busy} onClick={() => void act(() => recover(b))}>Restore this copy</button>
+                )}
+              </div>
             </div>
           ))
         ) : (

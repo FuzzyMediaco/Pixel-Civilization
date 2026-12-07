@@ -2,12 +2,10 @@ import type { Recovery, SaveRecord } from "./deviceSaves";
 
 export interface DeviceWriteEntry {
   row: SaveRecord;
-  previous?: SaveRecord;
-  /** The earlier durable revision if an explicit save overtakes a local worker checkpoint. */
-  predecessor?: { previous?: SaveRecord };
+  /** Local revisions this write is allowed to replace, including an absent record. */
+  expected: (string | undefined)[];
   original?: Recovery;
   blocked: boolean;
-  retry: boolean;
 }
 
 export interface DeviceWritePlan {
@@ -21,6 +19,7 @@ export interface DeviceWritePlan {
 export interface DeviceWriteOutcome {
   key: string;
   version: number;
+  skipped?: { current?: SaveRecord };
   blocked?: true;
   archived?: true;
   recoveryPending?: true;
@@ -42,13 +41,10 @@ export function openPlayerDatabase(): Promise<IDBDatabase> {
   });
 }
 
-const sameRevision = (disk: SaveRecord | undefined, previous: SaveRecord | undefined) =>
-  disk?.rev === previous?.rev || disk?.data === previous?.data;
-
 /** Keep the compare, Recovery copy, and final write in one native transaction in either realm. */
 export function writeDeviceCheckpoint(
   db: IDBDatabase, plan: DeviceWritePlan,
-  status?: (key: string) => Pick<DeviceWriteEntry, "blocked" | "retry">,
+  isBlocked?: (key: string) => boolean,
 ): Promise<DeviceWriteReceipt> {
   const { entries, ticket, supersedes, conflictLabel } = plan;
   const scoped = Boolean(ticket || supersedes?.length);
@@ -67,20 +63,25 @@ export function writeDeviceCheckpoint(
     if (ticket && rows.length === entries.length) meta!.put(receipt, ticket);
   };
   const write = () => {
+    // Island checkpoints put their primary row before the navigation pointers.
+    let islandArchived = false;
     for (const entry of entries) {
-      const { row, previous, predecessor, original } = entry;
+      const { row, original } = entry;
       const { key, profile, data } = row;
       const stored = saves.get([profile, key]);
       stored.onsuccess = () => {
         try {
           const disk = stored.result as SaveRecord | undefined;
-          const { blocked, retry } = status?.(key) ?? entry;
+          const blocked = isBlocked?.(key) ?? entry.blocked;
           const navigation = key === "pixel_civ_last_mode" || key === "pixel_civ_example_origin";
-          const expected = sameRevision(disk, previous) || Boolean(predecessor && sameRevision(disk, predecessor.previous));
+          const expected = entry.expected.includes(disk?.rev) || disk?.data === data;
           const outcome: DeviceWriteOutcome = { key, version: disk?.version ?? 0 };
-          if (!navigation && (blocked || !expected && !retry || original && disk?.data !== original.data && !disk?.recoveryPending)) {
+          if (navigation && islandArchived) {
+            outcome.skipped = { current: disk };
+          } else if (!navigation && (blocked || !expected || original && disk?.data !== original.data && !disk?.recoveryPending)) {
             backups.put({ profile, key, label: conflictLabel, data, saved: Date.now() } satisfies Recovery);
             outcome.blocked = true;
+            islandArchived ||= row.encodedIsland === true;
           } else {
             if (original && disk?.data === original.data) {
               backups.put({ ...original, label: "Unreadable island " + disk.rev });

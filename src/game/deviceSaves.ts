@@ -239,53 +239,65 @@ interface PendingCheckpoint {
   plan: DeviceWritePlan;
 }
 const workerCheckpoints = new Map<string, PendingCheckpoint>();
+type PreparedEntry = DeviceWriteEntry & { previous?: SaveRecord };
+export type DeviceSaveStatus = "saved" | "recovery" | "failed";
+const uncommitted = new WeakMap<SaveRecord, { expected: DeviceWriteEntry["expected"]; failed: boolean }>();
 
 function changedRows(items: [string, string][], encodedIslandKey: string | undefined,
-  superseding: readonly PendingCheckpoint[] = []): DeviceWriteEntry[] {
+  superseding: readonly PendingCheckpoint[] = []): PreparedEntry[] {
   const profile = scope();
-  const entries: DeviceWriteEntry[] = [];
+  const entries: PreparedEntry[] = [];
   for (const [key, data] of items) {
     if (!isPlayerKey(key)) throw Error("Unknown player data key.");
     const previous = cache.get(key);
     const overlapping = superseding.some(write => write.keys.has(key));
-    if (!overlapping && previous?.data === data && !errors.has(key)) continue;
-    const overtaken = superseding.flatMap(write => write.plan.entries).find(entry =>
-      entry.row.key === key && entry.row.rev === previous?.rev);
+    if (!overlapping && previous?.data === data && !errors.has(key) && !uncommitted.has(previous)) continue;
+    const priorWrite = previous && uncommitted.get(previous);
+    const expected = priorWrite?.failed ? priorWrite.expected : [previous?.rev, ...(priorWrite?.expected ?? [])];
     const row = { ...newRow(profile, key, data), version: previous?.version ?? 0 };
     if (key === encodedIslandKey) row.encodedIsland = true;
     if (previous?.recoveryPending) row.recoveryPending = true;
     const original = unreadable.get(key);
-    entries.push({ row, previous, predecessor: overtaken && { previous: overtaken.previous },
-      original: original?.profile === profile ? original : undefined,
-      blocked: blocked.has(key), retry: errors.has(key) });
+    entries.push({ row, previous, expected, original: original?.profile === profile ? original : undefined, blocked: blocked.has(key) });
   }
   return entries;
 }
 
-function deviceWritePlan(entries: DeviceWriteEntry[]): DeviceWritePlan {
-  return { entries, conflictLabel: "Other tab " + tabId(), strict: isWindowsDesktop() };
+function deviceWritePlan(entries: PreparedEntry[], strict: boolean): DeviceWritePlan {
+  return {
+    entries: entries.map(({ row, expected, original, blocked }) => ({ row, expected, original, blocked })),
+    conflictLabel: "Other tab " + tabId(),
+    strict: strict || isWindowsDesktop(),
+  };
 }
 
-function cacheEntries(entries: readonly DeviceWriteEntry[]) {
-  for (const { row } of entries) cache.set(row.key, row);
+function cacheEntries(entries: readonly PreparedEntry[]) {
+  for (const { row, expected } of entries) {
+    uncommitted.set(row, { expected, failed: false });
+    cache.set(row.key, row);
+  }
 }
 
-function finishDeviceWrite(entries: readonly DeviceWriteEntry[], beforeIssue: string, receipt?: DeviceWriteReceipt, explicit = false) {
-  if (!entries.length || entries[0].row.profile !== scope()) return;
+function finishDeviceWrite(entries: readonly PreparedEntry[], beforeIssue: string, receipt?: DeviceWriteReceipt): DeviceSaveStatus {
+  if (!entries.length || entries[0].row.profile !== scope()) return "failed";
   if (receipt?.kind === "superseded") {
     for (const { row, previous } of entries) {
       if (cache.get(row.key)?.rev !== row.rev) continue;
       if (previous) cache.set(row.key, previous);
       else cache.delete(row.key);
     }
-    return;
+    return "failed";
   }
   if (!receipt) {
-    for (const { row } of entries) if (explicit || cache.get(row.key)?.rev === row.rev) {
-      errors.set(row.key, "Saving to this device failed. Keep the game open and free device storage.");
+    for (const { row } of entries) {
+      const write = uncommitted.get(row);
+      if (write) write.failed = true;
+      if (cache.get(row.key)?.rev === row.rev) {
+        errors.set(row.key, "Saving to this device failed. Keep the game open so it can retry.");
+      }
     }
     if (beforeIssue !== deviceIssue()) notify();
-    return;
+    return "failed";
   }
   let changedNotice = false;
   for (const outcome of receipt.rows) {
@@ -296,8 +308,16 @@ function finishDeviceWrite(entries: readonly DeviceWriteEntry[], beforeIssue: st
       blocked.add(row.key);
       issue = "Another tab changed this save. Your version is kept in Account → Recovery copies. Reload to open the current version.";
     }
+    uncommitted.delete(row);
     const current = cache.get(row.key)?.rev === row.rev;
-    if (explicit || current) changedNotice = errors.delete(row.key) || changedNotice;
+    if (current) changedNotice = errors.delete(row.key) || changedNotice;
+    if (outcome.skipped) {
+      if (current) {
+        if (outcome.skipped.current) cache.set(row.key, outcome.skipped.current);
+        else cache.delete(row.key);
+      }
+      continue;
+    }
     if (current) {
       row.version = Math.max(row.version, outcome.version);
       if (outcome.recoveryPending && row.dirty) row.recoveryPending = true;
@@ -309,30 +329,33 @@ function finishDeviceWrite(entries: readonly DeviceWriteEntry[], beforeIssue: st
     }
   }
   if (changedNotice || beforeIssue !== deviceIssue()) notify();
+  return receipt.rows.some(row => row.blocked) ? "recovery" : "saved";
 }
 
-export function writePlayerItems(items: [string, string][], encodedIslandKey?: string) {
-  if (frozen) return;
+export function writePlayerItems(items: [string, string][], encodedIslandKey?: string): Promise<DeviceSaveStatus> {
+  if (frozen) return Promise.resolve("failed");
   if (!db) {
     if (items.some(([key]) => unreadable.has(key))) throw Error("The original island stays in device storage.");
     for (const [key, data] of items) localStorage.setItem(key, data);
-    return;
+    return Promise.resolve("saved");
   }
   const superseding = [...workerCheckpoints.values()].filter(write =>
     write.profile === scope() && items.some(([key]) => write.keys.has(key)));
   const entries = changedRows(items, encodedIslandKey, superseding);
-  if (!entries.length) return;
+  if (!entries.length) return Promise.resolve(items.some(([key]) => blocked.has(key)) ? "recovery" : "saved");
   const beforeIssue = deviceIssue();
-  const plan = deviceWritePlan(entries);
+  const plan = deviceWritePlan(entries, encodedIslandKey !== undefined);
   plan.supersedes = superseding.map(write => write.plan.ticket!);
-  const durable = writeDeviceCheckpoint(db, plan, key => ({ blocked: blocked.has(key), retry: errors.has(key) }));
+  const durable = writeDeviceCheckpoint(db, plan, key => blocked.has(key));
   cacheEntries(entries);
-  const job = durable.then(
-    receipt => finishDeviceWrite(entries, beforeIssue, receipt, true),
-    () => finishDeviceWrite(entries, beforeIssue, undefined, true),
+  const result = durable.then(
+    receipt => finishDeviceWrite(entries, beforeIssue, receipt),
+    () => finishDeviceWrite(entries, beforeIssue),
   );
+  const job = result.then(() => {});
   pending.add(job);
   void job.finally(() => pending.delete(job));
+  return result;
 }
 
 export interface WorkerDeviceCheckpoint {
@@ -342,8 +365,8 @@ export interface WorkerDeviceCheckpoint {
 }
 
 /** Reserve revisions on the page, where sync reads and explicit saves see the latest local data. */
-export function prepareDeviceCheckpoint(items: [string, string][], encodedIslandKey: string): WorkerDeviceCheckpoint | "unchanged" | undefined {
-  if (frozen) return "unchanged";
+export function prepareDeviceCheckpoint(items: [string, string][], encodedIslandKey: string, strict = false): WorkerDeviceCheckpoint | "unchanged" | undefined {
+  if (frozen) return;
   if (!db) return;
   if ([...workerCheckpoints.values()].some(write =>
     write.profile === scope() && items.some(([key]) => write.keys.has(key)))) return;
@@ -352,7 +375,7 @@ export function prepareDeviceCheckpoint(items: [string, string][], encodedIsland
   const beforeIssue = deviceIssue();
   const database = db;
   const ticket = "autosave/" + revisionId();
-  const plan = { ...deviceWritePlan(entries), ticket };
+  const plan = { ...deviceWritePlan(entries, strict), ticket };
   const profile = scope();
   const reserve = database.transaction("meta", "readwrite");
   reserve.objectStore("meta").put({ kind: "reserved" } satisfies DeviceWriteTicket, ticket);
@@ -389,8 +412,7 @@ export function prepareDeviceCheckpoint(items: [string, string][], encodedIsland
           // A confirmed save remains valid if its receipt cannot be deleted at close.
         }
         try {
-          finishDeviceWrite(entries, beforeIssue, result);
-          return result !== undefined;
+          return finishDeviceWrite(entries, beforeIssue, result) !== "failed";
         } finally {
           workerCheckpoints.delete(ticket);
           pending.delete(job);
@@ -466,8 +488,12 @@ export async function insertPlayerSlot(index: number, data: string, custom?: [st
     pending.delete(tracked);
   }
 }
-export async function flushDevice() {
+export async function settleDeviceWrites() {
   await Promise.all([...pending]);
+}
+export const deviceWriteFailed = (who: string, key: string) => who === scope() && errors.has(key);
+export async function flushDevice() {
+  await settleDeviceWrites();
   if (errors.size) throw Error(deviceIssue());
 }
 export const freezeWrites = (value: boolean) => {
@@ -510,6 +536,9 @@ export async function activateEntryProfile(next: Player) {
   usedAccount = true;
   cache.clear();
   unreadable.clear();
+  blocked.clear();
+  errors.clear();
+  issue = "";
   for (const row of rows) cache.set(row.key, row);
   clearIslandRoute();
 }
@@ -549,12 +578,13 @@ export async function acceptCloud(
     done = complete(tx),
     store = tx.objectStore("saves");
   const req = store.get([who, key]);
-  let accepted = false;
+  let accepted: SaveRecord | undefined;
+  let rejected: Recovery | undefined;
   req.onsuccess = () => {
     const local = req.result as SaveRecord | undefined;
     if (local?.rev !== expectedRev) return;
     const original = unreadable.get(key);
-    const rejected = local && original?.profile === who && original.data === local.data ? original : undefined;
+    rejected = local && original?.profile === who && original.data === local.data ? original : undefined;
     if (keepLocal && local && local.data !== data)
       tx.objectStore("backups").put({
         profile: who,
@@ -564,19 +594,18 @@ export async function acceptCloud(
         saved: Date.now(),
         kind: rejected?.kind,
       });
-    const row = { ...newRow(who, key, data), version, dirty: false };
-    store.put(row);
-    accepted = true;
-    tx.addEventListener("complete", () => {
-      if (who === scope() && cache.get(key)?.rev === expectedRev) {
-        cache.set(key, row);
-        if (rejected && unreadable.get(key) === rejected) unreadable.delete(key);
-        if (rejected || key.startsWith("pixel_civ_slot_") || isGiftDesignKey(key)) notify();
-      }
-    });
+    accepted = { ...newRow(who, key, data), version, dirty: false };
+    store.put(accepted);
   };
   await done;
-  return accepted;
+  if (!accepted) return false;
+  // Resume reads the cache as soon as the download returns.
+  if (who === scope() && cache.get(key)?.rev === expectedRev) {
+    cache.set(key, accepted);
+    if (rejected && unreadable.get(key) === rejected) unreadable.delete(key);
+    if (rejected || key.startsWith("pixel_civ_slot_") || isGiftDesignKey(key)) notify();
+  }
+  return true;
 }
 /** Move the local branch to an empty named slot and accept the remote head atomically. */
 export async function splitCloudConflict(
@@ -613,24 +642,23 @@ export async function acknowledgeUpload(row: SaveRecord, version: number) {
     done = complete(tx),
     store = tx.objectStore("saves");
   const req = store.get([row.profile, row.key]);
+  let acknowledged: SaveRecord | undefined;
   req.onsuccess = () => {
     const local = req.result as SaveRecord | undefined;
     if (!local || local.version > version) return;
+    acknowledged = local;
     const changed = local.rev !== row.rev;
     store.put({ ...local, version, dirty: changed, recoveryPending: changed ? local.recoveryPending : undefined });
-    tx.addEventListener("complete", () => {
-      const entry = cache.get(row.key);
-      if (entry && row.profile === scope()) {
-        entry.version = version;
-        if (entry.rev === row.rev) {
-          entry.dirty = false;
-          delete entry.recoveryPending;
-          if (local.recoveryPending) notify();
-        }
-      }
-    });
   };
   await done;
+  const entry = cache.get(row.key);
+  if (!acknowledged || !entry || row.profile !== scope() || entry.version > version) return;
+  entry.version = version;
+  if (entry.rev === row.rev) {
+    entry.dirty = false;
+    delete entry.recoveryPending;
+    if (acknowledged.recoveryPending) notify();
+  }
 }
 export async function backupCloudCopy(who: string, key: string, data: string) {
   const tx = db!.transaction("backups", "readwrite");

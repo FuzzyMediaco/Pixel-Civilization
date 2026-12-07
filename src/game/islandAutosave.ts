@@ -9,6 +9,7 @@ interface SaveJob {
   sequence: number;
   target: string;
   key: string;
+  strict: boolean;
   entries: ReturnType<IslandCheckpointEncoder["prepare"]>["next"];
   storage?: WorkerDeviceCheckpoint;
   cancelled?: boolean;
@@ -22,16 +23,25 @@ export class IslandAutosave {
   private workerTarget?: string;
   private encoder = new IslandCheckpointEncoder();
   private requested = false;
+  private urgent = false;
   private idle?: number;
+  private startTimer?: number;
   private replyTimeout?: number;
   private workerFailed = false;
   private sequence = 0;
   private job?: SaveJob;
+  private localWrite?: ReturnType<typeof writePlayerItems>;
+  private retryTarget?: string;
+  private retryAt = 0;
+  private failures = 0;
 
   constructor(private snapshot: () => AutosaveSnapshot, private finished: (ok: boolean) => void) {}
 
-  queue() {
+  queue(urgent = false) {
     this.requested = true;
+    this.retryTarget = undefined;
+    if (urgent && !this.urgent && !this.job) this.cancelIdle();
+    this.urgent ||= urgent;
     this.schedule();
   }
 
@@ -49,7 +59,13 @@ export class IslandAutosave {
 
   cancel() {
     this.requested = false;
+    this.urgent = false;
+    this.retryTarget = undefined;
+    this.retryAt = this.failures = 0;
     this.cancelIdle();
+    if (this.startTimer !== undefined) window.clearTimeout(this.startTimer);
+    this.startTimer = undefined;
+    this.localWrite = undefined;
     if (this.job?.storage) {
       // The native transaction may already have committed. A subsequent explicit save will
       // supersede its ticket transactionally, even when its reply has not arrived yet.
@@ -80,27 +96,37 @@ export class IslandAutosave {
   }
 
   private schedule() {
-    if (!this.requested || this.job || this.idle !== undefined) return;
-    this.afterPaint(() => this.start(), 500, 48);
+    if (!this.requested || this.job || this.localWrite || this.startTimer !== undefined || this.idle !== undefined) return;
+    const retryDelay = this.retryAt - performance.now();
+    if (this.urgent || retryDelay > 0) {
+      this.startTimer = window.setTimeout(() => {
+        this.startTimer = undefined;
+        this.start();
+      }, Math.max(0, retryDelay));
+    } else this.afterPaint(() => this.start(), 500, 48);
   }
 
   private start() {
     this.idle = undefined;
     if (!this.requested) return;
     this.requested = false;
+    const strict = this.urgent || this.failures > 0;
+    this.urgent = false;
     let target: string | undefined;
     try {
       const snapshot = this.snapshot();
       target = targetOf(snapshot);
+      if (this.retryTarget && this.retryTarget !== target) return;
+      this.retryTarget = undefined;
       if (this.workerFailed || typeof Worker === "undefined") {
-        this.persist(encodeIslandCheckpoint(snapshot));
+        this.persist(encodeIslandCheckpoint(snapshot), target);
         return;
       }
       if (this.workerTarget !== target) this.closeWorker();
       const worker = this.worker ?? this.createWorker(target);
       const checkpoint = this.encoder.prepare(snapshot);
       const sequence = ++this.sequence;
-      this.job = { sequence, target, key: autosaveKey(snapshot), entries: checkpoint.next };
+      this.job = { sequence, target, key: autosaveKey(snapshot), strict, entries: checkpoint.next };
       worker.postMessage({ kind: "begin", sequence, base: this.encoder.base, header: checkpoint.header } satisfies SaveWorkerRequest);
       const send = (offset: number) => {
         this.idle = undefined;
@@ -161,15 +187,15 @@ export class IslandAutosave {
       }
       this.encoder.accept(job.sequence, job.entries);
       try {
-        const reservation = prepareDeviceCheckpoint([[data.key, data.data], ...data.pointers], data.key);
+        const reservation = prepareDeviceCheckpoint([[data.key, data.data], ...data.pointers], data.key, job.strict);
         if (reservation && reservation !== "unchanged") {
           job.storage = reservation;
           void this.permitStorage(job, worker, reservation);
           return;
         }
         this.job = undefined;
-        if (reservation === "unchanged") this.finish(true);
-        else this.persist(data);
+        if (reservation === "unchanged") this.finish(true, target);
+        else this.persist(data, target);
       } catch {
         if (job.storage) this.storageError(job, worker);
         else this.fallback(target);
@@ -216,7 +242,7 @@ export class IslandAutosave {
     if (job.cancelled) {
       if (worker === this.worker) this.closeWorker();
       this.schedule();
-    } else this.finish(ok);
+    } else this.finish(ok, job.target);
   }
 
   private fallback(target: string) {
@@ -236,22 +262,38 @@ export class IslandAutosave {
       }
       encoded = encodeIslandCheckpoint(snapshot);
     } catch { /* A device storage error is surfaced through the normal save UI. */ }
-    this.persist(encoded);
+    this.persist(encoded, target);
   }
 
-  private persist(encoded?: ReturnType<typeof encodeIslandCheckpoint>) {
-    let ok = false;
+  private persist(encoded?: ReturnType<typeof encodeIslandCheckpoint>, target?: string) {
+    let write: ReturnType<typeof writePlayerItems> | undefined;
     try {
       if (encoded) {
         const { key, data, pointers } = encoded;
-        writePlayerItems([[key, data], ...pointers], key);
-        ok = true;
+        write = writePlayerItems([[key, data], ...pointers], key);
       }
     } catch { /* A quota or device failure is surfaced through the normal save UI. */ }
-    this.finish(ok);
+    if (!write) {
+      this.finish(false, target);
+      return;
+    }
+    this.localWrite = write;
+    void write.then(status => {
+      if (this.localWrite !== write) return;
+      this.localWrite = undefined;
+      this.finish(status !== "failed", target);
+    });
   }
 
-  private finish(ok: boolean) {
+  private finish(ok: boolean, target?: string) {
+    if (ok) {
+      this.retryAt = this.failures = 0;
+    } else if (target) {
+      if (!this.requested) this.retryTarget = target;
+      this.requested = true;
+      this.retryAt = performance.now() + Math.min(30_000, 1000 * 2 ** this.failures);
+      this.failures = Math.min(this.failures + 1, 5);
+    }
     this.finished(ok);
     this.schedule();
   }

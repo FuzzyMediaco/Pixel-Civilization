@@ -9,7 +9,9 @@ assert(["localhost", "127.0.0.1"].includes(origin.hostname), "Use a local develo
 assert(process.argv[2], "Supply the developed synthetic fixture");
 const developed = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(developed.mode === "god" && !developed.exampleWorldId, "Use a synthetic sandbox fixture");
-const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unreadable', 'lost-reply', 'failed-before-write', 'cloud-ack'];
+const cases = process.env.CHECKPOINT_CASES?.split(',') ??
+  ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unreadable', 'lost-reply', 'failed-before-write',
+    'retry-foreign-head', 'retry-paused-storage', 'cloud-ack', 'cloud-row-isolation', 'cloud-download-cache'];
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-gpu']});
  try {
@@ -25,7 +27,7 @@ const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unread
     const report=await page.evaluate(async({state,name})=>{
       const api=Object.assign({}, ...await Promise.all([
         import('/src/game/islandAutosave.ts'), import('/src/game/islandAutosaveProtocol.ts'),
-        import('/src/game/deviceSaves.ts'), import('/src/game/deviceCheckpoint.ts'),
+        import('/src/game/deviceSaves.ts'), import('/src/game/deviceCheckpoint.ts'), import('/src/game/accountSync.ts'),
       ]));
       await api.openDeviceSaves();
       const db=await api.openPlayerDatabase();
@@ -37,11 +39,63 @@ const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unread
       const allTickets=()=>new Promise((resolve,reject)=>{const q=db.transaction('meta').objectStore('meta').getAllKeys();q.onsuccess=()=>resolve(q.result.filter(key=>String(key).startsWith('autosave/')));q.onerror=()=>reject(q.error);});
       const external=async(row)=>new Promise((resolve,reject)=>{const t=db.transaction('saves','readwrite');t.objectStore('saves').put(row);t.oncomplete=resolve;t.onerror=()=>reject(t.error);});
       const authored=api.encodeIslandCheckpoint({state}).data;
+      if (name==='cloud-download-cache') {
+        await api.writePlayerItems([[key,authored]],key);
+        await api.flushDevice();
+        const original=await disk();
+        const downloaded=api.encodeIslandCheckpoint({state:{...state,money:state.money+10}}).data;
+        assert(await api.acceptCloud(profile,key,5,downloaded,original.rev,true),'cloud revision did not commit');
+        const opened=api.readPlayerItem(key);
+        assert((await disk()).data===downloaded,'cloud download did not reach IndexedDB');
+        assert(opened===downloaded,'resume opened the old island immediately after a successful download');
+        assert((await api.listRecovery()).some(copy=>copy.data===authored),'superseded device island was not preserved');
+        await api.writePlayerItems([[key,authored]],key);
+        await api.flushDevice();
+        await api.acknowledgeUpload(await disk(),6);
+        assert(!api.isCloudSavePending(key),'cloud acknowledgment returned before updating the cache');
+        db.close();
+        return {name,bytes:authored.length,mainSavePuts:0};
+      }
+      if (name==='cloud-row-isolation') {
+        const player={id:'save-checks',email:'save-checks@example.test'};
+        const preferences='pixel_civ_build_habits_v1';
+        await api.activateEntryProfile(player);
+        await api.writePlayerItems([[preferences,'{"recent":true}'],[key,authored],[pointer,'god']],key);
+        await api.flushDevice();
+        const received=new Map();
+        let shouldFail=true;
+        window.fetch=async (url, options={})=>{
+          const path=String(url).split('/api/account/saves')[1];
+          const item=path?.slice(1);
+          if(path==='') {
+            // An unrelated preference fails before the island's turn.
+            return Response.json({saves:[{key:preferences,version:received.get(preferences)?.version ?? 0},
+              ...[...received.values()].filter(row=>row.key!==preferences)]});
+          }
+          assert(options.method==='PUT','unexpected account request');
+          if(item===preferences && shouldFail)
+            return Response.json({code:'storage_unavailable',error:'One account record is temporarily unavailable.'},{status:503});
+          const {baseVersion,data}=JSON.parse(options.body);
+          const row={key:item,version:baseVersion+1,data};
+          received.set(item,row);
+          return Response.json({key:item,version:row.version});
+        };
+        await api.autosync();
+        assert(received.has(key),'an unrelated error prevented the island from syncing');
+        assert(await api.decodeSave(received.get(key).data)===authored,'cloud did not save the exact world');
+        assert(api.syncState().failures.some(row=>row.key===preferences),'individual failure was hidden');
+        shouldFail=false;
+        await api.autosync();
+        assert(received.has(preferences) && api.syncState().failures.length===0,'failed row never recovered');
+        db.close();
+        return {name,bytes:authored.length,mainSavePuts:0};
+      }
       const actualMainPuts=[];
       const oldPut=IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put=function(...values){ const start=performance.now(); try{return oldPut.apply(this,values);} finally{actualMainPuts.push({store:this.name,ms:performance.now()-start});} };
       const Native=Worker;
       let send,deliver,instance;
+      let simulatedFailure = false;
       const posts=[];
       window.Worker=class extends Native {
         constructor(...args){super(...args);instance=this;}
@@ -53,7 +107,12 @@ const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unread
         };}
         postMessage(message,...args){
           if(message.kind==='persist' && name==='explicit-first') { send=()=>Native.prototype.postMessage.call(this,message,...args); return; }
-          if(message.kind==='persist' && name==='failed-before-write') throw Error('simulated lost transport');
+          if(message.kind==='persist' && ['failed-before-write','retry-foreign-head'].includes(name)) throw Error('simulated lost transport');
+          if(message.kind==='persist' && name==='retry-paused-storage' && !simulatedFailure) {
+            simulatedFailure = true;
+            setTimeout(()=>this.dispatchEvent(new MessageEvent('message', {data:{kind:'durable',sequence:message.sequence}})),0);
+            return;
+          }
           const now=performance.now();
           try{return super.postMessage(message,...args);}finally{posts.push({kind:message.kind,ms:performance.now()-now});}
         }
@@ -113,15 +172,31 @@ const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unread
         await api.flushDevice();
         assert((await disk()).version===9 && !(await disk()).dirty,'durable cloud acknowledgment was lost');
         assert(api.readPlayerItem(key)===authored,'cloud write corrupted page cache');
-      }else if(name==='failed-before-write'){
+      }else if(name==='retry-paused-storage'){
+        await until(()=>result===false);
+        assert((await disk()).data===old,'failed transaction changed disk');
+        await until(()=>result===true);
+        assert((await disk()).data===authored,'a paused island never retried its pending edit');
+      }else if(['failed-before-write','retry-foreign-head'].includes(name)){
         await until(()=>result!==undefined);
         assert(result===false,'transport failure was reported as saved');
         let error=false; try{await api.flushDevice();}catch{error=true;}
         assert(error && /Saving to this device failed/.test(api.deviceIssue()),'tracked save failure missing');
         assert((await disk()).data===old,'failed write changed durable data');
-        api.writePlayerItems([[key,'retry successful']],key);
+        if(name==='retry-foreign-head'){
+          const row=await disk();
+          await external({...row,rev:'foreign-after-failure',data:'foreign durable revision',version:8});
+        }
+        const outcome=await api.writePlayerItems([[key,'retry successful'],[pointer,'slot-1']],key);
         await api.flushDevice();
-        assert((await disk()).data==='retry successful','canonical retry after failure did not save');
+        if(name==='retry-foreign-head'){
+          assert((await disk()).data==='foreign durable revision','retry overwrote the newer durable branch');
+          assert((await api.listRecovery()).some(row=>row.data==='retry successful'),'local retry was not preserved in Recovery');
+          assert(outcome==='recovery' && api.readPlayerItem(pointer)==='god','archived save took over the active slot');
+        }else{
+          assert((await disk()).data==='retry successful','canonical retry after failure did not save');
+          assert(outcome==='saved','committed retry was not acknowledged');
+        }
       }else{
         await until(()=>result!==undefined);
         assert(result===true,'routine IndexedDB save failed');
@@ -158,7 +233,7 @@ const cases = ['routine', 'explicit-first', 'worker-first', 'other-tab', 'unread
       return {name,bytes:authored.length,mainSavePuts:mainWrites.length,largestPageWorkerPostMs:Math.max(0,...posts.map(post=>post.ms)),posts:posts.filter(post=>post.kind==='persist')};
     },{state:developed,name});
     assert.deepEqual(errors,[]);
-    assert(workers.some(url=>url.includes('islandAutosave.worker')));
+    if (!['cloud-row-isolation','cloud-download-cache'].includes(name)) assert(workers.some(url=>url.includes('islandAutosave.worker')));
     reports.push({...report,workers});
     console.error('PASS',name,report.mainSavePuts);
    } finally {await context.close();}

@@ -10,8 +10,8 @@ import { applyRoadRegrade, convertLegacyWall, previewWallConversion, planNetwork
 import { isGradeRoad } from "./game/roadGrades";
 import { downloadWorld, importWorldIntoSlot, readLinkedWorld, type TransferWorld } from "./game/worldTransfer";
 import { creditIslandGift, giftIslandId, newIslandId } from "./game/islandGifts.mjs";
-import { autosync, islandGiftFor, scheduleAccountSync, watchSync } from "./game/accountSync";
-import { currentPlayer, slotKey, readPlayerItem, writePlayerItem, deviceIssue, onDeviceChange, flushDevice } from "./game/deviceSaves";
+import { autosync, islandGiftFor, scheduleAccountSync, syncState, watchSync } from "./game/accountSync";
+import { currentPlayer, slotKey, readPlayerItem, writePlayerItem, deviceIssue, onDeviceChange, flushDevice, type DeviceSaveStatus } from "./game/deviceSaves";
 import { RailOperations } from "./components/RailOperations";
 import { rememberBuildingEdit, undoBuildingEdit } from "./game/constructionHistory";
 import { editIsland, islandSpatialLookup } from "./game/islandEdit";
@@ -46,7 +46,7 @@ import { ExampleIslands, WorldGuide } from "./components/ExampleIslands";
 import { EXAMPLE_WORLDS, createExampleWorld, type ExampleMode, type ExampleWorldId } from "./game/exampleWorlds";
 import { loadModeState, persistMode, readExampleRoute, resumeIsland, lastActiveSlot, islandSaveKey } from "./game/activeIsland";
 import { createCanalDistrict } from "./game/canalDistrict";
-import React, { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertOctagon, ArrowDown, ArrowUp, Check, ChevronLeft, Layers, Minus, Move, Plus, RotateCcw, RotateCw, ShieldAlert, Trash2, Undo2, Users, Waves, X } from "lucide-react";
 import { settleStreetFacing } from "./game/streetFacing";
 import { GameDialog } from "./components/GameDialog";
@@ -201,6 +201,15 @@ function unlockSky(state: GameState) {
   return state;
 }
 
+function IslandCloudNotice({ saveKey }: { saveKey: string }) {
+  const sync = useSyncExternalStore(watchSync, syncState);
+  if (sync.conflicts.includes(saveKey))
+    return <p className="storage-notice" role="status">Account and device saves differ. Review both in More → Account.</p>;
+  if (sync.failures.some(failure => failure.key === saveKey))
+    return <p className="storage-notice" role="status">Account sync paused for this island. See More → Account.</p>;
+  return null;
+}
+
 const idleBrush = (b: BuildBrush): BuildBrush => ({...b, kind: "none", defId: undefined, movingElementId: undefined, movingGroupIds: undefined, groupDestination: undefined});
 
 export const App: React.FC = () =>
@@ -256,13 +265,16 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
   const [slotError,setSlotError]=useState("");
   const [deviceNotice,setDeviceNotice]=useState(deviceIssue);
   useEffect(()=>onDeviceChange(()=>setDeviceNotice(deviceIssue())),[]);
+  const onDeviceSave = useCallback((status: DeviceSaveStatus) => {
+    setSaveError(status === "failed");
+    if (status === "saved") scheduleAccountSync();
+  }, []);
   const saveModeState = useCallback((state: GameState) => {
     if (sharedRef.current) return false;
-    const ok = persistMode(state);
-    setSaveError(!ok);
-    if (ok) scheduleAccountSync();
+    const ok = persistMode(state, onDeviceSave);
+    if (!ok) setSaveError(true);
     return ok;
-  }, []);
+  }, [onDeviceSave]);
   const captureView = useCallback((state: GameState) => {
     const view = graphicsPhaseRef.current === "ready" ? rendererRef.current?.getCameraView() : undefined;
     if (view) state.cameraView = view;
@@ -288,15 +300,13 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     const named = activeSave.current;
     if (!named) return saveModeState(state);
     try {
-      persistNamedIsland(named.index, named.name, state);
-      setSaveError(false);
-      scheduleAccountSync();
+      void persistNamedIsland(named.index, named.name, state).then(onDeviceSave);
       return true;
     } catch {
       setSaveError(true);
       return false;
     }
-  }, [captureView, islandAfterEdits, islandAutosave, saveModeState]);
+  }, [captureView, islandAfterEdits, islandAutosave, onDeviceSave, saveModeState]);
 
   useEffect(() => {
     const route = new URLSearchParams(location.hash.slice(1));
@@ -837,7 +847,7 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
     stateRef.current = next;
     rendererRef.current?.syncState(next, selectedIdsRef.current);
     setGameState(next);
-    islandAutosave.queue();
+    islandAutosave.queue(true);
   }, [islandAutosave]);
 
   const commitPlayerCommand = useCallback((command: IslandPlayerCommand,
@@ -2148,23 +2158,33 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
 
   const handleSaveToSlot = async (slotIndex: number, name: string) => {
     const current = islandAfterEdits();
-    if (activeSave.current?.index !== slotIndex && !saveActiveMode(current)) return;
+    const source = activeSave.current;
+    if (source?.index !== slotIndex && !saveActiveMode(current)) return;
     const savedName = name.trim() || `Civilization ${slotIndex + 1}`;
     try {
-      const next = activeSave.current?.index === slotIndex ? current : { ...current, islandId: newIslandId() };
+      const next = source?.index === slotIndex ? current : { ...current, islandId: newIslandId() };
       islandAutosave.cancel();
       captureView(next);
-      persistNamedIsland(slotIndex, savedName, next);
-      stateRef.current = next;
-      setGameState(next);
+      const result = await persistNamedIsland(slotIndex, savedName, next);
+      const latest = stateRef.current;
+      if (activeSave.current !== source || latest.islandId !== current.islandId || latest.mode !== current.mode) return;
+      if (result !== "saved") {
+        if (result === "failed" && source?.index === slotIndex) islandAutosave.queue(true);
+        throw Error(deviceIssue() || "The island could not be saved to this device.");
+      }
+      // The simulation may advance during the storage transaction.
+      const resumed = next === current ? latest : { ...latest, islandId: next.islandId };
+      islandAutosave.cancel();
+      stateRef.current = resumed;
+      setGameState(resumed);
       useNamedIsland(slotIndex, savedName);
       setSlotError("");
       setSaveSlots(loadSaveSlots());
-      await flushDevice();
+      if (latest !== current) islandAutosave.queue(true);
       showToast({id:"saved",title:`Autosaving “${savedName}”`});
       void autosync();
-    } catch {
-      setSlotError("The island could not be saved to this device.");
+    } catch (error) {
+      setSlotError(error instanceof Error ? error.message : "The island could not be saved to this device.");
     }
   };
 
@@ -3572,7 +3592,9 @@ function IslandGame({ sharedNavigation, shared }: { sharedNavigation: SharedIsla
         />
       )}
       {showAlert&&<AlertPill issues={issues} onOpen={()=>openCity("issues")}/>}
-      {(saveError || deviceNotice)&&<p className="storage-notice" role="alert">{deviceNotice || "This island could not be saved. Keep the game open while you free device storage."}</p>}
+      {saveError || deviceNotice
+        ? <p className="storage-notice" role="alert">{deviceNotice || "This island could not be saved. Keep the game open and check device storage."}</p>
+        : !sharedMode && currentPlayer() && <IslandCloudNotice saveKey={activeSlotIndex === null ? islandSaveKey(gameState) : slotKey(activeSlotIndex)}/>}
       {!hideChrome && !ringOpen && gameState.activeAttack&&<div className="ui-banner" role="alert">
         <ShieldAlert size={18} aria-hidden="true"/>
         <span style={{flex:1}}>{gameState.activeAttack.units.length} enemies · {gameState.activeAttack.defenders.length} defenders
