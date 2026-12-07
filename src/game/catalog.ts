@@ -15,6 +15,7 @@ import { ELEMENT_LEVEL_SPANS } from "./levelSpans";
 import { OUTDOOR_ELEMENTS } from "./outdoorCatalog";
 import { expansionSpans, ISLAND_EXPANSION } from "./islandExpansionCatalog";
 import { catalogJobs } from "./catalogStaffing";
+import { measuredFootprint } from "./measuredFootprints";
 
 export { ELEMENT_LEVEL_SPANS };
 
@@ -2623,6 +2624,14 @@ export function getMaxPlacementLevel(def: CivElementDef, mode: GameMode): number
 }
 
 export function getStandardFootprintForLevel(
+  def: CivElementDef,
+  level: number,
+): [number, number] {
+  const compact = measuredFootprint(def.id, Math.max(1, Math.min(getMaxElementLevel(def.id), level | 0)));
+  return compact ? [...compact] : getAuthoredFootprintForLevel(def, level);
+}
+
+export function getAuthoredFootprintForLevel(
   def: CivElementDef,
   level: number,
 ): [number, number] {

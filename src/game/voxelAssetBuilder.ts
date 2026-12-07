@@ -6,6 +6,7 @@ import { buildRoadBank, deformRoadDeck, roadRim, supportMountainPath, trimGraded
 import { sampleGradedPavement } from "./gradedDriveway";
 import { COURTYARD_VILLA_ID } from "./courtyardVilla";
 import { estateModelFit } from "./villaEstate";
+import { halfVoxelsOnLot, modelLotFit } from "./measuredFootprints";
 import { canDecorateForChristmas } from "./christmasDecorations";
 import { hangChristmasTrim } from "./designs/christmasTrim";
 import { seatBeachProps } from "./beachProps";
@@ -86,9 +87,10 @@ export function buildDesignVoxels(
   }
   c.parcelEdges = appearance.edges;
   c.worldSculpted = appearance.worldSculpted;
+  const fit = modelLotFit(def.id, lv, spanX, spanZ, designX, designZ);
   const { shoreHeight, shoreSeaLevel } = appearance;
   if (shoreHeight && shoreSeaLevel !== undefined) {
-    const pitch = VOXEL_SIZE * Math.min(1, spanX / designX, spanZ / designZ);
+    const pitch = VOXEL_SIZE * fit;
     // Adjacent candidate footprints share most of their samples.
     const heights = new Map<number, number>();
     c.beachClearance = (vx, vz) => {
@@ -138,7 +140,7 @@ export function buildDesignVoxels(
   }
   trimLandscapeEdge(def, c.v, c.hx, c.hz);
   applyParcelAppearance(c, appearance, spanX, spanZ);
-  clampVoxToFootprint(c.v, c.hx, c.hz);
+  clampVoxToFootprint(c.v, halfVoxelsOnLot(c.hx, spanX, fit), halfVoxelsOnLot(c.hz, spanZ, fit));
   return c;
 }
 
@@ -165,9 +167,9 @@ export function buildDesignTemplate(
   prepared?: Ctx,
 ): BuiltVoxelAsset {
   const c=prepared ?? buildDesignVoxels(def,lv,variant,spanX,spanZ,connMask,appearance,edits);
-  // Old saves retain their occupied cells. Fit the complete model, including its moving parts.
+  // The measured lots fit the complete model at its authored scale. Some older saves have smaller sites.
   const fit = def.id === COURTYARD_VILLA_ID
-    ? estateModelFit(spanX, spanZ, c.spanX, c.spanZ) : Math.min(1, spanX / c.spanX, spanZ / c.spanZ);
+    ? estateModelFit(spanX, spanZ, c.spanX, c.spanZ) : modelLotFit(def.id, lv, spanX, spanZ, c.spanX, c.spanZ);
   const unit = VOXEL_SIZE * fit;
   const groundShift=def.domain==="land" ? VOXEL_SIZE-unit : 0;
   const outdoorOffset = appearance.outdoorGround && seatOutdoorProps(c, unit, groundShift, appearance.outdoorGround);

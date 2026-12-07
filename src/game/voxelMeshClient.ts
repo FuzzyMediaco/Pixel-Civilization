@@ -7,6 +7,7 @@ import { PHONE_MESH_CACHE_BYTES, usesPhoneGraphics } from "./phoneGraphics";
 import type { ParcelAppearance } from "./parcelGeometry";
 import { studioVoxels } from "./studioClient";
 import { buildDesignAsset, buildDesignVoxels, type BuiltVoxelAsset } from "./voxelAssetBuilder";
+import { modelLotFit } from "./measuredFootprints";
 import { hydrateVoxelAsset } from "./voxelAssetBuffers";
 import { PixelVox, buildVoxelGeometry } from "./voxelCore";
 import { VoxelWorkerUnavailable, VoxelMeshPool, type MeshPriority } from "./voxelMeshPool";
@@ -145,7 +146,8 @@ function enqueue(request: ReturnType<typeof prepareRequest>, appearance: ParcelA
       const design = getDesign(job.id);
       const [designX, designZ] = design && !appearance.wallGround
         ? design.footprints[Math.max(0, Math.min(job.level - 1, design.footprints.length - 1))] : [1, 1];
-      job.terrain = await sampleMeshTerrain(appearance, designX, designZ, job.spanX, job.spanZ, signal);
+      const fit = modelLotFit(job.id, job.level, job.spanX, job.spanZ, designX, designZ);
+      job.terrain = await sampleMeshTerrain(appearance, designX, designZ, job.spanX, job.spanZ, signal, fit);
       resolved += terrainKey(job.terrain);
     }
     signal.throwIfAborted();

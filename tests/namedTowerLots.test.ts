@@ -9,7 +9,7 @@ import { rememberBuildingEdit, undoBuildingEdit } from "../src/game/construction
 import { expansionFootprints } from "../src/game/islandExpansionCatalog";
 import { skyline } from "../src/game/islandExpansionData";
 import { NAMED_TOWERS } from "../src/game/namedTowerDimensions";
-import { migrateNamedTowerLots } from "../src/game/namedTowerLots";
+import { migrateCompactSiteLots } from "../src/game/compactSiteLots";
 import { cellBeyondEdge, getParcelEdges } from "../src/game/parcelEdges";
 import { cloneGameStateSnapshot } from "../src/game/saveSlots";
 import { applySharedCommand, sharedWorld } from "../src/game/sharedIsland";
@@ -91,7 +91,7 @@ test("tower lots shrink inside saved bounds while keeping the original rotated s
   assert.equal(built.rotation, tower.rotation);
   assert.deepEqual(reopened.elements.map(e => e.id), world.elements.map(e => e.id));
   assert.ok(getParcelEdges(built, buildOccupancyMap(reopened.elements), reopened).some(edge => edge.kind === "drive" && edge.neighbor === road.defId));
-  assert.equal(migrateNamedTowerLots(reopened), false);
+  assert.equal(migrateCompactSiteLots(reopened), false);
   assert.ok(planConstruction(reopened, ELEMENT_BY_ID.the_rookery, 0, 1, 1, 0).valid, "the old setback should be buildable");
 
   const guarded = structuredClone(reopened);

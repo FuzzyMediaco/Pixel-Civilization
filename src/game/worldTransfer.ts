@@ -9,7 +9,7 @@ import { validLandformGround } from "./landformGround";
 import { isGradeRoad, roadMaxHalfRise, validRoadGrade } from "./roadGrades";
 import { MAX_SAVE_SLOTS, saveImportedCivilization } from "./saveSlots";
 import { validSavedFootprints } from "./islandSnapshot";
-import { migrateNamedTowerLots } from "./namedTowerLots";
+import { migrateCompactSiteLots } from "./compactSiteLots";
 import type { GameState } from "./simulation";
 
 export const MAX_TRANSFER_BYTES = 16 * 1024 * 1024;
@@ -100,7 +100,7 @@ function checkedWorld(raw: unknown, label: unknown, definitions: unknown): Trans
     throw Error("This world contains invalid road grades.");
   }
   migrateProgression(world);
-  migrateNamedTowerLots(world);
+  migrateCompactSiteLots(world);
   return {
     name: typeof label === "string" && label.trim() ? label.trim().slice(0, 36) : "Imported Civilization",
     state: world,

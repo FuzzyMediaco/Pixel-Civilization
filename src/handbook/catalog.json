@@ -22086,7 +22086,7 @@
         "level": 5,
         "name": "Fleet Interceptor",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -22166,7 +22166,7 @@
         "level": 4,
         "name": "Stealth Frigate",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -22175,7 +22175,7 @@
         "level": 5,
         "name": "Flagship Cruiser",
         "dimensions": [
-          2,
+          1,
           4
         ],
         "legacy": false
@@ -22264,7 +22264,7 @@
         "level": 5,
         "name": "Fleet Mine-Hunter",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -25864,7 +25864,7 @@
         "level": 5,
         "name": "Ocean Towing Vessel",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -25947,7 +25947,7 @@
         "level": 4,
         "name": "Guided Defense Ship",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -25956,8 +25956,8 @@
         "level": 5,
         "name": "Fleet Command Corvette",
         "dimensions": [
-          2,
-          4
+          1,
+          3
         ],
         "legacy": false
       }
@@ -27111,7 +27111,7 @@
         "level": 2,
         "name": "Stone Tower",
         "dimensions": [
-          2,
+          1,
           1
         ],
         "legacy": false
@@ -27121,7 +27121,7 @@
         "name": "Fresnel Lighthouse",
         "dimensions": [
           2,
-          2
+          1
         ],
         "legacy": false
       },
@@ -27130,7 +27130,7 @@
         "name": "Keeper's Citadel",
         "dimensions": [
           2,
-          2
+          1
         ],
         "legacy": false
       },
@@ -27138,8 +27138,8 @@
         "level": 5,
         "name": "Pharos of the Isles",
         "dimensions": [
-          3,
-          2
+          2,
+          1
         ],
         "legacy": false
       }
@@ -27379,7 +27379,7 @@
         "level": 1,
         "name": "Timber Ways",
         "dimensions": [
-          2,
+          1,
           1
         ],
         "legacy": false
@@ -37769,7 +37769,7 @@
         "name": "Open Packet",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -37778,7 +37778,7 @@
         "name": "Wheelhouse",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -37787,7 +37787,7 @@
         "name": "Covered Gallery",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38124,7 +38124,7 @@
         "level": 1,
         "name": "Festooned Launch",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38133,7 +38133,7 @@
         "level": 2,
         "name": "Dance Canopy",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38142,7 +38142,7 @@
         "level": 3,
         "name": "Activity Deck",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38151,7 +38151,7 @@
         "level": 4,
         "name": "Split Saloon",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38160,7 +38160,7 @@
         "level": 5,
         "name": "Party Terrace",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38391,8 +38391,8 @@
         "level": 1,
         "name": "Harbor Junk",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -38400,8 +38400,8 @@
         "level": 2,
         "name": "Raised Rudder",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -38409,8 +38409,8 @@
         "level": 3,
         "name": "Second Lug Sail",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -38569,7 +38569,7 @@
         "level": 1,
         "name": "Through Deck",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38578,7 +38578,7 @@
         "level": 2,
         "name": "Boarding Ramps",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38587,7 +38587,7 @@
         "level": 3,
         "name": "Pilothouse Deck",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38596,7 +38596,7 @@
         "level": 4,
         "name": "Enclosed Shuttle",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38605,7 +38605,7 @@
         "level": 5,
         "name": "Double-Ended Ferry",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -38659,7 +38659,7 @@
         "name": "Twin-Hull Shuttle",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38668,7 +38668,7 @@
         "name": "Raised Wheelhouse",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38677,7 +38677,7 @@
         "name": "Catamaran Saloon",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38838,7 +38838,7 @@
         "name": "Working Launch",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38847,7 +38847,7 @@
         "name": "Net Trawler",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38856,7 +38856,7 @@
         "name": "Stern Frame",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38927,7 +38927,7 @@
         "name": "Tiller Barge",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38936,7 +38936,7 @@
         "name": "Low Cabin",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -38945,7 +38945,7 @@
         "name": "Stove and Hatch",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39283,7 +39283,7 @@
         "name": "Open Cargo Hold",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39292,7 +39292,7 @@
         "name": "Wheelhouse",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39301,7 +39301,7 @@
         "name": "Covered Barge",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39372,7 +39372,7 @@
         "name": "Small Foil Launch",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39381,7 +39381,7 @@
         "name": "Streamlined Cabin",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39390,7 +39390,7 @@
         "name": "Lift Foils",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39460,8 +39460,8 @@
         "level": 1,
         "name": "Survey Cockpit",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -39470,7 +39470,7 @@
         "name": "Laboratory Cabin",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -39479,7 +39479,7 @@
         "name": "Sample Winch",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40287,7 +40287,7 @@
         "name": "Instrument Shelter",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -40295,8 +40295,8 @@
         "level": 4,
         "name": "Sensor Arm",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -40304,8 +40304,8 @@
         "level": 5,
         "name": "Moving Gauge Marker",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       }
@@ -40359,7 +40359,7 @@
         "name": "Shore Hoist",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -40377,7 +40377,7 @@
         "name": "Working Winch",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40385,8 +40385,8 @@
         "level": 4,
         "name": "Service Deck",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -40394,8 +40394,8 @@
         "level": 5,
         "name": "Salvage Rig",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       }
@@ -40467,7 +40467,7 @@
         "name": "Enclosed Hall",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40475,8 +40475,8 @@
         "level": 4,
         "name": "Separate Landings",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -40484,8 +40484,8 @@
         "level": 5,
         "name": "Covered Transfer",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       }
@@ -40539,7 +40539,7 @@
         "name": "Freight Quay",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40548,7 +40548,7 @@
         "name": "Pallet Handling",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40557,7 +40557,7 @@
         "name": "Working Loader",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -40565,8 +40565,8 @@
         "level": 4,
         "name": "Warehouse Shelter",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -40574,8 +40574,8 @@
         "level": 5,
         "name": "Second Working Berth",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       }
@@ -40628,7 +40628,7 @@
         "name": "Transfer Ramp",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -40646,7 +40646,7 @@
         "name": "Apron and Winch",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40655,7 +40655,7 @@
         "name": "Covered Staging",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40664,7 +40664,7 @@
         "name": "Barge Transfer Point",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -40832,7 +40832,7 @@
         "level": 4,
         "name": "Covered Boarding",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -40841,7 +40841,7 @@
         "level": 5,
         "name": "Water Taxi Stop",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -40914,7 +40914,7 @@
         "name": "Marina Shelter",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -40922,8 +40922,8 @@
         "level": 4,
         "name": "Linked Slips",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -40932,7 +40932,7 @@
         "name": "Sailing Basin",
         "dimensions": [
           3,
-          3
+          2
         ],
         "legacy": false
       }
@@ -40987,7 +40987,7 @@
         "name": "Working Wharf",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -41005,7 +41005,7 @@
         "name": "Sheltered Stalls",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41014,7 +41014,7 @@
         "name": "Unloading Davit",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41023,7 +41023,7 @@
         "name": "Wharf Entrance",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -41077,7 +41077,7 @@
         "name": "Fish Counters",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -41095,7 +41095,7 @@
         "name": "Sorting Booth",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41104,7 +41104,7 @@
         "name": "Covered Landing",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41113,7 +41113,7 @@
         "name": "Auction Entrance",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -41257,7 +41257,7 @@
         "name": "Floating Cradle",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41266,7 +41266,7 @@
         "name": "Cradle Guides",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41275,7 +41275,7 @@
         "name": "Service Lift",
         "dimensions": [
           1,
-          4
+          2
         ],
         "legacy": false
       },
@@ -41284,7 +41284,7 @@
         "name": "Work Shelter",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -41293,7 +41293,7 @@
         "name": "Marked Repair Dock",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       }
@@ -41347,7 +41347,7 @@
         "name": "Power Connection",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -41356,7 +41356,7 @@
         "name": "Berth Link",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -41365,7 +41365,7 @@
         "name": "Cable Reel",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41373,8 +41373,8 @@
         "level": 4,
         "name": "Switching Shelter",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -41382,8 +41382,8 @@
         "level": 5,
         "name": "Shore Supply Station",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       }
@@ -41454,7 +41454,7 @@
         "name": "Raised Crest",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41462,7 +41462,7 @@
         "level": 4,
         "name": "Inspection Landing",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -41471,7 +41471,7 @@
         "level": 5,
         "name": "Armored Barrier",
         "dimensions": [
-          2,
+          1,
           3
         ],
         "legacy": false
@@ -41810,7 +41810,7 @@
         "name": "Rope Lead",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -41818,8 +41818,8 @@
         "level": 4,
         "name": "Protected Float",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -41827,8 +41827,8 @@
         "level": 5,
         "name": "Service Eye",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       }
@@ -41882,8 +41882,8 @@
         "level": 1,
         "name": "Planted Terrace",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -41891,8 +41891,8 @@
         "level": 2,
         "name": "Raised Garden",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -41900,8 +41900,8 @@
         "level": 3,
         "name": "Cascading Water",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -41909,8 +41909,8 @@
         "level": 4,
         "name": "Sheltered Arcade",
         "dimensions": [
-          4,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -41918,8 +41918,8 @@
         "level": 5,
         "name": "Layered Garden",
         "dimensions": [
-          4,
-          4
+          3,
+          3
         ],
         "legacy": false
       }
@@ -41974,7 +41974,7 @@
         "name": "Sanctuary and Columns",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41983,7 +41983,7 @@
         "name": "Deep Portico",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -41992,7 +41992,7 @@
         "name": "Double Peristyle",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -42000,8 +42000,8 @@
         "level": 4,
         "name": "Carved Pediment",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -42009,8 +42009,8 @@
         "level": 5,
         "name": "Temple Court",
         "dimensions": [
-          3,
-          4
+          2,
+          3
         ],
         "legacy": false
       }
@@ -42083,7 +42083,7 @@
         "name": "Framed Sculpture",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -42091,8 +42091,8 @@
         "level": 4,
         "name": "Open Sanctuary",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -42100,8 +42100,8 @@
         "level": 5,
         "name": "Temple Exhibit",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       }
@@ -42174,7 +42174,7 @@
         "name": "Upper Colonnade",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -42182,8 +42182,8 @@
         "level": 4,
         "name": "Stepped Roof",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -42191,8 +42191,8 @@
         "level": 5,
         "name": "Chariot Crown",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       }
@@ -42246,8 +42246,8 @@
         "level": 1,
         "name": "Shore Statue",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -42255,8 +42255,8 @@
         "level": 2,
         "name": "Stepped Footing",
         "dimensions": [
-          2,
-          2
+          1,
+          1
         ],
         "legacy": false
       },
@@ -42264,8 +42264,8 @@
         "level": 3,
         "name": "Modeled Drapery",
         "dimensions": [
-          2,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -42273,8 +42273,8 @@
         "level": 4,
         "name": "Radiant Crown",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       },
@@ -42282,8 +42282,8 @@
         "level": 5,
         "name": "Harbor Monument",
         "dimensions": [
-          3,
-          3
+          1,
+          1
         ],
         "legacy": false
       }
@@ -42337,7 +42337,7 @@
         "level": 1,
         "name": "Square Beacon",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -42346,7 +42346,7 @@
         "level": 2,
         "name": "Octagonal Stage",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -42355,8 +42355,8 @@
         "level": 3,
         "name": "Rotating Lantern",
         "dimensions": [
-          2,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -42364,8 +42364,8 @@
         "level": 4,
         "name": "Upper Gallery",
         "dimensions": [
-          3,
-          3
+          1,
+          2
         ],
         "legacy": false
       },
@@ -42373,8 +42373,8 @@
         "level": 5,
         "name": "Three-Tier Pharos",
         "dimensions": [
-          3,
-          3
+          1,
+          2
         ],
         "legacy": false
       }
@@ -42448,7 +42448,7 @@
         "name": "Roof and Belfry",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -42632,7 +42632,7 @@
         "name": "Refined Roofline",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -42797,8 +42797,8 @@
         "level": 1,
         "name": "Named Sanctuary",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -42806,8 +42806,8 @@
         "level": 2,
         "name": "Faceted Entrance",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -42816,7 +42816,7 @@
         "name": "Crowned Halls",
         "dimensions": [
           3,
-          4
+          2
         ],
         "legacy": false
       },
@@ -42824,8 +42824,8 @@
         "level": 4,
         "name": "Entry Garden",
         "dimensions": [
-          4,
-          4
+          3,
+          3
         ],
         "legacy": false
       },
@@ -42833,8 +42833,8 @@
         "level": 5,
         "name": "Temple Grounds",
         "dimensions": [
-          4,
-          4
+          3,
+          3
         ],
         "legacy": false
       }
@@ -43074,7 +43074,7 @@
         "name": "Named Sanctuary",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -43083,7 +43083,7 @@
         "name": "Stepped Entry",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -43092,7 +43092,7 @@
         "name": "Sculpted Tower Crown",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -43184,7 +43184,7 @@
         "name": "Refined Crown",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -43276,7 +43276,7 @@
         "name": "Frieze and Crown",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -43552,7 +43552,7 @@
         "name": "Winged Lid",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -43644,7 +43644,7 @@
         "name": "Side Chambers",
         "dimensions": [
           2,
-          4
+          3
         ],
         "legacy": false
       },
@@ -44086,7 +44086,7 @@
         "name": "Broad Sanctuary",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -44095,7 +44095,7 @@
         "name": "Terraced Approach",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -44104,7 +44104,7 @@
         "name": "Open Gathering Court",
         "dimensions": [
           2,
-          4
+          3
         ],
         "legacy": false
       },
@@ -44196,7 +44196,7 @@
         "name": "Upper Chamber",
         "dimensions": [
           2,
-          4
+          3
         ],
         "legacy": false
       },
@@ -46131,7 +46131,7 @@
         "name": "Paired Halls",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -46140,7 +46140,7 @@
         "name": "Layered Shells",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -46149,7 +46149,7 @@
         "name": "Glazed End Halls",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -46157,8 +46157,8 @@
         "level": 4,
         "name": "Waterside Stairs",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -46166,8 +46166,8 @@
         "level": 5,
         "name": "Opera Complex",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       }
@@ -46242,7 +46242,7 @@
         "name": "Escalator Flights",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -46335,7 +46335,7 @@
         "name": "Tiled Ridge",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -46343,7 +46343,7 @@
         "level": 4,
         "name": "Mosaic Balconies",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -46352,7 +46352,7 @@
         "level": 5,
         "name": "Sculpted Facade",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -46411,7 +46411,7 @@
         "name": "Offset Homes",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -46420,7 +46420,7 @@
         "name": "Modular Terraces",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -46429,7 +46429,7 @@
         "name": "Linked Walkways",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -46437,8 +46437,8 @@
         "level": 4,
         "name": "Interlocked Homes",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       },
@@ -46446,8 +46446,8 @@
         "level": 5,
         "name": "Roof Garden Cluster",
         "dimensions": [
-          3,
-          4
+          2,
+          2
         ],
         "legacy": false
       }
@@ -47339,7 +47339,7 @@
         "name": "Upper Arcade",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47348,7 +47348,7 @@
         "name": "Roof Terrace and Stair",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47521,7 +47521,7 @@
         "name": "Cantilevered Terrace",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47530,7 +47530,7 @@
         "name": "Split Roof and Retaining Garden",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47539,7 +47539,7 @@
         "name": "Interlocking Hillside Home",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -47620,7 +47620,7 @@
         "level": 4,
         "name": "Bridged Planted Gallery",
         "dimensions": [
-          3,
+          2,
           3
         ],
         "legacy": false
@@ -47629,7 +47629,7 @@
         "level": 5,
         "name": "Vertical Cliff Village",
         "dimensions": [
-          3,
+          2,
           3
         ],
         "legacy": false
@@ -47703,7 +47703,7 @@
         "name": "Split-Level Loft",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47712,7 +47712,7 @@
         "name": "Workshop and Sculpture Court",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47721,7 +47721,7 @@
         "name": "Artists’ Enclave",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -47794,7 +47794,7 @@
         "name": "Truss and Mezzanine",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47803,7 +47803,7 @@
         "name": "Modern Loft Insert",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47885,7 +47885,7 @@
         "name": "Stacked Open Galleries",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47976,7 +47976,7 @@
         "name": "Deep Terrace Gardens",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47985,7 +47985,7 @@
         "name": "Bridge and Shared Terrace",
         "dimensions": [
           3,
-          3
+          2
         ],
         "legacy": false
       },
@@ -47994,7 +47994,7 @@
         "name": "Hanging Garden Residences",
         "dimensions": [
           3,
-          3
+          2
         ],
         "legacy": false
       }
@@ -48067,7 +48067,7 @@
         "name": "Offset Modules and Balcony",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48076,7 +48076,7 @@
         "name": "Supported Sky Lounge",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48085,7 +48085,7 @@
         "name": "Rooftop Common Room",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -48231,7 +48231,7 @@
         "name": "Linked Short Towers",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48240,7 +48240,7 @@
         "name": "Distinct Wings and Deck",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48249,7 +48249,7 @@
         "name": "Raised Enclosed Bridge",
         "dimensions": [
           2,
-          4
+          2
         ],
         "legacy": false
       },
@@ -48258,7 +48258,7 @@
         "name": "Second Link and Sky Garden",
         "dimensions": [
           3,
-          4
+          2
         ],
         "legacy": false
       },
@@ -48267,7 +48267,7 @@
         "name": "Suspended Communal Floors",
         "dimensions": [
           3,
-          4
+          2
         ],
         "legacy": false
       }
@@ -48441,7 +48441,7 @@
         "level": 4,
         "name": "Split Harvest Lanes",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -48450,7 +48450,7 @@
         "level": 5,
         "name": "Trellis Labyrinth",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -48625,7 +48625,7 @@
         "level": 4,
         "name": "Protected Rows",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -48634,7 +48634,7 @@
         "level": 5,
         "name": "Market Berries",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -48801,7 +48801,7 @@
         "name": "Grafted Espalier",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48810,7 +48810,7 @@
         "name": "Drying Pergola",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48819,7 +48819,7 @@
         "name": "Harvest Court",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -48893,7 +48893,7 @@
         "name": "Harvest Path",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48902,7 +48902,7 @@
         "name": "Fermenting Boxes",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -48911,7 +48911,7 @@
         "name": "Pod Yard",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -49361,7 +49361,7 @@
         "level": 4,
         "name": "Loading Bench",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -49370,7 +49370,7 @@
         "level": 5,
         "name": "Climate House",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -49427,7 +49427,7 @@
         "name": "Crop Rafts",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -49445,7 +49445,7 @@
         "name": "Access Walk",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49454,7 +49454,7 @@
         "name": "Shaded Work Deck",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49463,7 +49463,7 @@
         "name": "Harvest Float",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -49519,7 +49519,7 @@
         "name": "Grow Room",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -49537,7 +49537,7 @@
         "name": "Harvest Walk",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49546,7 +49546,7 @@
         "name": "Separate Chambers",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49555,7 +49555,7 @@
         "name": "Recirculating Circuit",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -49629,7 +49629,7 @@
         "name": "Mooring Floats",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49637,8 +49637,8 @@
         "level": 4,
         "name": "Service Channel",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -49646,7 +49646,7 @@
         "level": 5,
         "name": "Harvest Hoist",
         "dimensions": [
-          3,
+          2,
           3
         ],
         "legacy": false
@@ -49703,7 +49703,7 @@
         "name": "Intertidal Nursery",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -49721,7 +49721,7 @@
         "name": "Sorting Float",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49730,7 +49730,7 @@
         "name": "Working Channels",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49739,7 +49739,7 @@
         "name": "Processing Float",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -49813,7 +49813,7 @@
         "name": "Sorting Shelter",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49822,7 +49822,7 @@
         "name": "Filter Channels",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -49831,7 +49831,7 @@
         "name": "Hatchery Landing",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -49913,7 +49913,7 @@
         "level": 4,
         "name": "Shearing Corner",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -49922,7 +49922,7 @@
         "level": 5,
         "name": "Pastoral Yard",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -50089,7 +50089,7 @@
         "name": "Feeding Pens",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -50098,7 +50098,7 @@
         "name": "Rotated Paddocks",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -50107,7 +50107,7 @@
         "name": "Silvopasture Yard",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }
@@ -50189,7 +50189,7 @@
         "level": 4,
         "name": "Second Shelter",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -50198,7 +50198,7 @@
         "level": 5,
         "name": "Waterfowl Farm",
         "dimensions": [
-          2,
+          1,
           2
         ],
         "legacy": false
@@ -50273,7 +50273,7 @@
         "name": "Shearing Stand",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -50281,8 +50281,8 @@
         "level": 4,
         "name": "Split Lanes",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       },
@@ -50290,8 +50290,8 @@
         "level": 5,
         "name": "Fiber Yard",
         "dimensions": [
-          3,
-          3
+          2,
+          2
         ],
         "legacy": false
       }
@@ -50439,7 +50439,7 @@
         "name": "First Silt Beds",
         "dimensions": [
           1,
-          2
+          1
         ],
         "legacy": false
       },
@@ -50457,7 +50457,7 @@
         "name": "Recession Channels",
         "dimensions": [
           1,
-          3
+          2
         ],
         "legacy": false
       },
@@ -50466,7 +50466,7 @@
         "name": "Terraced Banks",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       },
@@ -50475,7 +50475,7 @@
         "name": "Floodplain Harvest",
         "dimensions": [
           2,
-          3
+          2
         ],
         "legacy": false
       }

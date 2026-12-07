@@ -1,16 +1,19 @@
 import { ELEMENT_BY_ID } from "./catalog";
 import { remapBuildingEditLots } from "./constructionHistory";
 import { withinMap } from "./mapBounds";
+import { measuredFootprint } from "./measuredFootprints";
 import { namedTowerDimensions } from "./namedTowerDimensions";
 import { cellBeyondEdge, getParcelEdges, PARCEL_SIDES, type LocalSide } from "./parcelEdges";
-import { buildOccupancyMap, type GameState, type PlacedElement } from "./simulation";
+import { ParcelOccupancy } from "./parcelOccupancy";
+import { checkPlacementValid, type GameState, type PlacedElement } from "./simulation";
 
 function compactDimensions(site: PlacedElement) {
-  const profile = namedTowerDimensions(site.defId);
-  if (!profile || ![site.gx, site.gz, site.spanX, site.spanZ, site.rotation].every(Number.isInteger) ||
+  const footprint = measuredFootprint(site.defId, site.level) ?? namedTowerDimensions(site.defId)?.footprint;
+  if (!footprint || site.sculptsTerrain || site.beachGrade || site.estate || site.wallSegment ||
+      ![site.gx, site.gz, site.spanX, site.spanZ, site.rotation].every(Number.isInteger) ||
       site.rotation < 0 || site.rotation > 3 || site.spanX > 4 || site.spanZ > 4 ||
       !withinMap(site.gx, site.gz) || !withinMap(site.gx + site.spanX - 1, site.gz + site.spanZ - 1)) return;
-  const [x, z] = profile.footprint;
+  const [x, z] = footprint;
   const [spanX, spanZ] = site.rotation % 2 ? [z, x] : [x, z];
   if (spanX > site.spanX || spanZ > site.spanZ || (spanX === site.spanX && spanZ === site.spanZ)) return;
   return { spanX, spanZ };
@@ -22,7 +25,12 @@ function slots(site: PlacedElement, side: LocalSide) {
 }
 
 function compactLot(site: PlacedElement, dimensions: { spanX: number; spanZ: number },
-  state: GameState, occupancy: ReadonlyMap<string, PlacedElement>): PlacedElement {
+  state: GameState, index: ParcelOccupancy): PlacedElement {
+  const occupancy = index.occupancy();
+  const ignore = new Set([site.id]);
+  const neighbors = index.occupancy(ignore);
+  const def = ELEMENT_BY_ID[site.defId];
+  if (!def) return site;
   const previousDrive = site.autoDrive;
   const previousDriveTile = previousDrive && PARCEL_SIDES.includes(previousDrive.side) &&
     Number.isInteger(previousDrive.slot) && previousDrive.slot >= 0 && previousDrive.slot < slots(site, previousDrive.side)
@@ -40,6 +48,7 @@ function compactLot(site: PlacedElement, dimensions: { spanX: number; spanZ: num
   for (let x = 0; x <= dx; x++) {
     for (let z = 0; z <= dz; z++) {
       const candidate: PlacedElement = { ...site, ...dimensions, gx: site.gx + x, gz: site.gz + z };
+      if (!checkPlacementValid(state, def, candidate.gx, candidate.gz, dimensions.spanX, dimensions.spanZ, ignore, neighbors).valid) continue;
       delete candidate.autoDrive;
       let score = 0;
       for (const side of PARCEL_SIDES) {
@@ -65,16 +74,17 @@ function compactLot(site: PlacedElement, dimensions: { spanX: number; spanZ: num
 
 /** Release only tiles from the previous lot. Preserve a real street gate or join
  * where possible, then keep the center as close to its original position as the grid allows. */
-export function migrateNamedTowerLots(state: GameState): boolean {
-  let occupancy: ReadonlyMap<string, PlacedElement> | undefined;
+export function migrateCompactSiteLots(state: GameState): boolean {
+  let index: ParcelOccupancy | undefined;
   let changed = false;
   const remap = (site: PlacedElement): PlacedElement => {
     if (!site || typeof site !== "object") return site;
     const dimensions = compactDimensions(site);
     if (!dimensions) return site;
-    occupancy ??= buildOccupancyMap(state.elements);
-    changed = true;
-    return compactLot(site, dimensions, state, occupancy);
+    index ??= new ParcelOccupancy(state.elements);
+    const compact = compactLot(site, dimensions, state, index);
+    changed ||= compact !== site;
+    return compact;
   };
   const moved = new Map<string, PlacedElement>();
   const elements = state.elements.map(site => {
@@ -95,6 +105,16 @@ export function migrateNamedTowerLots(state: GameState): boolean {
     }
   }
   if (moved.size) {
+    for (const site of state.elements) {
+      const compact = moved.get(site.id);
+      const voyage = state.mobility?.voyages?.[site.id];
+      if (!compact || !voyage || voyage.path?.length) continue;
+      const oldX = site.gx + (site.spanX - 1) / 2;
+      const oldZ = site.gz + (site.spanZ - 1) / 2;
+      if (voyage.position?.[0] === oldX && voyage.position?.[1] === oldZ) {
+        voyage.position = [compact.gx + (compact.spanX - 1) / 2, compact.gz + (compact.spanZ - 1) / 2];
+      }
+    }
     state.elements = elements;
     if (Array.isArray(state.crimeIncidents)) for (const incident of state.crimeIncidents) {
       const site = moved.get(incident?.targetElementId);

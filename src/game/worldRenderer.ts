@@ -22,7 +22,6 @@ import { getTravelNetwork, sameTravelSite, travelSignature, travelWorldSignature
 import { advanceCarSegment, departureInterval, getRoadTripNetwork, roadTripPoints, roadVehicleContact, trafficFleetTarget, type RoadTrip, type RoadTripNetwork, type TripPoint } from "./roadTraffic";
 import { FarmActivityVisuals } from "./farmActivity";
 import { ChimneyPlumes, type ChimneyOutlet } from "./chimneyPlumes";
-import { visualFootprint } from "./mobility";
 import { MobilityVisuals, voyagePlacement } from "./mobilityVisuals";
 import { PatrolCraftManager } from "./patrolCraft";
 import * as THREE from "three";
@@ -81,7 +80,7 @@ import { roadPointerPath } from "./roadPointerPath";
 import { planRoadEarthworks } from "./roadEarthworks";
 import { alertFormationSecond, DefenseDisplayClock, nextExerciseSecond, poseDefenseDisplay, type DefenseDisplay } from "./defenseDisplay";
 import { hashStr } from "./designs/kit";
-import { buildPlacedGroupFromAsset, peekElementAsset, releaseParcelGeometry, requestElementAsset, retainElementAsset, voxelMeshStats, type BuiltVoxelAsset } from "./voxelArchitect";
+import { buildPlacedGroupFromAsset, peekElementAsset, releaseParcelGeometry, requestElementAsset, retainElementAsset, visibleModelBounds, voxelMeshStats, type BuiltVoxelAsset } from "./voxelArchitect";
 import { islandEditDelta } from "./islandEdit";
 import { ParcelGpuBudget } from "./parcelGpuBudget";
 import { PHONE_PARCEL_GPU_BYTES, phoneFrameInterval, phonePixelRatio, usesPhoneGraphics } from "./phoneGraphics";
@@ -379,6 +378,7 @@ interface PlacedRenderEntry {
   smokeActive?: boolean;
   key: string;
   group: THREE.Group;
+  modelBounds?: THREE.Box3;
   wx: number;
   baseY: number;
   wz: number;
@@ -624,6 +624,8 @@ export class PixelWorldRenderer {
   private groupOutline = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ transparent: true, opacity: 0.92 }));
   private selectionOutlines: THREE.LineSegments[] = [];
+  private readonly modelBounds = new WeakMap<BuiltVoxelAsset, THREE.Box3>();
+  private readonly projectedSelectionBounds = new THREE.Box3();
   private readonly selectionOutlineMaterial = new THREE.LineBasicMaterial({ color: 0xf4c44e });
   private readonly bulkOutlineMaterial = new THREE.LineBasicMaterial({ color: 0xff5a5f });
   private readonly quickOutlineMaterial = new THREE.LineBasicMaterial({ color: 0x2fb996 });
@@ -1373,25 +1375,27 @@ export class PixelWorldRenderer {
         const el = this.sceneSites.get(id);
         if (!el) continue;
         const entry = this.placedEntries.get(id);
-        const hull = this.gameState.mobility?.voyages[id] && entry?.group;
-        const footprint = hull ? visualFootprint(el, {
-          position: [hull.position.x / TILE_SIZE - .5, hull.position.z / TILE_SIZE - .5],
-          heading: hull.rotation.y,
-        }) : el;
-        const bounds = roadBounds({ ...el, ...footprint });
-        const ex0 = bounds.minX * TILE_SIZE;
-        const ex1 = bounds.maxX * TILE_SIZE;
-        const ez0 = bounds.minZ * TILE_SIZE;
-        const ez1 = bounds.maxZ * TILE_SIZE;
-        const deck = this.selectedMasonryDeck(el);
-        const ey0 = deck?.y ?? (hull ? hull.position.y : entry?.baseY ?? 0);
-        const ey1 = ey0 + (deck ? .35 : Math.max(1.2, (entry?.group.userData.topY as number) || 2.5));
-        if (ex0 < minX) minX = ex0;
-        if (ex1 > maxX) maxX = ex1;
-        if (ez0 < minZ) minZ = ez0;
-        if (ez1 > maxZ) maxZ = ez1;
-        if (ey0 < minY) minY = ey0;
-        if (ey1 > maxY) maxY = ey1;
+        const bounds = this.projectedSelectionBounds;
+        if (entry?.modelBounds) {
+          bounds.copy(entry.modelBounds).applyMatrix4(entry.group.matrix);
+        } else {
+          const deck = this.selectionDeck(el);
+          const rect = roadBounds(el);
+          const y = deck?.y ?? entry?.baseY ?? 0;
+          bounds.min.set(rect.minX * TILE_SIZE, y, rect.minZ * TILE_SIZE);
+          bounds.max.set(rect.maxX * TILE_SIZE, y + .18, rect.maxZ * TILE_SIZE);
+          if (deck) {
+            const [x, z] = gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
+            bounds.min.set(x - deck.width / 2, y - .08, z - deck.depth / 2);
+            bounds.max.set(x + deck.width / 2, y + .08, z + deck.depth / 2);
+          }
+        }
+        minX = Math.min(minX, bounds.min.x);
+        maxX = Math.max(maxX, bounds.max.x);
+        minZ = Math.min(minZ, bounds.min.z);
+        maxZ = Math.max(maxZ, bounds.max.z);
+        minY = Math.min(minY, bounds.min.y);
+        maxY = Math.max(maxY, bounds.max.y);
         hasTarget = true;
       }
     }
@@ -1977,6 +1981,13 @@ export class PixelWorldRenderer {
     this.removePendingParcelOutline(el.id);
     const group = buildPlacedGroupFromAsset(asset, false);
     if (gateAsset) group.add(buildPlacedGroupFromAsset(gateAsset, false));
+    const deck = worksSpan && !worksSpan.run.startsWith("junction-") ? deckPose(worksSpan) : undefined;
+    let modelBounds: THREE.Box3 | undefined;
+    if (!terrainOverbuilt && !deck) {
+      modelBounds = (gateAsset ? undefined : this.modelBounds.get(asset)) ?? visibleModelBounds(group);
+      if (!gateAsset) this.modelBounds.set(asset, modelBounds);
+      if (modelBounds.isEmpty()) modelBounds = undefined;
+    }
     group.position.set(wx, baseY + (this.sculptNatureOffsets.get(el.id) ?? 0), wz);
     group.rotation.y = def.isNetwork || el.wallSegment ? 0 : (el.rotation * Math.PI) / 2;
     const voyage = state.mobility?.voyages[el.id];
@@ -1985,7 +1996,6 @@ export class PixelWorldRenderer {
       group.position.set(position.x, position.y, position.z);
       group.rotation.y = voyage.heading;
     }
-    const deck = worksSpan && !worksSpan.run.startsWith("junction-") ? deckPose(worksSpan) : undefined;
     if (terrainOverbuilt || deck) group.traverse(o=>{if(o instanceof THREE.Mesh)o.visible=false;});
     if (deck && worksSpan) {
       const pick = new THREE.Mesh(this.unitCubeGeo, this.wrenchMat);
@@ -2034,6 +2044,7 @@ export class PixelWorldRenderer {
     const installed: PlacedRenderEntry = {
       key: renderKey,
       group,
+      modelBounds,
       wx,
       baseY,
       wz,
@@ -2311,15 +2322,14 @@ export class PixelWorldRenderer {
     }
   }
 
-  private selectedMasonryDeck(el: PlacedElement) {
+  private selectionDeck(el: PlacedElement) {
     const span = this.gameState.infrastructure?.spans[tileKey(el.gx, el.gz)];
-    if (el.defId === "stone_bridges" && span?.catalog && span.shape === "arch") return deckPose(span);
+    if (span && !span.run.startsWith("junction-")) return deckPose(span);
   }
 
   private rebuildSelectionAndRadiusOverlays(): void {
     for (const line of this.selectionOutlines) {
       line.removeFromParent();
-      line.geometry.dispose();
     }
     this.selectionOutlines = [];
 
@@ -2327,27 +2337,28 @@ export class PixelWorldRenderer {
       const el = this.sceneSites.get(id);
       if (!el) return;
       const entry = this.placedEntries.get(id);
-      const baseY = entry?.baseY ?? 0;
-      const deck = this.selectedMasonryDeck(el);
-      const h = deck ? .16 : Math.max(1.2, ((entry?.group.userData.topY as number) || 2.5) + 0.3);
-      const [wx, wz] = gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
-
-      const bounds = roadBounds(el);
-      const width = deck?.width ?? (bounds.maxX - bounds.minX) * TILE_SIZE;
-      const depth = deck?.depth ?? (bounds.maxZ - bounds.minZ) * TILE_SIZE;
-      const hull = this.gameState.mobility?.voyages[id] && entry?.group;
-      const swapped = hull && el.rotation % 2 === 1;
-      const box = new THREE.BoxGeometry((swapped ? depth : width) + 0.16, h, (swapped ? width : depth) + 0.16);
-      const edges = new THREE.EdgesGeometry(box);
-      box.dispose();
       const material = this.bulkSelectMode || this.selectedIds.length > 1 ? this.bulkOutlineMaterial : this.selectionOutlineMaterial;
-      const seg = new THREE.LineSegments(edges, material);
-      if (hull) {
-        seg.position.y = h * .5;
-        seg.raycast = () => {}; // The selection decoration must not intercept taps beside the hull.
-        hull.add(seg);
+      const seg = new THREE.LineSegments(this.flatCursorEdges, material);
+      seg.raycast = () => {};
+      if (entry?.modelBounds) {
+        entry.modelBounds.getCenter(seg.position);
+        entry.modelBounds.getSize(seg.scale).addScalar(.06);
+        if (this.gameState.mobility?.voyages[id]) {
+          entry.group.add(seg);
+        } else {
+          seg.position.applyMatrix4(entry.group.matrix);
+          seg.quaternion.copy(entry.group.quaternion);
+          seg.scale.multiply(entry.group.scale);
+          this.overlayGroup.add(seg);
+        }
       } else {
-        seg.position.set(wx, (deck ? deck.y + .07 : baseY) + h * .5, wz);
+        const [wx, wz] = gridToWorldCenter(el.gx, el.gz, el.spanX, el.spanZ);
+        const deck = this.selectionDeck(el);
+        const lot = roadBounds(el);
+        const width = deck?.width ?? (lot.maxX - lot.minX) * TILE_SIZE;
+        const depth = deck?.depth ?? (lot.maxZ - lot.minZ) * TILE_SIZE;
+        seg.position.set(wx, (deck?.y ?? entry?.baseY ?? 0) + .06, wz);
+        seg.scale.set(width + .06, .12, depth + .06);
         if (deck) seg.rotation.set(deck.rotationX, 0, deck.rotationZ);
         this.overlayGroup.add(seg);
       }
@@ -2357,11 +2368,9 @@ export class PixelWorldRenderer {
     if (this.quickBuildTile) {
       const { gx, gz } = this.quickBuildTile;
       const [wx, wz] = gridToWorldCenter(gx, gz, 1, 1);
-      const box = new THREE.BoxGeometry(TILE_SIZE + 0.14, 0.36, TILE_SIZE + 0.14);
-      const edges = new THREE.EdgesGeometry(box);
-      box.dispose();
-      const seg = new THREE.LineSegments(edges, this.quickOutlineMaterial);
+      const seg = new THREE.LineSegments(this.flatCursorEdges, this.quickOutlineMaterial);
       seg.position.set(wx, 0.24, wz);
+      seg.scale.set(TILE_SIZE + .14, .36, TILE_SIZE + .14);
       this.overlayGroup.add(seg);
       this.selectionOutlines.push(seg);
     }

@@ -3,6 +3,7 @@ import { ELEMENT_BY_ID } from "./catalog";
 import { newHarborLights, newHarborSites, newVessels } from "./islandExpansionCatalog";
 import { OUTDOOR_IDS } from "./outdoorCatalog";
 import { type Ctx } from "./designs/kit";
+import { halfVoxelsOnLot, modelLotFit } from "./measuredFootprints";
 import { PixelVox, packVoxKey } from "./voxelCore";
 import { isBeachParcel } from "./beachTerrain";
 import { type JoinKind, type LocalSide, type ParcelEdge, type ParcelPose } from "./parcelEdges";
@@ -62,7 +63,7 @@ addStyles(turf, ["grass","grass2","grass3"]);
 addStyles(fenceStyles, ["woodLight","wood","woodDark","oak","white","plaster","iron","steelDark","stone",
   "brick","brickDark","limestone","marble","granite","leaf","leafDark","leafLight","moss","olive","terracotta","cream"]);
 
-function localPoint(c: Ctx, side: LocalSide, t: number, d: number): [number,number] {
+function localPoint(c: Pick<Ctx, "hx" | "hz">, side: LocalSide, t: number, d: number): [number,number] {
   if (side === "front") return [-c.hx+t,c.hz-1-d];
   if (side === "back") return [-c.hx+t,-c.hz+d];
   if (side === "left") return [-c.hx+d,-c.hz+t];
@@ -97,7 +98,8 @@ export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.sp
   const v = c.v;
   // The complete current model is centered and scaled uniformly onto its saved plot.
   // Map painted cells and neighbor offsets through the same transform as its mesh.
-  const fit=Math.min(1,siteX/c.spanX,siteZ/c.spanZ);
+  const fit = modelLotFit(c.id, c.lv, siteX, siteZ, c.spanX, c.spanZ);
+  const plot = { hx: halfVoxelsOnLot(c.hx, siteX, fit), hz: halfVoxelsOnLot(c.hz, siteZ, fit) };
   if (opts.worldSculpted && (waterIds.has(c.id) || coastalSlabIds.has(c.id))) {
     for (let z = -c.hz; z < c.hz; z++) {
       for (let x = -c.hx; x < c.hx; x++) {
@@ -111,6 +113,7 @@ export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.sp
     for (let z=-c.hz; z<c.hz; z++) for (let x=-c.hx; x<c.hx; x++) {
       const tileX=Math.floor(siteX/2+(x+.5)*fit/16);
       const tileZ=Math.floor(siteZ/2+(z+.5)*fit/16);
+      if (tileX < 0 || tileX >= siteX || tileZ < 0 || tileZ >= siteZ) continue;
       const material = opts.soils[tileZ*siteX+tileX];
       if (!material || material === "grass") continue;
       const key = packVoxKey(x,0,z);
@@ -131,14 +134,14 @@ export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.sp
         (kind === "beach" && (opts.worldSculpted || edge.neighbor === "sea" || edge.neighbor === "freshwater"))) continue;
     if (kind==="rail" || kind==="road" || kind==="channel" || (kind==="walk" && ELEMENT_BY_ID[c.id]?.isNetwork && !edge.stairRise)) continue;
     const alongX=side==="front" || side==="back";
-    const origin=(alongX ? c.hx : c.hz) + (slot*16-(alongX ? siteX : siteZ)*8)/fit;
-    const at = (t:number,d:number) => localPoint(c,side,Math.floor(origin+(t+.5)/fit),d);
+    const origin=(alongX ? plot.hx : plot.hz) + (slot*16-(alongX ? siteX : siteZ)*8)/fit;
+    const at = (t:number,d:number) => localPoint(plot,side,Math.floor(origin+(t+.5)/fit),d);
     // Several authored voxels can fit into one saved frontage pixel. Paint the
     // whole interval so a compressed driveway or fence remains continuous.
     const start=(t:number)=>Math.ceil(origin+t/fit-.5);
     const put = (t:number,d:number,y:number,col:string,em=0) => {
       for(let i=start(t);i<start(t+1);i++) {
-        const [x,z]=localPoint(c,side,i,d); v.put(x,y,z,col,em);
+        const [x,z]=localPoint(plot,side,i,d); v.put(x,y,z,col,em);
       }
     };
     const unbuilt = (t:number,d:number) => {
@@ -147,7 +150,7 @@ export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.sp
     };
     const clearFence = (t:number,d:number) => {
       for(let i=start(t);i<start(t+1);i++) {
-        const [x,z]=localPoint(c,side,i,d);
+        const [x,z]=localPoint(plot,side,i,d);
         if ([4,5,6].some(y=>v.v.has(packVoxKey(x,y,z)))) continue;
         for (let y=1;y<=3;y++) {
           const k=packVoxKey(x,y,z);
@@ -182,7 +185,7 @@ export function applyParcelAppearance(c: Ctx, opts: ParcelAppearance, siteX=c.sp
     if(kind==="skywalk") {
       // A glazed enclosed landing meets its counterpart at the same occupied storey.
       const floor = 4 + c.lv * 2;
-      const halfDepth = side==="front" || side==="back" ? c.hz : c.hx;
+      const halfDepth = side==="front" || side==="back" ? plot.hz : plot.hx;
       let wall=0;
       while (wall < halfDepth) {
         const [x,z]=at(8,wall);

@@ -87,11 +87,12 @@ export function meshAppearance(job: VoxelMeshJob): ParcelAppearance {
 
 export async function sampleMeshTerrain(
   appearance: ParcelAppearance, designX: number, designZ: number, spanX: number, spanZ: number, signal: AbortSignal,
+  fit = Math.min(1, spanX / designX, spanZ / designZ),
 ): Promise<MeshTerrainSamples | undefined> {
   const { shoreHeight, outdoorGround, wallGround } = appearance;
   if (!shoreHeight && !outdoorGround && !wallGround) return;
   const halfX = designX * VOXELS_PER_TILE / 2, halfZ = designZ * VOXELS_PER_TILE / 2;
-  const unit = VOXEL_SIZE * Math.min(1, spanX / designX, spanZ / designZ);
+  const unit = VOXEL_SIZE * fit;
   const count = 4 * halfX * halfZ;
   const shore = shoreHeight ? new Float64Array(count) : undefined;
   const outdoor = outdoorGround ? new Float64Array(count * 2) : undefined;
